@@ -227,6 +227,13 @@ view and still loaded.
 [chatlog.spec.ts](../e2e/chatlog.spec.ts) feeds a page 5,000 lines of history and
 then 50 messages a second for 30 s, from a stand-in for the gateway.
 
+After a reconnect, history gives the channel's latest 50 messages, and those the viewer
+already has are not shown again. When history is full and starts after the newest
+message the viewer saw, messages were missed, and a line saying "Some messages were
+missed" marks the place, before the first message from history ([gaps.ts](gaps.ts)).
+Messages deleted or cleared meanwhile count towards full, so a channel where many were
+deleted can show the line when nothing was missed. The overlay leaves the line out.
+
 ## Overlay for OBS
 
 `overlay.html?broadcast=<name>.hang` ([src/overlay.ts](../src/overlay.ts)) shows a stream's
