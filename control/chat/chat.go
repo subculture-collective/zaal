@@ -113,8 +113,9 @@ type Message struct {
 type History struct {
 	// Messages are the channel's latest ones, oldest first.
 	Messages []Message `json:"messages"`
-	// Deleted names recently deleted messages. A client that missed a deletion,
-	// or sees it before this reply, removes them.
+	// Deleted names recently deleted messages, and those of the latest that a
+	// time-out or ban removed. A client that missed a deletion, or sees it
+	// before this reply, removes them.
 	Deleted []string `json:"deleted"`
 	// Pending are the caller's own messages that wait for review, oldest first.
 	Pending []Message `json:"pending"`
@@ -446,17 +447,28 @@ func (s *Service) recent(ctx context.Context, channel string, from caller) (Hist
 		return History{}, err
 	}
 	history := History{Messages: []Message{}, Deleted: []string{}, Pending: pending, Room: room}
+	// When each timed-out or banned user's earlier messages were cleared.
+	cleared := map[string]int64{}
 	for _, raw := range removed {
 		var event Event
 		if err := json.Unmarshal(raw.Data(), &event); err != nil {
 			return History{}, fmt.Errorf("decode deletions of %s: %w", channel, err)
 		}
-		history.Deleted = append(history.Deleted, event.ID)
+		if event.Type == "timeout" || event.Type == "ban" {
+			cleared[event.UserID] = max(cleared[event.UserID], event.AtMS)
+		} else {
+			history.Deleted = append(history.Deleted, event.ID)
+		}
 	}
 	for _, raw := range logged {
 		var msg Message
 		if err := json.Unmarshal(raw.Data(), &msg); err != nil {
 			return History{}, fmt.Errorf("decode history of %s: %w", channel, err)
+		}
+		// Listed as deleted, for a client that shows it from before the action.
+		if msg.ReceivedAtMS <= cleared[msg.UserID] {
+			history.Deleted = append(history.Deleted, msg.ID)
+			continue
 		}
 		msg.complete()
 		if msg.Reply != nil && slices.Contains(history.Deleted, msg.Reply.ID) {
