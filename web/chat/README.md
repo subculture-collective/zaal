@@ -103,11 +103,12 @@ browser contacts no site the viewer has not opened. A guest gets no previews.
 ## Settings
 
 The settings button in the chat's header (on the watch page, and on `chat.html`) opens a panel
-([ChatSettings.tsx](../src/components/ChatSettings.tsx)) with the text size, timestamps, compact
-rows, alternating row backgrounds, name colours, highlight words and the list of hidden
+([ChatSettings.tsx](../src/components/ChatSettings.tsx)) with the text size, when chat pauses,
+timestamps, compact rows, alternating row backgrounds, name colours, highlight words and the list of hidden
 users. They are saved in `localStorage` under `zaal-chat-settings`, so they follow the viewer to
 every channel and every tab, and the log applies them as classes
-([settings.ts](settings.ts)). The defaults are the log as it was, with name colours on. A
+([settings.ts](settings.ts)). The defaults are the log as it was, with name colours on and
+pausing on hover. A
 highlight word is a whole word or phrase, in any letter case, 30 at most. Alternating
 backgrounds follow the order lines came in, not their place on screen, so that the stripes do not
 move as rows leave the DOM.
@@ -123,6 +124,25 @@ the audit log. A refusal shows in the chat's status line. Show channel modes, at
 bottom, takes the section away for a moderator who wants the viewers' menu; it is saved with the
 other settings. The chat service gives a streamer no rights in their own channel, so a streamer
 sees the section only with a moderator or admin role.
+
+## Chat rules
+
+A streamer writes the channel's chat rules, up to 500 characters, in
+[Channel info](../../control/README.md#channel-info) on their account page. The first time a
+viewer focuses the send box in a channel with rules, the panel shows them in a modal card with a
+Got it button ([ChatRules.tsx](../src/components/ChatRules.tsx)). Got it keeps the agreement in
+`localStorage`, under `zaal-chat-rules:<channel>`, as the version of the rules
+([rules.ts](rules.ts)): it holds in every tab of that browser for that channel, and when the
+streamer edits the rules the version changes and the viewer is asked again. Escape closes the card
+without agreeing; it does not come back until the page is loaded again. Guests have a disabled
+box, so they see no card. A browser that refuses storage asks on every page.
+
+The Chat rules row of the [settings menu](#settings) shows the card again; it is there only when
+the channel has rules. The page reads the rules once, from `GET /api/channels/{channel}/info`
+([chat-rules.ts](../src/chat-rules.ts)), so a viewer who is already in the channel sees an edit
+after a reload. The overlay and a recording's chat do not read them. A channel without rules, a
+chat that is not a user's channel and a failed read behave as before. The empty box says "Send a
+message".
 
 ## Channel emotes
 
@@ -278,6 +298,12 @@ sends only the latest 50 messages and 500 deletions again.
 The log follows the newest message. Scrolling up pauses it: the rows on screen stay
 where they are while messages arrive, are deleted or change height around them, and
 a button counts the new ones and goes back to the end, as scrolling there does.
+With the Pause chat setting On hover, the default, the log also holds still while a mouse
+pointer is over it, its button or a link's preview, and the button reads "Chat paused" with
+the count. Moving the pointer off the log lets it go, and so does the button, until the pointer
+leaves and comes back. Scrolling up meanwhile pauses it as scrolling does, so leaving keeps it
+paused. A touch never pauses it, and On scroll leaves only scrolling. Messages keep arriving in
+batches while it is paused, so it catches up at once.
 Screen readers have new messages announced while the log follows, not while it is
 paused. A click on a reply's quote pauses the log at the quoted message, if it is out of
 view and still loaded.

@@ -658,8 +658,18 @@ every 3 s per user. The server trims spaces and checks:
 | `mature` | `true` when the streamer marks the stream for adults |
 | `avatar_url` | an `https://` URL, or empty |
 | `about` | up to 1,000 characters, line breaks allowed |
+| `rules` | the chat rules: up to 500 characters, line breaks allowed |
 | `links` | up to 5 of `label` (up to 40 characters; the URL when empty) and `url` (`https://` or `http://`) |
 | `panels` | up to 10 of `title` (up to 40), `text` (up to 1,000, line breaks allowed), `image_url` (`https://`) and `link_url` (`https://` or `http://`); a panel needs a title, text or an image |
+
+`rules_version` is in every answer and is set by the server. It is 0 while the
+channel has never had rules, and goes up by one on each save that changes the
+text of `rules` (including saves that remove it or write it back). A value sent
+in a save is ignored. The chat panel keys on it: a viewer who agreed to one
+version is asked again when the version changes
+([chat rules](../web/chat/README.md#chat-rules)). The columns are `rules` and
+`rules_version` of `channel_info` (migration 00002); a deploy needs the new
+controld binary, which applies it at start.
 
 URLs are at most 500 characters and may not carry a user name or password.
 Images must be `https://` because the site is, and browsers block plain HTTP

@@ -1,12 +1,14 @@
 // The chat settings menu: a button for the chat header and the panel it opens, with the text
-// size, timestamps, row looks, name colours, highlight words and the list of hidden users. The
-// settings are stored in web/chat/settings.ts, which every chat on the page reads. Moderators
-// also get the channel's modes, set for everyone through the room.
+// size, when chat pauses, timestamps, row looks, name colours, highlight words and the list of
+// hidden users. The settings are stored in web/chat/settings.ts, which every chat on the page
+// reads. Moderators also get the channel's modes, set for everyone through the room.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { followerChoices, followerLabel, slowChoices, slowLabel } from "../../chat/modes.ts";
 import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import {
   getSettings,
+  PAUSE_MODES,
+  type PauseMode,
   parseWords,
   type ChatSettings as Settings,
   subscribeSettings,
@@ -14,6 +16,7 @@ import {
   type TextSize,
   updateSettings,
 } from "../../chat/settings.ts";
+import { useChatRules } from "../chat-rules.ts";
 import "../styles/chat.css";
 
 const FLAGS: { name: "timestamps" | "compact" | "striped" | "colors"; label: string }[] = [
@@ -24,6 +27,7 @@ const FLAGS: { name: "timestamps" | "compact" | "striped" | "colors"; label: str
 ];
 
 const SIZES: Record<TextSize, string> = { small: "Small", medium: "Medium", large: "Large" };
+const PAUSES: Record<PauseMode, string> = { hover: "On hover", scroll: "On scroll" };
 
 /** `room` is the chat beside the menu, once it has joined; none leaves out the channel modes. */
 export function ChatSettings({ room }: { room?: ChatRoom | null }) {
@@ -70,7 +74,19 @@ export function ChatSettings({ room }: { room?: ChatRoom | null }) {
           <circle cx="9" cy="17" r="2.5" />
         </svg>
       </button>
-      {open && <SettingsPanel id={id} panel={panel} room={room ?? null} />}
+      {open && (
+        <SettingsPanel
+          id={id}
+          panel={panel}
+          room={room ?? null}
+          // The card gives the focus back to what had it, which must outlive the menu.
+          showRules={(show) => {
+            setOpen(false);
+            button.current?.focus();
+            show();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -79,16 +95,19 @@ function SettingsPanel({
   id,
   panel,
   room,
+  showRules,
 }: {
   id: string;
   panel: React.RefObject<HTMLDivElement | null>;
   room: ChatRoom | null;
+  showRules: (show: () => void) => void;
 }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const { room: rules } = useSyncExternalStore(
     room?.subscribe ?? noUpdates,
     room?.getState ?? (() => initialChat),
   );
+  const chatRules = useChatRules(room?.config.channel);
   const hint = useId();
   const moderator = room !== null && rules.moderator;
   return (
@@ -100,6 +119,15 @@ function SettingsPanel({
       className="chat-settings-panel"
     >
       {moderator && settings.modes && <ChannelModes room={room} rules={rules} />}
+      {chatRules.rules && (
+        <button
+          type="button"
+          className="chat-settings-rules"
+          onClick={() => showRules(chatRules.show)}
+        >
+          Chat rules
+        </button>
+      )}
       <label>
         Text size
         <select
@@ -109,6 +137,19 @@ function SettingsPanel({
           {TEXT_SIZES.map((size) => (
             <option key={size} value={size}>
               {SIZES[size]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Pause chat
+        <select
+          value={settings.pause}
+          onChange={(event) => updateSettings({ pause: event.target.value as PauseMode })}
+        >
+          {PAUSE_MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {PAUSES[mode]}
             </option>
           ))}
         </select>

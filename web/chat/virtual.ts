@@ -28,11 +28,19 @@ export class LogView {
   #viewport = 600;
   // The row held in place and how far below its top the log's top edge is; null follows.
   #anchor: { id: string; offset: number } | null = null;
+  // Held only because the pointer is over the log; leaving lets it follow again.
+  #byHover = false;
   // The lines there when the viewer paused; any other is new.
   #old = new Set<string>();
 
   get paused(): boolean {
     return this.#anchor !== null;
+  }
+
+  /** Why the log is held: the viewer scrolled, or the pointer is over it; null while following. */
+  get pausedBy(): "scroll" | "hover" | null {
+    if (!this.paused) return null;
+    return this.#byHover ? "hover" : "scroll";
   }
 
   /** How many lines have come since the viewer paused. */
@@ -98,6 +106,29 @@ export class LogView {
       this.follow();
       return;
     }
+    this.#byHover = false;
+    this.#holdAt(scrollTop);
+  }
+
+  /**
+   * The pointer came over the log, scrolled to `scrollTop`: a log that follows holds still there
+   * until `unhover`. One the viewer paused stays as it is; false when nothing changed.
+   */
+  hover(scrollTop: number): boolean {
+    if (this.paused) return false;
+    this.#holdAt(scrollTop);
+    this.#byHover = true;
+    return true;
+  }
+
+  /** The pointer left the log: one held only for it follows again; false when nothing changed. */
+  unhover(): boolean {
+    if (this.pausedBy !== "hover") return false;
+    this.follow();
+    return true;
+  }
+
+  #holdAt(scrollTop: number): void {
     // Holds the first row that starts in view, so that one cut off by the top edge grows out of
     // view; or the one cut off, when it fills the log.
     let top = 0;
@@ -116,12 +147,14 @@ export class LogView {
 
   follow(): void {
     this.#anchor = null;
+    this.#byHover = false;
     this.#old.clear();
   }
 
   /** Pauses with a line a third of the way down the log; false when it is not loaded. */
   jumpTo(id: string): boolean {
     if (this.#index(id) < 0) return false;
+    this.#byHover = false;
     this.#hold(id, -this.#viewport / 3);
     return true;
   }

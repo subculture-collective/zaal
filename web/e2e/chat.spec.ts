@@ -2,6 +2,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { signUp, unique } from "./accounts.ts";
 import { chat, control } from "./stack.ts";
+import { signUpStreamer } from "./streamer.ts";
 
 // One pixel that is red, then blue, for ever.
 const blinking =
@@ -1000,4 +1001,102 @@ test("holding a finger on a link shows what it leads to, without opening it", as
   await down(5, 5);
   await up();
   await expect(card).toBeHidden();
+});
+
+test("a channel's chat rules ask a viewer once per version, and the settings menu shows them again", async ({
+  browser,
+}) => {
+  const run = unique();
+  const streamerName = `rules_${run}`;
+  const channel = streamerName.toLowerCase();
+  const broadcast = `${channel}.hang`;
+  const streamer = await open(browser);
+  await signUpStreamer(streamer, streamerName);
+  const setRules = async (rules: string) => {
+    const saved = await streamer.request.put(`${control.webUrl}/api/channels/${channel}/info`, {
+      data: { rules },
+    });
+    expect(saved.status()).toBe(200);
+  };
+  await setRules("Be kind.\nNo spoilers.");
+
+  const viewer = await join(browser, broadcast, `viewer_${run}`);
+  const box = viewer.getByLabel("Message", { exact: true });
+  const card = viewer.getByRole("dialog", { name: "Chat rules" });
+  await expect(box).toHaveAttribute("placeholder", "Send a message");
+  await expect(card).toHaveCount(0);
+
+  // The first focus shows the rules; the card may need a moment to read them.
+  await expect(async () => {
+    await box.blur();
+    await box.focus();
+    await expect(card).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(card).toContainText("Be kind.");
+  await expect(card).toContainText("No spoilers.");
+  await card.getByRole("button", { name: "Got it" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(box).toBeFocused();
+
+  // Agreeing is remembered: the box takes focus again, and a reload, without the card.
+  await box.blur();
+  await box.focus();
+  await type(viewer, "agreed");
+  await expect(viewer.getByRole("listitem")).toHaveCount(1);
+  await viewer.reload();
+  await expect(viewer.getByRole("status")).toHaveText(`joined chat:${broadcast} as viewer_${run}`);
+  await viewer.getByRole("button", { name: "Chat settings" }).click();
+  await expect(viewer.getByRole("button", { name: "Chat rules" })).toBeVisible();
+  await viewer.keyboard.press("Escape");
+  await box.focus();
+  await expect(card).toHaveCount(0);
+
+  // The settings menu shows them again, and closing it gives the focus back to the menu's button.
+  await viewer.getByRole("button", { name: "Chat settings" }).click();
+  await viewer.getByRole("button", { name: "Chat rules" }).click();
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("No spoilers.");
+  await card.getByRole("button", { name: "Got it" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(viewer.getByRole("button", { name: "Chat settings" })).toBeFocused();
+
+  // Edited rules ask again. Escape closes the card without agreeing, and does not bring it
+  // straight back when the box gets its focus back.
+  await setRules("Be kind. No spoilers. No links.");
+  await viewer.reload();
+  await expect(viewer.getByRole("status")).toHaveText(`joined chat:${broadcast} as viewer_${run}`);
+  await expect(async () => {
+    await box.blur();
+    await box.focus();
+    await expect(card).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(card).toContainText("No links.");
+  await viewer.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(box).toBeFocused();
+  await expect(card).toHaveCount(0);
+  // The next page asks again, as nothing was agreed.
+  await viewer.reload();
+  await expect(viewer.getByRole("status")).toHaveText(`joined chat:${broadcast} as viewer_${run}`);
+  await expect(async () => {
+    await box.blur();
+    await box.focus();
+    await expect(card).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await card.getByRole("button", { name: "Got it" }).click();
+
+  // A channel with no rules behaves as before: no card, no menu row. So does one whose rules
+  // were taken away.
+  await setRules("");
+  await viewer.reload();
+  await expect(viewer.getByRole("status")).toHaveText(`joined chat:${broadcast} as viewer_${run}`);
+  await viewer.getByRole("button", { name: "Chat settings" }).click();
+  await expect(viewer.getByRole("heading", { name: "Hidden users" })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Chat rules" })).toHaveCount(0);
+  await viewer.keyboard.press("Escape");
+  await box.focus();
+  await expect(card).toHaveCount(0);
+  const other = await join(browser, `norules_${run}.hang`, `plain_${run}`);
+  await other.getByLabel("Message", { exact: true }).focus();
+  await expect(other.getByRole("dialog")).toHaveCount(0);
 });
