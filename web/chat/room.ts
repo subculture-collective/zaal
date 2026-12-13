@@ -156,6 +156,9 @@ export class ChatRoom {
   readonly #seen = new RecentIds(SEEN_KEPT);
   // Remembered, as a deletion can arrive before the history that still holds the message.
   readonly #deleted = new RecentIds(DELETED_KEPT);
+  // When each timed-out or banned user's earlier messages were cleared, in the service's time:
+  // their messages from before then go, even ones still on their way.
+  readonly #cleared = new Map<string, number>();
   // The sender's own messages that wait for a moderator, shown at once and marked.
   readonly #pending = new Set<string>();
   #ordinal = 0;
@@ -348,8 +351,11 @@ export class ChatRoom {
     }
   }
 
-  /** Applies a moderator's action that changes what this viewer can send. */
+  /** Applies a moderator's action: clears a user's messages, or changes what this viewer can send. */
   #moderated(event: ModeratorEvent): void {
+    if ((event.type === "timeout" || event.type === "ban") && event.user_id && event.at_ms) {
+      this.#clear(event.user_id, event.at_ms);
+    }
     const room = { ...this.#state.room };
     if (event.type === "slow") {
       room.slowSeconds = event.slow_seconds ?? 0;
@@ -377,6 +383,7 @@ export class ChatRoom {
   /** Takes a message once, whether it came live or from history. */
   #receive(message: Message): void {
     if (this.#seen.has(message.id) || this.#deleted.has(message.id)) return;
+    if (this.#isCleared(message)) return;
     if (message.pending) {
       if (!this.#pending.has(message.id)) this.#show(message);
       this.#pending.add(message.id);
@@ -397,16 +404,45 @@ export class ChatRoom {
     this.#pending.delete(id);
     const line = this.#state.lines.find((other) => other.id === id);
     if (placeholder && line && !line.pending) {
-      const { moderator } = this.#state.room;
-      const gone: ChatLine = moderator
-        ? { ...line, deleted: true }
-        : { ...line, deleted: true, text: "", reply: undefined };
+      const gone = this.#placeholder(line);
       this.#set({ lines: this.#state.lines.map((other) => (other === line ? gone : other)) });
     } else {
       this.#drop(id);
     }
     const lines = unquote(this.#state.lines, this.#deleted);
     if (lines !== this.#state.lines) this.#set({ lines });
+  }
+
+  /**
+   * Removes the messages a user sent up to `atMs`, in the service's time, as a deletion does:
+   * the ones on screen stay as placeholders, and later arrivals from before then are dropped.
+   */
+  #clear(userId: string, atMs: number): void {
+    this.#cleared.set(userId, Math.max(atMs, this.#cleared.get(userId) ?? 0));
+    let changed = false;
+    const lines: ChatLine[] = [];
+    for (const line of this.#state.lines) {
+      if (line.userId !== userId || line.receivedAtMs > atMs || line.deleted) {
+        lines.push(line);
+        continue;
+      }
+      changed = true;
+      this.#deleted.add(line.id);
+      this.#pending.delete(line.id);
+      if (!line.pending) lines.push(this.#placeholder(line));
+    }
+    if (changed) this.#set({ lines: unquote(lines, this.#deleted) });
+  }
+
+  #isCleared(message: Message): boolean {
+    return message.received_at_ms <= (this.#cleared.get(message.user_id) ?? 0);
+  }
+
+  /** A deleted line as this viewer sees it: moderators keep its text, to see what was deleted. */
+  #placeholder(line: ChatLine): ChatLine {
+    return this.#state.room.moderator
+      ? { ...line, deleted: true }
+      : { ...line, deleted: true, text: "", reply: undefined };
   }
 
   #drop(id: string): void {

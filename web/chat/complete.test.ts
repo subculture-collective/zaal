@@ -56,7 +56,21 @@ test("nothing is asked inside a word", () => {
 test("chatters come latest first, once each, without the viewer", () => {
   const lines = ["ann", "bob", "Ann", "me", "cy", "bob"].map((user) => ({ user }));
   assert.deepEqual(recentChatters(lines, "ME"), ["bob", "cy", "Ann"]);
-  assert.deepEqual(recentChatters(lines, null, 2), ["bob", "cy"]);
+  assert.deepEqual(recentChatters(lines, null, [], 2), ["bob", "cy"]);
+});
+
+test("users the viewer hid are not suggested, by account or by name", () => {
+  const lines = [
+    { user: "ann", userId: "a" },
+    { user: "bob", userId: "b" },
+    { user: "Cy", userId: "c" },
+    { user: "bobby", userId: "b" },
+  ];
+  const hidden = [
+    { id: "b", name: "bob" },
+    { id: "gone", name: "cy" },
+  ];
+  assert.deepEqual(recentChatters(lines, null, hidden), ["ann"]);
 });
 
 test("names match by prefix in any letter case, keeping the order given", () => {
