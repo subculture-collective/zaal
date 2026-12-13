@@ -140,7 +140,7 @@ export const stageEngine: EngineFactory = (container, options, emit) => {
     },
     setRung() {},
     setPlaybackRate() {},
-    // LiveKit carries no capture time, so chat shows messages as they arrive here.
+    // LiveKit carries no capture time.
     wallClock: () => undefined,
     close() {
       closed = true;
