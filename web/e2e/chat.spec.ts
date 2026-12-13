@@ -284,13 +284,16 @@ test("the send box says why a message cannot go out, and keeps it", async ({ bro
   await rpcAs(moderator, "chat:timeout", { channel, user_id: user, seconds: 120 });
   await expect(blocked(alice)).toHaveText(/^You are timed out for another (2m|1m \d+s)\.$/);
   await expect(send(alice)).toBeDisabled();
+  // What she said before it leaves the log, her own screen too.
+  await expect(alice.getByRole("listitem")).toHaveText([/: message deleted$/]);
   await rpcAs(moderator, "chat:ban", { channel, user_id: user });
   await expect(blocked(alice)).toHaveText("You are banned from this channel.");
   await expect(alice.getByLabel("Message", { exact: true })).toBeDisabled();
   await rpcAs(moderator, "chat:unban", { channel, user_id: user });
   await expect(blocked(alice)).toHaveCount(0);
   await type(alice, "back");
-  await expect(alice.getByRole("listitem")).toHaveText([/: first$/, /: back$/]);
+  // Lifting them does not bring her earlier message back.
+  await expect(alice.getByRole("listitem")).toHaveText([/: message deleted$/, /: back$/]);
 
   for (const page of [alice, moderator]) await page.context().close();
 });
@@ -691,6 +694,9 @@ test("moderators delete, time out and ban from the chat column, and viewers have
   await expect(card.getByRole("status")).toHaveText(`Timed out ${alice} for 10 minutes.`);
   await expect(card).toContainText("Timed out until");
   await expect(pageAlice.locator(".chat-blocked")).toHaveText(/^You are timed out for another/);
+  // Her earlier message leaves the log: struck through for moderators, a placeholder for others.
+  await expect(pageMod.locator("li.chat-row").first()).toContainText("hello (deleted)");
+  await expect(pageBob.locator("li.chat-row").first()).toContainText(`${alice}: message deleted`);
   await card.getByRole("button", { name: "Lift time-out" }).click();
   await expect(card.getByRole("button", { name: "Lift time-out" })).toHaveCount(0);
   await expect(pageAlice.locator(".chat-blocked")).toHaveCount(0);
