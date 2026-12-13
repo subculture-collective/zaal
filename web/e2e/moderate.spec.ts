@@ -506,7 +506,10 @@ test("emote-only chat lets only emotes and emoji through, set from the menu or a
 
   await mod.getByRole("button", { name: "Chat settings" }).click();
   const menu = mod.getByRole("dialog", { name: "Chat settings" });
-  await menu.getByLabel("Emote-only chat").check();
+  // The box shows the channel's value, so it turns on when the change comes back.
+  const emoteOnly = menu.getByLabel("Emote-only chat");
+  await emoteOnly.click();
+  await expect(emoteOnly).toBeChecked();
   await expect(rules).toHaveText(["Emote-only chat: send only emotes and emoji."]);
   await expect(mod.locator(".chat-rule")).toHaveText([
     "Emote-only chat is on; moderators skip it.",
