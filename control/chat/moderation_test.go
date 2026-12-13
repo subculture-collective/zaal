@@ -95,6 +95,8 @@ func TestModeration(t *testing.T) {
 	t.Run("time-out", func(t *testing.T) {
 		alice, bob, mod := room(t, "chat:timeout")
 		elsewhere := join(ctx, t, s.gateways[0], viewer("alice"), "chat:timeout.elsewhere")
+		said := alice.send(ctx, t, "something rude")
+		kept := bob.send(ctx, t, "bob stays")
 		var done chat.Event
 		start := time.Now()
 		mod.rpc(ctx, t, "chat:timeout", map[string]any{"user_id": alice.id, "seconds": 2}, &done)
@@ -109,16 +111,25 @@ func TestModeration(t *testing.T) {
 		if got := bob.history(ctx, t).Room; got.TimeoutMS != 0 {
 			t.Fatalf("room of another user = %+v, want no time-out", got)
 		}
-		bob.send(ctx, t, "others still talk")
+		// Her earlier messages leave history, and are listed as deleted for screens that show them.
+		history := bob.history(ctx, t)
+		if !reflect.DeepEqual(history.Messages, []chat.Message{kept}) || !slices.Equal(history.Deleted, []string{said.ID}) {
+			t.Fatalf("history after the time-out = %+v, deleted %v; want only %+v, and %s deleted", history.Messages, history.Deleted, kept, said.ID)
+		}
+		others := bob.send(ctx, t, "others still talk")
 		elsewhere.send(ctx, t, "and alice talks elsewhere")
 		time.Sleep(time.Until(time.UnixMilli(done.UntilMS)) + 100*time.Millisecond)
-		alice.send(ctx, t, "back again")
+		back := alice.send(ctx, t, "back again")
+		// What she says after it stays, and ending the time-out does not bring the rest back.
+		if got := mod.history(ctx, t).Messages; !reflect.DeepEqual(got, []chat.Message{kept, others, back}) {
+			t.Fatalf("history after the time-out ended = %+v, want %+v, %+v and %+v", got, kept, others, back)
+		}
 	})
 
 	t.Run("ban", func(t *testing.T) {
 		alice, bob, mod := room(t, "chat:ban")
 		bob.refused(ctx, t, "chat:ban", map[string]any{"user_id": alice.id}, 403, "only moderators")
-		alice.send(ctx, t, "still here")
+		said := alice.send(ctx, t, "still here")
 
 		mod.rpc(ctx, t, "chat:ban", map[string]any{"user_id": alice.id}, nil)
 		if got := bob.nextEvent(ctx, t); got.Type != "ban" || got.UserID != alice.id {
@@ -127,6 +138,15 @@ func TestModeration(t *testing.T) {
 		alice.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 423, "you are banned from this channel")
 		if got := alice.history(ctx, t).Room; !got.Banned || got.UserID != alice.id {
 			t.Fatalf("room of the banned user = %+v", got)
+		}
+		if got := bob.history(ctx, t); len(got.Messages) != 0 || !slices.Equal(got.Deleted, []string{said.ID}) {
+			t.Fatalf("history after the ban = %+v, deleted %v; want none, and %s deleted", got.Messages, got.Deleted, said.ID)
+		}
+		// Moderators still read it in her history.
+		var theirs chat.UserHistory
+		mod.rpc(ctx, t, "chat:user", map[string]any{"user_id": alice.id}, &theirs)
+		if !slices.ContainsFunc(theirs.Messages, func(m chat.Message) bool { return m.ID == said.ID }) {
+			t.Fatalf("her history = %+v, want %s in it", theirs.Messages, said.ID)
 		}
 		// The ban is on the account, on any connection and after a restart.
 		again := join(ctx, t, s.gateways[1], viewer("alice"), "chat:ban")

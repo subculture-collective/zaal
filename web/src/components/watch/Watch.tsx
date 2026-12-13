@@ -488,7 +488,7 @@ function ReplayChat({
   const emotes = useEmotes(config.channel);
   const [lookup, setLookup] = useState<Lookup | undefined>();
   const [viewer, setViewer] = useState<string | null>(null);
-  const card = useCard(lookup, viewer);
+  const card = useCard(lookup, viewer, undefined, emotes);
   useEffect(() => {
     void viewerName().then(setViewer);
   }, []);

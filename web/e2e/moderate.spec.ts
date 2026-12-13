@@ -104,6 +104,15 @@ test("moderators act from the console, and admins read the audit log", async ({ 
   await mod.getByLabel("Time-out length").selectOption("1 minute");
   await mod.getByRole("button", { name: "Time out" }).click();
   await expect(actions.first()).toHaveText(new RegExp(`${modName} timed out ${aliceName} until`));
+  // Her earlier messages leave every screen: placeholders for viewers, gone from the console. Her
+  // own history keeps them.
+  await expect(bob.getByRole("listitem")).toHaveText([
+    new RegExp(`${aliceName}: message deleted$`),
+    new RegExp(`${bobName}: bob here$`),
+    new RegExp(`${aliceName}: message deleted$`),
+  ]);
+  await expect(messages).toHaveText([new RegExp(`${bobName}: bob here`)]);
+  await expect(theirs).toHaveText([new RegExp(`${channel}: hello`)]);
   // The send box stops the viewer at once and says why.
   await expect(alice.locator("#blocked")).toHaveText(/^You are timed out for another/);
   await expect(alice.getByRole("button", { name: "Send" })).toBeDisabled();
