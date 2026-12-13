@@ -10,6 +10,7 @@ import {
   type Message,
   restriction,
   TIMEOUT_PRESETS,
+  withoutUser,
 } from "./moderation.ts";
 
 const message = (id: string, at: number): Message => ({
@@ -29,6 +30,13 @@ test("messages sit in server receive order, whatever order they arrive in", () =
     shown = addMessage(shown, m);
   }
   assert.deepEqual(ids(shown), ["a", "b", "c"]);
+});
+
+test("a timed-out or banned user's messages up to the action leave the list", () => {
+  const theirs = (id: string, at: number) => ({ ...message(id, at), user_id: "u-x" });
+  const shown = [theirs("a", 10), message("b", 20), theirs("c", 30), theirs("d", 40)];
+  assert.deepEqual(ids(withoutUser(shown, "u-x", 30)), ["b", "d"]);
+  assert.equal(withoutUser(shown, "u-nobody", 30), shown);
 });
 
 test("a message already shown is not added again", () => {

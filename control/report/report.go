@@ -1,5 +1,5 @@
-// Package report takes viewers' reports of a channel, a past broadcast or a clip and
-// shows the open ones to moderators. See control/README.md.
+// Package report takes viewers' reports of a channel, a past broadcast, a clip, a chat
+// message or a chatter and shows the open ones to moderators. See control/README.md.
 package report
 
 import (
@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -37,6 +38,10 @@ const (
 	TargetChannel   = "channel"
 	TargetBroadcast = "broadcast"
 	TargetClip      = "clip"
+	// TargetChatMessage is "<channel>/<message id>", TargetChatUser
+	// "<channel>/<account id>"; both carry what the reporter saw (ChatEvidence).
+	TargetChatMessage = "chat_message"
+	TargetChatUser    = "chat_user"
 
 	// HideThreshold is how many viewers must have an open report of a clip for
 	// it to be hidden until moderators have reviewed it.
@@ -46,6 +51,9 @@ const (
 	// reports the list shows.
 	MaxNote   = 500
 	ListLimit = 200
+
+	// MaxChatText is the longest chat message the chat service takes, in characters.
+	MaxChatText = 500
 )
 
 // Reasons is what a report may give as its reason, in the order the page lists them.
@@ -55,6 +63,7 @@ var (
 	channelPattern   = regexp.MustCompile(`^[a-z0-9_]{3,25}$`)
 	recordingPattern = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}(\.[0-9]{1,9})?Z$`)
 	clipPattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{12}$`)
+	messagePattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 //go:embed migrations/*.sql
@@ -143,11 +152,40 @@ type request struct {
 	TargetID   string `json:"target_id"`
 	Reason     string `json:"reason"`
 	Note       string `json:"note"`
+	// Chat is what the reporter saw, for a chat message: the sender's account, the text and the
+	// time the chat service received it, in Unix milliseconds. The chat service is a separate
+	// program, so controld cannot look the message up; it keeps what it is told.
+	Chat *chatRequest `json:"chat"`
+}
+
+type chatRequest struct {
+	UserID   string `json:"user_id"`
+	Text     string `json:"text"`
+	SentAtMs int64  `json:"sent_at_ms"`
+}
+
+// ChatEvidence is what a report of a chat message or a chatter keeps. The sender's name is read
+// from their account, not taken from the request.
+type ChatEvidence struct {
+	Channel string `json:"channel"`
+	UserID  string `json:"user_id"`
+	User    string `json:"user"`
+	// Text and SentAt are set for a message only.
+	Text   string     `json:"text,omitempty"`
+	SentAt *time.Time `json:"sent_at,omitempty"`
 }
 
 // checkTarget decides whether the request names a thing that can be reported,
-// and returns its id as stored.
-func (h *Handler) checkTarget(ctx context.Context, req request) (string, error) {
+// and returns its id as stored, with what a chat report keeps.
+func (h *Handler) checkTarget(ctx context.Context, req request, reporter *auth.User) (string, *ChatEvidence, error) {
+	if req.TargetType == TargetChatMessage || req.TargetType == TargetChatUser {
+		return h.checkChat(ctx, req, reporter)
+	}
+	id, err := h.checkPlainTarget(ctx, req)
+	return id, nil, err
+}
+
+func (h *Handler) checkPlainTarget(ctx context.Context, req request) (string, error) {
 	switch req.TargetType {
 	case TargetChannel:
 		name := strings.ToLower(req.TargetID)
@@ -186,7 +224,45 @@ func (h *Handler) checkTarget(ctx context.Context, req request) (string, error) 
 		}
 		return req.TargetID, nil
 	}
-	return "", &httpError{http.StatusBadRequest, "target_type: need channel, broadcast or clip"}
+	return "", &httpError{http.StatusBadRequest, "target_type: need channel, broadcast, clip, chat_message or chat_user"}
+}
+
+// checkChat reads a report of a chat message or of a chatter.
+func (h *Handler) checkChat(ctx context.Context, req request, reporter *auth.User) (string, *ChatEvidence, error) {
+	channel, rest, ok := strings.Cut(req.TargetID, "/")
+	if !ok || !session.ValidBroadcast(channel) {
+		return "", nil, &httpError{http.StatusBadRequest, "target_id: need a channel and an id, such as alice.hang/<id>"}
+	}
+	evidence := &ChatEvidence{Channel: channel}
+	if req.TargetType == TargetChatUser {
+		evidence.UserID = rest
+	} else {
+		if !messagePattern.MatchString(rest) {
+			return "", nil, &httpError{http.StatusBadRequest, "target_id: need a channel and a message id, such as alice.hang/<id>"}
+		}
+		c := req.Chat
+		if c == nil || c.Text == "" || utf8.RuneCountInString(c.Text) > MaxChatText || c.SentAtMs <= 0 {
+			return "", nil, &httpError{http.StatusBadRequest, fmt.Sprintf("chat: need user_id, text (1 to %d characters) and sent_at_ms", MaxChatText)}
+		}
+		evidence.UserID, evidence.Text = c.UserID, c.Text
+		sent := time.UnixMilli(c.SentAtMs).UTC()
+		evidence.SentAt = &sent
+	}
+	if _, err := uuid.Parse(evidence.UserID); err != nil {
+		return "", nil, &httpError{http.StatusBadRequest, "need the sender's account id"}
+	}
+	evidence.UserID = strings.ToLower(evidence.UserID)
+	if evidence.UserID == reporter.ID {
+		return "", nil, &httpError{http.StatusBadRequest, "you cannot report yourself"}
+	}
+	err := h.db.QueryRow(ctx, "SELECT name FROM users WHERE id = $1", evidence.UserID).Scan(&evidence.User)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, &httpError{http.StatusNotFound, "no such user"}
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return channel + "/" + rest, evidence, nil
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -217,7 +293,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, &httpError{http.StatusBadRequest, fmt.Sprintf("note: at most %d characters", MaxNote)})
 		return
 	}
-	target, err := h.checkTarget(r.Context(), req)
+	target, chat, err := h.checkTarget(r.Context(), req, u)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -229,9 +305,9 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	// A repeat of a report still open is accepted and dropped. The answer is
 	// the same either way: it never says what became of a report.
 	_, err = h.db.Exec(r.Context(),
-		`INSERT INTO reports (reporter_id, target_type, target_id, reason, note) VALUES ($1, $2, $3, $4, $5)
+		`INSERT INTO reports (reporter_id, target_type, target_id, reason, note, chat) VALUES ($1, $2, $3, $4, $5, $6)
 		 ON CONFLICT (reporter_id, target_type, target_id) WHERE status = 'open' DO NOTHING`,
-		u.ID, req.TargetType, target, req.Reason, req.Note)
+		u.ID, req.TargetType, target, req.Reason, req.Note, chat)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -260,6 +336,8 @@ type Report struct {
 	Reason     string    `json:"reason"`
 	Note       string    `json:"note"`
 	CreatedAt  time.Time `json:"created_at"`
+	// Chat is what a report of a chat message or a chatter kept; absent for other reports.
+	Chat *ChatEvidence `json:"chat,omitempty"`
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -276,7 +354,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.db.Query(r.Context(),
-		`SELECT r.id, u.name, r.target_type, r.target_id, r.reason, r.note, r.created_at
+		`SELECT r.id, u.name, r.target_type, r.target_id, r.reason, r.note, r.created_at, r.chat
 		 FROM reports r JOIN users u ON u.id = r.reporter_id
 		 WHERE r.status = 'open' ORDER BY r.created_at DESC, r.id DESC LIMIT $1`, ListLimit)
 	if err != nil {

@@ -151,8 +151,14 @@ func (s *Service) delete(ctx context.Context, stream string, args moderation, do
 			copies = nil // Another channel's message, or none.
 		}
 	}
+	var carded []uint64
 	if msg != nil {
 		done.UserID, done.User = msg.UserID, msg.User
+		if subject, ok := cardSubjectFor(stream, msg.User, msg.UserID); ok {
+			if carded, _, err = find(ctx, s.cards, subject, args.ID); err != nil {
+				return err
+			}
+		}
 	}
 	data, err := json.Marshal(done.Event)
 	if err != nil {
@@ -167,7 +173,8 @@ func (s *Service) delete(ctx context.Context, stream string, args moderation, do
 	if err := s.publish(stream, &done.Event); err != nil {
 		return err
 	}
-	return errors.Join(erase(ctx, s.history, logged), erase(ctx, s.users, copies), s.eraseReplay(ctx, stream, args.ID))
+	return errors.Join(erase(ctx, s.history, logged), erase(ctx, s.users, copies), erase(ctx, s.cards, carded),
+		s.eraseReplay(ctx, stream, args.ID))
 }
 
 // eraseReplay removes a message from the replay log.
@@ -249,8 +256,30 @@ func (s *Service) restrict(ctx context.Context, stream string, by caller, args m
 	if err != nil {
 		return fmt.Errorf("%s: %w", event.Type, err)
 	}
+	if event.Type != "unban" {
+		if err := s.clearUser(ctx, stream, event); err != nil {
+			return err
+		}
+	}
 	done.User = s.userName(ctx, args.UserID)
 	return s.publish(stream, event)
+}
+
+// clearUser takes the messages a timed-out or banned user sent before the
+// action off screens. It records the action with the channel's deletions, so
+// that history leaves those messages out, and takes them out of the next
+// batch; clients remove the ones they show when the action arrives. The logs
+// keep them, so moderators can still read them in the user's history.
+func (s *Service) clearUser(ctx context.Context, stream string, event *Event) error {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	if _, err := s.js.Publish(ctx, deletedSubject+stream, data); err != nil {
+		return fmt.Errorf("record %s: %w", event.Type, err)
+	}
+	s.batches.removeUser(stream, event.UserID, event.AtMS)
+	return nil
 }
 
 // setSlowMode makes everyone but moderators wait between messages in a channel.

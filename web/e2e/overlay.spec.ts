@@ -79,6 +79,17 @@ test("the overlay shows a stream's chat as a transparent guest and drops deleted
   // A deleted message goes at once.
   await rpcAs(moderator, "chat:delete", { channel: stream, id: first.id });
   await expect(rows).toHaveText([/mod_\w+: hi/]);
+
+  // A time-out takes away everything the user said before it, now and after a reload.
+  const carol = await signedIn(browser, `carol_${run}`);
+  await rpcAs(carol, "chat:send", { channel: stream, text: "spam one" });
+  await rpcAs(carol, "chat:send", { channel: stream, text: "spam two" });
+  await expect(rows).toHaveText([/mod_\w+: hi/, /carol_\w+: spam one$/, /carol_\w+: spam two$/]);
+  const carolId = await carol.evaluate(async () => (await (await fetch("/api/me")).json()).id);
+  await rpcAs(moderator, "chat:timeout", { channel: stream, user_id: carolId, seconds: 60 });
+  await expect(rows).toHaveText([/mod_\w+: hi/]);
+  await overlay.reload();
+  await expect(rows).toHaveText([/mod_\w+: hi/]);
 });
 
 test("the overlay keeps the messages that fit, and fades them", async ({ browser, page }) => {

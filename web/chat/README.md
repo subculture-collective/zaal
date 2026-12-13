@@ -36,6 +36,21 @@ each with a button that shows them again. A reply names the user it quotes, not 
 so replies are matched by that name. A hidden user's messages are still in the room's state, so
 showing them again brings back what was said meanwhile.
 
+## Reporting a message or a user
+
+A row has a flag button, "Report what X said", and the user's card has Report user and, beside
+each listed message, a flag button that reports it. All of them open a modal dialog
+([ChatReport.tsx](../src/components/ChatReport.tsx)) with the form and the reasons of every other
+report ([ReportForm.tsx](../src/components/watch/ReportForm.tsx)), and the dialog quotes the
+message. A guest is asked to sign in instead. Your own rows and card have no report buttons, and
+controld refuses a report of yourself.
+
+The report carries what the viewer saw, because chat expires after 24 hours: the message's ID,
+text and the time the chat service received it, and the sender's account ([report.ts](report.ts)).
+The panel holds the dialog, as it holds the card. The recording's chat replay offers the same
+buttons. The API and what moderators see are in
+[control/README.md](../../control/README.md#chat-reports).
+
 ## Moderating from the chat column
 
 A moderator or admin (`room.moderator` in `chat:history`'s reply) gets a delete button on each
@@ -114,8 +129,9 @@ sees the section only with a moderator or admin role.
 A whole word that is the code of one of the channel's
 [emotes](../../control/README.md#emotes), in the same letter case, shows as its image at
 text height, with the code as alternative text and tooltip: `Kappa!` does, `Kappa123`
-does not. The page reads the list of the channel it opens ([emotes.ts](emotes.ts)), so
-emotes uploaded later show after a reload. An image that does not load shows as its code,
+does not. The page reads the list of the channel it opens ([emotes.ts](emotes.ts)), and
+again every minute, so an emote added or removed mid-stream shows within a minute without a
+reload; an unchanged list costs a 304. An image that does not load shows as its code,
 and a viewer who asks for reduced motion sees the first frame of an animated one
 ([ChatEmote.tsx](../src/components/ChatEmote.tsx)).
 
@@ -254,7 +270,10 @@ The panel mounts only the rows in view and 300 px either side of them
 ([virtual.ts](virtual.ts), [ChatLog.tsx](../src/components/ChatLog.tsx)), so a long
 channel stays a few dozen rows of DOM. A row counts as one line high until it has
 been mounted and measured, and is measured again when it changes size. The room
-keeps the newest 5,000 lines.
+keeps the newest 5,000 lines. To show each message once and keep deleted ones away, it also
+remembers the ids of the newest 1,000 messages it showed and 2,000 it saw deleted
+([ids.ts](ids.ts)), so an overlay left open for days does not grow; history after a reconnect
+sends only the latest 50 messages and 500 deletions again.
 
 The log follows the newest message. Scrolling up pauses it: the rows on screen stay
 where they are while messages arrive, are deleted or change height around them, and
@@ -265,6 +284,13 @@ view and still loaded.
 
 [chatlog.spec.ts](../e2e/chatlog.spec.ts) feeds a page 5,000 lines of history and
 then 50 messages a second for 30 s, from a stand-in for the gateway.
+
+After a reconnect, history gives the channel's latest 50 messages, and those the viewer
+already has are not shown again. When history is full and starts after the newest
+message the viewer saw, messages were missed, and a line saying "Some messages were
+missed" marks the place, before the first message from history ([gaps.ts](gaps.ts)).
+Messages deleted or cleared meanwhile count towards full, so a channel where many were
+deleted can show the line when nothing was missed. The overlay leaves the line out.
 
 ## Overlay for OBS
 

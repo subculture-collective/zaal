@@ -76,6 +76,22 @@ func TestCard(t *testing.T) {
 		}
 	}
 	guest.refused(ctx, t, "chat:card", map[string]any{"channel": "chat:bad channel", "user_id": "user-alice"}, 400, "invalid channel")
+	for _, name := range []string{"*", ">", "alice.x", "al ice"} {
+		if got := guest.card(ctx, t, map[string]any{"name": name}); got.UserID != "" || len(got.Messages) != 0 {
+			t.Fatalf("card of the name %q = %+v, want it empty", name, got)
+		}
+	}
+
+	// A busy channel elsewhere does not push alice's messages out of reach here.
+	for i := range 5 { // 5,000 messages, within each sender's burst
+		busy := join(ctx, t, s.gateways[i%2], viewer(fmt.Sprintf("busy%d", i)), "chat:card.busy")
+		for j := range 1000 {
+			busy.send(ctx, t, fmt.Sprintf("busy %d", j))
+		}
+	}
+	if got := guest.card(ctx, t, map[string]any{"user_id": "user-alice"}); len(got.Messages) != chat.CardSize || got.Messages[0].ID != want[0].ID {
+		t.Fatalf("card after a busy channel = %d messages, the first %+v; want %d, the first %q", len(got.Messages), got.Messages, chat.CardSize, want[0].Text)
+	}
 	// The moderator call stays moderators'.
 	guest.refused(ctx, t, "chat:user", map[string]any{"user_id": "user-alice"}, 403, "only moderators")
 }

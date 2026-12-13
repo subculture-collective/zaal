@@ -251,6 +251,16 @@ func TestStreamerUploadsListsAndDeletesEmotes(t *testing.T) {
 	if got := et.list("alice_1"); len(got) != 1 || got[0] != made {
 		t.Fatalf("list = %+v", got)
 	}
+	// An unchanged list answers 304 to a chat that asks again; a changed one has a new tag.
+	listed := et.do("GET", "/api/channels/alice_1/emotes", "", nil)
+	tag := listed.Header().Get("ETag")
+	again := httptest.NewRequest("GET", "/api/channels/alice_1/emotes", nil)
+	again.Header.Set("If-None-Match", tag)
+	w = httptest.NewRecorder()
+	et.mux.ServeHTTP(w, again)
+	if tag == "" || w.Code != http.StatusNotModified || w.Body.Len() != 0 {
+		t.Fatalf("list asked again with %q: %d %q", tag, w.Code, w.Body)
+	}
 
 	// Anyone can fetch the image, with the type found at upload and a long cache.
 	w = et.do("GET", made.URL, "", nil)
@@ -278,6 +288,9 @@ func TestStreamerUploadsListsAndDeletesEmotes(t *testing.T) {
 	}
 	if len(et.store.objects) != 0 || len(et.list("alice_1")) != 0 {
 		t.Errorf("left %d objects", len(et.store.objects))
+	}
+	if got := et.do("GET", "/api/channels/alice_1/emotes", "", nil).Header().Get("ETag"); got == tag {
+		t.Errorf("the list kept its tag %s after a change", tag)
 	}
 	if w := et.do("GET", made.URL, "", nil); w.Code != http.StatusNotFound {
 		t.Errorf("deleted image: %d", w.Code)

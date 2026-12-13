@@ -92,6 +92,15 @@ export function addMessage(shown: Message[], message: Message): Message[] {
   return next.length > MAX_SHOWN ? next.slice(next.length - MAX_SHOWN) : next;
 }
 
+/**
+ * The channel's messages without those a user sent up to `atMs`, as when they are timed out or
+ * banned. The list stays as it is if none go.
+ */
+export function withoutUser(shown: Message[], userId: string, atMs: number): Message[] {
+  const kept = shown.filter((m) => m.user_id !== userId || m.received_at_ms > atMs);
+  return kept.length === shown.length ? shown : kept;
+}
+
 /** The time-out lengths the chat column offers besides a custom one. */
 export const TIMEOUT_PRESETS = [
   { seconds: 60, label: "1 minute" },

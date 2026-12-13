@@ -7,7 +7,9 @@ import { guestSession, openSession } from "../src/chat-session.ts";
 import type { ChatConfig } from "../src/config.ts";
 import { type Action, type Held, QUEUE_POLL_MS, type UserHistory } from "../src/moderation.ts";
 import { type Card, type CardTarget, lookupCard } from "./card.ts";
+import { GAP_TEXT, missedSome } from "./gaps.ts";
 import type { Identity } from "./identity.ts";
+import { DELETED_KEPT, RecentIds, SEEN_KEPT } from "./ids.ts";
 import { type Reply, unquote } from "./replies.ts";
 
 interface Message extends Identity {
@@ -36,6 +38,11 @@ export interface ChatLine extends Identity {
   pending: boolean;
   /** The message this one answers. */
   reply?: Reply;
+  /**
+   * Not a message: it marks where a reconnect missed messages, and `text` says so. It has no
+   * sender, and sits just before the first message history gave after the reconnect.
+   */
+  gap?: boolean;
   /**
    * A moderator deleted it while it was on screen. Moderators keep its text, to see what was
    * deleted; for everyone else it is empty.
@@ -182,12 +189,20 @@ export class ChatRoom {
   // This viewer's account, to tell which live time-outs and bans are theirs.
   #userId = "";
   readonly #listeners = new Set<() => void>();
-  readonly #seen = new Set<string>();
+  // Each keeps only the newest ids (see ids.ts), as an overlay can stay open for days.
+  readonly #seen = new RecentIds(SEEN_KEPT);
   // Remembered, as a deletion can arrive before the history that still holds the message.
-  readonly #deleted = new Set<string>();
+  readonly #deleted = new RecentIds(DELETED_KEPT);
+  // When each timed-out or banned user's earlier messages were cleared, in the service's time:
+  // their messages from before then go, even ones still on their way.
+  readonly #cleared = new Map<string, number>();
   // The sender's own messages that wait for a moderator, shown at once and marked.
   readonly #pending = new Set<string>();
   #ordinal = 0;
+  #gaps = 0;
+  // When the newest message on screen was received as the connection dropped, so that the
+  // history read after a reconnect can tell whether it reaches back that far.
+  #lastSeenMs = 0;
   #client: Centrifuge | undefined;
   #sub: Subscription | undefined;
   // Reads the review queue again, as viewers are not told a message was held.
@@ -233,7 +248,11 @@ export class ChatRoom {
     client.on("disconnected", (event) => this.#set({ status: `disconnected: ${event.reason}` }));
     client.on("error", report("connection error"));
     sub.on("error", report("channel error"));
-    sub.on("subscribing", () => this.#set({ status: "connecting" }));
+    sub.on("subscribing", () => {
+      this.#lastSeenMs =
+        this.#state.lines.findLast((line) => !line.pending && !line.gap)?.receivedAtMs ?? 0;
+      this.#set({ status: "connecting" });
+    });
     // A publication is a batch of messages or a moderator's action. A busy channel's batches
     // are samples; `dropped` counts what they left out.
     sub.on("publication", ({ data }) => {
@@ -254,8 +273,14 @@ export class ChatRoom {
     sub.on("subscribed", async () => {
       try {
         const { data } = await client.rpc("chat:history", { channel });
-        for (const id of data.deleted as string[]) this.#remove(id);
-        for (const message of data.messages as Message[]) this.#receive(message);
+        const messages = data.messages as Message[];
+        const deleted = data.deleted as string[];
+        const oldest = messages[0]?.received_at_ms;
+        if (missedSome(this.#lastSeenMs, oldest, messages.length + deleted.length)) {
+          this.#showGap(oldest);
+        }
+        for (const id of deleted) this.#remove(id);
+        for (const message of messages) this.#receive(message);
         // The sender's own held messages; any approved meanwhile came in above.
         for (const message of data.pending as Message[]) this.#receive(message);
         this.#joinedRoom(data.room as RoomReply);
@@ -399,8 +424,11 @@ export class ChatRoom {
     }
   }
 
-  /** Applies a moderator's action that changes what this viewer can send. */
+  /** Applies a moderator's action: clears a user's messages, or changes what this viewer can send. */
   #moderated(event: ModeratorEvent): void {
+    if ((event.type === "timeout" || event.type === "ban") && event.user_id && event.at_ms) {
+      this.#clear(event.user_id, event.at_ms);
+    }
     const room = { ...this.#state.room };
     if (event.type === "slow") {
       room.slowSeconds = event.slow_seconds ?? 0;
@@ -436,6 +464,7 @@ export class ChatRoom {
   /** Takes a message once, whether it came live or from history. */
   #receive(message: Message): void {
     if (this.#seen.has(message.id) || this.#deleted.has(message.id)) return;
+    if (this.#isCleared(message)) return;
     if (message.pending) {
       if (!this.#pending.has(message.id)) this.#show(message);
       this.#pending.add(message.id);
@@ -456,10 +485,7 @@ export class ChatRoom {
     this.#pending.delete(id);
     const line = this.#state.lines.find((other) => other.id === id);
     if (placeholder && line && !line.pending) {
-      const { moderator } = this.#state.room;
-      const gone: ChatLine = moderator
-        ? { ...line, deleted: true }
-        : { ...line, deleted: true, text: "", reply: undefined };
+      const gone = this.#placeholder(line);
       this.#set({ lines: this.#state.lines.map((other) => (other === line ? gone : other)) });
     } else {
       this.#drop(id);
@@ -468,10 +494,60 @@ export class ChatRoom {
     if (lines !== this.#state.lines) this.#set({ lines });
   }
 
+  /**
+   * Removes the messages a user sent up to `atMs`, in the service's time, as a deletion does:
+   * the ones on screen stay as placeholders, and later arrivals from before then are dropped.
+   */
+  #clear(userId: string, atMs: number): void {
+    this.#cleared.set(userId, Math.max(atMs, this.#cleared.get(userId) ?? 0));
+    let changed = false;
+    const lines: ChatLine[] = [];
+    for (const line of this.#state.lines) {
+      if (line.userId !== userId || line.receivedAtMs > atMs || line.deleted) {
+        lines.push(line);
+        continue;
+      }
+      changed = true;
+      this.#deleted.add(line.id);
+      this.#pending.delete(line.id);
+      if (!line.pending) lines.push(this.#placeholder(line));
+    }
+    if (changed) this.#set({ lines: unquote(lines, this.#deleted) });
+  }
+
+  #isCleared(message: Message): boolean {
+    return message.received_at_ms <= (this.#cleared.get(message.user_id) ?? 0);
+  }
+
+  /** A deleted line as this viewer sees it: moderators keep its text, to see what was deleted. */
+  #placeholder(line: ChatLine): ChatLine {
+    return this.#state.room.moderator
+      ? { ...line, deleted: true }
+      : { ...line, deleted: true, text: "", reply: undefined };
+  }
+
   #drop(id: string): void {
     if (this.#state.lines.some((line) => line.id === id)) {
       this.#set({ lines: this.#state.lines.filter((line) => line.id !== id) });
     }
+  }
+
+  /** Marks that messages received before `beforeMs`, and after those on screen, were missed. */
+  #showGap(beforeMs: number): void {
+    const gap: ChatLine = {
+      id: `gap-${this.#gaps++}`,
+      userId: "",
+      user: "",
+      text: GAP_TEXT,
+      color: "",
+      badges: [],
+      // Half a millisecond early, so the first message from history comes after it.
+      receivedAtMs: beforeMs - 0.5,
+      ordinal: this.#ordinal++,
+      pending: false,
+      gap: true,
+    };
+    this.#place(gap);
   }
 
   /** Adds a message in server receive order. */
@@ -488,10 +564,15 @@ export class ChatRoom {
       pending: Boolean(message.pending),
       reply: message.reply,
     };
+    // The message it answers may have been deleted while this one was on its way.
+    this.#place(unquote([line], this.#deleted)[0]);
+  }
+
+  /** Puts a line in receive order, dropping the oldest past `MAX_LINES`. */
+  #place(line: ChatLine): void {
     const lines = [...this.#state.lines];
     const later = lines.findIndex((other) => other.receivedAtMs > line.receivedAtMs);
-    // The message it answers may have been deleted while this one was on its way.
-    lines.splice(later === -1 ? lines.length : later, 0, ...unquote([line], this.#deleted));
+    lines.splice(later === -1 ? lines.length : later, 0, line);
     if (lines.length > MAX_LINES) lines.shift();
     this.#set({ lines });
   }
