@@ -3,6 +3,7 @@
 // hidden users. The settings are stored in web/chat/settings.ts, which every chat on the page
 // reads. Moderators also get the channel's modes, set for everyone through the room.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { playChime } from "../../chat/chime.ts";
 import { followerChoices, followerLabel, slowChoices, slowLabel } from "../../chat/modes.ts";
 import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import {
@@ -172,6 +173,18 @@ function SettingsPanel({
           {label}
         </label>
       ))}
+      <label className="chat-settings-flag">
+        <input
+          type="checkbox"
+          checked={settings.mentionSound}
+          onChange={(event) => {
+            updateSettings({ mentionSound: event.target.checked });
+            // The click lets the browser start audio, and tells the viewer what to expect.
+            if (event.target.checked) playChime(true);
+          }}
+        />
+        Sound for mentions while this tab is hidden
+      </label>
       <label>
         Highlight words
         <input
@@ -232,7 +245,7 @@ function Shortcuts() {
 }
 
 /**
- * Slow mode, followers-only chat and link holding, for everyone in the channel. Each shows the room's value and
+ * Slow mode, followers-only chat, link holding and emote-only chat, for everyone in the channel. Each shows the room's value and
  * changes it at once; the room hears of the change from the channel like everyone else, and a
  * refusal shows in the chat's status line.
  */
@@ -283,6 +296,14 @@ function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
           onChange={(event) => act("links", { hold: event.target.checked })}
         />
         Hold links for review
+      </label>
+      <label className="chat-settings-flag">
+        <input
+          type="checkbox"
+          checked={rules.emoteOnly}
+          onChange={(event) => act("emoteonly", { on: event.target.checked })}
+        />
+        Emote-only chat
       </label>
     </section>
   );

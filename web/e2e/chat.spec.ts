@@ -1131,6 +1131,140 @@ test("holding a finger on a link shows what it leads to, without opening it", as
   await expect(card).toBeHidden();
 });
 
+/** Makes the page look hidden or shown to its own scripts, as a tab behind another does. */
+async function setHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate((hide) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (hide ? "hidden" : "visible"),
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}
+
+/** Counts the times the page starts its mention sound; the browser plays no sound in a test. */
+async function countChimes(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const seen = { count: 0 };
+    const resume = AudioContext.prototype.resume;
+    AudioContext.prototype.resume = function (this: AudioContext) {
+      seen.count++;
+      return resume.call(this);
+    };
+    Object.assign(window, { chimes: seen });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { chimes: { count: number } }).chimes.count);
+}
+
+test("a hidden page counts mentions and replies in its title, and a list in the chat finds them", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `mentions_${run}.hang`;
+  const alice = await join(browser, broadcast, `alice_${run}`);
+  const bob = await join(browser, broadcast, `bob_${run}`);
+  const title = await alice.title();
+  const log = alice.getByRole("listitem");
+  const mentions = alice.getByRole("button", { name: /^Mentions/ });
+
+  // Nothing counts while the page is shown, and a message that names nobody never does.
+  await type(bob, `@alice_${run} seen at once`);
+  await expect(log).toHaveCount(1);
+  await expect(mentions).toHaveText("Mentions 1");
+  expect(await alice.title()).toBe(title);
+
+  await setHidden(alice, true);
+  await type(bob, "no one in particular");
+  await expect(log).toHaveCount(2);
+  expect(await alice.title()).toBe(title);
+  await type(bob, `hey @ALICE_${run}`);
+  await expect.poll(() => alice.title()).toBe(`(1) ${title}`);
+
+  // A reply counts like a mention, and the count climbs.
+  await type(alice, "anyone there?");
+  await bob.getByRole("button", { name: `Reply to alice_${run}` }).click();
+  await type(bob, "yes");
+  await expect.poll(() => alice.title()).toBe(`(2) ${title}`);
+
+  // Showing the page clears it, and a later message adds nothing.
+  await setHidden(alice, false);
+  await expect.poll(() => alice.title()).toBe(title);
+  await type(bob, `@alice_${run} again`);
+  await expect(mentions).toHaveText("Mentions 4");
+  expect(await alice.title()).toBe(title);
+
+  // The list holds every mention and reply, newest first, with the log's own rows left alone.
+  await expect(log).toHaveCount(6);
+  await mentions.click();
+  const listed = alice.getByRole("list", { name: "Mentions of you" }).getByRole("listitem");
+  await expect(listed).toHaveText([
+    new RegExp(`bob_${run}: @alice_${run} again$`),
+    /: yes$/,
+    new RegExp(`bob_${run}: hey @ALICE_${run}$`),
+    /: @alice_\w+ seen at once$/,
+  ]);
+
+  // Enough messages push the first mention out of view; choosing it scrolls the log back. A
+  // short window needs fewer. The pointer leaves the chat, as over the log it would hold the log
+  // still. Alice and Bob take turns a second apart each, as chat refuses a sender's messages past
+  // a few at once.
+  await alice.setViewportSize({ width: 1280, height: 480 });
+  await alice.mouse.move(0, 0);
+  for (let i = 0; i < 12; i++) {
+    await type(i % 2 ? alice : bob, `filler ${i}`);
+    await expect(alice.locator("#log")).toContainText(`filler ${i}`);
+    await alice.waitForTimeout(500);
+  }
+  const first = alice.locator("#log li", { hasText: "seen at once" });
+  await expect(first).toHaveCount(0);
+  await listed.last().getByRole("button").click();
+  await expect(first).toBeInViewport();
+  await expect(alice.getByRole("button", { name: /new messages?$|Back to the end/ })).toBeVisible();
+});
+
+test("the mention sound is off until asked for, and plays only for a hidden page", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `chime_${run}.hang`;
+  const alice = await join(browser, broadcast, `alice_${run}`);
+  const bob = await join(browser, broadcast, `bob_${run}`);
+  const chimes = await countChimes(alice);
+
+  // Off by default: a hidden page counts the mention and stays quiet.
+  await alice.getByRole("button", { name: "Chat settings" }).click();
+  const menu = alice.getByRole("dialog", { name: "Chat settings" });
+  const sound = menu.getByLabel("Sound for mentions while this tab is hidden");
+  await expect(sound).not.toBeChecked();
+  await alice.keyboard.press("Escape");
+  const title = await alice.title();
+  await setHidden(alice, true);
+  await type(bob, `@alice_${run} quiet`);
+  await expect.poll(() => alice.title()).toBe(`(1) ${title}`);
+  expect(await chimes()).toBe(0);
+  await setHidden(alice, false);
+
+  // Turning it on plays the sound once, so the viewer hears what to expect.
+  await alice.getByRole("button", { name: "Chat settings" }).click();
+  await sound.check();
+  await expect.poll(chimes).toBe(1);
+  await alice.keyboard.press("Escape");
+  // Shown: no sound. Hidden: one.
+  await type(bob, `@alice_${run} in view`);
+  await expect(alice.locator("#log")).toContainText("in view");
+  expect(await chimes()).toBe(1);
+  await setHidden(alice, true);
+  await type(bob, `@alice_${run} out of view`);
+  await expect.poll(chimes).toBe(2);
+  await expect.poll(() => alice.title()).toBe(`(1) ${title}`);
+
+  // The choice is saved with the other settings, for the pop-out and the watch page alike.
+  await alice.reload();
+  await alice.getByRole("button", { name: "Chat settings" }).click();
+  await expect(sound).toBeChecked();
+});
+
 test("a channel's chat rules ask a viewer once per version, and the settings menu shows them again", async ({
   browser,
 }) => {

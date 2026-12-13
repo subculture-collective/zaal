@@ -151,6 +151,8 @@ type Room struct {
 	// FollowedMS is how long ago the caller followed; 0 when they need not.
 	Following  bool  `json:"following"`
 	FollowedMS int64 `json:"followed_ms"`
+	// EmoteOnly is whether messages may hold only emotes and emoji.
+	EmoteOnly bool `json:"emote_only"`
 }
 
 // Config sets the limits. The zero value has no blocklist and the default rate
@@ -175,6 +177,8 @@ type Config struct {
 	ClassifyTimeout time.Duration
 	// Follows, if set, makes followers-only chat available.
 	Follows Follows
+	// Emotes, if set, lets emote-only chat take the channel's emotes; without it only emoji pass.
+	Emotes Emotes
 }
 
 // Service sends and moderates messages and reads history.
@@ -201,6 +205,7 @@ type Service struct {
 
 	classifier      Classifier
 	follows         Follows
+	emotes          Emotes
 	holdScore       float64
 	classifyTimeout time.Duration
 
@@ -328,6 +333,7 @@ func newService(cfg Config) (*Service, error) {
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		classifier:      cfg.Classifier,
 		follows:         cfg.Follows,
+		emotes:          cfg.Emotes,
 		holdScore:       cfg.HoldScore,
 		classifyTimeout: cfg.ClassifyTimeout,
 		batches:         newBatcher(cfg.BatchRate),
@@ -358,6 +364,9 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 		return Message{}, err
 	}
 	if err := s.checkFollowers(ctx, stream, from, receivedAt); err != nil {
+		return Message{}, err
+	}
+	if err := s.checkEmoteOnly(ctx, stream, from, text); err != nil {
 		return Message{}, err
 	}
 	if s.blocklist.matches(text) {

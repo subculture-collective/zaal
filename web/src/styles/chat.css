@@ -945,3 +945,47 @@ button.chat-mention:hover {
 .chat-card-custom input {
   width: 100%;
 }
+
+/* The viewer's mentions and replies, folded above the log like the review queue. */
+.chat-mentions {
+  font-size: 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+}
+.chat-mentions button {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.chat-mentions > button {
+  font-weight: 600;
+}
+.chat-mentions-count {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 6px;
+  border-radius: 999px;
+  text-align: center;
+  background: var(--board);
+}
+.chat-mentions ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.chat-mentions li:not(:first-child) {
+  border-top: 1px solid var(--rule);
+}
+.chat-mentions li button {
+  display: block;
+  width: 100%;
+  padding: 6px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

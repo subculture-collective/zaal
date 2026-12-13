@@ -144,6 +144,12 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/emotes/{channel}/{file}", h.image)
 }
 
+// InternalRoutes adds the endpoint the chat service asks for emote-only chat: a channel's emotes,
+// as GET /api/channels/{channel}/emotes lists them. It belongs on controld's internal API.
+func (h *Handler) InternalRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /internal/emotes/{channel}", h.list)
+}
+
 // Emote is one emote as the API shows it.
 type Emote struct {
 	Code   string `json:"code"`

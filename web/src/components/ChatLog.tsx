@@ -4,6 +4,7 @@
 import {
   type CSSProperties,
   type PointerEvent,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -25,9 +26,11 @@ import { useChatShortcuts } from "./useChatShortcuts.ts";
 interface Props extends Omit<RowProps, "line" | "onQuote" | "words"> {
   id: string;
   lines: readonly ChatLine[];
+  /** Set to the function that scrolls to a message by its ID, for lists that point into the log. */
+  jump?: RefObject<((id: string) => void) | null>;
 }
 
-export function ChatLog({ id, lines: all, ...row }: Props) {
+export function ChatLog({ id, lines: all, jump, ...row }: Props) {
   const list = useRef<HTMLUListElement>(null);
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const lines = useMemo(() => withoutHidden(all, settings.hidden), [all, settings.hidden]);
@@ -139,6 +142,13 @@ export function ChatLog({ id, lines: all, ...row }: Props) {
     [view],
   );
 
+  useEffect(() => {
+    if (!jump) return;
+    jump.current = find;
+    return () => {
+      jump.current = null;
+    };
+  }, [jump, find]);
   // Only a mouse: a touch has no hover, and a pen's would pause chat as it nears the screen.
   const pointer =
     settings.pause === "hover"
