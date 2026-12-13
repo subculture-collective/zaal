@@ -581,7 +581,7 @@ emote). The account page lists, adds and removes them.
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/channels/{channel}/emotes` | | `emotes`: `code`, `url`, `width`, `height`, oldest first; 404 for a channel that does not exist; needs no session |
+| `GET /api/channels/{channel}/emotes` | | `emotes`: `code`, `url`, `width`, `height`, oldest first, with an `ETag` (304 for `If-None-Match` while unchanged); 404 for a channel that does not exist; needs no session |
 | `POST /api/channels/{channel}/emotes` | `code`, `image` (the file, base64) | 201 emote; 400, 401, 403, 404, 409, 413, 415, 429 or 503 |
 | `DELETE /api/channels/{channel}/emotes/{code}` | | 204; 404 for an unknown code |
 | `GET /api/emotes/{channel}/{file}` | | The image; needs no session. This is the emote's `url` |
