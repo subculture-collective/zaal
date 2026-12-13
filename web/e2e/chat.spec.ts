@@ -1076,9 +1076,17 @@ test("a hidden page counts mentions and replies in its title, and a list in the 
     /: @alice_\w+ seen at once$/,
   ]);
 
-  // Enough messages push the first mention out of view; choosing it scrolls the log back.
-  for (let i = 0; i < 60; i++) await type(bob, `filler ${i}`);
-  await expect(alice.locator("#log")).toContainText("filler 59");
+  // Enough messages push the first mention out of view; choosing it scrolls the log back. A
+  // short window needs fewer. The pointer leaves the chat, as over the log it would hold the log
+  // still. Alice and Bob take turns a second apart each, as chat refuses a sender's messages past
+  // a few at once.
+  await alice.setViewportSize({ width: 1280, height: 480 });
+  await alice.mouse.move(0, 0);
+  for (let i = 0; i < 12; i++) {
+    await type(i % 2 ? alice : bob, `filler ${i}`);
+    await expect(alice.locator("#log")).toContainText(`filler ${i}`);
+    await alice.waitForTimeout(500);
+  }
   const first = alice.locator("#log li", { hasText: "seen at once" });
   await expect(first).toHaveCount(0);
   await listed.last().getByRole("button").click();
