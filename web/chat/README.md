@@ -76,6 +76,34 @@ them, or holds one of their [highlight words](#settings) is highlighted
 ([attention.ts](attention.ts)), live and beside a recording. A guest has no mentions, only
 words, and the viewer's own messages get none.
 
+## Mentions and replies
+
+A message that mentions the signed-in viewer by `@name`, or replies to them, can be missed in a
+busy log or another tab ([mentions.ts](mentions.ts), [ChatMentions.tsx](../src/components/ChatMentions.tsx)).
+Highlight words are not counted; only a mention or reply is. A guest has no name, so none, and
+the viewer's own, deleted and held messages never count.
+
+- **Hidden page.** While `document.visibilityState` is `hidden`, each new mention or reply adds
+  to a count at the front of the tab title, as in "(2) Zaal chat". The count clears, and the
+  title with it, when the page is visible again. If the viewer turned on the sound, a short
+  sound plays as well, at most once every two seconds ([chime.ts](chime.ts)). A shown page gets
+  neither, since the highlight is already in front of the viewer.
+- **What is new.** Only messages that reach the page after the room has joined count. The
+  history shown on opening is not news, so a tab opened in the background starts at zero; after
+  a reconnect, the messages history brings back do count.
+- **Mentions view.** Above the log, a Mentions button with a count (shown once there is one)
+  opens a list of the mentions and replies in the loaded log, newest first. It is folded by
+  default and outside the log. Choosing one scrolls the log to the message and flashes it, as a
+  click on a reply's quote does, if the log still has it. Messages from hidden users are left
+  out of the count, the sound and the list.
+- **Replay.** The count, the sound and the list belong to the live panel (`ChatPanel`). A replay,
+  beside a recording, shows old messages, so it counts nothing and plays nothing.
+- **Sound.** Off by default. The setting is in the [settings menu](#settings), saved with the
+  others, so it holds on the watch page and in the pop-out. The sound is two notes made with Web
+  Audio, not a file. Turning the setting on plays it once: a browser starts audio only after the
+  viewer has acted on the page, and this tells them what to expect. A browser that still refuses
+  makes no sound and no error.
+
 ## Link previews
 
 Resting the pointer on a link, reaching it with the keyboard, or holding a finger on it,
@@ -89,8 +117,8 @@ browser contacts no site the viewer has not opened. A guest gets no previews.
 
 The settings button in the chat's header (on the watch page, and on `chat.html`) opens a panel
 ([ChatSettings.tsx](../src/components/ChatSettings.tsx)) with the text size, timestamps, compact
-rows, alternating row backgrounds, name colours, highlight words and the list of hidden
-users. They are saved in `localStorage` under `zaal-chat-settings`, so they follow the viewer to
+rows, alternating row backgrounds, name colours, the sound for [mentions](#mentions-and-replies)
+in a hidden tab, highlight words and the list of hidden users. They are saved in `localStorage` under `zaal-chat-settings`, so they follow the viewer to
 every channel and every tab, and the log applies them as classes
 ([settings.ts](settings.ts)). The defaults are the log as it was, with name colours on. A
 highlight word is a whole word or phrase, in any letter case, 30 at most. Alternating
