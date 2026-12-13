@@ -347,7 +347,7 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   await join(mod, broadcast, modName);
   await send(bob, "hello");
   await expect(mod.locator("#log li")).toHaveText([/: hello$/]);
-  const note = (page: Page) => page.locator(".chat-note");
+  const note = (page: Page) => page.locator(".chat-command-note");
   const box = (page: Page) => page.getByLabel("Message", { exact: true });
 
   // A viewer's moderator command, or an unknown one, sends nothing and stays in the box.
