@@ -60,6 +60,8 @@ export function ChatCard({
 }: Props) {
   const { hidden } = useSyncExternalStore(subscribeSettings, getSettings);
   const root = useRef<HTMLDivElement>(null);
+  // The log's box, found once: the anchor may leave the DOM, and the card stays with the box.
+  const [home] = useState(() => anchor.closest(".chat-log-box"));
   // Set when the viewer hides the user, whose rows then leave the log with the anchor.
   const pinned = useRef(false);
   const [card, setCard] = useState<Card | null>(null);
@@ -161,8 +163,7 @@ export function ChatCard({
   // the account.
   const others = user.id && viewer?.toLowerCase() !== target.name.toLowerCase();
   const loading = !error && !card;
-  const box = anchor.closest(".chat-log-box");
-  if (!box) return null;
+  if (!home) return null;
   return createPortal(
     <div
       ref={root}
@@ -276,7 +277,7 @@ export function ChatCard({
         </>
       )}
     </div>,
-    box,
+    home,
   );
 }
 

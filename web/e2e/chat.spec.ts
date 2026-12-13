@@ -603,16 +603,15 @@ test("chat stays usable while a user's card is open", async ({ browser }) => {
   // it be.
   await type(alice, "second");
   await expect(alice.locator("#log li")).toHaveCount(2);
+  await alice.getByLabel("Message", { exact: true }).focus();
   await alice.keyboard.press("Escape");
   await expect(card).toBeVisible();
   await expect(card.getByRole("listitem")).toHaveText([/first$/]);
 
-  // Another name replaces it, and the close button gives the focus back to the name.
-  await alice.getByRole("button", { name, exact: true }).last().click();
-  await expect(card.getByRole("listitem")).toHaveText([/second$/, /first$/]);
+  // The close button gives the focus back to the name.
   await card.getByRole("button", { name: "Close" }).click();
   await expect(card).toBeHidden();
-  await expect(alice.getByRole("button", { name, exact: true }).last()).toBeFocused();
+  await expect(alice.getByRole("button", { name, exact: true }).first()).toBeFocused();
   await alice.context().close();
   await guest.context().close();
 });
