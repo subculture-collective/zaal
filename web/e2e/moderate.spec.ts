@@ -1,6 +1,7 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { signUp, unique } from "./accounts.ts";
+import { closeGroup, openGroup, openSettings } from "./settings-menu.ts";
 import { chat, control } from "./stack.ts";
 
 /** Opens a page signed in to a new account with this role. */
@@ -295,15 +296,15 @@ test("moderators set slow mode and link holding from the chat settings menu", as
   await join(mod, broadcast, modName);
 
   // Viewers never see the section.
-  await bob.getByRole("button", { name: "Chat settings" }).click();
-  const theirs = bob.getByRole("dialog", { name: "Chat settings" });
-  await expect(theirs.getByLabel("Text size")).toBeVisible();
-  await expect(theirs.getByRole("heading", { name: "Channel modes" })).toHaveCount(0);
+  const theirs = await openSettings(bob);
+  await expect(theirs.getByRole("button", { name: /^Appearance/ })).toBeVisible();
+  await expect(theirs.getByRole("button", { name: /^Channel modes/ })).toHaveCount(0);
   await expect(theirs.getByLabel("Show channel modes")).toHaveCount(0);
 
   // Each change reaches everyone at once; the boxes show the channel's value.
-  await mod.getByRole("button", { name: "Chat settings" }).click();
-  const menu = mod.getByRole("dialog", { name: "Chat settings" });
+  const menu = await openSettings(mod);
+  await expect(menu.getByRole("button", { name: "Channel modes All off" })).toBeVisible();
+  await openGroup(menu, "Channel modes");
   const slow = menu.getByLabel("Slow mode");
   const links = menu.getByLabel("Hold links for review");
   await expect(slow).toHaveValue("0");
@@ -325,10 +326,12 @@ test("moderators set slow mode and link holding from the chat settings menu", as
   await expect(rules).toHaveCount(0);
 
   // The toggle at the bottom takes the section away for this moderator, and brings it back.
+  await closeGroup(menu, "Channel modes");
   const show = menu.getByLabel("Show channel modes");
   await show.uncheck();
-  await expect(menu.getByRole("heading", { name: "Channel modes" })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: /^Channel modes/ })).toHaveCount(0);
   await show.check();
+  await openGroup(menu, "Channel modes");
   await expect(slow).toHaveValue("0");
 
   // The changes are in the audit log, newest first.
@@ -368,8 +371,8 @@ test("a moderator clears chat for everyone from the chat settings menu, the over
   await expect(shown).toHaveText([/: before one$/, /: before two$/]);
 
   // It asks first; Cancel leaves chat as it is and gives the focus back.
-  await mod.getByRole("button", { name: "Chat settings" }).click();
-  const menu = mod.getByRole("dialog", { name: "Chat settings" });
+  const menu = await openSettings(mod);
+  await openGroup(menu, "Channel modes");
   await menu.getByRole("button", { name: "Clear chat" }).click();
   const confirm = menu.getByRole("group", { name: "Clear chat for everyone?" });
   await expect(confirm.getByRole("button", { name: "Clear" })).toBeFocused();
@@ -505,8 +508,9 @@ test("followers-only chat lets followers in, and Follow in the chat lets a viewe
   const rules = bob.locator(".chat-rule");
   const blocked = bob.locator("#blocked");
 
-  await mod.getByRole("button", { name: "Chat settings" }).click();
-  const followers = mod.getByRole("dialog", { name: "Chat settings" }).getByLabel("Followers-only");
+  const modes = await openSettings(mod);
+  await openGroup(modes, "Channel modes");
+  const followers = modes.getByLabel("Followers-only");
   await expect(followers).toHaveValue("-1");
   await followers.selectOption({ label: "Any follower" });
   await expect(followers).toHaveValue("0");
@@ -579,8 +583,8 @@ test("emote-only chat lets only emotes and emoji through, set from the menu or a
   await join(mod, broadcast, modName);
   const rules = bob.locator(".chat-rule");
 
-  await mod.getByRole("button", { name: "Chat settings" }).click();
-  const menu = mod.getByRole("dialog", { name: "Chat settings" });
+  const menu = await openSettings(mod);
+  await openGroup(menu, "Channel modes");
   // The box shows the channel's value, so it turns on when the change comes back.
   const emoteOnly = menu.getByLabel("Emote-only chat");
   await emoteOnly.click();

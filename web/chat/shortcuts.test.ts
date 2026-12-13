@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { TEXT_SIZES, type TextSize } from "./settings.ts";
 import {
   type Place,
   type Press,
@@ -87,6 +88,14 @@ test("an unbound key is none", () => {
 test("the text size steps and stops at the ends", () => {
   assert.equal(stepTextSize("medium", 1), "large");
   assert.equal(stepTextSize("medium", -1), "small");
-  assert.equal(stepTextSize("large", 1), "large");
+  assert.equal(stepTextSize("large", 1), "xlarge");
+  assert.equal(stepTextSize("xlarge", -1), "large");
+  assert.equal(stepTextSize("xlarge", 1), "xlarge");
   assert.equal(stepTextSize("small", -1), "small");
+  // Every size can be reached, one step at a time, from either end.
+  const up = ["small"] as TextSize[];
+  while (up.at(-1) !== stepTextSize(up.at(-1) as TextSize, 1)) {
+    up.push(stepTextSize(up.at(-1) as TextSize, 1));
+  }
+  assert.deepEqual(up, [...TEXT_SIZES]);
 });

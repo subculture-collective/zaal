@@ -3,6 +3,7 @@
 // view are mounted, scrolling up or the pointer over it pauses the log, and the page keeps up.
 // chat/virtual.test.ts covers the arithmetic.
 import { expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { openGroup, openSettings } from "./settings-menu.ts";
 import { chat } from "./stack.ts";
 
 const CHANNEL = "chat:busy.hang";
@@ -335,7 +336,8 @@ test("the log holds still while a mouse pointer is over it, by the viewer's sett
   await expect(jump).toHaveCount(0);
 
   // On scroll, the pointer leaves it running.
-  await page.getByRole("button", { name: "Chat settings" }).click();
+  const menu = await openSettings(page);
+  await openGroup(menu, "Pause chat");
   await page.getByLabel("Pause chat").selectOption({ label: "On scroll" });
   await page.keyboard.press("Escape");
   await log.hover();

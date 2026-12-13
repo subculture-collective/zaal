@@ -677,14 +677,20 @@ button.chat-mention:hover {
   }
 }
 
-/* The settings the viewer chose, as classes of the log. */
-.chat-log.size-small {
+/* The settings the viewer chose, as classes of the log and of the menu's preview line. */
+:is(.chat-log, .chat-settings-preview).size-small {
   font-size: 13px;
 }
-.chat-log.size-large {
+:is(.chat-log, .chat-settings-preview).size-large {
   font-size: 18px;
 }
-.chat-log.no-time .chat-time {
+:is(.chat-log, .chat-settings-preview).size-xlarge {
+  font-size: 22px;
+}
+:is(.chat-log, .chat-settings-preview).no-time .chat-time {
+  display: none;
+}
+:is(.chat-log, .chat-settings-preview).no-badges .chat-badge {
   display: none;
 }
 .chat-log.compact {
@@ -696,7 +702,7 @@ button.chat-mention:hover {
 .chat-log.striped li.odd:not(.mentions-viewer) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
-.chat-log.plain-names .chat-user {
+:is(.chat-log, .chat-settings-preview).plain-names .chat-user {
   color: inherit;
 }
 
@@ -1064,4 +1070,92 @@ button.chat-mention:hover {
   padding: 6px 0;
   text-align: left;
   overflow-wrap: anywhere;
+}
+
+/* The list of groups, and a group's header with its way back. */
+.chat-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 4px;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.chat-settings-row:hover {
+  background: var(--felt);
+}
+.chat-settings-row > span:first-child {
+  flex: 1;
+}
+.chat-settings-value {
+  min-width: 0;
+  color: var(--quiet);
+  text-align: right;
+}
+.chat-settings-row svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chat-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.chat-settings-panel .chat-settings-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.chat-settings-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.chat-settings-back:hover {
+  background: var(--felt);
+}
+.chat-settings-back svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* A sample row, in the look the settings give the log. */
+.chat-settings-preview {
+  margin: 0;
+  padding: 8px;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  background: var(--felt);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
 }

@@ -1,7 +1,9 @@
 // A channel emote in a chat row: the image at text height, its code as alternative text and
-// tooltip. Viewers who ask for reduced motion see the first frame of an animated one.
+// tooltip. With animations off, in the viewer's settings or by default for those who ask for
+// reduced motion, an animated one shows its first frame.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { watchEmotes } from "../../chat/emotes.ts";
+import { getSettings, subscribeSettings } from "../../chat/settings.ts";
 import type { Emote } from "../emotes.ts";
 
 /** The emotes of the chat's channel, once read; another channel reads its own. */
@@ -15,8 +17,15 @@ export function useEmotes(chatChannel: string): ReadonlyMap<string, Emote> | und
   return loaded?.from === chatChannel ? loaded.emotes : undefined;
 }
 
+/** Whether animated emotes move: the viewer's choice, or else unless the browser asks for less motion. */
+export function useEmoteAnimations(): boolean {
+  const { emoteAnimations } = useSyncExternalStore(subscribeSettings, getSettings);
+  const reduced = useSyncExternalStore(subscribeMotion, reducedMotion);
+  return emoteAnimations ?? !reduced;
+}
+
 export function ChatEmote({ emote }: { emote: Emote }) {
-  const still = useSyncExternalStore(subscribeMotion, reducedMotion);
+  const still = !useEmoteAnimations();
   const [missing, setMissing] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
 

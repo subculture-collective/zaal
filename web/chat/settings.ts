@@ -4,8 +4,12 @@
 // storage is guarded, as a browser may refuse it. No DOM beyond `localStorage`, so the parsing
 // runs under `node --test`.
 
-export const TEXT_SIZES = ["small", "medium", "large"] as const;
+export const TEXT_SIZES = ["small", "medium", "large", "xlarge"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
+
+/** The hour cycle of the times on rows: the browser's own, or 12 or 24 hours. */
+export const CLOCKS = ["auto", "12", "24"] as const;
+export type Clock = (typeof CLOCKS)[number];
 
 /** When the log holds still for reading: only when scrolled up, or also under the pointer. */
 export const PAUSE_MODES = ["hover", "scroll"] as const;
@@ -20,6 +24,14 @@ export interface HiddenUser {
 export interface ChatSettings {
   textSize: TextSize;
   timestamps: boolean;
+  /** The hour cycle of the timestamps; "auto" is the browser locale's. */
+  clock: Clock;
+  /** Role badges before names. */
+  badges: boolean;
+  /** Animated emotes move; off shows their first frame. Null follows the browser's reduced-motion setting. */
+  emoteAnimations: boolean | null;
+  /** A card about a link, on resting the pointer on it; off asks the service for nothing. */
+  linkPreviews: boolean;
   /** Rows with no space between them. */
   compact: boolean;
   /** Every other row on a tinted background. */
@@ -40,6 +52,10 @@ export interface ChatSettings {
 export const defaultSettings: ChatSettings = {
   textSize: "medium",
   timestamps: true,
+  clock: "auto",
+  badges: true,
+  emoteAnimations: null,
+  linkPreviews: true,
   compact: false,
   striped: false,
   colors: true,
@@ -77,12 +93,27 @@ export function parseSettings(raw: string | null): ChatSettings {
     // Not saved yet, or not ours.
   }
   const flag = (
-    name: "timestamps" | "compact" | "striped" | "colors" | "modes" | "mentionSound",
+    name:
+      | "timestamps"
+      | "badges"
+      | "linkPreviews"
+      | "compact"
+      | "striped"
+      | "colors"
+      | "modes"
+      | "mentionSound",
   ) => (typeof saved[name] === "boolean" ? saved[name] : defaultSettings[name]);
   const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
   return {
     textSize: TEXT_SIZES.find((size) => size === saved.textSize) ?? defaultSettings.textSize,
     timestamps: flag("timestamps"),
+    clock: CLOCKS.find((clock) => clock === saved.clock) ?? defaultSettings.clock,
+    badges: flag("badges"),
+    emoteAnimations:
+      typeof saved.emoteAnimations === "boolean"
+        ? saved.emoteAnimations
+        : defaultSettings.emoteAnimations,
+    linkPreviews: flag("linkPreviews"),
     compact: flag("compact"),
     striped: flag("striped"),
     colors: flag("colors"),

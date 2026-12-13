@@ -2,8 +2,10 @@
 import { memo } from "react";
 import { isHighlighted } from "../../chat/attention.ts";
 import type { CardTarget } from "../../chat/card.ts";
+import { formatTime } from "../../chat/clock.ts";
 import { type ChatReportTarget, isSelf } from "../../chat/report.ts";
 import type { ChatLine } from "../../chat/room.ts";
+import type { Clock } from "../../chat/settings.ts";
 import type { Emote } from "../emotes.ts";
 import { DeleteButton } from "./ChatModerate.tsx";
 import { ChatName } from "./ChatName.tsx";
@@ -18,6 +20,8 @@ export interface Props {
   emotes: ReadonlyMap<string, Emote> | undefined;
   /** Words that highlight a message, from the viewer's settings. */
   words: readonly string[];
+  /** The hour cycle of the time, from the viewer's settings. */
+  clock: Clock;
   /** Gives the row a reply button. */
   onReply?: (line: ChatLine) => void;
   /** Finds the message a reply quotes, by its ID. */
@@ -30,11 +34,21 @@ export interface Props {
   onReport?: (target: ChatReportTarget) => void;
 }
 
+/** The local time a message came in, in the viewer's hour cycle. */
+export function ChatTime({ ms, clock }: { ms: number; clock: Clock }) {
+  return (
+    <time className="chat-time" dateTime={new Date(ms).toISOString()}>
+      {formatTime(ms, clock)}
+    </time>
+  );
+}
+
 export const ChatRow = memo(function ChatRow({
   line,
   viewer,
   emotes,
   words,
+  clock,
   onReply,
   onQuote,
   onUser,
@@ -49,9 +63,7 @@ export const ChatRow = memo(function ChatRow({
   return (
     <li data-id={line.id} data-received-at={line.receivedAtMs} className={classes.join(" ")}>
       {line.reply && <ReplyQuote reply={line.reply} onQuote={onQuote} />}
-      <time className="chat-time" dateTime={new Date(line.receivedAtMs).toISOString()}>
-        {new Date(line.receivedAtMs).toLocaleTimeString()}
-      </time>{" "}
+      <ChatTime ms={line.receivedAtMs} clock={clock} />{" "}
       <ChatName
         user={line.user}
         color={line.color}
