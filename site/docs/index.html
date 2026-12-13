@@ -64,17 +64,17 @@
     <p>Open <a href="../directory.html">the directory</a> to see who is live and how many people are watching each stream, and pick one. Watching needs no account.</p>
     <p>The player chooses how to reach you:</p>
     <div class="scroll"><table>
-      <thead><tr><th>Tier</th><th>Used when</th><th>Design target</th></tr></thead>
+      <thead><tr><th>Tier</th><th>Used when</th><th>Behind live</th></tr></thead>
       <tbody>
-        <tr><td>Media over QUIC (MoQ)</td><td>your browser and network can use it</td><td>0.3 to 1 s behind live</td></tr>
-        <tr><td>LL-HLS</td><td>MoQ is not available, as on some networks and older browsers</td><td>2 to 4 s behind live</td></tr>
+        <tr><td>Media over QUIC (MoQ)</td><td>your browser and network can use it</td><td>under a second</td></tr>
+        <tr><td>LL-HLS</td><td>MoQ is not available, as on some networks and older browsers</td><td>about 2.5&nbsp;s</td></tr>
       </tbody>
     </table></div>
-    <p>The targets come from the architecture plan; they are not measurements of the live service. The player bar shows how far behind live you are.</p>
+    <p>In SUBCULT's load test on 5 December 2026, browsers on MoQ showed each frame a median 0.31&nbsp;s after it was captured, and never more than 0.42&nbsp;s; the test ran on one machine, with no real network. On SUBCULT's own channel from 29 November to 13 December 2026, the player held video a median 0.15&nbsp;s before showing it on MoQ (0.44&nbsp;s at the 99th percentile), on top of the streamer's upload and the network. LL-HLS players read a median 2.6&nbsp;s behind live. The player bar shows how far behind live you are.</p>
 
     <h2 id="chat">Chat</h2>
     <p>Chat sits beside the video. Sign up on <a href="../account.html">the account page</a> with an email address, a display name and a password, then sign in with the password or a passkey to send messages.</p>
-    <p>Each message carries the frame that was on the sender's screen. Your chat holds it until your own picture reaches that frame, so you read it beside the same moment, whatever your delay. A message is held for at most 15 seconds.</p>
+    <p>Messages show as soon as people send them. If you rewind, or watch a past broadcast, chat replays beside the picture: each message shows when the video reaches the moment it was sent. The message box closes while you're behind live and comes back when you return to live.</p>
     <p>Moderators can delete messages, time people out, ban them from a channel and turn on slow mode.</p>
 
     <h2 id="go-live">Go live</h2>

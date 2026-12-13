@@ -11,6 +11,11 @@
   font-size: 13px;
   color: var(--quiet);
 }
+.chat-replay-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--quiet);
+}
 .chat-log-box {
   position: relative;
   display: flex;
