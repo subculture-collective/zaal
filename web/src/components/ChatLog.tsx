@@ -4,6 +4,7 @@
 import {
   type CSSProperties,
   type PointerEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -24,9 +25,11 @@ import { ChatRow, type Props as RowProps } from "./ChatRow.tsx";
 interface Props extends Omit<RowProps, "line" | "onQuote" | "words"> {
   id: string;
   lines: readonly ChatLine[];
+  /** A user's card, drawn in the log's box beside its name and part of the log for hover. */
+  children?: ReactNode;
 }
 
-export function ChatLog({ id, lines: all, ...row }: Props) {
+export function ChatLog({ id, lines: all, children, ...row }: Props) {
   const list = useRef<HTMLUListElement>(null);
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const lines = useMemo(() => withoutHidden(all, settings.hidden), [all, settings.hidden]);
@@ -135,9 +138,10 @@ export function ChatLog({ id, lines: all, ...row }: Props) {
           onPointerOver: (event: PointerEvent<HTMLDivElement>) => {
             if (event.pointerType !== "mouse") return;
             const target = event.target as Element;
-            // A link's preview belongs to the row under it.
-            if (target.closest(".chat-log, .chat-jump, .chat-preview")) hover(list.current);
-            else unhover();
+            // A link's preview belongs to the row under it, and a user's card to its name.
+            if (target.closest(".chat-log, .chat-jump, .chat-preview, .chat-card")) {
+              hover(list.current);
+            } else unhover();
           },
           onPointerLeave: () => {
             released.current = false;
@@ -179,6 +183,7 @@ export function ChatLog({ id, lines: all, ...row }: Props) {
         )}
       </ul>
       {preview.card}
+      {children}
       {paused && (
         <button
           type="button"

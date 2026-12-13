@@ -343,3 +343,27 @@ test("the log holds still while a mouse pointer is over it, by the viewer's sett
   await expect(log.locator("li").last()).toContainText("message 206");
   await expect(jump).toHaveCount(0);
 });
+
+test("the log stays held while the pointer moves from a name onto its card", async ({ page }) => {
+  const publish = await gateway(page, 200);
+  await page.goto("/chat.html?broadcast=busy.hang");
+  const log = page.locator("#log");
+  const last = log.locator("li").last();
+  await expect(last).toContainText("message 199");
+  await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+
+  await last.locator("button.chat-user").click();
+  const card = page.getByRole("dialog");
+  await expect(card.getByRole("listitem")).toHaveCount(1);
+  await expect(page.locator(".chat-jump")).toHaveText("Chat paused");
+
+  // The pointer goes from the name to the card, and chat keeps coming.
+  await card.hover();
+  publish({
+    type: "batch",
+    messages: Array.from({ length: 60 }, (_, n) => message(200 + n)),
+    dropped: 0,
+  });
+  await expect(page.locator(".chat-jump")).toHaveText("Chat paused: 60 new messages");
+  await expect(card).toBeVisible();
+});

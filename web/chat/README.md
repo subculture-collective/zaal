@@ -38,7 +38,7 @@ matches in any letter case. The messages come from
 [`chat:card`](../../deploy/chat/README.md#client-protocol) (not the moderators' `chat:user`),
 which reads the channel's replay log, so deleted and held messages are not in it, and does
 not look far back on a busy day. The panel holds the card, not the row, which may leave the
-DOM as the log scrolls; the card is drawn into the log's box.
+DOM as the log scrolls; the log draws the card in its box.
 
 ## Hiding a user
 
@@ -279,7 +279,7 @@ The log follows the newest message. Scrolling up pauses it: the rows on screen s
 where they are while messages arrive, are deleted or change height around them, and
 a button counts the new ones and goes back to the end, as scrolling there does.
 With the Pause chat setting On hover, the default, the log also holds still while a mouse
-pointer is over it, its button or a link's preview, and the button reads "Chat paused" with
+pointer is over it, its button, a link's preview or a user's card, and the button reads "Chat paused" with
 the count. Moving the pointer off the log lets it go, and so does the button, until the pointer
 leaves and comes back. Scrolling up meanwhile pauses it as scrolling does, so leaving keeps it
 paused. A touch never pauses it, and On scroll leaves only scrolling. Messages keep arriving in

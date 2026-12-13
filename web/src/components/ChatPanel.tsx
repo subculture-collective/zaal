@@ -163,8 +163,9 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         onUser={card.open}
         onDelete={remove}
         onReport={report.open}
-      />
-      {card.dialog}
+      >
+        {card.dialog}
+      </ChatLog>
       {report.dialog}
       <p id={id("dropped")} className="chat-dropped" hidden={dropped === 0}>
         {dropped} messages not shown while chat was busy
