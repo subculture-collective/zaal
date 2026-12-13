@@ -92,7 +92,8 @@ against `ws://<gateway>/connection/websocket`.
 3. Once subscribed, call `chat:history` with `{"channel": "chat:test.hang"}`. The
    reply is `{"messages": [...], "deleted": [...], "pending": [...], "room": {...}}`:
    the channel's last 50 messages from the past 24 hours, oldest first, the IDs
-   of up to 500 messages deleted or rejected in that time, the caller's own
+   of up to 500 messages deleted or rejected in that time and of any among the
+   50 that a [time-out or ban](#moderation) removed, the caller's own
    messages that [wait for review](#held-for-review), and the room's rules as
    the caller meets them. Call it again after a reconnect, and remove the
    deleted ones from the screen. A message can arrive both live and in history,
@@ -232,8 +233,8 @@ channel.
 | Call | Other arguments | Effect | Published `type` and fields |
 |---|---|---|---|
 | `chat:delete` | `id`, optionally `user_id` | Removes the message from screens and history, and erases it from the channel's log and the user's | `delete`, `id`, and `user_id` if the service found the message |
-| `chat:timeout` | `user_id`, `seconds` (1 to 1209600) | The user cannot send in the channel until then | `timeout`, `user_id`, `until_ms` |
-| `chat:ban` | `user_id` | The user cannot send in the channel | `ban`, `user_id` |
+| `chat:timeout` | `user_id`, `seconds` (1 to 1209600) | The user cannot send in the channel until then, and their earlier messages leave screens and history | `timeout`, `user_id`, `until_ms` |
+| `chat:ban` | `user_id` | The user cannot send in the channel, and their earlier messages leave screens and history | `ban`, `user_id` |
 | `chat:unban` | `user_id` | Lifts a ban and a time-out | `unban`, `user_id` |
 | `chat:slow` | `seconds` (0 to 600; 0 is off) | Everyone but moderators waits that long between messages in the channel | `slow`, `slow_seconds` |
 | `chat:links` | `hold` (`true` or `false`) | Holds, or stops holding, messages with links for review | `links`, `hold_links` |
@@ -247,6 +248,14 @@ user's account IDs.
 A deletion finds the message's user in the channel's log. For a message the
 channel's log no longer holds, `user_id` lets it find the user's copy; the
 [console](#moderator-console) always sends it.
+
+A time-out or ban removes the messages the user sent before it, as a deletion
+does, without erasing them. History leaves them out and lists their IDs as
+deleted. On a `timeout` or `ban`, a client removes the messages it shows or
+still holds whose `user_id` matches and whose `received_at_ms` is at or before
+the action's `at_ms`. The user's own log and the replay beside recordings keep
+them, so moderators can still read them. Unbanning, or the time-out ending,
+does not bring them back.
 
 Limits, in the order a message meets them:
 

@@ -236,8 +236,30 @@ func (s *Service) restrict(ctx context.Context, stream string, by caller, args m
 	if err != nil {
 		return fmt.Errorf("%s: %w", event.Type, err)
 	}
+	if event.Type != "unban" {
+		if err := s.clearUser(ctx, stream, event); err != nil {
+			return err
+		}
+	}
 	done.User = s.userName(ctx, args.UserID)
 	return s.publish(stream, event)
+}
+
+// clearUser takes the messages a timed-out or banned user sent before the
+// action off screens. It records the action with the channel's deletions, so
+// that history leaves those messages out, and takes them out of the next
+// batch; clients remove the ones they show when the action arrives. The logs
+// keep them, so moderators can still read them in the user's history.
+func (s *Service) clearUser(ctx context.Context, stream string, event *Event) error {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	if _, err := s.js.Publish(ctx, deletedSubject+stream, data); err != nil {
+		return fmt.Errorf("record %s: %w", event.Type, err)
+	}
+	s.batches.removeUser(stream, event.UserID, event.AtMS)
+	return nil
 }
 
 // setSlowMode makes everyone but moderators wait between messages in a channel.
