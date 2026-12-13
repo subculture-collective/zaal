@@ -3,7 +3,8 @@
 // hidden users. The settings are stored in web/chat/settings.ts, which every chat on the page
 // reads. Moderators also get the channel's modes, set for everyone through the room.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { slowChoices, slowLabel } from "../../chat/modes.ts";
+import { playChime } from "../../chat/chime.ts";
+import { followerChoices, followerLabel, slowChoices, slowLabel } from "../../chat/modes.ts";
 import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import {
   getSettings,
@@ -16,6 +17,7 @@ import {
   type TextSize,
   updateSettings,
 } from "../../chat/settings.ts";
+import { useChatRules } from "../chat-rules.ts";
 import "../styles/chat.css";
 
 const FLAGS: { name: "timestamps" | "compact" | "striped" | "colors"; label: string }[] = [
@@ -73,7 +75,19 @@ export function ChatSettings({ room }: { room?: ChatRoom | null }) {
           <circle cx="9" cy="17" r="2.5" />
         </svg>
       </button>
-      {open && <SettingsPanel id={id} panel={panel} room={room ?? null} />}
+      {open && (
+        <SettingsPanel
+          id={id}
+          panel={panel}
+          room={room ?? null}
+          // The card gives the focus back to what had it, which must outlive the menu.
+          showRules={(show) => {
+            setOpen(false);
+            button.current?.focus();
+            show();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -82,16 +96,19 @@ function SettingsPanel({
   id,
   panel,
   room,
+  showRules,
 }: {
   id: string;
   panel: React.RefObject<HTMLDivElement | null>;
   room: ChatRoom | null;
+  showRules: (show: () => void) => void;
 }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const { room: rules } = useSyncExternalStore(
     room?.subscribe ?? noUpdates,
     room?.getState ?? (() => initialChat),
   );
+  const chatRules = useChatRules(room?.config.channel);
   const hint = useId();
   const moderator = room !== null && rules.moderator;
   return (
@@ -103,6 +120,15 @@ function SettingsPanel({
       className="chat-settings-panel"
     >
       {moderator && settings.modes && <ChannelModes room={room} rules={rules} />}
+      {chatRules.rules && (
+        <button
+          type="button"
+          className="chat-settings-rules"
+          onClick={() => showRules(chatRules.show)}
+        >
+          Chat rules
+        </button>
+      )}
       <label>
         Text size
         <select
@@ -139,6 +165,18 @@ function SettingsPanel({
           {label}
         </label>
       ))}
+      <label className="chat-settings-flag">
+        <input
+          type="checkbox"
+          checked={settings.mentionSound}
+          onChange={(event) => {
+            updateSettings({ mentionSound: event.target.checked });
+            // The click lets the browser start audio, and tells the viewer what to expect.
+            if (event.target.checked) playChime(true);
+          }}
+        />
+        Sound for mentions while this tab is hidden
+      </label>
       <label>
         Highlight words
         <input
@@ -169,8 +207,11 @@ function SettingsPanel({
 
 const noUpdates = () => () => {};
 
+// The followers-only select's value for off; its other values are follow ages in seconds.
+const FOLLOWERS_OFF = -1;
+
 /**
- * Slow mode and link holding, for everyone in the channel. Each shows the room's value and
+ * Slow mode, followers-only chat, link holding and emote-only chat, for everyone in the channel. Each shows the room's value and
  * changes it at once; the room hears of the change from the channel like everyone else, and a
  * refusal shows in the chat's status line.
  */
@@ -195,6 +236,25 @@ function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
           ))}
         </select>
       </label>
+      <label>
+        Followers-only
+        <select
+          value={rules.followersOnly ? rules.followersSeconds : FOLLOWERS_OFF}
+          onChange={(event) => {
+            const seconds = Number(event.target.value);
+            act("followers", { on: seconds !== FOLLOWERS_OFF, seconds: Math.max(0, seconds) });
+          }}
+        >
+          <option value={FOLLOWERS_OFF}>Off</option>
+          {followerChoices(rules.followersOnly ? rules.followersSeconds : FOLLOWERS_OFF).map(
+            (seconds) => (
+              <option key={seconds} value={seconds}>
+                {followerLabel(seconds)}
+              </option>
+            ),
+          )}
+        </select>
+      </label>
       <label className="chat-settings-flag">
         <input
           type="checkbox"
@@ -202,6 +262,14 @@ function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
           onChange={(event) => act("links", { hold: event.target.checked })}
         />
         Hold links for review
+      </label>
+      <label className="chat-settings-flag">
+        <input
+          type="checkbox"
+          checked={rules.emoteOnly}
+          onChange={(event) => act("emoteonly", { on: event.target.checked })}
+        />
+        Emote-only chat
       </label>
     </section>
   );

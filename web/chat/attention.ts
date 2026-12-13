@@ -22,23 +22,32 @@ function hasWord(text: string, words: readonly string[]): boolean {
 }
 
 /**
- * Whether a message is for the viewer: it mentions them by `@name`, in any letter case, or
- * replies to them, or it holds one of their highlight `words`. `viewer` is null for a guest, who
- * has only words, and the viewer's own messages never count.
+ * Whether a message is for the viewer by name: it mentions them by `@name`, in any letter case,
+ * or replies to them. A guest has no name to be mentioned by, and the viewer's own messages
+ * never count.
+ */
+export function isMention(
+  line: { user: string; text: string; reply?: Reply },
+  viewer: string | null,
+): boolean {
+  const name = viewer?.toLowerCase();
+  if (!name || line.user.toLowerCase() === name) return false;
+  if (line.reply?.user.toLowerCase() === name) return true;
+  return tokenize(line.text).some(
+    (token) => token.kind === "mention" && token.name.toLowerCase() === name,
+  );
+}
+
+/**
+ * Whether a message stands out for the viewer: it is a mention of them or a reply to them, or it
+ * holds one of their highlight `words`. `viewer` is null for a guest, who has only words, and
+ * the viewer's own messages never count.
  */
 export function isHighlighted(
   line: { user: string; text: string; reply?: Reply },
   viewer: string | null,
   words: readonly string[] = [],
 ): boolean {
-  const name = viewer?.toLowerCase();
-  if (line.user.toLowerCase() === name) return false;
-  if (name) {
-    if (line.reply?.user.toLowerCase() === name) return true;
-    const mentions = tokenize(line.text).some(
-      (token) => token.kind === "mention" && token.name.toLowerCase() === name,
-    );
-    if (mentions) return true;
-  }
-  return hasWord(line.text, words);
+  if (line.user.toLowerCase() === viewer?.toLowerCase()) return false;
+  return isMention(line, viewer) || hasWord(line.text, words);
 }

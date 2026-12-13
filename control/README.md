@@ -176,8 +176,8 @@ All bodies are JSON. Errors are `{"error": "…"}`.
   role loses the key at once.
 - Keys are not logged; making one is logged with the user ID.
 
-The ingest gateway checks keys, and the Stage mixer gets its join tokens, through
-the internal API, which `controld` serves on `INTERNAL_ADDR`. It has no
+The ingest gateway checks keys, the Stage mixer gets its join tokens, and the
+chat service asks who follows a channel and which emotes it has, through the internal API, which `controld` serves on `INTERNAL_ADDR`. It has no
 authentication of its own: bind it where only those services can reach it, and
 never route it through the public proxy.
 
@@ -185,6 +185,8 @@ never route it through the public proxy.
 |---|---|---|
 | `POST /internal/ingest/authorize` | `key` | 200 `user_id`, `name`, `broadcast`; 403 for a missing, unknown or replaced key, or a user who is no longer a streamer or admin |
 | `POST /internal/stage/compositor` | `room` | 200 `room`, `url`, `token`, `identity`, `expires_at`: a `compositor` token for that room; 400 for a room name that is not a lower-case display name; 503 without LiveKit |
+| `GET /internal/emotes/{channel}` | | 200 `emotes`, as `GET /api/channels/{channel}/emotes` lists them; 404 for no such channel |
+| `GET /internal/follows/{channel}/{user ID}` | | 200 `followed_at`, when the user followed the channel, whose streamer's name is `{channel}` in any letter case; 404 if they do not follow it; 400 for a user ID that is not a UUID |
 | `GET /healthz` | | 200 |
 
 ## Directory and viewer counts
@@ -656,8 +658,18 @@ every 3 s per user. The server trims spaces and checks:
 | `mature` | `true` when the streamer marks the stream for adults |
 | `avatar_url` | an `https://` URL, or empty |
 | `about` | up to 1,000 characters, line breaks allowed |
+| `rules` | the chat rules: up to 500 characters, line breaks allowed |
 | `links` | up to 5 of `label` (up to 40 characters; the URL when empty) and `url` (`https://` or `http://`) |
 | `panels` | up to 10 of `title` (up to 40), `text` (up to 1,000, line breaks allowed), `image_url` (`https://`) and `link_url` (`https://` or `http://`); a panel needs a title, text or an image |
+
+`rules_version` is in every answer and is set by the server. It is 0 while the
+channel has never had rules, and goes up by one on each save that changes the
+text of `rules` (including saves that remove it or write it back). A value sent
+in a save is ignored. The chat panel keys on it: a viewer who agreed to one
+version is asked again when the version changes
+([chat rules](../web/chat/README.md#chat-rules)). The columns are `rules` and
+`rules_version` of `channel_info` (migration 00002); a deploy needs the new
+controld binary, which applies it at start.
 
 URLs are at most 500 characters and may not carry a user name or password.
 Images must be `https://` because the site is, and browsers block plain HTTP
@@ -830,7 +842,7 @@ Twitter tags, `<title>` and `<meta name="description">`.
 | `DATABASE_URL` | Postgres connection URL; migrations run at start | required |
 | `PUBLIC_URL` | The web app's origin, for email links and passkeys | `http://localhost:5180` |
 | `CONTROL_ADDR` | Listen address | `127.0.0.1:4484` |
-| `INTERNAL_ADDR` | Listen address of the internal API, for the ingest gateway and the Stage mixer | `127.0.0.1:4485` |
+| `INTERNAL_ADDR` | Listen address of the internal API, for the ingest gateway, the Stage mixer and the chat service | `127.0.0.1:4485` |
 | `DIRECTORY_RELAY_URL` | The relay's HTTP listener, which the directory reads live broadcasts from | `http://127.0.0.1:4480` |
 | `VIEWER_HEARTBEAT` | How often players report that they are watching; a Go duration of 1s or more | `30s` |
 | `SESSION_TTL` | Session lifetime, a Go duration | `336h` |

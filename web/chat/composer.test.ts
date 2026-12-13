@@ -35,6 +35,24 @@ test("slow mode counts down to the next message", () => {
   assert.equal(sendBlock(room, NOW + 12_400), null);
 });
 
+test("followers-only chat stops a viewer who does not follow, then one who followed lately", () => {
+  const on = { ...openRoom, followersOnly: true, followersSeconds: 600 };
+  assert.deepEqual(sendBlock({ ...on, following: false }, NOW), {
+    text: "Followers-only chat: follow this channel to chat.",
+    follow: true,
+  });
+  const lately = { ...on, followedAt: NOW - 60_000 };
+  assert.deepEqual(sendBlock(lately, NOW), {
+    text: "Followers-only chat: you can chat in 9m.",
+    leftMs: 540_000,
+  });
+  assert.equal(sendBlock(lately, NOW + 540_000), null);
+  // Exempt, or followed at an unknown time: the service decides when they send.
+  assert.equal(sendBlock({ ...on, followedAt: 0 }, NOW), null);
+  // A ban says more than followers-only chat.
+  assert.equal(sendBlock({ ...on, following: false, banned: true }, NOW)?.follow, undefined);
+});
+
 test("lists the room's rules", () => {
   assert.deepEqual(roomRules(openRoom), []);
   assert.deepEqual(roomRules({ ...openRoom, slowSeconds: 90, holdLinks: true }), [
@@ -43,6 +61,20 @@ test("lists the room's rules", () => {
   ]);
   assert.deepEqual(roomRules({ ...openRoom, slowSeconds: 5, moderator: true }), [
     "Slow mode is on (5s); moderators skip it.",
+  ]);
+  assert.deepEqual(roomRules({ ...openRoom, emoteOnly: true }), [
+    "Emote-only chat: send only emotes and emoji.",
+  ]);
+  assert.deepEqual(roomRules({ ...openRoom, emoteOnly: true, moderator: true }), [
+    "Emote-only chat is on; moderators skip it.",
+  ]);
+  const followers = { ...openRoom, followersOnly: true };
+  assert.deepEqual(roomRules(followers), ["Only followers can chat."]);
+  assert.deepEqual(roomRules({ ...followers, followersSeconds: 604_800 }), [
+    "Only those who have followed for 1 week can chat.",
+  ]);
+  assert.deepEqual(roomRules({ ...followers, moderator: true }), [
+    "Followers-only chat is on (any follower); moderators skip it.",
   ]);
 });
 
@@ -64,5 +96,13 @@ test("each refusal code gets its own message", () => {
     "You are banned from this channel.",
   );
   assert.equal(describeRefusal(401, "sign in to send messages").text, "Sign in to send messages.");
+  assert.equal(
+    describeRefusal(415, "emote-only chat: send only emotes and emoji").text,
+    "Emote-only chat: send only emotes and emoji.",
+  );
+  assert.equal(
+    describeRefusal(424, "followers-only chat: you can chat in 4m").text,
+    "Followers-only chat: you can chat in 4m.",
+  );
   assert.equal(describeRefusal(0, "timeout").text, "Not sent: timeout");
 });

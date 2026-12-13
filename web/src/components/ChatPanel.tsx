@@ -9,7 +9,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type Command, type Parsed, parseCommand } from "../../chat/commands.ts";
-import { countChars, formatWait, MAX_CHARS, roomRules, sendBlock } from "../../chat/composer.ts";
+import {
+  countChars,
+  followersOpenAt,
+  formatWait,
+  MAX_CHARS,
+  roomRules,
+  sendBlock,
+} from "../../chat/composer.ts";
 import {
   loadDraft,
   loadSent,
@@ -19,18 +26,25 @@ import {
   step,
 } from "../../chat/drafts.ts";
 import { insertAt, type Spacing } from "../../chat/insert.ts";
+import { followerLabel } from "../../chat/modes.ts";
 import { type ChatLine, ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import type { ChatConfig } from "../config.ts";
+import { isFollowing } from "../follows.ts";
 import type { Held } from "../moderation.ts";
 import "../styles/chat.css";
+import { useChatRules } from "../chat-rules.ts";
 import { useCard } from "./ChatCard.tsx";
 import { useEmotes } from "./ChatEmote.tsx";
 import { ChatLog } from "./ChatLog.tsx";
+import { MentionList, useMentionAlerts } from "./ChatMentions.tsx";
 import { useDelete } from "./ChatModerate.tsx";
 import { ChatPicker } from "./ChatPicker.tsx";
 import { ReplyingTo, useReply } from "./ChatReply.tsx";
 import { useReport } from "./ChatReport.tsx";
+import { ChatRulesCard } from "./ChatRules.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
+import { FollowButton } from "./FollowButton.tsx";
+import { useFollows } from "./useFollows.ts";
 
 interface Props {
   config: ChatConfig;
@@ -57,12 +71,16 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
     held,
   } = useSyncExternalStore(room?.subscribe ?? noUpdates, room?.getState ?? (() => initialChat));
   const emotes = useEmotes(config.channel);
+  const chatRules = useChatRules(config.channel);
   const moderation = rules.moderator ? room : null;
   const report = useReport(config.channel, viewer);
   const card = useCard(room?.lookup, viewer, moderation ?? undefined, emotes, report.open);
   const remove = useDelete(moderation);
   const [text, setText] = useDraft(config.channel);
   const { replyTo, setReplyTo, box } = useReply(config.channel);
+  useMentionAlerts(lines, viewer, status);
+  // The log's way of scrolling to a message, for the list of mentions.
+  const jump = useRef<((id: string) => void) | null>(null);
   // Where Up and Down have got to in the viewer's sent messages.
   const recall = useRef<Recall>(null);
   const now = useClock(rules);
@@ -124,6 +142,10 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         await room.moderate("slow", { seconds: command.seconds });
       } else if (command.kind === "links") {
         await room.moderate("links", { hold: command.hold });
+      } else if (command.kind === "followers") {
+        await room.moderate("followers", { on: command.on, seconds: command.seconds });
+      } else if (command.kind === "emoteonly") {
+        await room.moderate("emoteonly", { on: command.on });
       } else {
         const { method, name, seconds } = command;
         await room.moderate(method, { user_id: await userIdOf(name, lines, room), seconds });
@@ -154,8 +176,10 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         {status}
       </p>
       {held && room && <HeldQueue held={held} decide={(...args) => void room.decide(...args)} />}
+      <MentionList lines={lines} viewer={viewer} jump={jump} />
       <ChatLog
         id={id("log")}
+        jump={jump}
         lines={lines}
         viewer={viewer}
         emotes={emotes}
@@ -166,6 +190,9 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       >
         {card.dialog}
       </ChatLog>
+      {chatRules.open && chatRules.rules && (
+        <ChatRulesCard rules={chatRules.rules} close={chatRules.close} />
+      )}
       {report.dialog}
       <p id={id("dropped")} className="chat-dropped" hidden={dropped === 0}>
         {dropped} messages not shown while chat was busy
@@ -185,6 +212,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
           {block.text}
         </p>
       )}
+      {block?.follow && room && <FollowToChat room={room} channel={config.channel} />}
       {sendError && (
         <p id={id("error")} className="chat-error" role="alert">
           {sendError.text}
@@ -196,12 +224,14 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
           ref={box}
           id={id("text")}
           aria-label="Message"
+          placeholder="Send a message"
           aria-describedby={id("count")}
           autoComplete="off"
           required
           disabled={!canSend || Boolean(rules.banned)}
           value={text}
           {...completion.input}
+          onFocus={chatRules.ask}
           onChange={(event) => {
             setText(event.target.value);
             completion.typed(event.target);
@@ -309,6 +339,17 @@ function done(command: Exclude<Parsed, { kind: "error" | "help" }>): string {
   if (command.kind === "links") {
     return command.hold ? "Messages with links now wait for review." : "Links are no longer held.";
   }
+  if (command.kind === "emoteonly") {
+    return command.on
+      ? "Emote-only chat is on: messages may hold only emotes and emoji."
+      : "Emote-only chat is off.";
+  }
+  if (command.kind === "followers") {
+    if (!command.on) return "Followers-only chat is off.";
+    return command.seconds
+      ? `Followers-only chat is on: only those who have followed for ${followerLabel(command.seconds)} can chat.`
+      : "Followers-only chat is on: only followers can chat.";
+  }
   if (command.method === "timeout") {
     return `Timed out ${command.name} for ${formatWait((command.seconds ?? 0) * 1000)}.`;
   }
@@ -381,10 +422,31 @@ function useDraft(
   return [current.text, setText];
 }
 
-/** The time now, ticking every quarter second while a time-out or slow-mode wait runs. */
+/**
+ * Follow, shown while followers-only chat stops a viewer who does not follow. Following, here or
+ * on the page's other Follow button, lets them chat; the service checks again when they send.
+ */
+function FollowToChat({ room, channel }: { room: ChatRoom; channel: string }) {
+  const broadcast = channel.replace(/^chat:/, "");
+  const [follows] = useFollows();
+  const following = follows.status === "ready" && isFollowing(follows.channels, broadcast);
+  // Only a new follow counts: the page's list can be older than the service's answer.
+  const before = useRef(following);
+  useEffect(() => {
+    if (following && !before.current) room.followed();
+    before.current = following;
+  }, [following, room]);
+  return (
+    <div className="chat-follow">
+      <FollowButton channel={{ name: broadcast.replace(/\.hang$/, ""), broadcast }} />
+    </div>
+  );
+}
+
+/** The time now, ticking every quarter second while a wait to send runs. */
 function useClock(rules: RoomRules): number {
   const [now, setNow] = useState(Date.now);
-  const until = Math.max(rules.timeoutUntil, rules.nextSendAt);
+  const until = Math.max(rules.timeoutUntil, rules.nextSendAt, followersOpenAt(rules));
   useEffect(() => {
     setNow(Date.now());
     if (until <= Date.now()) return;

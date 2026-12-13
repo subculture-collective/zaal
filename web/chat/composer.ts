@@ -1,5 +1,7 @@
 // What the send box says before a viewer sends: the character count, and whether a ban, a
-// time-out or slow mode stops them, and for how long. No DOM, so it runs under `node --test`.
+// time-out, followers-only chat or slow mode stops them, and for how long. No DOM, so it runs
+// under `node --test`.
+import { followerLabel } from "./modes.ts";
 import type { RoomRules } from "./room.ts";
 
 /** The chat service's limit, in characters (code points), as in deploy/chat/README.md. */
@@ -15,6 +17,17 @@ export interface Block {
   text: string;
   /** Milliseconds until it ends; undefined while it lasts until a moderator lifts it. */
   leftMs?: number;
+  /** Following the channel lifts it. */
+  follow?: boolean;
+}
+
+/**
+ * When followers-only chat lets this viewer chat, in local `Date.now()` time; 0 when it does
+ * not stop them or how long they have followed is not known.
+ */
+export function followersOpenAt(room: RoomRules): number {
+  if (!room.followersOnly || !room.following || !room.followedAt) return 0;
+  return room.followedAt + room.followersSeconds * 1000;
 }
 
 /** Why this viewer cannot send at `now` (local `Date.now()` time), or null if they can. */
@@ -23,6 +36,13 @@ export function sendBlock(room: RoomRules, now: number): Block | null {
   if (room.timeoutUntil > now) {
     const leftMs = room.timeoutUntil - now;
     return { text: `You are timed out for another ${formatWait(leftMs)}.`, leftMs };
+  }
+  if (room.followersOnly && !room.following) {
+    return { text: "Followers-only chat: follow this channel to chat.", follow: true };
+  }
+  if (followersOpenAt(room) > now) {
+    const leftMs = followersOpenAt(room) - now;
+    return { text: `Followers-only chat: you can chat in ${formatWait(leftMs)}.`, leftMs };
   }
   if (room.nextSendAt > now) {
     const leftMs = room.nextSendAt - now;
@@ -42,6 +62,23 @@ export function roomRules(room: RoomRules): string[] {
     );
   }
   if (room.holdLinks) rules.push("Messages with links wait for a moderator.");
+  if (room.emoteOnly) {
+    rules.push(
+      room.moderator
+        ? "Emote-only chat is on; moderators skip it."
+        : "Emote-only chat: send only emotes and emoji.",
+    );
+  }
+  if (room.followersOnly) {
+    const age = room.followersSeconds ? followerLabel(room.followersSeconds) : "";
+    if (room.moderator) {
+      rules.push(`Followers-only chat is on (${age || "any follower"}); moderators skip it.`);
+    } else {
+      rules.push(
+        age ? `Only those who have followed for ${age} can chat.` : "Only followers can chat.",
+      );
+    }
+  }
   return rules;
 }
 

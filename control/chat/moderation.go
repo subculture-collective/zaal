@@ -23,8 +23,8 @@ const (
 // Event is a moderator action. It is published on the channel it applies to at
 // once, and its Type tells it apart from a batch of messages.
 type Event struct {
-	// Type is "delete", "timeout", "ban", "unban", "slow", "approve", "reject"
-	// or "links".
+	// Type is "delete", "timeout", "ban", "unban", "slow", "approve", "reject",
+	// "links", "followers" or "emoteonly".
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
 	// ID is the deleted, approved or rejected message.
@@ -38,6 +38,12 @@ type Event struct {
 	SlowSeconds *int `json:"slow_seconds,omitempty"`
 	// HoldLinks is whether the channel now holds messages with links for review.
 	HoldLinks *bool `json:"hold_links,omitempty"`
+	// FollowersOnly is whether only followers can now chat, and FollowersSeconds,
+	// while it is on, how long they must have followed.
+	FollowersOnly    *bool `json:"followers_only,omitempty"`
+	FollowersSeconds *int  `json:"followers_seconds,omitempty"`
+	// EmoteOnly is whether messages may now hold only emotes and emoji.
+	EmoteOnly *bool `json:"emote_only,omitempty"`
 	// AtMS is when the chat service received the action, in Unix milliseconds.
 	AtMS int64 `json:"at_ms"`
 }
@@ -57,6 +63,9 @@ type moderation struct {
 	Seconds int    `json:"seconds"`
 	// Hold turns the channel's link rule on or off.
 	Hold *bool `json:"hold"`
+	// On turns followers-only or emote-only chat on or off; for followers-only chat,
+	// Seconds is then the follow age.
+	On *bool `json:"on"`
 	// Before asks for the page of the audit log before this entry.
 	Before uint64 `json:"before"`
 }
@@ -80,6 +89,10 @@ func (s *Service) moderate(ctx context.Context, action string, by caller, args m
 		err = s.setSlowMode(ctx, stream, args.Seconds, &done.Event)
 	case "links":
 		err = s.setLinkRule(ctx, stream, args.Hold, &done.Event)
+	case "followers":
+		err = s.setFollowers(ctx, stream, args, &done.Event)
+	case "emoteonly":
+		err = s.setEmoteOnly(ctx, stream, args.On, &done.Event)
 	case "approve", "reject":
 		err = s.decide(ctx, stream, args, &done)
 	default:
@@ -334,6 +347,12 @@ func (s *Service) room(ctx context.Context, stream string, from caller, now time
 	}
 	room.SlowSeconds = int(seconds)
 	if _, room.HoldLinks, err = s.get(ctx, linksKey(stream)); err != nil {
+		return Room{}, err
+	}
+	if _, room.EmoteOnly, err = s.get(ctx, emoteOnlyKey(stream)); err != nil {
+		return Room{}, err
+	}
+	if err := s.followersRoom(ctx, stream, from, now, &room); err != nil {
 		return Room{}, err
 	}
 	if from.id == "" {

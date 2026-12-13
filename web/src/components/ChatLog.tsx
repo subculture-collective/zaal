@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -27,9 +28,11 @@ interface Props extends Omit<RowProps, "line" | "onQuote" | "words"> {
   lines: readonly ChatLine[];
   /** A user's card, drawn in the log's box beside its name and part of the log for hover. */
   children?: ReactNode;
+  /** Set to the function that scrolls to a message by its ID, for lists that point into the log. */
+  jump?: RefObject<((id: string) => void) | null>;
 }
 
-export function ChatLog({ id, lines: all, children, ...row }: Props) {
+export function ChatLog({ id, lines: all, jump, children, ...row }: Props) {
   const list = useRef<HTMLUListElement>(null);
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const lines = useMemo(() => withoutHidden(all, settings.hidden), [all, settings.hidden]);
@@ -131,6 +134,13 @@ export function ChatLog({ id, lines: all, children, ...row }: Props) {
     [view],
   );
 
+  useEffect(() => {
+    if (!jump) return;
+    jump.current = find;
+    return () => {
+      jump.current = null;
+    };
+  }, [jump, find]);
   // Only a mouse: a touch has no hover, and a pen's would pause chat as it nears the screen.
   const pointer =
     settings.pause === "hover"

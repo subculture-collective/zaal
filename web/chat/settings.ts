@@ -31,6 +31,8 @@ export interface ChatSettings {
   hidden: HiddenUser[];
   /** The Channel modes section, for moderators; off leaves them the viewers' menu. */
   modes: boolean;
+  /** A short sound for a mention or reply that comes in while the page is hidden. */
+  mentionSound: boolean;
   /** "hover" also holds the log while a mouse pointer is over it; touch never does. */
   pause: PauseMode;
 }
@@ -44,6 +46,7 @@ export const defaultSettings: ChatSettings = {
   words: [],
   hidden: [],
   modes: true,
+  mentionSound: false,
   pause: "hover",
 };
 
@@ -73,8 +76,9 @@ export function parseSettings(raw: string | null): ChatSettings {
   } catch {
     // Not saved yet, or not ours.
   }
-  const flag = (name: "timestamps" | "compact" | "striped" | "colors" | "modes") =>
-    typeof saved[name] === "boolean" ? saved[name] : defaultSettings[name];
+  const flag = (
+    name: "timestamps" | "compact" | "striped" | "colors" | "modes" | "mentionSound",
+  ) => (typeof saved[name] === "boolean" ? saved[name] : defaultSettings[name]);
   const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
   return {
     textSize: TEXT_SIZES.find((size) => size === saved.textSize) ?? defaultSettings.textSize,
@@ -92,6 +96,7 @@ export function parseSettings(raw: string | null): ChatSettings {
       return typeof id === "string" && typeof name === "string" ? [{ id, name }] : [];
     }),
     modes: flag("modes"),
+    mentionSound: flag("mentionSound"),
     pause: PAUSE_MODES.find((mode) => mode === saved.pause) ?? defaultSettings.pause,
   };
 }

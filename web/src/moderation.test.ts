@@ -60,6 +60,12 @@ test("an action reads as who did what, and where", () => {
   assert.match(line({ type: "slow", slow_seconds: 30 }), /set slow mode to 30 s in/);
   assert.match(line({ type: "slow" }), /turned slow mode off in/);
   assert.match(line({ type: "links", hold_links: true }), /held messages with links in/);
+  assert.match(
+    line({ type: "followers", followers_only: true, followers_seconds: 600 }),
+    /set followers-only chat to 10 minutes in/,
+  );
+  assert.match(line({ type: "followers" }), /turned followers-only chat off in/);
+  assert.match(line({ type: "emoteonly", emote_only: true }), /turned emote-only chat on in/);
   assert.match(line({ type: "unban", user_id: "u1" }), /unbanned u1 in/);
 });
 

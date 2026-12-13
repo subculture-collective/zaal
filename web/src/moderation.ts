@@ -2,6 +2,7 @@
 // moderator calls (deploy/chat/README.md#moderator-console), the one-line description of an
 // action in the log, and the on-screen list of a channel's messages. The page is
 // components/Moderate.tsx.
+import { followerLabel } from "../chat/modes.ts";
 
 export interface Message {
   id: string;
@@ -18,7 +19,17 @@ export interface Held extends Message {
 }
 
 export interface Action {
-  type: "delete" | "timeout" | "ban" | "unban" | "slow" | "approve" | "reject" | "links";
+  type:
+    | "delete"
+    | "timeout"
+    | "ban"
+    | "unban"
+    | "slow"
+    | "approve"
+    | "reject"
+    | "links"
+    | "followers"
+    | "emoteonly";
   channel: string;
   id?: string;
   user_id?: string;
@@ -26,6 +37,9 @@ export interface Action {
   until_ms?: number;
   slow_seconds?: number;
   hold_links?: boolean;
+  followers_only?: boolean;
+  followers_seconds?: number;
+  emote_only?: boolean;
   at_ms: number;
   moderator: string;
   seq: number;
@@ -57,6 +71,12 @@ export function describeAction(action: Action): string {
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
     links: action.hold_links ? "held messages with links" : "stopped holding messages with links",
+    followers: !action.followers_only
+      ? "turned followers-only chat off"
+      : action.followers_seconds
+        ? `set followers-only chat to ${followerLabel(action.followers_seconds)}`
+        : "set followers-only chat to any follower",
+    emoteonly: action.emote_only ? "turned emote-only chat on" : "turned emote-only chat off",
   }[action.type];
   return `${time(action.at_ms)} ${action.moderator} ${what} in ${action.channel}`;
 }
