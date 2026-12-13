@@ -1,0 +1,100 @@
+// Slash commands in the send box: `/help` for everyone, and the moderators' actions that the
+// chat column and the settings menu also offer. No DOM, so it runs under `node --test`.
+
+export interface Command {
+  name: string;
+  /** What follows the name, as `/help` shows it. */
+  args: string;
+  help: string;
+  moderator: boolean;
+}
+
+export const COMMANDS: readonly Command[] = [
+  { name: "help", args: "", help: "List the commands you can use.", moderator: false },
+  {
+    name: "timeout",
+    args: "<name> [seconds]",
+    help: "Stop a user sending, for 10 minutes unless you give the seconds.",
+    moderator: true,
+  },
+  { name: "ban", args: "<name>", help: "Ban a user from this channel.", moderator: true },
+  { name: "unban", args: "<name>", help: "Lift a user's ban or time-out.", moderator: true },
+  {
+    name: "slow",
+    args: "<seconds>|off",
+    help: "Make everyone but moderators wait between messages.",
+    moderator: true,
+  },
+  {
+    name: "links",
+    args: "on|off",
+    help: "Hold messages with links for a moderator, or stop.",
+    moderator: true,
+  },
+  { name: "clear", args: "", help: "Clear chat for everyone.", moderator: true },
+];
+
+/** The commands a viewer may use. */
+export function commandsFor(moderator: boolean): Command[] {
+  return COMMANDS.filter((command) => moderator || !command.moderator);
+}
+
+/** The commands whose first argument is a user's name. */
+export const USER_COMMANDS = ["timeout", "ban", "unban"] as const;
+
+/** The time-out `/timeout` gives without seconds, as on Twitch. */
+export const DEFAULT_TIMEOUT_SECONDS = 600;
+
+export type Parsed =
+  | { kind: "help"; commands: Command[] }
+  | { kind: "user"; method: (typeof USER_COMMANDS)[number]; name: string; seconds?: number }
+  | { kind: "slow"; seconds: number }
+  | { kind: "links"; hold: boolean }
+  | { kind: "clear" }
+  | { kind: "error"; text: string };
+
+/**
+ * What the box's text asks for, or null when it is a message to send. A command is `/` and a
+ * word at the start, so "/r/zaal" and "/ hi" are messages, and "/shrug" is an unknown command.
+ */
+export function parseCommand(text: string, moderator: boolean): Parsed | null {
+  const match = /^\/([A-Za-z]+)(?=\s|$)(.*)$/s.exec(text.trim());
+  if (!match) return null;
+  const name = match[1].toLowerCase();
+  const args = match[2].split(/\s+/).filter(Boolean);
+  const command = COMMANDS.find((other) => other.name === name);
+  if (!command) {
+    return { kind: "error", text: `/${name} is not a command. Type /help for the list.` };
+  }
+  if (command.moderator && !moderator) {
+    return { kind: "error", text: `Only moderators can use /${name}.` };
+  }
+  const usage: Parsed = {
+    kind: "error",
+    text: `Use it as /${name} ${command.args}`.trimEnd(),
+  };
+  const whole = (word: string) => /^\d+$/.test(word);
+  const [first, second] = args;
+  if (name === "help") return { kind: "help", commands: commandsFor(moderator) };
+  if (name === "clear") return args.length === 0 ? { kind: "clear" } : usage;
+  if (name === "timeout") {
+    if (!first || args.length > 2 || (second !== undefined && !whole(second))) return usage;
+    const seconds = second === undefined ? DEFAULT_TIMEOUT_SECONDS : Number(second);
+    return seconds > 0 ? { kind: "user", method: name, name: bare(first), seconds } : usage;
+  }
+  if (name === "ban" || name === "unban") {
+    return args.length === 1 ? { kind: "user", method: name, name: bare(first) } : usage;
+  }
+  if (args.length !== 1) return usage;
+  const value = first.toLowerCase();
+  if (name === "slow") {
+    if (value === "off") return { kind: "slow", seconds: 0 };
+    return whole(value) ? { kind: "slow", seconds: Number(value) } : usage;
+  }
+  return value === "on" || value === "off" ? { kind: "links", hold: value === "on" } : usage;
+}
+
+/** A name as typed, without the `@` a mention would have. */
+function bare(name: string): string {
+  return name.replace(/^@/, "");
+}

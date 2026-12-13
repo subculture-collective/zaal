@@ -9,6 +9,7 @@ import { type Action, type Held, QUEUE_POLL_MS, type UserHistory } from "../src/
 import { type Card, type CardTarget, lookupCard } from "./card.ts";
 import { GAP_TEXT, missedSome } from "./gaps.ts";
 import type { Identity } from "./identity.ts";
+import { DELETED_KEPT, RecentIds, SEEN_KEPT } from "./ids.ts";
 import { type Reply, unquote } from "./replies.ts";
 
 interface Message extends Identity {
@@ -161,9 +162,10 @@ export class ChatRoom {
   // This viewer's account, to tell which live time-outs and bans are theirs.
   #userId = "";
   readonly #listeners = new Set<() => void>();
-  readonly #seen = new Set<string>();
+  // Each keeps only the newest ids (see ids.ts), as an overlay can stay open for days.
+  readonly #seen = new RecentIds(SEEN_KEPT);
   // Remembered, as a deletion can arrive before the history that still holds the message.
-  readonly #deleted = new Set<string>();
+  readonly #deleted = new RecentIds(DELETED_KEPT);
   // When each timed-out or banned user's earlier messages were cleared, in the service's time:
   // their messages from before then go, even ones still on their way.
   readonly #cleared = new Map<string, number>();
