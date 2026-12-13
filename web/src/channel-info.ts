@@ -23,6 +23,10 @@ export interface ChannelInfo {
   mature: boolean;
   avatar_url: string;
   about: string;
+  /** The chat rules, at most 500 characters; empty for none. */
+  rules: string;
+  /** Counts the saves that changed `rules`; the server sets it. */
+  rules_version: number;
   links: Link[];
   panels: Panel[];
 }

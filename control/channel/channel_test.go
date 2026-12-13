@@ -77,6 +77,8 @@ func TestCheckRefuses(t *testing.T) {
 		"language case":     {Stream: Stream{Language: "EN"}},
 		"long about":        {About: strings.Repeat("a", MaxAbout+1)},
 		"control in about":  {About: "a\x00b"},
+		"long rules":        {Rules: strings.Repeat("r", MaxRules+1)},
+		"control in rules":  {Rules: "a\x00b"},
 		"http avatar":       {AvatarURL: "http://example.com/a.png"},
 		"script avatar":     {AvatarURL: "javascript:alert(1)"},
 		"relative avatar":   {AvatarURL: "/a.png"},
@@ -202,7 +204,7 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 	// Nothing saved yet: every field, empty.
 	w := ct.do("GET", "/api/channels/alice_1/info", "", nil)
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) !=
-		`{"title":"","category":"","tags":[],"language":"","mature":false,"avatar_url":"","about":"","links":[],"panels":[]}` {
+		`{"title":"","category":"","tags":[],"language":"","mature":false,"avatar_url":"","about":"","links":[],"panels":[],"rules":"","rules_version":0}` {
 		t.Fatalf("empty info: %d %s", w.Code, w.Body)
 	}
 
@@ -212,11 +214,14 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 		About:     "I speedrun.\nMostly platformers.",
 		Links:     []Link{{"Shop", "https://example.com/shop"}},
 		Panels:    []Panel{{Title: "Rules", Text: "Be kind.", ImageURL: "https://example.com/rules.png", LinkURL: "https://example.com/rules"}},
+		Rules:     "Be kind.\nNo spoilers.",
 	}
 	w = ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", saved)
 	if w.Code != http.StatusOK {
 		t.Fatalf("save: %d %s", w.Code, w.Body)
 	}
+	// The first rules are version 1.
+	saved.RulesVersion = 1
 	if got := ct.get("alice_1"); !reflect.DeepEqual(got, saved) {
 		t.Fatalf("read back %+v, want %+v", got, saved)
 	}
@@ -226,6 +231,8 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 	if w := ct.do("PUT", "/api/channels/alice_1/info", "admin_5", saved); w.Code != http.StatusOK {
 		t.Fatalf("admin save: %d %s", w.Code, w.Body)
 	}
+	// Removing the rules is a change too.
+	saved.RulesVersion = 2
 	if got := ct.get("alice_1"); !reflect.DeepEqual(got, saved) {
 		t.Fatalf("after the admin = %+v", got)
 	}
@@ -237,6 +244,55 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 	}
 	if want := map[string]Stream{"alice_1.hang": {Title: "Off today", Tags: []string{}}}; !reflect.DeepEqual(streams, want) {
 		t.Fatalf("streams = %+v", streams)
+	}
+}
+
+func TestCheckKeepsRulesWithinTheLimit(t *testing.T) {
+	got, err := Check(Info{Rules: "  " + strings.Repeat("é", MaxRules) + "\n ", RulesVersion: 9})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Trimmed, counted in characters, and the sender's version is dropped.
+	if got.Rules != strings.Repeat("é", MaxRules) || got.RulesVersion != 0 {
+		t.Fatalf("Check = %d characters, version %d", len([]rune(got.Rules)), got.RulesVersion)
+	}
+}
+
+func TestRulesVersionCountsChangesToTheText(t *testing.T) {
+	ct := newChannelTest(t)
+	save := func(title, rules string, sent int) Info {
+		t.Helper()
+		w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", Info{Stream: Stream{Title: title}, Rules: rules, RulesVersion: sent})
+		if w.Code != http.StatusOK {
+			t.Fatalf("save: %d %s", w.Code, w.Body)
+		}
+		var answered Info
+		if err := json.Unmarshal(w.Body.Bytes(), &answered); err != nil {
+			t.Fatal(err)
+		}
+		if read := ct.get("alice_1"); read.Rules != answered.Rules || read.RulesVersion != answered.RulesVersion {
+			t.Fatalf("saved %q v%d, read back %q v%d", answered.Rules, answered.RulesVersion, read.Rules, read.RulesVersion)
+		}
+		return answered
+	}
+	for _, step := range []struct {
+		title, rules string
+		sent, want   int
+	}{
+		// A channel that never had rules stays at 0, whatever else is saved.
+		{"one", "", 0, 0},
+		{"two", "", 7, 0},
+		// Writing the rules is version 1; the same text under another title is still 1.
+		{"two", "Be kind.", 7, 1},
+		{"three", "Be kind.", 0, 1},
+		// Each edit counts, and so do the rules going and coming back.
+		{"three", "Be kind. No spoilers.", 0, 2},
+		{"three", "", 0, 3},
+		{"three", "Be kind.", 0, 4},
+	} {
+		if got := save(step.title, step.rules, step.sent); got.RulesVersion != step.want {
+			t.Fatalf("save %q rules %q: version %d, want %d", step.title, step.rules, got.RulesVersion, step.want)
+		}
 	}
 }
 
