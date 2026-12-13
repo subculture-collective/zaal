@@ -54,7 +54,7 @@ test("nothing is asked inside a word", () => {
 });
 
 test("chatters come latest first, once each, without the viewer", () => {
-  const lines = ["ann", "bob", "Ann", "me", "cy", "bob"].map((user) => ({ user }));
+  const lines = ["ann", "bob", "Ann", "me", "", "cy", "bob"].map((user) => ({ user }));
   assert.deepEqual(recentChatters(lines, "ME"), ["bob", "cy", "Ann"]);
   assert.deepEqual(recentChatters(lines, null, [], 2), ["bob", "cy"]);
 });
