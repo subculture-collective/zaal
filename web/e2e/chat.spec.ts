@@ -821,6 +821,125 @@ test("moderators delete, time out and ban from the chat column, and viewers have
   ]);
 });
 
+test("viewers report a message or a chatter from the row and the card, and moderators read the reports", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `report_${run}.hang`;
+  const [alice, bob, mod] = ["alice", "bob", "mod"].map((who) => `${who}_${run}`);
+  const pageAlice = await join(browser, broadcast, alice);
+  const pageBob = await join(browser, broadcast, bob);
+  await type(pageAlice, "first rude words");
+  await type(pageAlice, "second rude words");
+  await expect(pageBob.getByRole("listitem")).toHaveCount(2);
+
+  // Nobody reports themselves: no button on their own rows, none on their own card, and the
+  // service refuses it.
+  await expect(pageAlice.getByRole("button", { name: /^Report what / })).toHaveCount(0);
+  await pageAlice.getByRole("button", { name: alice }).first().click();
+  await expect(pageAlice.getByRole("dialog", { name: alice, exact: true })).toBeVisible();
+  await expect(pageAlice.getByRole("button", { name: /^Report/ })).toHaveCount(0);
+  await pageAlice.keyboard.press("Escape");
+  const refused = await pageAlice.evaluate(
+    async (id) => {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target_type: "chat_user",
+          target_id: `${location.search.split("broadcast=")[1]}/${id}`,
+          reason: "spam",
+        }),
+      });
+      return response.status;
+    },
+    await accountId(pageAlice),
+  );
+  expect(refused).toBe(400);
+
+  // A guest is asked to sign in.
+  const guest = await watch(browser, broadcast);
+  await guest
+    .getByRole("button", { name: `Report what ${alice} said` })
+    .first()
+    .click();
+  await expect(
+    guest.getByRole("dialog", { name: `Report what ${alice} said` }).getByRole("link", {
+      name: "Sign in",
+    }),
+  ).toBeVisible();
+  await guest.keyboard.press("Escape");
+  await guest.getByRole("button", { name: alice }).first().click();
+  await guest.getByRole("button", { name: "Report user" }).click();
+  await expect(
+    guest.getByRole("dialog", { name: `Report ${alice}` }).getByRole("link", { name: "Sign in" }),
+  ).toBeVisible();
+
+  // The first message, from its row, with the reason and a note.
+  await pageBob
+    .getByRole("button", { name: `Report what ${alice} said` })
+    .first()
+    .click();
+  const form = pageBob.getByRole("dialog", { name: `Report what ${alice} said` });
+  await expect(form).toContainText("first rude words");
+  await expect(form.getByRole("button", { name: "Send report" })).toBeDisabled();
+  await form.getByLabel("Reason").selectOption("harassment");
+  await form.getByLabel("Note (optional)").fill("keeps going");
+  await form.getByRole("button", { name: "Send report" }).click();
+  await expect(form.getByRole("status")).toHaveText("Thanks for letting us know.");
+  await form.getByRole("button", { name: "Close" }).click();
+  await expect(form).toBeHidden();
+
+  // The second message and the user, from the card, which stays open beneath the dialog.
+  await pageBob.getByRole("button", { name: alice }).first().click();
+  const card = pageBob.getByRole("dialog", { name: alice, exact: true });
+  await card.getByRole("button", { name: /^Report .second rude words/ }).click();
+  const second = pageBob.getByRole("dialog", { name: `Report what ${alice} said` });
+  await expect(second).toContainText("second rude words");
+  await second.getByLabel("Reason").selectOption("spam");
+  await second.getByRole("button", { name: "Send report" }).click();
+  await expect(second.getByRole("status")).toHaveText("Thanks for letting us know.");
+  await second.getByRole("button", { name: "Close" }).click();
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Report user" }).click();
+  const user = pageBob.getByRole("dialog", { name: `Report ${alice}` });
+  await user.getByLabel("Reason").selectOption("hate");
+  await user.getByRole("button", { name: "Send report" }).click();
+  await expect(user.getByRole("status")).toHaveText("Thanks for letting us know.");
+  await user.getByRole("button", { name: "Close" }).click();
+  await pageBob.keyboard.press("Escape");
+
+  // Moderators read them with the channel's link, and the report keeps what was said.
+  const pageMod = await open(browser);
+  await signUp(pageMod, mod, "moderator");
+  await pageMod.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  const reports = pageMod
+    .getByRole("list", { name: "Open reports" })
+    .getByRole("listitem")
+    .filter({ hasText: broadcast });
+  await expect(reports).toHaveCount(3);
+  await expect(reports.nth(0)).toContainText(
+    `${bob} reported chatter ${alice} in ${broadcast}: Hateful content`,
+  );
+  await expect(reports.nth(1)).toContainText(
+    `${bob} reported message from ${alice} in ${broadcast}`,
+  );
+  await expect(reports.nth(1)).toContainText("second rude words");
+  await expect(reports.nth(2)).toContainText("first rude words");
+  await expect(reports.nth(2)).toContainText("Harassment or bullying keeps going");
+  await expect(reports.nth(2).getByRole("link", { name: "Open channel" })).toHaveAttribute(
+    "href",
+    `/?broadcast=${broadcast}`,
+  );
+  const listed = (await (await pageMod.request.get(`${control.webUrl}/api/reports`)).json()) as {
+    reports: { target_type: string; chat?: { text?: string; user: string; sent_at?: string } }[];
+  };
+  const kept = listed.reports.filter((report) => report.chat?.text === "first rude words");
+  expect(kept).toHaveLength(1);
+  expect(kept[0].chat?.user).toBe(alice);
+  expect(Date.now() - Date.parse(kept[0].chat?.sent_at ?? "")).toBeLessThan(120_000);
+});
+
 // One grey pixel, as controld sends an image.
 const pixel = "data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==";
 

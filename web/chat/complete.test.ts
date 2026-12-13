@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Emote } from "../src/emotes.ts";
+import { commandsFor } from "./commands.ts";
 import { completionSpacing, recentChatters, suggest, triggerAt } from "./complete.ts";
 import { groups } from "./emoji-data.ts";
 import { insertAt } from "./insert.ts";
@@ -112,4 +113,27 @@ test("a completion replaces the word and leaves a space, within the limit", () =
   });
   const full = `${"x".repeat(495)} @bo`;
   assert.equal(insertAt(full, 496, 499, "@bobby", completionSpacing), null);
+});
+
+test("/ and letters at the start ask for a command, and a user command then for a name", () => {
+  assert.deepEqual(at("/"), { kind: "command", query: "", start: 0, end: 1 });
+  assert.deepEqual(at("/ti"), { kind: "command", query: "ti", start: 0, end: 3 });
+  assert.deepEqual(at("/timeout bo"), { kind: "user", query: "bo", start: 9, end: 11 });
+  assert.deepEqual(at("/BAN "), { kind: "user", query: "", start: 5, end: 5 });
+  assert.deepEqual(at("/ban @bo"), { kind: "name", query: "bo", start: 5, end: 8 });
+  // A second argument, or a command that takes no name, asks for no name.
+  assert.notEqual(at("/timeout bob 3")?.kind, "user");
+  assert.notEqual(at("/slow 3")?.kind, "user");
+  assert.equal(at("hi /ban"), null);
+});
+
+test("commands are offered to those who may use them, and names after a command without @", () => {
+  const command = { kind: "command" as const, query: "", start: 0, end: 1 };
+  assert.deepEqual(suggest(command, { chatters: [], commands: commandsFor(false) }), [
+    { insert: "/help", label: "/help", hint: undefined },
+  ]);
+  const mod = suggest({ ...command, query: "t" }, { chatters: [], commands: commandsFor(true) });
+  assert.deepEqual(mod, [{ insert: "/timeout", label: "/timeout", hint: "<name> [seconds]" }]);
+  const user = { kind: "user" as const, query: "b", start: 5, end: 6 };
+  assert.deepEqual(suggest(user, { chatters: ["bob", "al"] }), [{ insert: "bob", label: "bob" }]);
 });
