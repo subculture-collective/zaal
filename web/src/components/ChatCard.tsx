@@ -150,8 +150,8 @@ export function ChatCard({ target, lookup, viewer, moderation, emotes, report, c
                   <button
                     type="button"
                     className="chat-card-report-message"
-                    aria-label={`Report message “${message.text.slice(0, 40)}”`}
-                    title="Report message"
+                    aria-label={`Report “${message.text.slice(0, 40)}”`}
+                    title="Report"
                     onClick={() =>
                       report({
                         kind: "message",
@@ -165,7 +165,9 @@ export function ChatCard({ target, lookup, viewer, moderation, emotes, report, c
                       })
                     }
                   >
-                    Report
+                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                      <path d="M3.5 14V2.5h8l-1.5 3 1.5 3h-8" />
+                    </svg>
                   </button>
                 )}
               </li>

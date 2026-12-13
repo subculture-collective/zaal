@@ -771,7 +771,7 @@ test("viewers report a message or a chatter from the row and the card, and moder
 
   // Nobody reports themselves: no button on their own rows, none on their own card, and the
   // service refuses it.
-  await expect(pageAlice.getByRole("button", { name: /^Report message from/ })).toHaveCount(0);
+  await expect(pageAlice.getByRole("button", { name: /^Report what / })).toHaveCount(0);
   await pageAlice.getByRole("button", { name: alice }).first().click();
   await expect(pageAlice.getByRole("dialog", { name: alice, exact: true })).toBeVisible();
   await expect(pageAlice.getByRole("button", { name: /^Report/ })).toHaveCount(0);
@@ -796,11 +796,11 @@ test("viewers report a message or a chatter from the row and the card, and moder
   // A guest is asked to sign in.
   const guest = await watch(browser, broadcast);
   await guest
-    .getByRole("button", { name: `Report message from ${alice}` })
+    .getByRole("button", { name: `Report what ${alice} said` })
     .first()
     .click();
   await expect(
-    guest.getByRole("dialog", { name: `Report message from ${alice}` }).getByRole("link", {
+    guest.getByRole("dialog", { name: `Report what ${alice} said` }).getByRole("link", {
       name: "Sign in",
     }),
   ).toBeVisible();
@@ -813,10 +813,10 @@ test("viewers report a message or a chatter from the row and the card, and moder
 
   // The first message, from its row, with the reason and a note.
   await pageBob
-    .getByRole("button", { name: `Report message from ${alice}` })
+    .getByRole("button", { name: `Report what ${alice} said` })
     .first()
     .click();
-  const form = pageBob.getByRole("dialog", { name: `Report message from ${alice}` });
+  const form = pageBob.getByRole("dialog", { name: `Report what ${alice} said` });
   await expect(form).toContainText("first rude words");
   await expect(form.getByRole("button", { name: "Send report" })).toBeDisabled();
   await form.getByLabel("Reason").selectOption("harassment");
@@ -829,8 +829,8 @@ test("viewers report a message or a chatter from the row and the card, and moder
   // The second message and the user, from the card, which stays open beneath the dialog.
   await pageBob.getByRole("button", { name: alice }).first().click();
   const card = pageBob.getByRole("dialog", { name: alice, exact: true });
-  await card.getByRole("button", { name: /^Report message .second rude words/ }).click();
-  const second = pageBob.getByRole("dialog", { name: `Report message from ${alice}` });
+  await card.getByRole("button", { name: /^Report .second rude words/ }).click();
+  const second = pageBob.getByRole("dialog", { name: `Report what ${alice} said` });
   await expect(second).toContainText("second rude words");
   await second.getByLabel("Reason").selectOption("spam");
   await second.getByRole("button", { name: "Send report" }).click();

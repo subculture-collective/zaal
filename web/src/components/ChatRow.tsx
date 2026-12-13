@@ -7,7 +7,6 @@ import type { ChatLine } from "../../chat/room.ts";
 import type { Emote } from "../emotes.ts";
 import { DeleteButton } from "./ChatModerate.tsx";
 import { ChatName } from "./ChatName.tsx";
-
 import { ReplyButton, ReplyQuote } from "./ChatReply.tsx";
 import { ChatText } from "./ChatText.tsx";
 
@@ -77,7 +76,7 @@ export const ChatRow = memo(function ChatRow({
         <button
           type="button"
           className="chat-report-button"
-          aria-label={`Report message from ${line.user}`}
+          aria-label={`Report what ${line.user} said`}
           title="Report"
           onClick={() => onReport({ kind: "message", line })}
         >

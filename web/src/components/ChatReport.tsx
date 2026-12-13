@@ -18,7 +18,7 @@ interface Props {
 export function ChatReport({ target, channel, viewer, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [sent, setSent] = useState(false);
-  const subject = target.kind === "message" ? `message from ${target.line.user}` : target.name;
+  const subject = target.kind === "message" ? `what ${target.line.user} said` : target.name;
 
   // Opens as a modal, and gives the focus back to what had it.
   useEffect(() => {

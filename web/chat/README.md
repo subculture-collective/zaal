@@ -38,8 +38,8 @@ showing them again brings back what was said meanwhile.
 
 ## Reporting a message or a user
 
-A row has a flag button, "Report message from X", and the user's card has Report user and, beside
-each listed message, Report. All of them open a modal dialog
+A row has a flag button, "Report what X said", and the user's card has Report user and, beside
+each listed message, a flag button that reports it. All of them open a modal dialog
 ([ChatReport.tsx](../src/components/ChatReport.tsx)) with the form and the reasons of every other
 report ([ReportForm.tsx](../src/components/watch/ReportForm.tsx)), and the dialog quotes the
 message. A guest is asked to sign in instead. Your own rows and card have no report buttons, and
