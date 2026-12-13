@@ -123,6 +123,30 @@ bottom, takes the section away for a moderator who wants the viewers' menu; it i
 other settings. The chat service gives a streamer no rights in their own channel, so a streamer
 sees the section only with a moderator or admin role.
 
+## Keyboard shortcuts
+
+Single keys that work anywhere on the page, so a viewer need not reach for the mouse
+([shortcuts.ts](shortcuts.ts), [useChatShortcuts.ts](../src/components/useChatShortcuts.ts)). The
+settings menu lists them under Keyboard shortcuts.
+
+| Key        | Does                                                           |
+| ---------- | -------------------------------------------------------------- |
+| `c`        | Moves the focus to the send box (nothing for a guest or a ban) |
+| `n`        | Goes to the newest message, as the "Back to the end" button    |
+| `+` or `=` | Larger text, up to Large                                       |
+| `-` or `_` | Smaller text, down to Small                                    |
+| `e`        | Opens or closes the emoji and emotes picker                    |
+| `s`        | Opens or closes the settings menu                              |
+
+They are keys the player leaves alone (it takes `k`, space, `m`, `f`, `i`, `t`, `j`, `l` and
+the arrows). A shortcut does nothing while the focus is in a text box, a select, a
+contenteditable element or a dialog (the picker, the settings menu and a user's card have their
+own keys, so `e` types in the picker's search); with Ctrl, Meta or Alt held, which are the
+browser's; or when the key is held down. A letter needs Shift up, so `C` is not `c`. The text
+size is the one in the [settings](#settings), so the menu's select follows it. Each component
+registers for its own actions, so the settings menu answers `s`, `+` and `-` where there is no
+send box, as beside a recording.
+
 ## Channel emotes
 
 A whole word that is the code of one of the channel's

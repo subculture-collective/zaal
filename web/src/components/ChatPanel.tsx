@@ -31,6 +31,7 @@ import { ChatPicker } from "./ChatPicker.tsx";
 import { ReplyingTo, useReply } from "./ChatReply.tsx";
 import { useReport } from "./ChatReport.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
+import { useChatShortcuts } from "./useChatShortcuts.ts";
 
 interface Props {
   config: ChatConfig;
@@ -63,6 +64,8 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   const remove = useDelete(moderation);
   const [text, setText] = useDraft(config.channel);
   const { replyTo, setReplyTo, box } = useReply(config.channel);
+  const writable = canSend && !rules.banned;
+  useChatShortcuts({ box: writable ? () => box.current?.focus() : undefined });
   // Where Up and Down have got to in the viewer's sent messages.
   const recall = useRef<Recall>(null);
   const now = useClock(rules);

@@ -17,6 +17,7 @@ import { loadRecent, type Pick, rememberPick } from "../../chat/recent.ts";
 import { searchEmoji, searchEmotes } from "../../chat/search.ts";
 import type { Emote } from "../emotes.ts";
 import { ChatEmote } from "./ChatEmote.tsx";
+import { useChatShortcuts } from "./useChatShortcuts.ts";
 
 /** The emoji catalogue, fetched from the first time something wants it. */
 export function useEmojiGroups(wanted: boolean): readonly EmojiGroup[] | undefined {
@@ -55,6 +56,8 @@ export function ChatPicker({ idPrefix, emotes, disabled, box, insert }: Props) {
     if (refocus) box.current?.focus();
   }
 
+  useChatShortcuts({ picker: disabled ? undefined : () => (open ? close(false) : setOpen(true)) });
+
   // A press outside closes it; a tap on a button does not focus it in Safari, so focus alone
   // cannot tell.
   useEffect(() => {
@@ -87,7 +90,8 @@ export function ChatPicker({ idPrefix, emotes, disabled, box, insert }: Props) {
         type="button"
         className="chat-picker-toggle"
         aria-label="Emoji and emotes"
-        title="Emoji and emotes"
+        title="Emoji and emotes (e)"
+        aria-keyshortcuts="e"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
