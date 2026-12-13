@@ -1,13 +1,19 @@
-// The chat settings menu: a button for the chat header and the panel it opens, with the text
-// size, when chat pauses, timestamps, row looks, name colours, highlight words and the list of
-// hidden users. The settings are stored in web/chat/settings.ts, which every chat on the page
-// reads. Moderators also get the channel's modes, set for everyone through the room, and a way to
-// clear chat.
+// The chat settings menu: a button for the chat header and the panel it opens. The panel lists
+// groups, each with its current value: Appearance (a preview line, text size, timestamps and their
+// hour cycle, badges, emote animations, link previews, row looks and name colours), when chat
+// pauses, mentions (the sound and highlight words), hidden users and the keyboard shortcuts. A
+// group opens in place of the list, with a back arrow. The settings are stored in
+// web/chat/settings.ts, which every chat on the page reads. Moderators also get a Channel modes
+// group, set for everyone through the room, with a way to clear chat.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { playChime } from "../../chat/chime.ts";
+import { clockHours } from "../../chat/clock.ts";
+import { logClasses } from "../../chat/log-classes.ts";
 import { followerChoices, followerLabel, slowChoices, slowLabel } from "../../chat/modes.ts";
 import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import {
+  CLOCKS,
+  type Clock,
   getSettings,
   PAUSE_MODES,
   type PauseMode,
@@ -20,18 +26,70 @@ import {
 } from "../../chat/settings.ts";
 import { SHORTCUTS, stepTextSize } from "../../chat/shortcuts.ts";
 import { useChatRules } from "../chat-rules.ts";
+import { sampleEmote } from "../sample-emote.ts";
 import "../styles/chat.css";
+import { useEmoteAnimations } from "./ChatEmote.tsx";
+import { ChatName } from "./ChatName.tsx";
+import { ChatTime } from "./ChatRow.tsx";
+import { ChatText } from "./ChatText.tsx";
 import { useChatShortcuts } from "./useChatShortcuts.ts";
 
-const FLAGS: { name: "timestamps" | "compact" | "striped" | "colors"; label: string }[] = [
-  { name: "timestamps", label: "Show timestamps" },
-  { name: "compact", label: "Compact rows" },
-  { name: "striped", label: "Alternate row backgrounds" },
-  { name: "colors", label: "Name colours" },
-];
+type FlagName = "timestamps" | "badges" | "compact" | "striped" | "colors" | "linkPreviews";
 
-const SIZES: Record<TextSize, string> = { small: "Small", medium: "Medium", large: "Large" };
+const SIZES: Record<TextSize, string> = {
+  small: "Small",
+  medium: "Medium",
+  large: "Large",
+  xlarge: "Extra large",
+};
 const PAUSES: Record<PauseMode, string> = { hover: "On hover", scroll: "On scroll" };
+
+type Group = "appearance" | "pause" | "mentions" | "hidden" | "shortcuts" | "modes";
+const TITLES: Record<Group, string> = {
+  appearance: "Appearance",
+  pause: "Pause chat",
+  mentions: "Mentions",
+  hidden: "Hidden users",
+  shortcuts: "Keyboard shortcuts",
+  modes: "Channel modes",
+};
+
+/** What the Clock select offers: the browser's cycle, named, or one of the two. */
+function clockLabel(clock: Clock): string {
+  return clock === "auto" ? `Browser default (${clockHours(clock)}-hour)` : `${clock}-hour`;
+}
+
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** The value each group's row shows, so that a viewer sees the state without opening it. */
+function summary(group: Group, settings: Settings, rules: RoomRules): string {
+  switch (group) {
+    case "appearance":
+      return `${SIZES[settings.textSize]}, ${
+        settings.timestamps ? `${clockHours(settings.clock)}-hour` : "no timestamps"
+      }`;
+    case "pause":
+      return PAUSES[settings.pause];
+    case "mentions":
+      return `${settings.mentionSound ? "Sound on" : "Sound off"}, ${
+        settings.words.length === 0 ? "no words" : plural(settings.words.length, "word")
+      }`;
+    case "hidden":
+      return settings.hidden.length === 0 ? "No one" : `${settings.hidden.length} hidden`;
+    case "modes": {
+      const on = [
+        rules.slowSeconds > 0 && `slow ${slowLabel(rules.slowSeconds)}`,
+        rules.followersOnly && "followers-only",
+        rules.holdLinks && "links held",
+        rules.emoteOnly && "emote-only",
+      ].filter(Boolean);
+      return on.length === 0 ? "All off" : on.join(", ");
+    }
+    case "shortcuts":
+      return "";
+  }
+}
 
 /** `room` is the chat beside the menu, once it has joined; none leaves out the channel modes. */
 export function ChatSettings({ room }: { room?: ChatRoom | null }) {
@@ -118,8 +176,31 @@ function SettingsPanel({
     room?.getState ?? (() => initialChat),
   );
   const chatRules = useChatRules(room?.config.channel);
-  const hint = useId();
   const moderator = room !== null && rules.moderator;
+  const showModes = moderator && settings.modes;
+
+  // The open group, or none for the list. The focus goes to the group's back button as it opens,
+  // and back to its row as it closes.
+  const [opened, setOpened] = useState<Group | null>(null);
+  const group = opened === "modes" && !showModes ? null : opened;
+  const back = useRef<HTMLButtonElement>(null);
+  const rows = useRef(new Map<Group, HTMLButtonElement>());
+  const cameFrom = useRef<Group | null>(null);
+  useEffect(() => {
+    if (group) back.current?.focus();
+    else if (cameFrom.current) rows.current.get(cameFrom.current)?.focus();
+    cameFrom.current = null;
+  }, [group]);
+
+  const groups: Group[] = [
+    ...(showModes ? (["modes"] as const) : []),
+    "appearance",
+    "pause",
+    "mentions",
+    "hidden",
+    "shortcuts",
+  ];
+
   return (
     <div
       ref={panel}
@@ -128,16 +209,121 @@ function SettingsPanel({
       aria-label="Chat settings"
       className="chat-settings-panel"
     >
-      {moderator && settings.modes && <ChannelModes room={room} rules={rules} />}
-      {chatRules.rules && (
-        <button
-          type="button"
-          className="chat-settings-rules"
-          onClick={() => showRules(chatRules.show)}
+      {group ? (
+        <GroupView
+          group={group}
+          back={back}
+          close={() => {
+            cameFrom.current = group;
+            setOpened(null);
+          }}
         >
-          Chat rules
-        </button>
+          {group === "appearance" && <Appearance settings={settings} />}
+          {group === "pause" && <Pause settings={settings} />}
+          {group === "mentions" && <Mentions settings={settings} />}
+          {group === "hidden" && <HiddenUsers settings={settings} />}
+          {group === "shortcuts" && <Shortcuts />}
+          {group === "modes" && room && <ChannelModes room={room} rules={rules} />}
+        </GroupView>
+      ) : (
+        <>
+          {chatRules.rules && (
+            <button
+              type="button"
+              className="chat-settings-row chat-settings-rules"
+              onClick={() => showRules(chatRules.show)}
+            >
+              Chat rules
+            </button>
+          )}
+          {groups.map((name) => (
+            <button
+              key={name}
+              ref={(element) => {
+                if (element) rows.current.set(name, element);
+                else rows.current.delete(name);
+              }}
+              type="button"
+              className="chat-settings-row"
+              onClick={() => setOpened(name)}
+            >
+              <span>{TITLES[name]}</span>{" "}
+              <span className="chat-settings-value">{summary(name, settings, rules)}</span>
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path d="M6 3l5 5-5 5" />
+              </svg>
+            </button>
+          ))}
+          {moderator && (
+            <label className="chat-settings-flag chat-settings-modes">
+              <input
+                type="checkbox"
+                checked={settings.modes}
+                onChange={(event) => updateSettings({ modes: event.target.checked })}
+              />
+              Show channel modes
+            </label>
+          )}
+        </>
       )}
+    </div>
+  );
+}
+
+/** A group's header, with the arrow back to the list, above its settings. */
+function GroupView({
+  group,
+  back,
+  close,
+  children,
+}: {
+  group: Group;
+  back: React.RefObject<HTMLButtonElement | null>;
+  close: () => void;
+  children: React.ReactNode;
+}) {
+  const heading = useId();
+  return (
+    <div className="chat-settings-group">
+      <header className="chat-settings-head">
+        <button
+          ref={back}
+          type="button"
+          className="chat-settings-back"
+          aria-label="Back to chat settings"
+          aria-describedby={heading}
+          onClick={close}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M10 3L5 8l5 5" />
+          </svg>
+        </button>
+        <h3 id={heading}>{TITLES[group]}</h3>
+      </header>
+      {children}
+    </div>
+  );
+}
+
+/** What a message looks like under the settings, drawn like a row of the log. */
+const SAMPLE_TIME = new Date(2026, 11, 12, 18, 53, 20).getTime();
+const SAMPLE_EMOTES = new Map([[sampleEmote.code, sampleEmote]]);
+
+function Preview({ settings }: { settings: Settings }) {
+  return (
+    <figure aria-label="Preview" className={`chat-settings-preview ${logClasses(settings)}`}>
+      <ChatTime ms={SAMPLE_TIME} clock={settings.clock} />{" "}
+      <ChatName user="Zaal" color="teal" badges={["moderator"]} />:{" "}
+      <ChatText text={`Hi there! ${sampleEmote.code}`} emotes={SAMPLE_EMOTES} />
+    </figure>
+  );
+}
+
+function Appearance({ settings }: { settings: Settings }) {
+  const animated = useEmoteAnimations();
+  return (
+    <>
+      <Preview settings={settings} />
       <label>
         Text size
         <select
@@ -151,29 +337,72 @@ function SettingsPanel({
           ))}
         </select>
       </label>
+      <Flag name="timestamps" label="Show timestamps" settings={settings} />
       <label>
-        Pause chat
+        Time format
         <select
-          value={settings.pause}
-          onChange={(event) => updateSettings({ pause: event.target.value as PauseMode })}
+          value={settings.clock}
+          onChange={(event) => updateSettings({ clock: event.target.value as Clock })}
         >
-          {PAUSE_MODES.map((mode) => (
-            <option key={mode} value={mode}>
-              {PAUSES[mode]}
+          {CLOCKS.map((clock) => (
+            <option key={clock} value={clock}>
+              {clockLabel(clock)}
             </option>
           ))}
         </select>
       </label>
-      {FLAGS.map(({ name, label }) => (
-        <label key={name} className="chat-settings-flag">
-          <input
-            type="checkbox"
-            checked={settings[name]}
-            onChange={(event) => updateSettings({ [name]: event.target.checked })}
-          />
-          {label}
-        </label>
-      ))}
+      <Flag name="badges" label="Show badges" settings={settings} />
+      <Flag name="colors" label="Name colours" settings={settings} />
+      <label className="chat-settings-flag">
+        <input
+          type="checkbox"
+          checked={animated}
+          onChange={(event) => updateSettings({ emoteAnimations: event.target.checked })}
+        />
+        Animate emotes
+      </label>
+      <Flag name="compact" label="Compact rows" settings={settings} />
+      <Flag name="striped" label="Alternate row backgrounds" settings={settings} />
+      <Flag name="linkPreviews" label="Link previews" settings={settings} />
+    </>
+  );
+}
+
+function Flag({ name, label, settings }: { name: FlagName; label: string; settings: Settings }) {
+  return (
+    <label className="chat-settings-flag">
+      <input
+        type="checkbox"
+        checked={settings[name]}
+        onChange={(event) => updateSettings({ [name]: event.target.checked })}
+      />
+      {label}
+    </label>
+  );
+}
+
+function Pause({ settings }: { settings: Settings }) {
+  return (
+    <label>
+      Pause chat
+      <select
+        value={settings.pause}
+        onChange={(event) => updateSettings({ pause: event.target.value as PauseMode })}
+      >
+        {PAUSE_MODES.map((mode) => (
+          <option key={mode} value={mode}>
+            {PAUSES[mode]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Mentions({ settings }: { settings: Settings }) {
+  const hint = useId();
+  return (
+    <>
       <label className="chat-settings-flag">
         <input
           type="checkbox"
@@ -199,19 +428,7 @@ function SettingsPanel({
       <p id={hint} className="chat-settings-hint">
         Separate words with commas. A message with one is highlighted like a mention.
       </p>
-      <HiddenUsers settings={settings} />
-      {moderator && (
-        <label className="chat-settings-flag chat-settings-modes">
-          <input
-            type="checkbox"
-            checked={settings.modes}
-            onChange={(event) => updateSettings({ modes: event.target.checked })}
-          />
-          Show channel modes
-        </label>
-      )}
-      <Shortcuts />
-    </div>
+    </>
   );
 }
 
@@ -222,10 +439,8 @@ const FOLLOWERS_OFF = -1;
 
 /** The chat's keyboard shortcuts, from web/chat/shortcuts.ts. */
 function Shortcuts() {
-  const heading = useId();
   return (
-    <section aria-labelledby={heading}>
-      <h3 id={heading}>Keyboard shortcuts</h3>
+    <>
       <dl className="chat-settings-keys">
         {SHORTCUTS.map(({ action, keys, label }) => (
           <div key={action}>
@@ -241,7 +456,7 @@ function Shortcuts() {
       <p className="chat-settings-hint">
         They work anywhere on the page except in a text box or a dialog.
       </p>
-    </section>
+    </>
   );
 }
 
@@ -251,13 +466,11 @@ function Shortcuts() {
  * refusal shows in the chat's status line.
  */
 function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
-  const heading = useId();
   const act = (...args: Parameters<ChatRoom["moderate"]>) => {
     room.moderate(...args).catch(() => {});
   };
   return (
-    <section aria-labelledby={heading} className="chat-settings-channel">
-      <h3 id={heading}>Channel modes</h3>
+    <>
       <label>
         Slow mode
         <select
@@ -307,7 +520,7 @@ function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
         Emote-only chat
       </label>
       <ClearChat onClear={() => act("clear", {})} />
-    </section>
+    </>
   );
 }
 
@@ -353,10 +566,8 @@ function ClearChat({ onClear }: { onClear: () => void }) {
 
 /** The users whose messages the viewer hid, each with a way to show them again. */
 function HiddenUsers({ settings }: { settings: Settings }) {
-  const heading = useId();
   return (
-    <section aria-labelledby={heading}>
-      <h3 id={heading}>Hidden users</h3>
+    <>
       {settings.hidden.length === 0 ? (
         <p className="chat-settings-hint">No one is hidden.</p>
       ) : (
@@ -379,6 +590,6 @@ function HiddenUsers({ settings }: { settings: Settings }) {
           ))}
         </ul>
       )}
-    </section>
+    </>
   );
 }

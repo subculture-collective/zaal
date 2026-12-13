@@ -1,6 +1,7 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { signUp, unique } from "./accounts.ts";
+import { closeGroup, openGroup, openSettings } from "./settings-menu.ts";
 import { chat, control } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
 
@@ -9,7 +10,8 @@ const blinking =
   "R0lGODlhAQABAIAAAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAQABAAACAkQBACH5BAAKAAAALAAAAAABAAEAAAICTAEAOw==";
 
 async function open(browser: Browser): Promise<Page> {
-  return (await browser.newContext()).newPage();
+  // A fixed locale, so that the hour cycle the times default to does not depend on the machine.
+  return (await browser.newContext({ locale: "en-US" })).newPage();
 }
 
 /** Signs up a new account and joins a stream's chat with it. */
@@ -662,13 +664,15 @@ test("the settings menu changes how the log looks, and highlight words work like
   const colored = await nameColor(alice);
   expect(colored).not.toBe(await rows.first().evaluate((row) => getComputedStyle(row).color));
 
-  await alice.getByRole("button", { name: "Chat settings" }).click();
-  const menu = alice.getByRole("dialog", { name: "Chat settings" });
+  const menu = await openSettings(alice);
+  await openGroup(menu, "Appearance");
   await menu.getByLabel("Text size").selectOption("large");
   await menu.getByLabel("Show timestamps").uncheck();
   await menu.getByLabel("Compact rows").check();
   await menu.getByLabel("Alternate row backgrounds").check();
   await menu.getByLabel("Name colours").uncheck();
+  await closeGroup(menu, "Appearance");
+  await openGroup(menu, "Mentions");
   await menu.getByLabel("Highlight words").fill("Banana, zzz");
   await expect(log).toHaveClass(/size-large/);
   await expect(alice.locator(".chat-time").first()).toBeHidden();
@@ -690,8 +694,11 @@ test("the settings menu changes how the log looks, and highlight words work like
   await expect(log).toHaveClass(/size-large/);
   await expect(log).toHaveClass(/compact/);
   await expect(alice.locator("li.mentions-viewer")).toHaveText([/first banana$/]);
-  await alice.getByRole("button", { name: "Chat settings" }).click();
+  await openSettings(alice);
+  await openGroup(menu, "Mentions");
   await expect(menu.getByLabel("Highlight words")).toHaveValue("Banana, zzz");
+  await closeGroup(menu, "Mentions");
+  await openGroup(menu, "Hidden users");
   await expect(menu.getByText("No one is hidden.")).toBeVisible();
 });
 
@@ -736,6 +743,10 @@ test("keyboard shortcuts work from anywhere on the page but not while typing", a
   await alice.keyboard.press("+");
   await expect(log).toHaveClass(/size-large/);
   await alice.keyboard.press("+");
+  await expect(log).toHaveClass(/size-xlarge/);
+  await alice.keyboard.press("+");
+  await expect(log).toHaveClass(/size-xlarge/);
+  await alice.keyboard.press("-");
   await expect(log).toHaveClass(/size-large/);
   await alice.keyboard.press("-");
   await alice.keyboard.press("-");
@@ -774,15 +785,19 @@ test("keyboard shortcuts work from anywhere on the page but not while typing", a
   await elsewhere();
   await alice.keyboard.press("s");
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("heading", { name: "Keyboard shortcuts" })).toBeVisible();
+  await openGroup(menu, "Keyboard shortcuts");
   await expect(menu.locator("kbd")).toHaveText(["c", "n", "+", "-", "e", "s"]);
   await expect(menu.getByRole("term")).toHaveCount(6);
   await expect(menu.getByRole("definition").first()).toHaveText("Write a message");
+  await closeGroup(menu, "Keyboard shortcuts");
+  await openGroup(menu, "Mentions");
   const words = menu.getByLabel("Highlight words");
   await words.press("s");
   await expect(words).toHaveValue("s");
   await expect(menu).toBeVisible();
+  await closeGroup(menu, "Mentions");
   // The dialog has its own keys: c does not take the focus out of it.
+  await openGroup(menu, "Appearance");
   await menu.getByLabel("Show timestamps").focus();
   await alice.keyboard.press("c");
   await expect(box).not.toBeFocused();
@@ -853,7 +868,8 @@ test("hiding a user removes their messages and replies to them for this viewer, 
   const elsewhere = `other_${run}.hang`;
   await viewer.goto(`${control.webUrl}/chat.html?broadcast=${elsewhere}`);
   await expect(viewer.getByRole("status")).toHaveText(`joined chat:${elsewhere} as ${alice}`);
-  await viewer.getByRole("button", { name: "Chat settings" }).click();
+  const settings = await openSettings(viewer);
+  await openGroup(settings, "Hidden users");
   await viewer.getByRole("button", { name: `Show messages from ${bob} again` }).click();
   await expect(viewer.getByText("No one is hidden.")).toBeVisible();
   await viewer.goto(`${control.webUrl}/chat.html?broadcast=${broadcast}`);
@@ -1272,8 +1288,8 @@ test("the mention sound is off until asked for, and plays only for a hidden page
   const chimes = await countChimes(alice);
 
   // Off by default: a hidden page counts the mention and stays quiet.
-  await alice.getByRole("button", { name: "Chat settings" }).click();
-  const menu = alice.getByRole("dialog", { name: "Chat settings" });
+  const menu = await openSettings(alice);
+  await openGroup(menu, "Mentions");
   const sound = menu.getByLabel("Sound for mentions while this tab is hidden");
   await expect(sound).not.toBeChecked();
   await alice.keyboard.press("Escape");
@@ -1285,7 +1301,8 @@ test("the mention sound is off until asked for, and plays only for a hidden page
   await setHidden(alice, false);
 
   // Turning it on plays the sound once, so the viewer hears what to expect.
-  await alice.getByRole("button", { name: "Chat settings" }).click();
+  await openSettings(alice);
+  await openGroup(menu, "Mentions");
   await sound.check();
   await expect.poll(chimes).toBe(1);
   await alice.keyboard.press("Escape");
@@ -1300,7 +1317,9 @@ test("the mention sound is off until asked for, and plays only for a hidden page
 
   // The choice is saved with the other settings, for the pop-out and the watch page alike.
   await alice.reload();
-  await alice.getByRole("button", { name: "Chat settings" }).click();
+  await openSettings(alice);
+  await expect(menu.getByRole("button", { name: /^Mentions Sound on/ })).toBeVisible();
+  await openGroup(menu, "Mentions");
   await expect(sound).toBeChecked();
 });
 
@@ -1392,7 +1411,7 @@ test("a channel's chat rules ask a viewer once per version, and the settings men
   await viewer.reload();
   await expect(viewer.getByRole("status")).toHaveText(`joined chat:${broadcast} as viewer_${run}`);
   await viewer.getByRole("button", { name: "Chat settings" }).click();
-  await expect(viewer.getByRole("heading", { name: "Hidden users" })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: /^Hidden users/ })).toBeVisible();
   await expect(viewer.getByRole("button", { name: "Chat rules" })).toHaveCount(0);
   await viewer.keyboard.press("Escape");
   await box.focus();
@@ -1400,4 +1419,182 @@ test("a channel's chat rules ask a viewer once per version, and the settings men
   const other = await join(browser, `norules_${run}.hang`, `plain_${run}`);
   await other.getByLabel("Message", { exact: true }).focus();
   await expect(other.getByRole("dialog")).toHaveCount(0);
+});
+
+test("the settings menu opens groups with a back arrow, shows each value and moves the focus", async ({
+  browser,
+}) => {
+  const run = unique();
+  const alice = await join(browser, `groups_${run}.hang`, `alice_${run}`);
+  const menu = await openSettings(alice);
+
+  // The list says where each setting stands, and a viewer has no channel modes.
+  await expect(
+    menu.getByRole("button", { name: /^Appearance Medium, (12|24)-hour$/ }),
+  ).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Pause chat On hover" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Mentions Sound off, no words" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Hidden users No one" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Keyboard shortcuts" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /^Channel modes/ })).toHaveCount(0);
+  await expect(menu.getByLabel("Text size")).toHaveCount(0);
+
+  // A group replaces the list, and takes the focus.
+  await openGroup(menu, "Appearance");
+  await expect(menu.getByRole("button", { name: /^Pause chat/ })).toHaveCount(0);
+  await menu.getByLabel("Text size").selectOption("xlarge");
+  await menu.getByLabel("Time format").selectOption("24");
+  await closeGroup(menu, "Appearance");
+  await expect(menu.getByRole("button", { name: "Appearance Extra large, 24-hour" })).toBeVisible();
+
+  // The same from the keyboard, and Back returns to the row it came from.
+  await menu.getByRole("button", { name: /^Pause chat/ }).focus();
+  await alice.keyboard.press("Enter");
+  await expect(menu.getByRole("heading", { name: "Pause chat" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Back to chat settings" })).toBeFocused();
+  await alice.keyboard.press("Enter");
+  await expect(menu.getByRole("button", { name: /^Pause chat/ })).toBeFocused();
+  await openGroup(menu, "Mentions");
+  await menu.getByLabel("Highlight words").fill("zaal, stream");
+  await closeGroup(menu, "Mentions");
+  await expect(menu.getByRole("button", { name: "Mentions Sound off, 2 words" })).toBeVisible();
+
+  // Escape closes the whole menu from inside a group, and the next opening starts at the list.
+  await openGroup(menu, "Hidden users");
+  await alice.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(alice.getByRole("button", { name: "Chat settings" })).toBeFocused();
+  await openSettings(alice);
+  await expect(menu.getByRole("button", { name: /^Hidden users/ })).toBeVisible();
+  await alice.context().close();
+});
+
+test("the preview line shows the appearance settings as they are chosen", async ({ browser }) => {
+  const run = unique();
+  const alice = await join(browser, `preview_${run}.hang`, `alice_${run}`);
+  const menu = await openSettings(alice);
+  await openGroup(menu, "Appearance");
+  const preview = menu.getByRole("figure", { name: "Preview" });
+
+  // A time, a badge, a name, an emote and text, in the look the log has now.
+  await expect(preview.locator(".chat-time")).toHaveText(/^6:53:20\s?PM$/);
+  await expect(preview.getByRole("img", { name: "Moderator" })).toBeVisible();
+  await expect(preview.locator(".chat-user")).toHaveText("Zaal");
+  await expect(preview.getByRole("img", { name: "Sparkle" })).toBeVisible();
+  await expect(preview).toContainText("Hi there!");
+  await expect(preview).toHaveCSS("font-size", "15px");
+
+  await menu.getByLabel("Text size").selectOption("small");
+  await expect(preview).toHaveCSS("font-size", "13px");
+  await menu.getByLabel("Text size").selectOption("xlarge");
+  await expect(preview).toHaveCSS("font-size", "22px");
+  await menu.getByLabel("Time format").selectOption("24");
+  await expect(preview.locator(".chat-time")).toHaveText("18:53:20");
+  await menu.getByLabel("Show badges").uncheck();
+  await expect(preview.getByRole("img", { name: "Moderator" })).toHaveCount(0);
+  await menu.getByLabel("Name colours").uncheck();
+  const ink = await preview.evaluate((element) => getComputedStyle(element).color);
+  await expect(preview.locator(".chat-user")).toHaveCSS("color", ink);
+  await menu.getByLabel("Show timestamps").uncheck();
+  await expect(preview.locator(".chat-time")).toBeHidden();
+  // Its emote moves, and stands on its first frame when animations are off.
+  await expect(preview.locator("img.chat-emote")).toBeVisible();
+  await menu.getByLabel("Animate emotes").uncheck();
+  await expect(preview.locator("canvas.chat-emote")).toBeVisible();
+  await expect(preview.locator("img.chat-emote")).toHaveCount(0);
+  await alice.context().close();
+});
+
+test("each display setting shows in the log, and in the pop-out after a reload", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `alice_${run}.hang`;
+  const alice = await join(browser, broadcast, `alice_${run}`, "streamer");
+  const added = await alice.request.post(`${control.webUrl}/api/channels/alice_${run}/emotes`, {
+    data: { code: "Blink", image: blinking },
+  });
+  expect(added.status()).toBe(201);
+  await alice.reload();
+  await expect(alice.getByRole("status")).toHaveText(`joined chat:${broadcast} as alice_${run}`);
+  const links = await fakePreviews(alice);
+  const [one, two] = ["https://example.com/one", "https://example.com/two"];
+  await type(alice, `Blink ${one} ${two}`);
+  const log = alice.locator("#log");
+  const row = log.getByRole("listitem");
+  await expect(row).toHaveCount(1);
+  const time = row.locator(".chat-time");
+  const emote = row.locator(".chat-emote");
+
+  // The defaults: four sizes to come, the browser's own hour cycle, badges, an animated emote.
+  await expect(log).toHaveClass(/size-medium/);
+  await expect(time).toHaveText(/^\d{1,2}:\d{2}:\d{2}\s?[AP]M$/);
+  await expect(row.getByRole("img", { name: "Streamer" })).toBeVisible();
+  await expect(emote).toHaveJSProperty("tagName", "IMG");
+
+  // Previews are on: a link asks once.
+  const card = alice.getByRole("tooltip");
+  await alice.getByRole("link", { name: one }).hover();
+  await expect(card).toContainText(`About ${one}`);
+  await alice.mouse.move(0, 0);
+  await expect(card).toBeHidden();
+  expect(links).toEqual([one]);
+
+  const menu = await openSettings(alice);
+  await openGroup(menu, "Appearance");
+  await menu.getByLabel("Text size").selectOption("xlarge");
+  await menu.getByLabel("Time format").selectOption("24");
+  await menu.getByLabel("Show badges").uncheck();
+  await menu.getByLabel("Link previews").uncheck();
+  await expect(log).toHaveClass(/size-xlarge/);
+  await expect(log).toHaveClass(/no-badges/);
+  await expect(log).toHaveCSS("font-size", "22px");
+  await expect(time).toHaveText(/^\d{1,2}:\d{2}:\d{2}$/);
+  await expect(row.getByRole("img", { name: "Streamer" })).toHaveCount(0);
+  await alice.keyboard.press("Escape");
+
+  // Previews off: resting on a link opens nothing and asks the service for nothing.
+  await alice.getByRole("link", { name: two }).hover();
+  await alice.waitForTimeout(700);
+  await expect(card).toBeHidden();
+  await alice.getByRole("link", { name: two }).focus();
+  await alice.keyboard.press("Shift+Tab");
+  await alice.keyboard.press("Tab");
+  await alice.waitForTimeout(700);
+  await expect(card).toBeHidden();
+  expect(links).toEqual([one]);
+
+  // Emotes follow the browser's wish for less motion until the viewer says otherwise.
+  await alice.emulateMedia({ reducedMotion: "reduce" });
+  await expect(emote).toHaveJSProperty("tagName", "CANVAS");
+  await openSettings(alice);
+  await openGroup(menu, "Appearance");
+  const animate = menu.getByLabel("Animate emotes");
+  await expect(animate).not.toBeChecked();
+  await animate.check();
+  await alice.keyboard.press("Escape");
+  await expect(emote).toHaveJSProperty("tagName", "IMG");
+  await alice.emulateMedia({ reducedMotion: "no-preference" });
+  await openSettings(alice);
+  await openGroup(menu, "Appearance");
+  await animate.uncheck();
+  await alice.keyboard.press("Escape");
+  await expect(emote).toHaveJSProperty("tagName", "CANVAS");
+  // Its first frame, red, as in the log's other still emotes.
+  await expect
+    .poll(() =>
+      emote.evaluate((canvas: HTMLCanvasElement) => [
+        ...(canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data ?? []),
+      ]),
+    )
+    .toEqual([255, 0, 0, 255]);
+
+  // The choices are saved for every page: the pop-out in a new tab shows them at once.
+  const popout = await alice.context().newPage();
+  await popout.goto(`${control.webUrl}/chat.html?broadcast=${broadcast}`);
+  await expect(popout.locator("#log")).toHaveClass(/size-xlarge/);
+  await expect(popout.locator("#log .chat-time").first()).toHaveText(/^\d{1,2}:\d{2}:\d{2}$/);
+  await expect(popout.locator("#log").getByRole("img", { name: "Streamer" })).toHaveCount(0);
+  await expect(popout.locator("#log canvas.chat-emote")).toBeVisible();
+  await alice.context().close();
 });

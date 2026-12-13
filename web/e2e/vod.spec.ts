@@ -7,6 +7,7 @@ import { signUp, unique } from "./accounts.ts";
 import { sinceBurned } from "./burned.ts";
 import { expectPlaying } from "./player.ts";
 import { publishBarcode, record, stop, stopAll } from "./recording.ts";
+import { openGroup, openSettings } from "./settings-menu.ts";
 import { control } from "./stack.ts";
 
 const children: ChildProcess[] = [];
@@ -147,6 +148,14 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   });
   await expect(video).toHaveJSProperty("ended", true, { timeout: 15_000 });
   await expect(page.locator("#chat-log li")).toHaveCount(3);
+
+  // The chat settings apply to the replay too: its size and the hour cycle of its times.
+  const menu = await openSettings(page);
+  await openGroup(menu, "Appearance");
+  await menu.getByLabel("Text size").selectOption("xlarge");
+  await menu.getByLabel("Time format").selectOption("24");
+  await expect(page.locator("#chat-log")).toHaveClass(/size-xlarge/);
+  await expect(page.locator("#chat-log .chat-time").first()).toHaveText(/^\d{1,2}:\d{2}:\d{2}$/);
   await stop(recorder.child);
 });
 

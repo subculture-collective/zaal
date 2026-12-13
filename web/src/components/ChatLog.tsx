@@ -17,6 +17,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { withoutHidden } from "../../chat/hidden.ts";
+import { logClasses } from "../../chat/log-classes.ts";
 import type { ChatLine } from "../../chat/room.ts";
 import { getSettings, subscribeSettings } from "../../chat/settings.ts";
 import { LogView } from "../../chat/virtual.ts";
@@ -24,7 +25,7 @@ import { useLinkPreview } from "./ChatPreview.tsx";
 import { ChatRow, type Props as RowProps } from "./ChatRow.tsx";
 import { useChatShortcuts } from "./useChatShortcuts.ts";
 
-interface Props extends Omit<RowProps, "line" | "onQuote" | "words"> {
+interface Props extends Omit<RowProps, "line" | "onQuote" | "words" | "clock"> {
   id: string;
   lines: readonly ChatLine[];
   /** A user's card, drawn in the log's box beside its name and part of the log for hover. */
@@ -45,8 +46,8 @@ export function ChatLog({ id, lines: all, jump, children, ...row }: Props) {
   view.update(lines);
   const { start, end, above, below } = view.slice();
   const { paused, pausedBy, unseen } = view;
-  // controld gives link previews to accounts only.
-  const preview = useLinkPreview(row.viewer !== null);
+  // controld gives link previews to accounts only, and the viewer may turn them off.
+  const preview = useLinkPreview(row.viewer !== null && settings.linkPreviews);
 
   // Rows mounted on the way back to the end are old news, so announcing starts a frame later.
   const [live, setLive] = useState(true);
@@ -176,16 +177,7 @@ export function ChatLog({ id, lines: all, jump, children, ...row }: Props) {
       <ul
         id={id}
         ref={list}
-        className={[
-          "chat-log",
-          `size-${settings.textSize}`,
-          settings.timestamps ? "" : "no-time",
-          settings.compact ? "compact" : "",
-          settings.striped ? "striped" : "",
-          settings.colors ? "" : "plain-names",
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        className={`chat-log ${logClasses(settings)}`}
         aria-live={live && !paused ? "polite" : "off"}
         style={{ "--above": `${above}px`, "--below": `${below}px` } as CSSProperties}
         onScroll={(event) => {
@@ -199,7 +191,14 @@ export function ChatLog({ id, lines: all, jump, children, ...row }: Props) {
               {line.text}
             </li>
           ) : (
-            <ChatRow key={line.id} line={line} onQuote={find} words={settings.words} {...row} />
+            <ChatRow
+              key={line.id}
+              line={line}
+              onQuote={find}
+              words={settings.words}
+              clock={settings.clock}
+              {...row}
+            />
           ),
         )}
       </ul>

@@ -2,6 +2,7 @@
 // under it, chat in a column on the right whose width the viewer sets, theater mode, and one
 // column on a phone. With SCREENSHOTS set to a folder, it also saves the page in each theme.
 import { expect, type Page, test } from "@playwright/test";
+import { openGroup } from "./settings-menu.ts";
 
 const playing = async (page: Page) =>
   expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
@@ -70,6 +71,7 @@ test("chat settings open from the chat header and are kept", async ({ page }) =>
   if (!column || !panel) return;
   expect(panel.x).toBeGreaterThanOrEqual(column.x);
   expect(panel.x + panel.width).toBeLessThanOrEqual(column.x + column.width + 1);
+  await openGroup(menu, "Appearance");
   await menu.getByLabel("Compact rows").check();
   await page.reload();
   await expect(page.locator("#chat-log")).toHaveClass(/compact/);

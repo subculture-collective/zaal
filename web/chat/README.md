@@ -140,24 +140,56 @@ opens a card with the page's title, description and image
 ([ChatPreview.tsx](../src/components/ChatPreview.tsx), [preview.ts](preview.ts)). Escape,
 moving away or a press elsewhere closes it. Nothing is loaded before that, each link is
 asked for once, and [controld fetches it](../../control/README.md#link-previews), so this
-browser contacts no site the viewer has not opened. A guest gets no previews.
+browser contacts no site the viewer has not opened. A guest gets no previews, and a viewer can
+turn them off in the [settings](#settings).
 
 ## Settings
 
-The settings button in the chat's header (on the watch page, and on `chat.html`) opens a panel
-([ChatSettings.tsx](../src/components/ChatSettings.tsx)) with the text size, when chat pauses,
-timestamps, compact rows, alternating row backgrounds, name colours, the sound for
-[mentions](#mentions-and-replies) in a hidden tab, highlight words and the list of hidden users.
-They are saved in `localStorage` under `zaal-chat-settings`, so they follow the viewer to
-every channel and every tab, and the log applies them as classes
-([settings.ts](settings.ts)). The defaults are the log as it was, with name colours on and
-pausing on hover. A
-highlight word is a whole word or phrase, in any letter case, 30 at most. Alternating
-backgrounds follow the order lines came in, not their place on screen, so that the stripes do not
-move as rows leave the DOM.
+The settings button in the chat's header (on the watch page, beside a recording, and on `chat.html`)
+opens a menu ([ChatSettings.tsx](../src/components/ChatSettings.tsx)). It lists groups, and each
+row shows the group's current value, such as "Appearance, Medium, 12-hour". A row opens its group
+in place of the list, with a back arrow. The focus moves to the arrow, and Back returns it to the
+row you came from. Escape closes the whole menu from anywhere in it.
 
-Moderators and admins (`room.moderator`) also get a Channel modes section at the top
-([modes.ts](modes.ts)): Slow mode (Off, 5 s, 10 s, 30 s, 1 min, 2 min or 5 min, or the length the
+| Group              | Holds                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Appearance         | A preview line and the display settings below, with compact rows, alternating row backgrounds and name colours |
+| Pause chat         | Whether the log holds still on hover or only on scroll                                                         |
+| Mentions           | The sound for [mentions](#mentions-and-replies) in a hidden tab, and highlight words                           |
+| Hidden users       | Who the viewer hid, each with a way to show them again                                                         |
+| Keyboard shortcuts | The [shortcuts](#keyboard-shortcuts)                                                                           |
+| Channel modes      | For moderators; see below                                                                                      |
+
+A Chat rules row, when the channel has [rules](#chat-rules), sits above the groups. The menu's
+settings are saved in `localStorage` under `zaal-chat-settings`, so they follow the viewer to
+every channel and every tab, and the log applies them as classes ([settings.ts](settings.ts),
+[log-classes.ts](log-classes.ts)). Every one applies on the watch page, in the pop-out and in the
+chat replay beside a recording. Settings saved by an older version still load, and a missing
+one takes its default.
+
+The preview line at the top of Appearance is a sample row with a time, a badge, a name, an emote
+and some text. It changes as each setting does. Its emote is a small animated image of our own,
+so that the emote setting shows whether or not the channel has emotes.
+
+- **Text size.** Small, Medium, Large or Extra large (13, 15, 18 and 22 px). `+` and `-` step
+  through all four.
+- **Timestamps.** On or off. The time format is the browser's own hour cycle until the viewer
+  picks 12-hour or 24-hour ([clock.ts](clock.ts)).
+- **Badges.** Role badges before names, shown by default.
+- **Emote animations.** Animated emotes move, or stand on their first frame. Until the viewer
+  chooses, they follow the browser: on, unless it asks for reduced motion. The service keeps only
+  the image that was uploaded, so the first frame is drawn from it in the browser
+  ([ChatEmote.tsx](../src/components/ChatEmote.tsx)). The setting covers the picker as well.
+- **Link previews.** On by default. Off, resting on a link opens no card and the page does not
+  ask `/api/preview` about it.
+
+The defaults are the log as it was, with name colours on and pausing on hover. A highlight word
+is a whole word or phrase, in any letter case, 30 at most. Alternating backgrounds follow the
+order lines came in, not their place on screen, so that the stripes do not move as rows leave
+the DOM.
+
+Moderators and admins (`room.moderator`) also get a Channel modes group at the top of the list
+([modes.ts](modes.ts)), whose row shows the modes that are on: Slow mode (Off, 5 s, 10 s, 30 s, 1 min, 2 min or 5 min, or the length the
 [console](../../deploy/chat/README.md#moderator-console) set), Followers-only (Off, Any follower,
 10 minutes, 30 minutes, 1 hour, 1 day, 1 week, 1 month or 3 months, or the length a command set),
 Hold links for review and Emote-only chat. Each shows the channel's value and changes it for
@@ -168,10 +200,10 @@ empties every viewer's log and the [overlay](overlay.ts) through
 [`chat:clear`](../../deploy/chat/README.md#moderation); in its place moderators see "Chat was
 cleared by" the moderator's name, and viewers "Chat was cleared by a moderator". A viewer who was
 away when it happened sees the same line when they come back, if they still showed messages from
-before it. Show channel modes, at the
-bottom, takes the section away for a moderator who wants the viewers' menu; it is saved with the
+before it. Show channel modes, below the
+groups, takes the group away for a moderator who wants the viewers' menu; it is saved with the
 other settings. The chat service gives a streamer no rights in their own channel, so a streamer
-sees the section only with a moderator or admin role.
+sees the group only with a moderator or admin role.
 
 ## Chat rules
 
@@ -202,7 +234,7 @@ settings menu lists them under Keyboard shortcuts.
 | ---------- | -------------------------------------------------------------- |
 | `c`        | Moves the focus to the send box (nothing for a guest or a ban) |
 | `n`        | Goes to the newest message, as the "Back to the end" button    |
-| `+` or `=` | Larger text, up to Large                                       |
+| `+` or `=` | Larger text, up to Extra large                                 |
 | `-` or `_` | Smaller text, down to Small                                    |
 | `e`        | Opens or closes the emoji and emotes picker                    |
 | `s`        | Opens or closes the settings menu                              |
@@ -224,7 +256,8 @@ text height, with the code as alternative text and tooltip: `Kappa!` does, `Kapp
 does not. The page reads the list of the channel it opens ([emotes.ts](emotes.ts)), and
 again every minute, so an emote added or removed mid-stream shows within a minute without a
 reload; an unchanged list costs a 304. An image that does not load shows as its code,
-and a viewer who asks for reduced motion sees the first frame of an animated one
+and a viewer who turned [emote animations](#settings) off, or who asks for reduced motion and
+has not chosen, sees the first frame of an animated one
 ([ChatEmote.tsx](../src/components/ChatEmote.tsx)).
 
 ## Emoji
