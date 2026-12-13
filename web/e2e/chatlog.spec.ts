@@ -1,7 +1,7 @@
 // A long and busy chat log, fed by a stand-in for the gateway, which can send what the real one
 // would not: 5,000 lines of history and 50 messages a second from the first moment. Only rows in
-// view are mounted, scrolling up pauses the log, and the page keeps up. chat/virtual.test.ts
-// covers the arithmetic.
+// view are mounted, scrolling up or the pointer over it pauses the log, and the page keeps up.
+// chat/virtual.test.ts covers the arithmetic.
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
 import { chat } from "./stack.ts";
 
@@ -73,6 +73,10 @@ const moved = async (page: Page, row: { id: string; y: number }) =>
 
 test("a busy log mounts only the rows in view, and pauses when scrolled up", async ({ page }) => {
   test.setTimeout(FEED_MS + 60_000);
+  // Only scrolling pauses here; the next test has the pointer pause it.
+  await page.addInitScript(() =>
+    localStorage.setItem("zaal-chat-settings", JSON.stringify({ pause: "scroll" })),
+  );
   const publish = await gateway(page, 5000);
   await page.goto("/chat.html?broadcast=busy.hang");
   await expect(page.getByRole("status")).toHaveText(`reading ${CHANNEL}; sign in to send`);
@@ -222,4 +226,61 @@ test("a busy log mounts only the rows in view, and pauses when scrolled up", asy
   });
   await expect(rows.last()).toContainText(`message ${sent}`);
   await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+});
+
+test("the log holds still while a mouse pointer is over it, by the viewer's setting", async ({
+  page,
+}) => {
+  const publish = await gateway(page, 200);
+  await page.goto("/chat.html?broadcast=busy.hang");
+  const log = page.locator("#log");
+  const jump = page.locator(".chat-jump");
+  // The status line, above the log.
+  const away = page.getByRole("status");
+  await expect(log.locator("li").last()).toContainText("message 199");
+  await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+  const batch = (from: number, count: number) =>
+    publish({
+      type: "batch",
+      messages: Array.from({ length: count }, (_, n) => message(from + n)),
+      dropped: 0,
+    });
+
+  // Over the log it holds still and counts what waits; away from it, it catches up.
+  await log.hover();
+  await expect(jump).toHaveText("Chat paused");
+  const held = await firstRow(page);
+  batch(200, 3);
+  await expect(jump).toHaveText("Chat paused: 3 new messages");
+  expect(await moved(page, held)).toBeLessThanOrEqual(1);
+  await away.hover();
+  await expect(jump).toHaveCount(0);
+  await expect(log.locator("li").last()).toContainText("message 202");
+  await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+
+  // Its button lets it go until the pointer leaves and comes back.
+  await log.hover();
+  await jump.click();
+  await expect(jump).toHaveCount(0);
+  batch(203, 2);
+  await expect(log.locator("li").last()).toContainText("message 204");
+  await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+  await away.hover();
+  await log.hover();
+  await expect(jump).toHaveText("Chat paused");
+  await away.hover();
+  await expect(jump).toHaveCount(0);
+
+  // A touch never pauses it.
+  await log.locator("li").last().dispatchEvent("pointerover", { pointerType: "touch" });
+  await expect(jump).toHaveCount(0);
+
+  // On scroll, the pointer leaves it running.
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  await page.getByLabel("Pause chat").selectOption({ label: "On scroll" });
+  await page.keyboard.press("Escape");
+  await log.hover();
+  batch(205, 2);
+  await expect(log.locator("li").last()).toContainText("message 206");
+  await expect(jump).toHaveCount(0);
 });
