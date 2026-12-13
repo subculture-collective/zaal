@@ -28,6 +28,7 @@ import { ChatLog } from "./ChatLog.tsx";
 import { useDelete } from "./ChatModerate.tsx";
 import { ChatPicker } from "./ChatPicker.tsx";
 import { ReplyingTo, useReply } from "./ChatReply.tsx";
+import { useReport } from "./ChatReport.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
 
 interface Props {
@@ -50,7 +51,8 @@ export function ChatPanel({ config, idPrefix = "" }: Props) {
   } = useSyncExternalStore(room?.subscribe ?? noUpdates, room?.getState ?? (() => initialChat));
   const emotes = useEmotes(config.channel);
   const moderation = rules.moderator ? room : null;
-  const card = useCard(room?.lookup, viewer, moderation ?? undefined, emotes);
+  const report = useReport(config.channel, viewer);
+  const card = useCard(room?.lookup, viewer, moderation ?? undefined, emotes, report.open);
   const remove = useDelete(moderation);
   const [text, setText] = useDraft(config.channel);
   const { replyTo, setReplyTo, box } = useReply(config.channel);
@@ -111,8 +113,10 @@ export function ChatPanel({ config, idPrefix = "" }: Props) {
         onReply={canSend && !rules.banned ? setReplyTo : undefined}
         onUser={card.open}
         onDelete={remove}
+        onReport={report.open}
       />
       {card.dialog}
+      {report.dialog}
       <p id={id("dropped")} className="chat-dropped" hidden={dropped === 0}>
         {dropped} messages not shown while chat was busy
       </p>

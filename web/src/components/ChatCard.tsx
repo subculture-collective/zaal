@@ -15,10 +15,12 @@ import {
 } from "react";
 import { type Card, type CardTarget, cardIdentity, type Lookup } from "../../chat/card.ts";
 import { toggleHidden } from "../../chat/hidden.ts";
+import type { ChatReportTarget } from "../../chat/report.ts";
 import { getSettings, subscribeSettings, updateSettings } from "../../chat/settings.ts";
 import type { Emote } from "../emotes.ts";
 import { type Moderation, ModerationPanel } from "./ChatModerate.tsx";
 import { ChatName } from "./ChatName.tsx";
+
 import { ChatText } from "./ChatText.tsx";
 
 interface Props {
@@ -30,10 +32,12 @@ interface Props {
   moderation?: Moderation;
   /** The channel's emotes by code, once read. */
   emotes: ReadonlyMap<string, Emote> | undefined;
+  /** Opens the report dialog, over the card. */
+  report: (target: ChatReportTarget) => void;
   close: () => void;
 }
 
-export function ChatCard({ target, lookup, viewer, moderation, emotes, close }: Props) {
+export function ChatCard({ target, lookup, viewer, moderation, emotes, report, close }: Props) {
   const { hidden } = useSyncExternalStore(subscribeSettings, getSettings);
   const dialog = useRef<HTMLDialogElement>(null);
   const [card, setCard] = useState<Card | null>(null);
@@ -97,6 +101,15 @@ export function ChatCard({ target, lookup, viewer, moderation, emotes, close }: 
           {isHidden ? "Show messages" : "Hide messages"}
         </button>
       )}
+      {others && (
+        <button
+          type="button"
+          className="btn chat-card-report"
+          onClick={() => report({ kind: "user", userId: user.id, name: target.name })}
+        >
+          Report user
+        </button>
+      )}
       {others && moderation && (
         <ModerationPanel moderation={moderation} userId={user.id} name={target.name} />
       )}
@@ -133,6 +146,28 @@ export function ChatCard({ target, lookup, viewer, moderation, emotes, close }: 
                   {new Date(message.received_at_ms).toLocaleTimeString()}
                 </time>{" "}
                 <ChatText text={message.text} emotes={emotes} />
+                {others && (
+                  <button
+                    type="button"
+                    className="chat-card-report-message"
+                    aria-label={`Report message “${message.text.slice(0, 40)}”`}
+                    title="Report message"
+                    onClick={() =>
+                      report({
+                        kind: "message",
+                        line: {
+                          id: message.id,
+                          userId: user.id,
+                          user: target.name,
+                          text: message.text,
+                          receivedAtMs: message.received_at_ms,
+                        },
+                      })
+                    }
+                  >
+                    Report
+                  </button>
+                )}
               </li>
             ))}
           </ol>
@@ -162,6 +197,7 @@ export function useCard(
   viewer: string | null,
   moderation: Moderation | undefined,
   emotes: ReadonlyMap<string, Emote> | undefined,
+  report: (target: ChatReportTarget) => void,
 ): {
   open: (target: CardTarget) => void;
   dialog: ReactNode;
@@ -178,6 +214,7 @@ export function useCard(
         viewer={viewer}
         moderation={moderation}
         emotes={emotes}
+        report={report}
         close={close}
       />
     ),

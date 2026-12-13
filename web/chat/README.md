@@ -36,6 +36,21 @@ each with a button that shows them again. A reply names the user it quotes, not 
 so replies are matched by that name. A hidden user's messages are still in the room's state, so
 showing them again brings back what was said meanwhile.
 
+## Reporting a message or a user
+
+A row has a flag button, "Report message from X", and the user's card has Report user and, beside
+each listed message, Report. All of them open a modal dialog
+([ChatReport.tsx](../src/components/ChatReport.tsx)) with the form and the reasons of every other
+report ([ReportForm.tsx](../src/components/watch/ReportForm.tsx)), and the dialog quotes the
+message. A guest is asked to sign in instead. Your own rows and card have no report buttons, and
+controld refuses a report of yourself.
+
+The report carries what the viewer saw, because chat expires after 24 hours: the message's ID,
+text and the time the chat service received it, and the sender's account ([report.ts](report.ts)).
+The panel holds the dialog, as it holds the card. The recording's chat replay offers the same
+buttons. The API and what moderators see are in
+[control/README.md](../../control/README.md#chat-reports).
+
 ## Moderating from the chat column
 
 A moderator or admin (`room.moderator` in `chat:history`'s reply) gets a delete button on each

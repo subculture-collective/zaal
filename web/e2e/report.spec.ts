@@ -1,6 +1,6 @@
 // Reports (#265): a viewer reports a channel or a past broadcast from the "more" menu; signed-out
 // viewers are asked to sign in; the confirmation says nothing of an outcome; moderators read the
-// open reports on the console.
+// open reports on the console. Reports of chat messages and chatters are in chat.spec.ts.
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
 import { control } from "./stack.ts";

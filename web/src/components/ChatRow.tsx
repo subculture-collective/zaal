@@ -2,10 +2,12 @@
 import { memo } from "react";
 import { isHighlighted } from "../../chat/attention.ts";
 import type { CardTarget } from "../../chat/card.ts";
+import { type ChatReportTarget, isSelf } from "../../chat/report.ts";
 import type { ChatLine } from "../../chat/room.ts";
 import type { Emote } from "../emotes.ts";
 import { DeleteButton } from "./ChatModerate.tsx";
 import { ChatName } from "./ChatName.tsx";
+
 import { ReplyButton, ReplyQuote } from "./ChatReply.tsx";
 import { ChatText } from "./ChatText.tsx";
 
@@ -25,6 +27,8 @@ export interface Props {
   onDelete?: (line: ChatLine) => void;
   /** Opens a user's card from their name or a mention. */
   onUser?: (target: CardTarget) => void;
+  /** Gives the row a button that reports its message; a guest is asked to sign in. */
+  onReport?: (target: ChatReportTarget) => void;
 }
 
 export const ChatRow = memo(function ChatRow({
@@ -36,6 +40,7 @@ export const ChatRow = memo(function ChatRow({
   onQuote,
   onUser,
   onDelete,
+  onReport,
 }: Props) {
   const classes = ["chat-row"];
   if (line.pending) classes.push("pending");
@@ -67,6 +72,19 @@ export const ChatRow = memo(function ChatRow({
       {line.pending && <span className="chat-note"> (waiting for review)</span>}
       {line.deleted && (
         <span className="chat-note">{line.text ? " (deleted)" : "message deleted"}</span>
+      )}
+      {onReport && line.userId && !line.pending && !line.deleted && !isSelf(viewer, line.user) && (
+        <button
+          type="button"
+          className="chat-report-button"
+          aria-label={`Report message from ${line.user}`}
+          title="Report"
+          onClick={() => onReport({ kind: "message", line })}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M3.5 14V2.5h8l-1.5 3 1.5 3h-8" />
+          </svg>
+        </button>
       )}
       {onReply && !line.pending && !line.deleted && <ReplyButton line={line} onReply={onReply} />}
       {onDelete && !line.pending && !line.deleted && (
