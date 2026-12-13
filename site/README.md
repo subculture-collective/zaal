@@ -12,12 +12,14 @@ Open `http://127.0.0.1:18790/`, `/docs/` and `/nope` (the 404 page only shows th
 
 ## Keeping it accurate
 
-Every fact on the pages comes from this repository at `03ff4e3` and from claims C-SWITCHTV-01 to 07 in the SUBCULT Studio claims register:
+Every fact on the pages comes from this repository at `03ff4e3` and from claims C-SWITCHTV-01 to 07 in the SUBCULT Studio claims register. The latency figures and the chat wording were updated on 2026-12-13, from C-ZAAL-10 to 12 in the same register:
 
 | Fact | Source |
 | --- | --- |
-| MoQ first, LL-HLS fallback, latency targets | `README.md`, `docs/architecture-plan.md`, `web/player/README.md` |
-| Chat held to the frame, 15 s cap | `web/chat/README.md` |
+| MoQ first, LL-HLS fallback | `README.md`, `docs/architecture-plan.md`, `web/player/README.md` |
+| Capture to screen on MoQ: median 0.31 s, slowest 0.42 s, one machine | `docs/phase-1-exit/report.md` (MoQ browser row, 2026-12-05) |
+| Real viewers, 2026-11-29 to 2026-12-13: MoQ player delay median 0.15 s, p99 0.44 s (41 viewers); 1 in 4 ended on LL-HLS, median 2.6 s | `controld qoe-report` on Kvant for `patrick__eff.hang` ([QoE report](../control/README.md#qoe-report)); what the reading leaves out is in `web/player/README.md` (What the reading measures) |
+| Chat shows at once on live; behind live it replays with no message box | `web/chat/README.md`, `web/src/components/watch/Watch.tsx` |
 | Moderation (delete, time-out, ban, slow mode) | `deploy/chat/README.md` |
 | Sign-up fields, passkeys | `control/README.md` |
 | Stream keys, WHIP/SRT/RTMP, OBS settings, refusal codes | `services/ingest/README.md` |
@@ -27,7 +29,7 @@ Every fact on the pages comes from this repository at `03ff4e3` and from claims 
 | `make dev` and its requirements | `README.md` |
 | Channels set up per streamer on SUBCULT's instance | `deploy/tv/` (per-stream ports) |
 
-The two-seat chat demo in `app.js` is a browser mock-up, labelled as one on the page. Its delays are the design targets, not measurements.
+The real-viewer figures cover the dates on the page. Before changing them, run the QoE report again for a stated window and update the dates with the numbers.
 
 ## Brand
 

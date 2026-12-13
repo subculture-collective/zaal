@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zaal: live streams where your chat sees what you see</title>
-<meta name="description" content="Zaal is SUBCULT's live streaming platform, in development. Chat sits beside the picture and each message waits for the frame it was sent against. Free and open source under the AGPL-3.0.">
+<title>Zaal: live streaming that's actually live</title>
+<meta name="description" content="Zaal is SUBCULT's live streaming platform, in development. On Media over QUIC the picture runs under a second behind the streamer, and chat arrives as people send it. Free and open source under the AGPL-3.0.">
 <link rel="canonical" href="https://zaal.subcult.tv/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Zaal: your chat sees what you see">
-<meta property="og:description" content="Live streams from SUBCULT with chat held to the picture. In development, open source under the AGPL-3.0.">
+<meta property="og:title" content="Zaal: live streaming that's actually live">
+<meta property="og:description" content="Live streams from SUBCULT, under a second behind live on Media over QUIC. In development, open source under the AGPL-3.0.">
 <meta property="og:url" content="https://zaal.subcult.tv/">
 <meta property="og:image" content="https://zaal.subcult.tv/assets/og.png">
-<meta property="og:image:alt" content="ZAAL. A lavender letter board reading 'Tonight in the Zaal: your chat sees what you see'.">
+<meta property="og:image:alt" content="ZAAL. A lavender letter board reading 'Tonight in the Zaal: live streaming that&#39;s actually live'.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#F4F2F8">
 <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -44,8 +44,8 @@
   <main id="main">
   <div class="wrap hero">
     <p class="heading board" data-board><span class="sr">Tonight in the Zaal</span><span aria-hidden="true"><span class="w"><span class="l">T</span><span class="l">o</span><span class="l">n</span><span class="l">i</span><span class="l">g</span><span class="l">h</span><span class="l">t</span></span><span class="w"><span class="l">i</span><span class="l">n</span></span><span class="w"><span class="l">t</span><span class="l">h</span><span class="l">e</span></span><span class="w"><span class="l">Z</span><span class="l">a</span><span class="l">a</span><span class="l">l</span></span></span></p>
-    <h1 class="board" data-board><span class="sr">Your chat sees what you see</span><span aria-hidden="true"><span class="w"><span class="l">Y</span><span class="l">o</span><span class="l">u</span><span class="l">r</span></span><span class="w"><span class="l">c</span><span class="l">h</span><span class="l">a</span><span class="l">t</span></span><span class="w"><span class="l">s</span><span class="l">e</span><span class="l">e</span><span class="l">s</span></span><span class="w"><span class="l">w</span><span class="l">h</span><span class="l">a</span><span class="l">t</span></span><span class="w"><span class="l">y</span><span class="l">o</span><span class="l">u</span></span><span class="w"><span class="l">s</span><span class="l">e</span><span class="l">e</span></span></span></h1>
-    <p class="lede">Zaal is SUBCULT's live streaming platform. Chat sits beside the picture, and each message waits until your picture reaches the moment it was sent, so everyone in the room reads it beside the same frame.</p>
+    <h1 class="board" data-board><span class="sr">Live streaming that's actually live</span><span aria-hidden="true"><span class="w"><span class="l">L</span><span class="l">i</span><span class="l">v</span><span class="l">e</span></span><span class="w"><span class="l">s</span><span class="l">t</span><span class="l">r</span><span class="l">e</span><span class="l">a</span><span class="l">m</span><span class="l">i</span><span class="l">n</span><span class="l">g</span></span><span class="w"><span class="l">t</span><span class="l">h</span><span class="l">a</span><span class="l">t</span><span class="l">'</span><span class="l">s</span></span><span class="w"><span class="l">a</span><span class="l">c</span><span class="l">t</span><span class="l">u</span><span class="l">a</span><span class="l">l</span><span class="l">l</span><span class="l">y</span></span><span class="w"><span class="l">l</span><span class="l">i</span><span class="l">v</span><span class="l">e</span></span></span></h1>
+    <p class="lede">Zaal is SUBCULT's live streaming platform. On Media over QUIC your picture runs under a second behind the streamer, and chat arrives the moment people send it.</p>
     <div class="actions">
       <a class="btn fill" href="directory.html">Watch who's live</a>
       <a class="btn" href="docs/">Read the docs</a>
@@ -55,49 +55,30 @@
   </main>
 </div>
 
-<section class="wrap split" aria-labelledby="demo-title">
+<section class="wrap split" aria-labelledby="live-title">
   <div>
-    <h2 id="demo-title">Two seats, one moment</h2>
-    <p>Viewers are never exactly together. One watches over Media over QUIC about half a second behind live; another, on a network that needs LL-HLS, is a few seconds behind. In most chats the second viewer reads "what a shot" before the shot.</p>
-    <p>Zaal stamps each message with the frame on the sender's screen. Each viewer's chat holds it until their own picture reaches that frame.</p>
-    <p class="note">A browser mock-up of the watch page, not a live stream. The delays are the design targets (about 0.3 to 1 s on MoQ, 2 to 4 s on LL-HLS), not measurements.</p>
+    <h2 id="live-title">How live is live</h2>
+    <p>Zaal sends video over Media over QUIC (MoQ). Browsers and networks that can't use it get LL-HLS, held about two and a half seconds behind. The player picks for you.</p>
+    <p>Chat isn't delayed: messages show as people send them. Rewind, or open a past broadcast, and chat replays beside the picture with the message box closed until you're back at live. Nobody answers a moment the room left minutes ago.</p>
   </div>
   <div>
-    <div class="seats" data-demo>
-      <article class="seat" aria-label="Viewer 0.6 seconds behind live">
-        <header><span>Seat A · MoQ</span><span data-delay="0.6">0.6 s behind</span></header>
-        <div class="pic"><span class="tc" data-tc>00:12:04.0</span><span class="lv">Live</span></div>
-        <ol class="chat" data-chat aria-live="polite">
-          <li><span class="at">12:02.0</span><span class="u">mira</span>what a shot</li>
-          <li><span class="at">12:03.5</span><span class="u">jules</span>again, slower</li>
-        </ol>
-      </article>
-      <article class="seat" aria-label="Viewer 3 seconds behind live">
-        <header><span>Seat B · LL-HLS</span><span data-delay="3">3 s behind</span></header>
-        <div class="pic"><span class="tc" data-tc>00:12:04.0</span><span class="lv">Live</span></div>
-        <ol class="chat" data-chat>
-          <li><span class="at">12:02.0</span><span class="u">mira</span>what a shot</li>
-          <li><span class="at">12:03.5</span><span class="u">jules</span>again, slower</li>
-        </ol>
-      </article>
-    </div>
-    <div class="demo-controls">
-      <button class="btn fill" type="button" data-send hidden>Send "now!" from seat A</button>
-      <p class="note" data-demo-status role="status">Both seats show each message beside frame 12:02.0, whatever their delay.</p>
-    </div>
+    <ol class="rows figures">
+      <li><span class="n">0.31</span><div><h3>Seconds from capture to screen</h3><p>The median for browsers on MoQ in SUBCULT's load test on 5 December 2026; the slowest frame took 0.42&nbsp;s. The test ran on one machine, with no real network between streamer and viewer.</p></div></li>
+      <li><span class="n">0.15</span><div><h3>Seconds of player delay, real viewers</h3><p>How long the player held video before showing it on MoQ: the median across 41 viewers on SUBCULT's own channel from 29 November to 13 December 2026, and 0.44&nbsp;s at the 99th percentile. The streamer's upload and the network come on top.</p></div></li>
+      <li><span class="n">24%</span><div><h3>Of viewers fell back to LL&#8209;HLS</h3><p>On the same channel and dates. Their players read a median 2.6&nbsp;s behind live.</p></div></li>
+    </ol>
   </div>
 </section>
 
 <section class="wrap rule-top" aria-labelledby="covers-title">
   <h2 id="covers-title">What's in the hall</h2>
   <ol class="rows">
-    <li><span class="n">2</span><div><h3>Ways to watch</h3><p>Media over QUIC first, aiming for under a second behind live. Browsers and networks that cannot use it get LL-HLS. The player picks for you.</p></div></li>
+    <li><span class="n">2</span><div><h3>Ways to watch</h3><p>Media over QUIC first, under a second behind live. Browsers and networks that cannot use it get LL-HLS. The player picks for you.</p></div></li>
     <li><span class="n">3</span><div><h3>Ways to go live</h3><p>WHIP from OBS 30 or later, SRT, or RTMP for older tools, each with your own stream key.</p></div></li>
     <li><span class="n">5</span><div><h3>Front-row seats</h3><p>While a streamer has guests on Stage, up to five viewers per stream (the default) can take a front-row seat and watch the Stage room directly, with the least delay.</p></div></li>
     <li><span class="n">10</span><div><h3>People on Stage</h3><p>A streamer invites guests into a Stage room to talk on camera. The room's mix replaces the stream's picture while guests are on. A room holds up to ten, front row included.</p></div></li>
-    <li><span class="n">15</span><div><h3>Seconds of hold, at most</h3><p>Chat holds each message until your picture reaches its frame, for up to 15 seconds. Sign up with a password or a passkey to chat. Moderators can delete messages, time people out, ban and turn on slow mode.</p></div></li>
   </ol>
-  <p class="note">Finished broadcasts are recorded and play back with their chat. Counts come from the source: <code>STAGE_FRONT_ROW_SEATS</code> in <code>control/</code>, the room limit in <code>deploy/stage/</code> and the hold cap in <code>web/chat/</code>.</p>
+  <p class="note">Sign up with a password or a passkey to chat. Moderators can delete messages, time people out, ban and turn on slow mode. Finished broadcasts are recorded and play back with their chat. Counts come from the source: <code>STAGE_FRONT_ROW_SEATS</code> in <code>control/</code> and the room limit in <code>deploy/stage/</code>.</p>
 </section>
 
 <section class="wrap rule-top split" id="run" aria-labelledby="run-title">
