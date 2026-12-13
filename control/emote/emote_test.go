@@ -186,6 +186,7 @@ func newEmoteTest(t *testing.T) *emoteTest {
 	})
 	et.mux = http.NewServeMux()
 	et.h.Routes(et.mux)
+	et.h.InternalRoutes(et.mux)
 	return et
 }
 
@@ -420,11 +421,12 @@ func TestListIsPublicAndUnknownChannelsAreNotFound(t *testing.T) {
 	if got := et.list("bob_2"); got == nil || len(got) != 0 {
 		t.Errorf("empty list = %#v, want []", got)
 	}
-	w := et.do("GET", "/api/channels/bob_2/emotes", "", nil)
-	if !strings.Contains(w.Body.String(), `"emotes":[]`) {
-		t.Errorf("empty list body %s", w.Body)
+	for _, path := range []string{"/api/channels/bob_2/emotes", "/internal/emotes/bob_2"} {
+		if w := et.do("GET", path, "", nil); !strings.Contains(w.Body.String(), `"emotes":[]`) {
+			t.Errorf("%s: empty list body %s", path, w.Body)
+		}
 	}
-	for _, path := range []string{"/api/channels/nobody/emotes", "/api/channels/viewer_3/emotes", "/api/emotes/alice_1/x.png", "/api/emotes/alice_1/Hi-0123456789abcdef.svg"} {
+	for _, path := range []string{"/api/channels/nobody/emotes", "/internal/emotes/nobody", "/api/channels/viewer_3/emotes", "/api/emotes/alice_1/x.png", "/api/emotes/alice_1/Hi-0123456789abcdef.svg"} {
 		if w := et.do("GET", path, "", nil); w.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", path, w.Code)
 		}

@@ -198,7 +198,7 @@ const noUpdates = () => () => {};
 const FOLLOWERS_OFF = -1;
 
 /**
- * Slow mode, followers-only chat and link holding, for everyone in the channel. Each shows the room's value and
+ * Slow mode, followers-only chat, link holding and emote-only chat, for everyone in the channel. Each shows the room's value and
  * changes it at once; the room hears of the change from the channel like everyone else, and a
  * refusal shows in the chat's status line.
  */
@@ -249,6 +249,14 @@ function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
           onChange={(event) => act("links", { hold: event.target.checked })}
         />
         Hold links for review
+      </label>
+      <label className="chat-settings-flag">
+        <input
+          type="checkbox"
+          checked={rules.emoteOnly}
+          onChange={(event) => act("emoteonly", { on: event.target.checked })}
+        />
+        Emote-only chat
       </label>
     </section>
   );
