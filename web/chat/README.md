@@ -152,11 +152,13 @@ not shown. The catalogue is fetched when the panel is first opened.
 The send box suggests as the viewer types, above the box ([complete.ts](complete.ts),
 [ChatSuggest.tsx](../src/components/ChatSuggest.tsx)):
 
-| Typed                                    | Suggests                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `@` and any letters, none included       | Those who spoke in the log, the latest speaker first, never the viewer                     |
-| `:` and 2 or more characters             | Emoji, ranked as in the picker; the emoji replaces the word, the shortcode shows beside it |
-| A bare word of 2 to 25 letters or digits | Channel emotes whose code starts with it, in any letter case                               |
+| Typed                                     | Suggests                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `@` and any letters, none included        | Those who spoke in the log, the latest speaker first, never the viewer                     |
+| `:` and 2 or more characters              | Emoji, ranked as in the picker; the emoji replaces the word, the shortcode shows beside it |
+| A bare word of 2 to 25 letters or digits  | Channel emotes whose code starts with it, in any letter case                               |
+| `/` and letters at the start of the box   | The [slash commands](#slash-commands) the viewer may use, each with what it takes          |
+| A name after `/timeout`, `/ban`, `/unban` | Those who spoke in the log, as after `@`, without the `@`                                  |
 
 Only at the end of a word, and a bare word only after a space or at the start, so a link, an
 email address or `10:30` suggests nothing. Typing starts it; a recalled or sent message, a
@@ -168,10 +170,33 @@ and is not made if the text would pass 500 characters.
 After `@` and `:` the first suggestion is chosen at once, since the viewer typed the sign to
 ask, and Enter accepts it. **A bare word's suggestions are only offered**: none is chosen until
 the viewer presses Down or Tab, so Enter sends an ordinary word such as `hello` or `Pog` as typed
-and never swaps it for `PogChamp`. The box is an
+and never swaps it for `PogChamp`. Commands and the names after them are only offered too, so
+Enter carries out `/help` or `/ban bob` as typed. The box is an
 [ARIA combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/): the focus stays in it, the
 list is a `listbox` of `option`s followed by `aria-activedescendant`, and a polite live region
 says how many there are. The emoji catalogue is fetched when the first `:` completion asks for it.
+
+## Slash commands
+
+A message that starts with `/` and a word is a command, carried out instead of sent
+([commands.ts](commands.ts)). Anything else is a message, so `/r/zaal` and `/ hi` are sent as
+typed.
+
+| Command                        | Who        | Does                                                                 |
+| ------------------------------ | ---------- | -------------------------------------------------------------------- |
+| `/help`                        | Everyone   | Lists the commands the viewer may use, under the box                 |
+| `/timeout <name> [seconds]`    | Moderators | Times the user out, for 10 minutes without seconds (`chat:timeout`)  |
+| `/ban <name>`, `/unban <name>` | Moderators | Bans the user from the channel, or lifts a ban or time-out           |
+| `/slow <seconds>` or `off`     | Moderators | Sets slow mode (`chat:slow`), as the [settings menu](#settings) does |
+| `/links on` or `off`           | Moderators | Holds messages with links for review, or stops (`chat:links`)        |
+
+They are the moderator calls the chat column and the console make, so each is in the audit log.
+A name may have an `@`, and is matched in any letter case among those in the log, or else among
+the channel's recent messages (`chat:card`); a user not found there cannot be acted on by name.
+Under the box a note says what was done, or why not: an unknown command, a moderator's command
+from a viewer, a command used wrongly, or the service's refusal. Then the command stays in the
+box to correct, and nothing is sent. The note goes with the next send or Escape. Up recalls a
+command like a message.
 
 ## In step with the video
 

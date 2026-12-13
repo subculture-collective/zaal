@@ -263,6 +263,21 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* What a slash command said, under the box. */
+.chat-note {
+  font-size: 13px;
+}
+.chat-note p {
+  margin: 0;
+}
+.chat-note ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
 .chat-count.over {
   color: var(--live);
   font-weight: 600;

@@ -1,7 +1,9 @@
 // Suggestions over the send box as the viewer types: a name after `@`, an emoji after `:`, a
-// channel emote for a bare word. The box is a combobox: the focus stays in it and the list is
-// followed with aria-activedescendant. What is suggested is decided in web/chat/complete.ts.
+// channel emote for a bare word, a slash command and the name it takes. The box is a combobox:
+// the focus stays in it and the list is followed with aria-activedescendant. What is suggested is
+// decided in web/chat/complete.ts.
 import { type FocusEvent, type KeyboardEvent, type SyntheticEvent, useMemo, useState } from "react";
+import { commandsFor } from "../../chat/commands.ts";
 import {
   completionSpacing,
   recentChatters,
@@ -23,6 +25,8 @@ interface Options {
   lines: readonly ChatLine[];
   viewer: string | null;
   emotes: ReadonlyMap<string, Emote> | undefined;
+  /** Whether the viewer moderates, for the commands offered. */
+  moderator: boolean;
   /** Replaces the box's text from `start` to `end`; false if the result would be too long. */
   put: (start: number, end: number, piece: string, spacing: Spacing) => boolean;
 }
@@ -41,18 +45,20 @@ interface Typing {
  * first on each key (true when it took it) and `list` goes in the send form, which it opens
  * upward from.
  */
-export function useCompletion({ idPrefix, text, lines, viewer, emotes, put }: Options) {
+export function useCompletion({ idPrefix, text, lines, viewer, emotes, moderator, put }: Options) {
   const [typing, setTyping] = useState<Typing | null>(null);
   const live = typing?.text === text ? typing : null;
   const trigger = live?.trigger;
   const groups = useEmojiGroups(trigger?.kind === "emoji");
+  const names = trigger?.kind === "name" || trigger?.kind === "user";
   const chatters = useMemo(
-    () => (trigger?.kind === "name" ? recentChatters(lines, viewer) : []),
-    [trigger?.kind, lines, viewer],
+    () => (names ? recentChatters(lines, viewer) : []),
+    [names, lines, viewer],
   );
+  const commands = useMemo(() => commandsFor(moderator), [moderator]);
   const items = useMemo(
-    () => (trigger ? suggest(trigger, { chatters, emotes, emoji: groups }) : []),
-    [trigger, chatters, emotes, groups],
+    () => (trigger ? suggest(trigger, { chatters, emotes, emoji: groups, commands }) : []),
+    [trigger, chatters, emotes, groups, commands],
   );
   const open = items.length > 0;
   const active = live ? Math.min(live.active, items.length - 1) : -1;
@@ -70,9 +76,9 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, put }: Op
 
   const typed = (box: HTMLInputElement) => {
     const asked = triggerAt(box.value, box.selectionStart ?? box.value.length);
-    setTyping(
-      asked && { trigger: asked, text: box.value, active: asked.kind === "emote" ? -1 : 0 },
-    );
+    // A bare word's, a command's and a command's name's lists are only offered: Enter sends.
+    const offered = ["emote", "command", "user"].includes(asked?.kind ?? "");
+    setTyping(asked && { trigger: asked, text: box.value, active: offered ? -1 : 0 });
   };
 
   /** Down and Up choose, Tab accepts, Enter accepts a chosen one, Escape closes. */
@@ -94,7 +100,7 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, put }: Op
         accept(Math.max(active, 0));
         return taken();
       case "Enter":
-        // A bare word's list is only offered: until the viewer has chosen one, Enter sends.
+        // An offered list: until the viewer has chosen one, Enter sends.
         if (active < 0) {
           setTyping(null);
           return false;
