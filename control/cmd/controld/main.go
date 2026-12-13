@@ -133,10 +133,6 @@ func main() {
 	}()
 	metrics.Serve(os.Getenv("METRICS_ADDR"))
 
-	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
-	internal := &http.Server{Addr: internalAddr, Handler: service.InternalHandler(), ReadHeaderTimeout: 5 * time.Second}
-	go func() { log.Fatal(internal.ListenAndServe()) }()
-
 	live, err := newDirectory(service, db)
 	if err != nil {
 		log.Fatal(err)
@@ -163,8 +159,16 @@ func main() {
 	emotes.Routes(public)
 	channel.New(db, service.SessionUser).Routes(public)
 	report.New(db, service.SessionUser).Routes(public)
-	follow.New(db, service.SessionUser, live.Live).Routes(public)
+	follows := follow.New(db, service.SessionUser, live.Live)
+	follows.Routes(public)
 	preview.New(service.SessionUser).Routes(public)
+
+	internalMux := http.NewServeMux()
+	internalMux.Handle("/", service.InternalHandler())
+	follows.InternalRoutes(internalMux)
+	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
+	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { log.Fatal(internal.ListenAndServe()) }()
 
 	addr := cmp.Or(os.Getenv("CONTROL_ADDR"), "127.0.0.1:4484")
 	server := &http.Server{Addr: addr, Handler: public, ReadHeaderTimeout: 5 * time.Second}

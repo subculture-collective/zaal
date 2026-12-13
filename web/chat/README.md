@@ -144,13 +144,34 @@ move as rows leave the DOM.
 
 Moderators and admins (`room.moderator`) also get a Channel modes section at the top
 ([modes.ts](modes.ts)): Slow mode (Off, 5 s, 10 s, 30 s, 1 min, 2 min or 5 min, or the length the
-[console](../../deploy/chat/README.md#moderator-console) set) and Hold links for review. Each shows
-the channel's value and changes it for everyone at once, through the same
-[`chat:slow` and `chat:links`](../../deploy/chat/README.md#moderation) calls as the console, so the
-change is in the audit log. A refusal shows in the chat's status line. Show channel modes, at the
+[console](../../deploy/chat/README.md#moderator-console) set), Followers-only (Off, Any follower,
+10 minutes, 30 minutes, 1 hour, 1 day, 1 week, 1 month or 3 months, or the length a command set)
+and Hold links for review. Each shows the channel's value and changes it for everyone at once,
+through the same [`chat:slow`, `chat:followers` and
+`chat:links`](../../deploy/chat/README.md#moderation) calls as the console, so the change is in the
+audit log. A refusal shows in the chat's status line. Show channel modes, at the
 bottom, takes the section away for a moderator who wants the viewers' menu; it is saved with the
 other settings. The chat service gives a streamer no rights in their own channel, so a streamer
 sees the section only with a moderator or admin role.
+
+## Chat rules
+
+A streamer writes the channel's chat rules, up to 500 characters, in
+[Channel info](../../control/README.md#channel-info) on their account page. The first time a
+viewer focuses the send box in a channel with rules, the panel shows them in a modal card with a
+Got it button ([ChatRules.tsx](../src/components/ChatRules.tsx)). Got it keeps the agreement in
+`localStorage`, under `zaal-chat-rules:<channel>`, as the version of the rules
+([rules.ts](rules.ts)): it holds in every tab of that browser for that channel, and when the
+streamer edits the rules the version changes and the viewer is asked again. Escape closes the card
+without agreeing; it does not come back until the page is loaded again. Guests have a disabled
+box, so they see no card. A browser that refuses storage asks on every page.
+
+The Chat rules row of the [settings menu](#settings) shows the card again; it is there only when
+the channel has rules. The page reads the rules once, from `GET /api/channels/{channel}/info`
+([chat-rules.ts](../src/chat-rules.ts)), so a viewer who is already in the channel sees an edit
+after a reload. The overlay and a recording's chat do not read them. A channel without rules, a
+chat that is not a user's channel and a failed read behave as before. The empty box says "Send a
+message".
 
 ## Channel emotes
 
@@ -207,9 +228,11 @@ The send box suggests as the viewer types, above the box ([complete.ts](complete
 
 Only at the end of a word, and a bare word only after a space or at the start, so a link, an
 email address or `10:30` suggests nothing. Typing starts it; a recalled or sent message, a
-cursor that leaves the word, a lost focus or Escape ends it. Tab accepts the first suggestion
-(Shift+Tab and Tab with nothing offered still move the focus). Down and Up choose, and Enter
-accepts the chosen one. A completion never sends. It puts a space after it, unless one follows,
+cursor that leaves the word, a lost focus or Escape ends it. Tab puts the chosen suggestion, or
+the first, in the box and keeps the list open; each further Tab swaps in the next one and
+Shift+Tab the previous, around the list, and so do Down and Up from then on. Enter then sends
+what the box holds. With nothing offered, Tab and Shift+Tab move the focus as usual. Before Tab,
+Down and Up choose, and Enter accepts the chosen one. A completion never sends. It puts a space after it, unless one follows,
 and is not made if the text would pass 500 characters.
 
 After `@` and `:` the first suggestion is chosen at once, since the viewer typed the sign to
@@ -227,21 +250,33 @@ A message that starts with `/` and a word is a command, carried out instead of s
 ([commands.ts](commands.ts)). Anything else is a message, so `/r/zaal` and `/ hi` are sent as
 typed.
 
-| Command                        | Who        | Does                                                                 |
-| ------------------------------ | ---------- | -------------------------------------------------------------------- |
-| `/help`                        | Everyone   | Lists the commands the viewer may use, under the box                 |
-| `/timeout <name> [seconds]`    | Moderators | Times the user out, for 10 minutes without seconds (`chat:timeout`)  |
-| `/ban <name>`, `/unban <name>` | Moderators | Bans the user from the channel, or lifts a ban or time-out           |
-| `/slow <seconds>` or `off`     | Moderators | Sets slow mode (`chat:slow`), as the [settings menu](#settings) does |
-| `/links on` or `off`           | Moderators | Holds messages with links for review, or stops (`chat:links`)        |
+| Command                        | Who        | Does                                                                         |
+| ------------------------------ | ---------- | ---------------------------------------------------------------------------- |
+| `/help`                        | Everyone   | Lists the commands the viewer may use, under the box                         |
+| `/timeout <name> [seconds]`    | Moderators | Times the user out, for 10 minutes without seconds (`chat:timeout`)          |
+| `/ban <name>`, `/unban <name>` | Moderators | Bans the user from the channel, or lifts a ban or time-out                   |
+| `/slow <seconds>` or `off`     | Moderators | Sets slow mode (`chat:slow`), as the [settings menu](#settings) does         |
+| `/links on` or `off`           | Moderators | Holds messages with links for review, or stops (`chat:links`)                |
+| `/followers [age]` or `off`    | Moderators | Lets only followers chat, or those who followed `age` ago (`chat:followers`) |
 
-They are the moderator calls the chat column and the console make, so each is in the audit log.
+An age is `10m`, `1h`, `2d`, `1w`, `3mo` or seconds, up to 3 months. They are the moderator calls
+the chat column and the console make, so each is in the audit log.
 A name may have an `@`, and is matched in any letter case among those in the log, or else among
 the channel's recent messages (`chat:card`); a user not found there cannot be acted on by name.
 Under the box a note says what was done, or why not: an unknown command, a moderator's command
 from a viewer, a command used wrongly, or the service's refusal. Then the command stays in the
 box to correct, and nothing is sent. The note goes with the next send or Escape. Up recalls a
 command like a message.
+
+## Followers-only chat
+
+While [followers-only chat](../../deploy/chat/README.md#followers-only-chat) is on, a line above
+the box says so. A signed-in viewer who does not follow sees "Followers-only chat: follow this
+channel to chat." and a Follow button under it; following there, or with the page's other Follow
+button, lets them send, and one who followed too recently sees how long is left, counting down.
+The streamer, moderators and admins are not stopped. A viewer already in the channel when a
+moderator turns it on finds out on their next send, as the service does not tell each viewer
+whether they follow.
 
 ## Live and replay
 

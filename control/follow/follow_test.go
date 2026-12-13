@@ -368,3 +368,47 @@ func TestLimits(t *testing.T) {
 	now = now.Add(2 * time.Second)
 	ft.change("DELETE", "other_6", "alice_1", http.StatusNoContent)
 }
+
+func TestInternalSince(t *testing.T) {
+	ft := newFollowTest(t)
+	internal := http.NewServeMux()
+	ft.h.InternalRoutes(internal)
+	since := func(channel, user string) (int, time.Time) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		internal.ServeHTTP(w, httptest.NewRequest("GET", "/internal/follows/"+channel+"/"+user, nil))
+		var got struct {
+			FollowedAt time.Time `json:"followed_at"`
+		}
+		if w.Code == http.StatusOK {
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return w.Code, got.FollowedAt
+	}
+	viewer := ft.users["viewer_5"]
+	if code, _ := since("alice_1", viewer); code != http.StatusNotFound {
+		t.Fatalf("before following: %d, want 404", code)
+	}
+	ft.change("PUT", "viewer_5", "alice_1", http.StatusNoContent)
+	ft.exec("UPDATE follows SET created_at = '2026-01-02T03:04:05Z' WHERE follower_id = $1", viewer)
+	code, at := since("alice_1", viewer)
+	if code != http.StatusOK || !at.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) {
+		t.Fatalf("after following: %d %v", code, at)
+	}
+	for _, c := range [][2]string{
+		{"bob_2", viewer},        // not followed
+		{"Alice_1", viewer},      // channels are lower case
+		{"alice_1", "not-an-id"}, // not an account ID
+		{"alice_1", ft.users["other_6"]},
+	} {
+		if code, _ := since(c[0], c[1]); code != http.StatusNotFound {
+			t.Errorf("%s by %s: %d, want 404", c[0], c[1], code)
+		}
+	}
+	ft.change("DELETE", "viewer_5", "alice_1", http.StatusNoContent)
+	if code, _ := since("alice_1", viewer); code != http.StatusNotFound {
+		t.Fatalf("after unfollowing: %d, want 404", code)
+	}
+}
