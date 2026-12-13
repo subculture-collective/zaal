@@ -40,6 +40,7 @@ const (
 	MaxTags     = 10
 	MaxTag      = 25
 	MaxAbout    = 1000
+	MaxRules    = 500
 	MaxLinks    = 5
 	MaxLabel    = 40
 	MaxPanels   = 10
@@ -126,6 +127,11 @@ type Info struct {
 	About     string  `json:"about"`
 	Links     []Link  `json:"links"`
 	Panels    []Panel `json:"panels"`
+	// Rules is the channel's chat rules, shown to a viewer before their first message.
+	Rules string `json:"rules"`
+	// RulesVersion counts the saves that changed Rules, so a viewer who agreed to an earlier
+	// text is asked again. The server sets it; a value sent in a save is ignored.
+	RulesVersion int `json:"rules_version"`
 }
 
 // Handler serves the channel info endpoints.
@@ -200,13 +206,13 @@ func (h *Handler) channel(ctx context.Context, name string) (string, error) {
 	return id, err
 }
 
-const infoColumns = "title, category, tags, language, mature, avatar_url, about, links, panels"
+const infoColumns = "title, category, tags, language, mature, avatar_url, about, links, panels, rules, rules_version"
 
 func scanInfo(row pgx.Row) (Info, error) {
 	var info Info
 	var links, panels []byte
 	err := row.Scan(&info.Title, &info.Category, &info.Tags, &info.Language, &info.Mature,
-		&info.AvatarURL, &info.About, &links, &panels)
+		&info.AvatarURL, &info.About, &links, &panels, &info.Rules, &info.RulesVersion)
 	if err == nil {
 		err = json.Unmarshal(links, &info.Links)
 	}
@@ -287,14 +293,23 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 	}
 	links, _ := json.Marshal(info.Links)
 	panels, _ := json.Marshal(info.Panels)
-	_, err = h.db.Exec(r.Context(), `
-		INSERT INTO channel_info (user_id, `+infoColumns+`, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+	// The rules' version goes up when the text changes: a new row starts at 1 for text, and an
+	// update compares with the saved text (every SET expression reads the old row).
+	err = h.db.QueryRow(r.Context(), `
+		INSERT INTO channel_info (user_id, title, category, tags, language, mature, avatar_url, about,
+			links, panels, rules, rules_version, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text, CASE WHEN $11::text <> '' THEN 1 ELSE 0 END, now())
 		ON CONFLICT (user_id) DO UPDATE SET
 			title = EXCLUDED.title, category = EXCLUDED.category, tags = EXCLUDED.tags,
 			language = EXCLUDED.language, mature = EXCLUDED.mature, avatar_url = EXCLUDED.avatar_url,
-			about = EXCLUDED.about, links = EXCLUDED.links, panels = EXCLUDED.panels, updated_at = now()`,
-		id, info.Title, info.Category, info.Tags, info.Language, info.Mature, info.AvatarURL, info.About, links, panels)
+			about = EXCLUDED.about, links = EXCLUDED.links, panels = EXCLUDED.panels,
+			rules = EXCLUDED.rules,
+			rules_version = CASE WHEN channel_info.rules <> EXCLUDED.rules
+				THEN channel_info.rules_version + 1 ELSE channel_info.rules_version END,
+			updated_at = now()
+		RETURNING rules_version`,
+		id, info.Title, info.Category, info.Tags, info.Language, info.Mature, info.AvatarURL, info.About,
+		links, panels, info.Rules).Scan(&info.RulesVersion)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -315,9 +330,12 @@ func Check(info Info) (Info, error) {
 	check("title", &info.Title, MaxTitle, false)
 	check("category", &info.Category, MaxCategory, false)
 	check("about", &info.About, MaxAbout, true)
+	check("rules", &info.Rules, MaxRules, true)
 	if err != nil {
 		return Info{}, err
 	}
+	// The version is the server's, not the sender's.
+	info.RulesVersion = 0
 	if info.Language != "" && !languagePattern.MatchString(info.Language) {
 		return Info{}, badRequest("language: a two- or three-letter ISO 639 code in lower case")
 	}

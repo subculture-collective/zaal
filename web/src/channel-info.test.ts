@@ -44,6 +44,8 @@ test("hasAbout is false for a channel that wrote nothing", () => {
     mature: false,
     avatar_url: "",
     about: "",
+    rules: "",
+    rules_version: 0,
     links: [],
     panels: [],
   };

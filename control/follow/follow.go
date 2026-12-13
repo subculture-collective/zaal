@@ -118,6 +118,38 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/channels/{channel}/follow", protect.Handler(http.HandlerFunc(h.unfollow)))
 }
 
+// InternalRoutes adds the endpoint the chat service asks for followers-only chat. It belongs on
+// controld's internal API, which only other services can reach.
+func (h *Handler) InternalRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /internal/follows/{channel}/{user}", h.since)
+}
+
+// since answers when the user followed the channel: 200 {"followed_at"}, or 404 when they do
+// not follow it or either does not exist.
+func (h *Handler) since(w http.ResponseWriter, r *http.Request) {
+	name, user := r.PathValue("channel"), r.PathValue("user")
+	notFound := func() { writeJSON(w, http.StatusNotFound, map[string]string{"error": "not followed"}) }
+	if !channelPattern.MatchString(name) || !userIDPattern.MatchString(user) {
+		notFound()
+		return
+	}
+	var at time.Time
+	err := h.db.QueryRow(r.Context(), `SELECT f.created_at FROM follows f JOIN users c ON c.id = f.channel_id
+		WHERE f.follower_id = $1 AND lower(c.name) = $2`, user, name).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		notFound()
+		return
+	}
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]time.Time{"followed_at": at.UTC()})
+}
+
+// userIDPattern is an account ID, a UUID.
+var userIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 type httpError struct {
 	status  int
 	message string

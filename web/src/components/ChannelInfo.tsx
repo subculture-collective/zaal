@@ -177,6 +177,21 @@ export function ChannelInfoSection({ channel }: { channel: string }) {
             onChange={(event) => change({ about: event.currentTarget.value })}
           />
         </label>
+        <label>
+          Chat rules
+          <textarea
+            name="rules"
+            rows={4}
+            maxLength={500}
+            value={info.rules}
+            aria-describedby="channel-rules-hint"
+            onChange={(event) => change({ rules: event.currentTarget.value })}
+          />
+          <span id="channel-rules-hint" className="hint">
+            Up to 500 characters. A viewer reads them and agrees before their first message; when
+            you change them, everyone is asked again. Leave empty for none.
+          </span>
+        </label>
 
         <fieldset>
           <legend>Links</legend>

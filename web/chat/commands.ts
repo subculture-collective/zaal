@@ -1,5 +1,6 @@
 // Slash commands in the send box: `/help` for everyone, and the moderators' actions that the
 // chat column and the settings menu also offer. No DOM, so it runs under `node --test`.
+import { MAX_FOLLOWER_SECONDS, parseFollowerAge } from "./modes.ts";
 
 export interface Command {
   name: string;
@@ -31,6 +32,12 @@ export const COMMANDS: readonly Command[] = [
     help: "Hold messages with links for a moderator, or stop.",
     moderator: true,
   },
+  {
+    name: "followers",
+    args: "[10m|1h|1d|1w|1mo]|off",
+    help: "Let only followers chat, if you like only those who followed that long ago.",
+    moderator: true,
+  },
 ];
 
 /** The commands a viewer may use. */
@@ -49,6 +56,7 @@ export type Parsed =
   | { kind: "user"; method: (typeof USER_COMMANDS)[number]; name: string; seconds?: number }
   | { kind: "slow"; seconds: number }
   | { kind: "links"; hold: boolean }
+  | { kind: "followers"; on: boolean; seconds: number }
   | { kind: "error"; text: string };
 
 /**
@@ -78,6 +86,17 @@ export function parseCommand(text: string, moderator: boolean): Parsed | null {
   }
   if (name === "ban" || name === "unban") {
     return args.length === 1 ? { kind: "user", method: name, name: bare(first) } : usage;
+  }
+  if (name === "followers") {
+    if (args.length === 0) return { kind: "followers", on: true, seconds: 0 };
+    if (args.length > 1) return usage;
+    if (first.toLowerCase() === "off") return { kind: "followers", on: false, seconds: 0 };
+    const seconds = parseFollowerAge(first);
+    if (seconds === null) return usage;
+    if (seconds > MAX_FOLLOWER_SECONDS) {
+      return { kind: "error", text: "Followers-only chat asks for 3 months at most." };
+    }
+    return { kind: "followers", on: true, seconds };
   }
   if (args.length !== 1) return usage;
   const value = first.toLowerCase();
