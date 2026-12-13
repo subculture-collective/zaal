@@ -582,7 +582,7 @@ emote). The account page lists, adds and removes them.
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/channels/{channel}/emotes` | | `emotes`: `code`, `url`, `width`, `height`, oldest first; 404 for a channel that does not exist; needs no session |
+| `GET /api/channels/{channel}/emotes` | | `emotes`: `code`, `url`, `width`, `height`, oldest first, with an `ETag` (304 for `If-None-Match` while unchanged); 404 for a channel that does not exist; needs no session |
 | `POST /api/channels/{channel}/emotes` | `code`, `image` (the file, base64) | 201 emote; 400, 401, 403, 404, 409, 413, 415, 429 or 503 |
 | `DELETE /api/channels/{channel}/emotes/{code}` | | 204; 404 for an unknown code |
 | `GET /api/emotes/{channel}/{file}` | | The image; needs no session. This is the emote's `url` |
@@ -726,18 +726,19 @@ of many channels the viewer follows from this one request.
 ## Reports
 
 A signed-in viewer reports a channel or a past broadcast from the "more" menu on
-the watch page, or a clip from the "more" menu on its page. `control/report` keeps the reports in Postgres (`reports`, one
-row each) and the moderator console lists the open ones: who reported, what, the
-reason, the note and when.
+the watch page, a clip from the "more" menu on its page, and a chat message or a
+chatter from the chat column ([below](#chat-reports)). `control/report` keeps the
+reports in Postgres (`reports`, one row each) and the moderator console lists the
+open ones: who reported, what, the reason, the note and when.
 
 | Method and path | Body | Result |
 |---|---|---|
-| `POST /api/reports` | `target_type`, `target_id`, `reason`, `note` (optional) | 202 `{"status":"received"}`; 400, 401, 404 or 429 |
-| `GET /api/reports` | | `reports`: `id`, `reporter`, `target_type`, `target_id`, `reason`, `note`, `created_at`, newest first, at most 200 open ones; 401 or 403 |
+| `POST /api/reports` | `target_type`, `target_id`, `reason`, `note` (optional), `chat` (for a chat message) | 202 `{"status":"received"}`; 400, 401, 404 or 429 |
+| `GET /api/reports` | | `reports`: `id`, `reporter`, `target_type`, `target_id`, `reason`, `note`, `created_at`, and `chat` for a chat report; newest first, at most 200 open ones; 401 or 403 |
 
 - **Targets:** `channel` with the channel's lower-case name, or `broadcast` with
-  `<stream>/<recording>`, such as `alice.hang/20260101T120000Z`. or `clip` with the
-  clip's id. A channel or a clip must exist (a clip whose recording is gone does
+  `<stream>/<recording>`, such as `alice.hang/20260101T120000Z`, or `clip` with the
+  clip's id, or `chat_message` or `chat_user` ([below](#chat-reports)). A channel or a clip must exist (a clip whose recording is gone does
   not); a recording is only checked for its shape. The table keeps a type and an
   id, so another kind of target adds a case in `checkTarget` with no change to
   the table.
@@ -754,8 +755,34 @@ reason, the note and when.
   thank the viewer. A second report of the same target by the same user while
   the first is open is accepted and dropped.
 - **Limit:** 5 reports at once and then one every 2 minutes per user, in memory.
-- **Migration:** `report/migrations/00001_reports.sql` (clip reports need no new one; `clips.hidden_at` is from `vod/migrations/00002_clip_lists.sql`), run by controld at start
-  with its own version table (`report_db_version`), after the account tables.
+- **Migrations:** `report/migrations/00001_reports.sql` (clip reports need no new one; `clips.hidden_at` is from `vod/migrations/00002_clip_lists.sql`) and `00002_chat_reports.sql`
+  (the `chat` column), run by controld at start with its own version table
+  (`report_db_version`), after the account tables.
+
+### Chat reports
+
+A viewer reports a message from the flag button on its row or from the user's card,
+and a chatter from the card's Report user. Chat history is kept for 24 hours, so the
+report keeps what the viewer saw. controld does not import the chat service and
+cannot look a message up; it stores what the browser sends, so a moderator reads
+the report as the reporter's account of the message.
+
+- **`chat_message`:** `target_id` is `<channel>/<message id>`, such as
+  `alice.hang/<id>`, where the channel is the stream's name. `chat` is required:
+  `user_id` (the sender's account), `text` (1 to 500 characters) and `sent_at_ms`
+  (when the chat service received the message, in Unix milliseconds).
+- **`chat_user`:** `target_id` is `<channel>/<account id>`; no `chat` object.
+- **What is kept:** in `reports.chat` (JSON), the channel, the sender's account and
+  name, and for a message its text and `sent_at`. The name is read from the
+  account, not from the request. The list returns it as `chat`.
+- **Refused:** 400 for a report of your own account or message, a malformed id or
+  a missing or too long text; 404 when the account does not exist.
+- **Console:** the list names the sender and channel, shows the text and time of a
+  message, and links to the channel's watch page.
+- **Viewers:** a guest is asked to sign in. The buttons are left off your own
+  messages and card. The same reasons, note, 202 answer and limits as above apply,
+  and a second report of the same message or chatter while the first is open is
+  dropped.
 
 ## Link previews
 

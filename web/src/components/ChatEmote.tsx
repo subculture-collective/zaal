@@ -1,23 +1,17 @@
 // A channel emote in a chat row: the image at text height, its code as alternative text and
 // tooltip. Viewers who ask for reduced motion see the first frame of an animated one.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { loadEmotes } from "../../chat/emotes.ts";
+import { watchEmotes } from "../../chat/emotes.ts";
 import type { Emote } from "../emotes.ts";
 
 /** The emotes of the chat's channel, once read; another channel reads its own. */
 export function useEmotes(chatChannel: string): ReadonlyMap<string, Emote> | undefined {
   const [loaded, setLoaded] = useState<{ from: string; emotes: ReadonlyMap<string, Emote> }>();
-  useEffect(() => {
-    let current = true;
-    loadEmotes(chatChannel).then(
-      (emotes) => current && setLoaded({ from: chatChannel, emotes }),
-      // Offline or the control plane is down: the codes stay text.
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
-  }, [chatChannel]);
+  // Read again every minute, so that an emote added or removed mid-stream shows.
+  useEffect(
+    () => watchEmotes(chatChannel, (emotes) => setLoaded({ from: chatChannel, emotes })),
+    [chatChannel],
+  );
   return loaded?.from === chatChannel ? loaded.emotes : undefined;
 }
 
