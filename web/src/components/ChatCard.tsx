@@ -16,8 +16,10 @@ import {
 import { type Card, type CardTarget, cardIdentity, type Lookup } from "../../chat/card.ts";
 import { toggleHidden } from "../../chat/hidden.ts";
 import { getSettings, subscribeSettings, updateSettings } from "../../chat/settings.ts";
+import type { Emote } from "../emotes.ts";
 import { type Moderation, ModerationPanel } from "./ChatModerate.tsx";
 import { ChatName } from "./ChatName.tsx";
+import { ChatText } from "./ChatText.tsx";
 
 interface Props {
   target: CardTarget;
@@ -26,19 +28,24 @@ interface Props {
   viewer: string | null;
   /** Gives moderators the controls to time out and ban. */
   moderation?: Moderation;
+  /** The channel's emotes by code, once read. */
+  emotes: ReadonlyMap<string, Emote> | undefined;
   close: () => void;
 }
 
-export function ChatCard({ target, lookup, viewer, moderation, close }: Props) {
+export function ChatCard({ target, lookup, viewer, moderation, emotes, close }: Props) {
   const { hidden } = useSyncExternalStore(subscribeSettings, getSettings);
   const dialog = useRef<HTMLDialogElement>(null);
   const [card, setCard] = useState<Card | null>(null);
   const [error, setError] = useState("");
+  // A hidden user's messages are listed only once the viewer asks.
+  const [reveal, setReveal] = useState(false);
 
   useEffect(() => {
     let current = true;
     setCard(null);
     setError("");
+    setReveal(false);
     lookup(target).then(
       (found) => current && setCard(found),
       (failure: Error) => current && setError(failure.message),
@@ -108,7 +115,15 @@ export function ChatCard({ target, lookup, viewer, moderation, close }: Props) {
           No recent messages from {target.name} in this channel.
         </p>
       )}
-      {card && card.messages.length > 0 && (
+      {card && card.messages.length > 0 && isHidden && !reveal && (
+        <>
+          <p className="chat-card-note">You hid {target.name}, so their messages are not listed.</p>
+          <button type="button" className="btn" onClick={() => setReveal(true)}>
+            List them anyway
+          </button>
+        </>
+      )}
+      {card && card.messages.length > 0 && (!isHidden || reveal) && (
         <>
           <h4>Latest messages</h4>
           <ol className="chat-card-messages">
@@ -117,7 +132,7 @@ export function ChatCard({ target, lookup, viewer, moderation, close }: Props) {
                 <time dateTime={new Date(message.received_at_ms).toISOString()}>
                   {new Date(message.received_at_ms).toLocaleTimeString()}
                 </time>{" "}
-                {message.text}
+                <ChatText text={message.text} emotes={emotes} />
               </li>
             ))}
           </ol>
@@ -145,7 +160,8 @@ function trapFocus(event: KeyboardEvent<HTMLDialogElement>): void {
 export function useCard(
   lookup: Lookup | undefined,
   viewer: string | null,
-  moderation?: Moderation,
+  moderation: Moderation | undefined,
+  emotes: ReadonlyMap<string, Emote> | undefined,
 ): {
   open: (target: CardTarget) => void;
   dialog: ReactNode;
@@ -161,6 +177,7 @@ export function useCard(
         lookup={lookup}
         viewer={viewer}
         moderation={moderation}
+        emotes={emotes}
         close={close}
       />
     ),

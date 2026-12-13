@@ -1,7 +1,14 @@
 // Suggestions over the send box as the viewer types: a name after `@`, an emoji after `:`, a
 // channel emote for a bare word. The box is a combobox: the focus stays in it and the list is
 // followed with aria-activedescendant. What is suggested is decided in web/chat/complete.ts.
-import { type FocusEvent, type KeyboardEvent, type SyntheticEvent, useMemo, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type SyntheticEvent,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   completionSpacing,
   recentChatters,
@@ -12,6 +19,7 @@ import {
 } from "../../chat/complete.ts";
 import type { Spacing } from "../../chat/insert.ts";
 import type { ChatLine } from "../../chat/room.ts";
+import { getSettings, subscribeSettings } from "../../chat/settings.ts";
 import type { Emote } from "../emotes.ts";
 import { ChatEmote } from "./ChatEmote.tsx";
 import { useEmojiGroups } from "./ChatPicker.tsx";
@@ -46,9 +54,10 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, put }: Op
   const live = typing?.text === text ? typing : null;
   const trigger = live?.trigger;
   const groups = useEmojiGroups(trigger?.kind === "emoji");
+  const { hidden } = useSyncExternalStore(subscribeSettings, getSettings);
   const chatters = useMemo(
-    () => (trigger?.kind === "name" ? recentChatters(lines, viewer) : []),
-    [trigger?.kind, lines, viewer],
+    () => (trigger?.kind === "name" ? recentChatters(lines, viewer, hidden) : []),
+    [trigger?.kind, lines, viewer, hidden],
   );
   const items = useMemo(
     () => (trigger ? suggest(trigger, { chatters, emotes, emoji: groups }) : []),
