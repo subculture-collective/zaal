@@ -298,12 +298,13 @@ export class ChatRoom {
   }
 
   /**
-   * Deletes a message, or times out, bans or unbans a user in this channel, for moderators; the
-   * service refuses anyone else. On failure the status line says why and the promise rejects.
+   * Deletes a message, times out, bans or unbans a user, or sets slow mode or link holding in
+   * this channel, for moderators; the service refuses anyone else. On failure the status line
+   * says why and the promise rejects.
    */
   async moderate(
-    method: "delete" | "timeout" | "ban" | "unban",
-    args: { id?: string; user_id?: string; seconds?: number },
+    method: "delete" | "timeout" | "ban" | "unban" | "slow" | "links",
+    args: { id?: string; user_id?: string; seconds?: number; hold?: boolean },
   ): Promise<void> {
     const client = this.#client;
     if (!client) throw new Error("not connected");

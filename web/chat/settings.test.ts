@@ -23,6 +23,7 @@ test("saved settings are read back, and wrong kinds fall back one by one", () =>
     colors: false,
     words: ["Zaal", 7, "zaal", " stream "],
     hidden: [{ id: "u1", name: "bob" }, { id: 2 }, null, { id: "u3", name: "cy" }],
+    modes: false,
   };
   assert.deepEqual(parseSettings(JSON.stringify(saved)), {
     textSize: "large",
@@ -35,6 +36,7 @@ test("saved settings are read back, and wrong kinds fall back one by one", () =>
       { id: "u1", name: "bob" },
       { id: "u3", name: "cy" },
     ],
+    modes: false,
   });
   assert.equal(parseSettings('{"textSize":"huge"}').textSize, "medium");
 });

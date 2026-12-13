@@ -98,6 +98,16 @@ highlight word is a whole word or phrase, in any letter case, 30 at most. Altern
 backgrounds follow the order lines came in, not their place on screen, so that the stripes do not
 move as rows leave the DOM.
 
+Moderators and admins (`room.moderator`) also get a Channel modes section at the top
+([modes.ts](modes.ts)): Slow mode (Off, 5 s, 10 s, 30 s, 1 min, 2 min or 5 min, or the length the
+[console](../../deploy/chat/README.md#moderator-console) set) and Hold links for review. Each shows
+the channel's value and changes it for everyone at once, through the same
+[`chat:slow` and `chat:links`](../../deploy/chat/README.md#moderation) calls as the console, so the
+change is in the audit log. A refusal shows in the chat's status line. Show channel modes, at the
+bottom, takes the section away for a moderator who wants the viewers' menu; it is saved with the
+other settings. The chat service gives a streamer no rights in their own channel, so a streamer
+sees the section only with a moderator or admin role.
+
 ## Channel emotes
 
 A whole word that is the code of one of the channel's
