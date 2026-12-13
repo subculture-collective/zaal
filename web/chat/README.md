@@ -232,7 +232,10 @@ The panel mounts only the rows in view and 300 px either side of them
 ([virtual.ts](virtual.ts), [ChatLog.tsx](../src/components/ChatLog.tsx)), so a long
 channel stays a few dozen rows of DOM. A row counts as one line high until it has
 been mounted and measured, and is measured again when it changes size. The room
-keeps the newest 5,000 lines.
+keeps the newest 5,000 lines. To show each message once and keep deleted ones away, it also
+remembers the ids of the newest 1,000 messages it showed and 2,000 it saw deleted
+([ids.ts](ids.ts)), so an overlay left open for days does not grow; history after a reconnect
+sends only the latest 50 messages and 500 deletions again.
 
 The log follows the newest message. Scrolling up pauses it: the rows on screen stay
 where they are while messages arrive, are deleted or change height around them, and

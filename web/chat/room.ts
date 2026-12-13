@@ -9,6 +9,7 @@ import { type Action, type Held, QUEUE_POLL_MS, type UserHistory } from "../src/
 import { type Card, type CardTarget, lookupCard } from "./card.ts";
 import { Hold } from "./hold.ts";
 import type { Identity } from "./identity.ts";
+import { DELETED_KEPT, RecentIds, SEEN_KEPT } from "./ids.ts";
 import { type Reply, unquote } from "./replies.ts";
 
 interface Message extends Identity {
@@ -159,10 +160,11 @@ export class ChatRoom {
   // This viewer's account, to tell which live time-outs and bans are theirs.
   #userId = "";
   readonly #listeners = new Set<() => void>();
-  readonly #seen = new Set<string>();
+  // Each keeps only the newest ids (see ids.ts), as an overlay can stay open for days.
+  readonly #seen = new RecentIds(SEEN_KEPT);
   // Remembered, as a deletion can arrive before the history that still holds the message,
   // or while the message is held for the picture.
-  readonly #deleted = new Set<string>();
+  readonly #deleted = new RecentIds(DELETED_KEPT);
   readonly #held = new Hold<Message>();
   // The sender's own messages that wait for a moderator, shown at once and marked.
   readonly #pending = new Set<string>();
