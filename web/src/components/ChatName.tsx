@@ -7,7 +7,7 @@ export function ChatName({
   color,
   badges,
   onOpen,
-}: Identity & { user: string; onOpen?: () => void }) {
+}: Identity & { user: string; onOpen?: (anchor: HTMLElement) => void }) {
   const style = { "--name": `var(--name-${color})` } as CSSProperties;
   return (
     <>
@@ -30,7 +30,7 @@ export function ChatName({
           className="chat-user"
           style={style}
           aria-haspopup="dialog"
-          onClick={onOpen}
+          onClick={(event) => onOpen(event.currentTarget)}
         >
           {user}
         </button>

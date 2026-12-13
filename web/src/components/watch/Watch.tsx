@@ -550,11 +550,12 @@ function ReplayChat({
         emotes={emotes}
         onUser={card.open}
         onReport={report.open}
-      />
+      >
+        {card.dialog}
+      </ChatLog>
       <p id="chat-replay-note" className="chat-replay-note">
         {recording.live ? "Chat replay. Go back to live to chat." : "Chat replay."}
       </p>
-      {card.dialog}
       {report.dialog}
     </section>
   );

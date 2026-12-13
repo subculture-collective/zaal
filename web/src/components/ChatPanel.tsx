@@ -192,8 +192,9 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         onUser={card.open}
         onDelete={remove}
         onReport={report.open}
-      />
-      {card.dialog}
+      >
+        {card.dialog}
+      </ChatLog>
       {chatRules.open && chatRules.rules && (
         <ChatRulesCard rules={chatRules.rules} close={chatRules.close} />
       )}

@@ -566,19 +566,27 @@ button.chat-mention:hover {
   text-decoration: underline;
 }
 
-/* The user card, a modal dialog; it is at most as wide as the screen. */
+/* The user card: in the log box, beside the name that opened it. ChatCard sets where, above or
+   below the name, and how tall it may be; it is never wider than the box. */
 .chat-card {
-  width: min(360px, calc(100vw - 32px));
-  max-height: min(480px, calc(100dvh - 32px));
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 16px));
   padding: 12px 16px 16px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--ink);
   background: var(--board);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
 }
-.chat-card::backdrop {
-  background: color-mix(in srgb, var(--player) 60%, transparent);
+/* It takes the focus when it opens, for the reader's place; the ring would mark nothing to press. */
+.chat-card:focus {
+  outline: none;
 }
 .chat-card header {
   display: flex;
@@ -625,6 +633,48 @@ button.chat-mention:hover {
   font-size: 12px;
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
+}
+/* Where the messages go while they load, in the shape of the list: a row each. */
+.chat-card-skeleton span {
+  display: block;
+  padding: 4px 0;
+  border-top: 1px solid var(--rule);
+}
+.chat-card-skeleton span::before,
+.chat-card-skeleton-action {
+  content: "";
+  display: block;
+  background: var(--rule);
+  border-radius: 4px;
+  opacity: 0.5;
+  animation: chat-card-pulse 1.2s ease-in-out infinite alternate;
+}
+.chat-card-skeleton span::before {
+  height: 20px;
+  width: 92%;
+}
+.chat-card-skeleton span:nth-child(2)::before {
+  width: 64%;
+}
+.chat-card-skeleton span:nth-child(3)::before {
+  width: 78%;
+}
+/* The Hide messages button, which a mention shows once its account is read. */
+.chat-card-skeleton-action {
+  min-height: 36px;
+  margin-top: 12px;
+  border-radius: var(--radius);
+}
+@keyframes chat-card-pulse {
+  to {
+    opacity: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-card-skeleton span::before,
+  .chat-card-skeleton-action {
+    animation: none;
+  }
 }
 
 /* The settings the viewer chose, as classes of the log. */

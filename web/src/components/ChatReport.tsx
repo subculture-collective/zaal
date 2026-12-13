@@ -1,5 +1,5 @@
 // Reporting from the chat: a message from its row or from a user's card, or a user from their
-// card. A modal dialog like the card, held by the panel so that the row it came from may leave
+// card. A modal dialog, held by the panel so that the row it came from may leave
 // the DOM. The form and the reasons are the ones of every other report (watch/ReportForm.tsx).
 // What the report carries is in web/chat/report.ts. Chat expires, so the report carries what the viewer saw: the text, the sender and the time.
 import { useCallback, useEffect, useRef, useState } from "react";

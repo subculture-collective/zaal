@@ -24,8 +24,8 @@ export interface Props {
   onQuote: (id: string) => void;
   /** Gives the row a button that deletes the message, for moderators. */
   onDelete?: (line: ChatLine) => void;
-  /** Opens a user's card from their name or a mention. */
-  onUser?: (target: CardTarget) => void;
+  /** Opens a user's card beside their name or a mention, which is the anchor. */
+  onUser?: (target: CardTarget, anchor: HTMLElement) => void;
   /** Gives the row a button that reports its message; a guest is asked to sign in. */
   onReport?: (target: ChatReportTarget) => void;
 }
@@ -58,13 +58,16 @@ export const ChatRow = memo(function ChatRow({
         badges={line.badges}
         onOpen={
           onUser &&
-          (() =>
-            onUser({
-              name: line.user,
-              userId: line.userId,
-              color: line.color,
-              badges: line.badges,
-            }))
+          ((anchor) =>
+            onUser(
+              {
+                name: line.user,
+                userId: line.userId,
+                color: line.color,
+                badges: line.badges,
+              },
+              anchor,
+            ))
         }
       />
       : <ChatText text={line.text} emotes={emotes} onUser={onUser} />

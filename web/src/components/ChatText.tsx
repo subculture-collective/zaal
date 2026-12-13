@@ -11,8 +11,8 @@ interface Props {
   text: string;
   /** The channel's emotes by code, once read. */
   emotes: ReadonlyMap<string, Emote> | undefined;
-  /** Opens a user's card from a mention; without it a mention is plain text. */
-  onUser?: (target: CardTarget) => void;
+  /** Opens a user's card beside a mention; without it a mention is plain text. */
+  onUser?: (target: CardTarget, anchor: HTMLElement) => void;
 }
 
 /** For text that needs no catalogue, so that it does not fetch it. */
@@ -48,7 +48,7 @@ export function ChatText({ text, emotes, onUser }: Props) {
               type="button"
               className="chat-mention"
               aria-haspopup="dialog"
-              onClick={() => onUser({ name: token.name })}
+              onClick={(event) => onUser({ name: token.name }, event.currentTarget)}
             >
               {token.text}
             </button>
