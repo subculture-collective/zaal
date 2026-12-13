@@ -160,9 +160,11 @@ The send box suggests as the viewer types, above the box ([complete.ts](complete
 
 Only at the end of a word, and a bare word only after a space or at the start, so a link, an
 email address or `10:30` suggests nothing. Typing starts it; a recalled or sent message, a
-cursor that leaves the word, a lost focus or Escape ends it. Tab accepts the first suggestion
-(Shift+Tab and Tab with nothing offered still move the focus). Down and Up choose, and Enter
-accepts the chosen one. A completion never sends. It puts a space after it, unless one follows,
+cursor that leaves the word, a lost focus or Escape ends it. Tab puts the chosen suggestion, or
+the first, in the box and keeps the list open; each further Tab swaps in the next one and
+Shift+Tab the previous, around the list, and so do Down and Up from then on. Enter then sends
+what the box holds. With nothing offered, Tab and Shift+Tab move the focus as usual. Before Tab,
+Down and Up choose, and Enter accepts the chosen one. A completion never sends. It puts a space after it, unless one follows,
 and is not made if the text would pass 500 characters.
 
 After `@` and `:` the first suggestion is chosen at once, since the viewer typed the sign to
