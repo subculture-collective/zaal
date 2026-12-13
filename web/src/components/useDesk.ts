@@ -12,6 +12,7 @@ import {
   type Message,
   QUEUE_POLL_MS,
   type UserHistory,
+  withoutUser,
 } from "../moderation.ts";
 
 export interface OpenUser {
@@ -163,6 +164,9 @@ export function useDesk(
         }
         // Another moderator's action, or one of ours.
         if (data.type === "delete") setMessages((shown) => shown.filter((m) => m.id !== data.id));
+        if ((data.type === "timeout" || data.type === "ban") && data.user_id) {
+          setMessages((shown) => withoutUser(shown, data.user_id, data.at_ms));
+        }
         refresh();
       });
       sub.on("error", (event) => setStatus(`channel error: ${event.error.message}`));
