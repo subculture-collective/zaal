@@ -14,17 +14,31 @@ a badge for a streamer, moderator or admin ([identity.ts](identity.ts),
 ## User cards
 
 A click on a name, or on a `@mention`, opens the user's card
-([ChatCard.tsx](../src/components/ChatCard.tsx), [card.ts](card.ts)): a modal dialog with
+([ChatCard.tsx](../src/components/ChatCard.tsx), [card.ts](card.ts)) beside it, with
 their name and badges and their latest messages in this channel, at most 20, newest first.
-Guests can open it, on the watch page, in the pop-out and beside a recording. Escape or ×
-closes it, Tab stays inside it, and the focus goes back to what had it.
+Guests can open it, on the watch page, in the pop-out and beside a recording.
+
+- **Placement.** The card is in the log's box, above or below the name it was opened from,
+  wherever it fits or there is more room, and is never wider than the chat column, so on a phone
+  it stays inside it. It is as tall as its content up to 480 px, then scrolls.
+- **Not modal.** The log keeps scrolling and taking messages and the send box works while it
+  is open. Another name replaces it. Escape or × closes it and gives the focus back to the name,
+  unless the focus has moved on, to the send box for one. Escape pressed in the send box does not
+  close it. The card takes the focus when it opens, so a keyboard reader starts in it.
+- **Loading.** The name is there at once, and the messages show as three grey rows, the shape
+  of the list, until the answer comes.
+- **Scrolling.** The card closes when its name leaves the log: scrolled out of view, or its row
+  unmounted, as the log mounts only the rows in view ([virtual.ts](virtual.ts)). While the name
+  is in view the card follows it. It never stays up beside another message. The one exception
+  is Hide messages, which takes the user's rows out of the log: the card then stays where it
+  was until it is closed.
 
 A name opens its card by account ID; a mention has only the name, which the chat service
 matches in any letter case. The messages come from
 [`chat:card`](../../deploy/chat/README.md#client-protocol) (not the moderators' `chat:user`),
 which reads the channel's replay log, so deleted and held messages are not in it, and does
 not look far back on a busy day. The panel holds the card, not the row, which may leave the
-DOM as the log scrolls.
+DOM as the log scrolls; the card is drawn into the log's box.
 
 ## Hiding a user
 

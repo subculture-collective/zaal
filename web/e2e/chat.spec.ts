@@ -561,20 +561,60 @@ test("a name or mention opens a card with the user's latest messages, for guests
   await expect(card.getByRole("listitem")).toHaveText([three, /two$/, /one$/]);
   await expect(card.getByRole("link", { name: "https://example.com/x" })).toBeVisible();
 
-  // Focus cannot leave it, and Escape closes it and gives the focus back.
-  for (let i = 0; i < 6; i++) {
-    await guest.keyboard.press("Tab");
-    expect(await card.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
-  }
+  // It opens beside the name, inside the chat column, with the focus in it. Escape closes it and
+  // gives the focus back to the name.
+  const link = guest.getByRole("button", { name }).first();
+  await expect(card).toBeFocused();
+  const [at, shown, room] = await Promise.all([
+    link.boundingBox(),
+    card.boundingBox(),
+    guest.locator(".chat-log-box").boundingBox(),
+  ]);
+  if (!at || !shown || !room) throw new Error("something is not on the page");
+  // The log is short and the name at its top, so there is room below it.
+  expect(shown.y).toBeGreaterThanOrEqual(at.y + at.height - 1);
+  expect(shown.x).toBeGreaterThanOrEqual(room.x - 1);
+  expect(shown.x + shown.width).toBeLessThanOrEqual(room.x + room.width + 1);
   await guest.keyboard.press("Escape");
   await expect(card).toBeHidden();
-  await expect(guest.getByRole("button", { name }).first()).toBeFocused();
+  await expect(link).toBeFocused();
 
   // A mention finds the account by name, in any letter case.
   await guest.getByRole("button", { name: `@${name.toUpperCase()}` }).click();
   await expect(card.getByRole("listitem")).toHaveText([three, /two$/, /one$/]);
   await card.getByRole("button", { name: "Close" }).click();
   await expect(card).toBeHidden();
+});
+
+test("chat stays usable while a user's card is open", async ({ browser }) => {
+  const run = unique();
+  const broadcast = `cardopen_${run}.hang`;
+  const name = `alice_${run}`;
+  const alice = await join(browser, broadcast, name);
+  await type(alice, "first");
+  const guest = await watch(browser, broadcast);
+  await expect(guest.locator("#log li")).toHaveCount(1);
+
+  await alice.getByRole("button", { name, exact: true }).first().click();
+  const card = alice.getByRole("dialog", { name });
+  await expect(card.getByRole("listitem")).toHaveText([/first$/]);
+
+  // The log keeps taking messages and the send box works. Escape pressed outside the card leaves
+  // it be.
+  await type(alice, "second");
+  await expect(alice.locator("#log li")).toHaveCount(2);
+  await alice.keyboard.press("Escape");
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("listitem")).toHaveText([/first$/]);
+
+  // Another name replaces it, and the close button gives the focus back to the name.
+  await alice.getByRole("button", { name, exact: true }).last().click();
+  await expect(card.getByRole("listitem")).toHaveText([/second$/, /first$/]);
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(card).toBeHidden();
+  await expect(alice.getByRole("button", { name, exact: true }).last()).toBeFocused();
+  await alice.context().close();
+  await guest.context().close();
 });
 
 test("the settings menu changes how the log looks, and highlight words work like mentions", async ({

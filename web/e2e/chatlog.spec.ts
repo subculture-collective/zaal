@@ -2,7 +2,7 @@
 // would not: 5,000 lines of history and 50 messages a second from the first moment. Only rows in
 // view are mounted, scrolling up pauses the log, and the page keeps up. chat/virtual.test.ts
 // covers the arithmetic.
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
 import { chat } from "./stack.ts";
 
 const CHANNEL = "chat:busy.hang";
@@ -27,7 +27,7 @@ function message(n: number) {
 }
 
 /** Answers the page's chat client as the gateway does, and gives a way to publish to it. */
-async function gateway(page: Page, history: number) {
+async function gateway(page: Page, history: number, cardDelayMs = 0) {
   let socket: WebSocketRoute | undefined;
   await page.routeWebSocket(chat.gatewayUrl, (ws) => {
     socket = ws;
@@ -41,6 +41,10 @@ async function gateway(page: Page, history: number) {
           const room = { slow_seconds: 0, hold_links: false, timeout_ms: 0, slow_wait_ms: 0 };
           const data = { messages, deleted: [], pending: [], room };
           ws.send(JSON.stringify({ id, rpc: { data } }));
+        }
+        if (rpc?.method === "chat:card") {
+          const data = { user_id: "account-1", messages: [{ ...message(1), id: "card-1" }] };
+          setTimeout(() => ws.send(JSON.stringify({ id, rpc: { data } })), cardDelayMs);
         }
       }
     });
@@ -222,4 +226,58 @@ test("a busy log mounts only the rows in view, and pauses when scrolled up", asy
   });
   await expect(rows.last()).toContainText(`message ${sent}`);
   await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+});
+
+/** Fails unless the card is above or below the name, and inside the log's box. */
+async function expectBeside(name: Locator, card: Locator, box: Locator) {
+  const [at, shown, room] = await Promise.all([
+    name.boundingBox(),
+    card.boundingBox(),
+    box.boundingBox(),
+  ]);
+  if (!at || !shown || !room) throw new Error("something is not on the page");
+  expect(shown.y + shown.height <= at.y + 1 || shown.y >= at.y + at.height - 1).toBe(true);
+  expect(shown.x).toBeGreaterThanOrEqual(room.x - 1);
+  expect(shown.x + shown.width).toBeLessThanOrEqual(room.x + room.width + 1);
+  expect(shown.y).toBeGreaterThanOrEqual(room.y - 1);
+  expect(shown.y + shown.height).toBeLessThanOrEqual(room.y + room.height + 1);
+}
+
+test("a user's card sits beside its name with a placeholder while it loads, and closes when the name leaves the log", async ({
+  page,
+}) => {
+  // A phone's width, where the card must still fit in the column.
+  await page.setViewportSize({ width: 360, height: 640 });
+  await gateway(page, 300, 1500);
+  await page.goto("/chat.html?broadcast=busy.hang");
+  await expect(page.getByRole("status")).toHaveText(`reading ${CHANNEL}; sign in to send`);
+
+  const log = page.locator("#log");
+  const last = log.locator("li").last();
+  await expect(last).toContainText("message 299");
+  const name = last.locator("button.chat-user");
+  const card = page.getByRole("dialog");
+  await name.click();
+
+  // The shape of the answer is there before it is, not "Loading…".
+  await expect(card).toHaveAttribute("aria-busy", "true");
+  await expect(card.locator(".chat-card-skeleton span")).toHaveCount(3);
+  await expect(card).not.toContainText("Loading");
+  await expect(card).toHaveAttribute("aria-busy", "false");
+  await expect(card.getByRole("listitem")).toHaveCount(1);
+
+  // The newest row is at the bottom of the log, so the card is above it.
+  await expect(card).toBeFocused();
+  await expectBeside(name, card, page.locator(".chat-log-box"));
+  const at = await name.boundingBox();
+  const shown = await card.boundingBox();
+  expect((shown?.y ?? 0) + (shown?.height ?? 0)).toBeLessThanOrEqual(at?.y ?? 0);
+
+  // Scrolling the name away closes the card; coming back does not bring it up over another row.
+  await log.hover();
+  await page.mouse.wheel(0, -3000);
+  await expect(card).toHaveCount(0);
+  await page.locator(".chat-jump").click();
+  await expect(last).toBeInViewport();
+  await expect(card).toHaveCount(0);
 });
