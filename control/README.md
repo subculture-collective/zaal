@@ -177,7 +177,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 - Keys are not logged; making one is logged with the user ID.
 
 The ingest gateway checks keys, the Stage mixer gets its join tokens, and the
-chat service asks who follows a channel, through the internal API, which `controld` serves on `INTERNAL_ADDR`. It has no
+chat service asks who follows a channel and which emotes it has, through the internal API, which `controld` serves on `INTERNAL_ADDR`. It has no
 authentication of its own: bind it where only those services can reach it, and
 never route it through the public proxy.
 
@@ -185,6 +185,7 @@ never route it through the public proxy.
 |---|---|---|
 | `POST /internal/ingest/authorize` | `key` | 200 `user_id`, `name`, `broadcast`; 403 for a missing, unknown or replaced key, or a user who is no longer a streamer or admin |
 | `POST /internal/stage/compositor` | `room` | 200 `room`, `url`, `token`, `identity`, `expires_at`: a `compositor` token for that room; 400 for a room name that is not a lower-case display name; 503 without LiveKit |
+| `GET /internal/emotes/{channel}` | | 200 `emotes`, as `GET /api/channels/{channel}/emotes` lists them; 404 for no such channel |
 | `GET /internal/follows/{channel}/{user ID}` | | 200 `followed_at`, when the user followed the channel, whose streamer's name is `{channel}` in any letter case; 404 if they do not follow it; 400 for a user ID that is not a UUID |
 | `GET /healthz` | | 200 |
 

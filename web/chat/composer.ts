@@ -62,6 +62,13 @@ export function roomRules(room: RoomRules): string[] {
     );
   }
   if (room.holdLinks) rules.push("Messages with links wait for a moderator.");
+  if (room.emoteOnly) {
+    rules.push(
+      room.moderator
+        ? "Emote-only chat is on; moderators skip it."
+        : "Emote-only chat: send only emotes and emoji.",
+    );
+  }
   if (room.followersOnly) {
     const age = room.followersSeconds ? followerLabel(room.followersSeconds) : "";
     if (room.moderator) {

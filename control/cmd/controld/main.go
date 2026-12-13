@@ -166,6 +166,7 @@ func main() {
 	internalMux := http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())
 	follows.InternalRoutes(internalMux)
+	emotes.InternalRoutes(internalMux)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()

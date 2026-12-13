@@ -360,7 +360,7 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   await expect(note(bob).getByRole("listitem")).toHaveText([/^\/help List the commands/]);
   await expect(bob.locator("#log li")).toHaveText([/: hello$/]);
   await send(mod, "/help");
-  await expect(note(mod).getByRole("listitem")).toHaveCount(7);
+  await expect(note(mod).getByRole("listitem")).toHaveCount(9);
 
   // Tab completes the command and then the name.
   await box(mod).pressSequentially("/ti");
@@ -489,4 +489,51 @@ test("followers-only chat lets followers in, and Follow in the chat lets a viewe
   ]);
 
   for (const page of [alice, bob, mod, boss]) await page.context().close();
+});
+
+test("emote-only chat lets only emotes and emoji through, set from the menu or a command", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `emotes-${run}.hang`;
+  const channel = `chat:${broadcast}`;
+  const [bobName, modName, bossName] = ["bob", "mod", "boss"].map((who) => `${who}_${run}`);
+  const bob = await account(browser, bobName);
+  const mod = await account(browser, modName, "moderator");
+  await join(bob, broadcast, bobName);
+  await join(mod, broadcast, modName);
+  const rules = bob.locator(".chat-rule");
+
+  await mod.getByRole("button", { name: "Chat settings" }).click();
+  const menu = mod.getByRole("dialog", { name: "Chat settings" });
+  await menu.getByLabel("Emote-only chat").check();
+  await expect(rules).toHaveText(["Emote-only chat: send only emotes and emoji."]);
+  await expect(mod.locator(".chat-rule")).toHaveText([
+    "Emote-only chat is on; moderators skip it.",
+  ]);
+  await mod.keyboard.press("Escape");
+
+  // Words are refused and stay in the box; emoji and shortcodes go through.
+  await send(bob, "hello");
+  await expect(bob.locator("#error")).toHaveText("Emote-only chat: send only emotes and emoji.");
+  await expect(bob.getByLabel("Message", { exact: true })).toHaveValue("hello");
+  await send(bob, "🔥 :fire:");
+  await send(mod, "moderators type words");
+  await expect(mod.locator("#log li")).toHaveText([/: 🔥/, /: moderators type words$/]);
+
+  await send(mod, "/emoteonlyoff");
+  await expect(mod.locator(".chat-command-note")).toHaveText("Emote-only chat is off.");
+  await expect(rules).toHaveCount(0);
+  await send(bob, "words again");
+  await expect(mod.locator("#log li").last()).toHaveText(/: words again$/);
+
+  const boss = await account(browser, bossName, "admin");
+  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
+  await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
+    new RegExp(`${modName} turned emote-only chat off in`),
+    new RegExp(`${modName} turned emote-only chat on in`),
+  ]);
+
+  for (const page of [bob, mod, boss]) await page.context().close();
 });
