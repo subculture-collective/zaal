@@ -508,6 +508,39 @@ test("Tab completes names, emoji and emotes without sending", async ({ browser }
   for (const page of [alice, bob]) await page.context().close();
 });
 
+test("an open chat shows an emote added or removed after it opened, within a minute", async ({
+  browser,
+}) => {
+  const run = unique();
+  const name = `alice_${run}`;
+  const broadcast = `${name}.hang`;
+  const alice = await join(browser, broadcast, name, "streamer");
+  await type(alice, "hi Blink");
+  const guest = await open(browser);
+  // The page's own clock, so that a minute passes at once.
+  await guest.clock.install();
+  await guest.goto(`/chat.html?broadcast=${broadcast}`);
+  const rows = guest.getByRole("listitem");
+  await expect(rows).toHaveText([/: hi Blink$/]);
+  // The streamer's badge is an image too, so the emote is looked for by name.
+  const emote = rows.getByRole("img", { name: "Blink" });
+  await expect(emote).toHaveCount(0);
+
+  const added = await alice.request.post(`${control.webUrl}/api/channels/${name}/emotes`, {
+    data: { code: "Blink", image: blinking },
+  });
+  expect(added.status()).toBe(201);
+  await guest.clock.fastForward(61_000);
+  await expect(emote).toBeVisible();
+
+  const removed = await alice.request.delete(`${control.webUrl}/api/channels/${name}/emotes/Blink`);
+  expect(removed.status()).toBe(204);
+  await guest.clock.fastForward(61_000);
+  await expect(emote).toHaveCount(0);
+  await expect(rows).toHaveText([/: hi Blink$/]);
+  for (const page of [alice, guest]) await page.context().close();
+});
+
 test("a name or mention opens a card with the user's latest messages, for guests too", async ({
   browser,
 }) => {
