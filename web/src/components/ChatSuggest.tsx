@@ -19,7 +19,7 @@ import {
   type Trigger,
   triggerAt,
 } from "../../chat/complete.ts";
-import type { Spacing } from "../../chat/insert.ts";
+import { insertAt, type Spacing } from "../../chat/insert.ts";
 import type { ChatLine } from "../../chat/room.ts";
 import { getSettings, subscribeSettings } from "../../chat/settings.ts";
 import type { Emote } from "../emotes.ts";
@@ -46,6 +46,11 @@ interface Typing {
   text: string;
   /** The chosen suggestion; -1 for none. */
   active: number;
+  /**
+   * Tab put the chosen suggestion in the box, from the trigger's start to here, its trailing
+   * space included; the next Tab or Shift+Tab swaps it for the next or previous one.
+   */
+  placed?: number;
 }
 
 /**
@@ -76,11 +81,25 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, moderator
 
   function accept(index: number) {
     setTyping(null);
-    if (trigger) put(trigger.start, trigger.end, items[index].insert, completionSpacing);
+    if (trigger)
+      put(trigger.start, live?.placed ?? trigger.end, items[index].insert, completionSpacing);
+  }
+
+  /** Puts a suggestion in the box and keeps the list open, so that Tab can go on to the next. */
+  function place(index: number) {
+    if (!trigger || !live) return;
+    const end = live.placed ?? trigger.end;
+    const { insert } = items[index];
+    const next = insertAt(text, trigger.start, end, insert, completionSpacing);
+    // Too long: the box stays as it is.
+    if (!next || !put(trigger.start, end, insert, completionSpacing)) return;
+    setTyping({ ...live, text: next.text, active: index, placed: next.caret });
   }
 
   function choose(active: number) {
-    if (live) setTyping({ ...live, active });
+    // Once Tab has put one in the box, the arrows swap it too.
+    if (live?.placed !== undefined) place(active);
+    else if (live) setTyping({ ...live, active });
   }
 
   const typed = (box: HTMLInputElement) => {
@@ -90,7 +109,10 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, moderator
     setTyping(asked && { trigger: asked, text: box.value, active: offered ? -1 : 0 });
   };
 
-  /** Down and Up choose, Tab accepts, Enter accepts a chosen one, Escape closes. */
+  /**
+   * Down and Up choose, Enter accepts a chosen one, Escape closes. Tab puts the chosen one in the
+   * box, or the first, and then the next each time; Shift+Tab the previous. Both wrap around.
+   */
   function key(event: KeyboardEvent<HTMLInputElement>): boolean {
     if (!open || event.nativeEvent.isComposing) return false;
     const taken = () => {
@@ -105,12 +127,13 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, moderator
         choose(active <= 0 ? items.length - 1 : active - 1);
         return taken();
       case "Tab":
-        if (event.shiftKey) return false;
-        accept(Math.max(active, 0));
+        if (event.shiftKey) place(active <= 0 ? items.length - 1 : active - 1);
+        else place(live?.placed === undefined ? Math.max(active, 0) : (active + 1) % items.length);
         return taken();
       case "Enter":
-        // An offered list: until the viewer has chosen one, Enter sends.
-        if (active < 0) {
+        // An offered list: until the viewer has chosen one, Enter sends. So does Enter after Tab,
+        // as the box already holds the one chosen.
+        if (active < 0 || live?.placed !== undefined) {
           setTyping(null);
           return false;
         }
@@ -132,10 +155,15 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, moderator
     "aria-activedescendant": open && active >= 0 ? optionId(active) : undefined,
     // The cursor moved off the word.
     onSelect: (event: SyntheticEvent<HTMLInputElement>) => {
-      const { selectionStart, selectionEnd } = event.currentTarget;
-      setTyping((now) =>
-        now && selectionStart === now.trigger.end && selectionEnd === selectionStart ? now : null,
-      );
+      const { value, selectionStart, selectionEnd } = event.currentTarget;
+      setTyping((now) => {
+        // The box does not show the text Tab put in yet (React reports a selection on the same
+        // key), so this cursor is the old text's.
+        if (!now || value !== now.text) return now;
+        return selectionStart === (now.placed ?? now.trigger.end) && selectionEnd === selectionStart
+          ? now
+          : null;
+      });
     },
     onBlur: (_event: FocusEvent<HTMLInputElement>) => setTyping(null),
   } as const;

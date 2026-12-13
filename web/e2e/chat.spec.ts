@@ -420,7 +420,9 @@ test("the picker puts an emote and an emoji into the send box, and remembers the
   await alice.context().close();
 });
 
-test("Tab completes names, emoji and emotes without sending", async ({ browser }) => {
+test("Tab completes names, emoji and emotes without sending, and cycles through them", async ({
+  browser,
+}) => {
   const run = unique();
   const name = `alice_${run}`;
   const broadcast = `${name}.hang`;
@@ -431,14 +433,17 @@ test("Tab completes names, emoji and emotes without sending", async ({ browser }
   expect(added.status()).toBe(201);
   const bob = await join(browser, broadcast, `bob_${run}`);
   await type(bob, "hi all");
+  const bea = await join(browser, broadcast, `bea_${run}`);
+  await type(bea, "me too");
   await alice.reload();
-  await expect(alice.getByRole("listitem")).toHaveText([/: hi all$/]);
+  await expect(alice.getByRole("listitem")).toHaveText([/: hi all$/, /: me too$/]);
 
   const box = alice.getByLabel("Message");
   const options = alice.getByRole("option");
   const items = alice.getByRole("listitem");
 
-  // "@" and letters suggest those who spoke, as a combobox; Tab accepts and the box keeps going.
+  // "@" and letters suggest those who spoke, as a combobox; Tab puts one in and the box keeps
+  // going. The list stays open, so that Tab can go on to the next.
   await box.fill("@bo");
   await expect(box).toHaveRole("combobox");
   await expect(box).toHaveAttribute("aria-expanded", "true");
@@ -451,14 +456,15 @@ test("Tab completes names, emoji and emotes without sending", async ({ browser }
   await box.press("Tab");
   await expect(box).toHaveValue(`@bob_${run} `);
   await expect(box).toBeFocused();
-  await expect(box).toHaveAttribute("aria-expanded", "false");
+  await expect(box).toHaveAttribute("aria-expanded", "true");
 
   // ":" and letters suggest emoji; Enter accepts one and does not send.
   await box.pressSequentially(":fir");
   await expect(options.first()).toHaveAccessibleName("🔥 :fire:");
   await box.press("Enter");
   await expect(box).toHaveValue(`@bob_${run} 🔥 `);
-  await expect(items).toHaveCount(1);
+  await expect(box).toHaveAttribute("aria-expanded", "false");
+  await expect(items).toHaveCount(2);
 
   // A bare word suggests emotes but offers them only: Enter still sends what was typed.
   await box.fill("Bl");
@@ -466,14 +472,14 @@ test("Tab completes names, emoji and emotes without sending", async ({ browser }
   await expect(options).toHaveAttribute("aria-selected", "false");
   await expect(box).not.toHaveAttribute("aria-activedescendant", /.+/);
   await box.press("Enter");
-  await expect(items).toHaveText([/: hi all$/, /: Bl$/]);
+  await expect(items).toHaveText([/: hi all$/, /: me too$/, /: Bl$/]);
   // Down chooses, and Enter then accepts; Tab accepts the first.
   await box.fill("Bl");
   await box.press("ArrowDown");
   await expect(options).toHaveAttribute("aria-selected", "true");
   await box.press("Enter");
   await expect(box).toHaveValue("Blink ");
-  await expect(items).toHaveCount(2);
+  await expect(items).toHaveCount(3);
   await box.fill("Bl");
   await box.press("Tab");
   await expect(box).toHaveValue("Blink ");
@@ -491,11 +497,30 @@ test("Tab completes names, emoji and emotes without sending", async ({ browser }
   await box.press("Tab");
   await expect(box).not.toBeFocused();
 
+  // With several, Tab goes on to the next and Shift+Tab back, around the list. The latest speaker
+  // comes first. Enter then sends what the box holds.
+  await box.fill("@b");
+  await expect(options).toHaveText([`@bea_${run}`, `@bob_${run}`]);
+  await box.press("Tab");
+  await expect(box).toHaveValue(`@bea_${run} `);
+  await box.press("Tab");
+  await expect(box).toHaveValue(`@bob_${run} `);
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await box.press("Tab");
+  await expect(box).toHaveValue(`@bea_${run} `);
+  await box.press("Shift+Tab");
+  await expect(box).toHaveValue(`@bob_${run} `);
+  await expect(box).toBeFocused();
+  await box.press("Enter");
+  await expect(items).toHaveCount(4);
+  await expect(items.last()).toContainText(`@bob_${run}`);
+  await expect(box).toHaveValue("");
+
   // A completion that would pass 500 characters is not made.
-  await box.fill(`${"x".repeat(496)} @b`);
+  await box.fill(`${"x".repeat(496)} @bo`);
   await expect(options).toHaveCount(1);
   await box.press("Tab");
-  await expect(box).toHaveValue(`${"x".repeat(496)} @b`);
+  await expect(box).toHaveValue(`${"x".repeat(496)} @bo`);
 
   // The list stays inside the narrowest column and a phone.
   for (const width of [260, 390]) {
@@ -506,7 +531,7 @@ test("Tab completes names, emoji and emotes without sending", async ({ browser }
     expect((frame?.x ?? 0) + (frame?.width ?? 0)).toBeLessThanOrEqual(width);
   }
 
-  for (const page of [alice, bob]) await page.context().close();
+  for (const page of [alice, bob, bea]) await page.context().close();
 });
 
 test("an open chat shows an emote added or removed after it opened, within a minute", async ({
