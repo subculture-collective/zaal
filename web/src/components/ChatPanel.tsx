@@ -140,6 +140,8 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         await room.moderate("links", { hold: command.hold });
       } else if (command.kind === "followers") {
         await room.moderate("followers", { on: command.on, seconds: command.seconds });
+      } else if (command.kind === "emoteonly") {
+        await room.moderate("emoteonly", { on: command.on });
       } else if (command.kind === "clear") {
         await room.moderate("clear", {});
       } else {
@@ -331,6 +333,11 @@ function done(command: Exclude<Parsed, { kind: "error" | "help" }>): string {
   }
   if (command.kind === "links") {
     return command.hold ? "Messages with links now wait for review." : "Links are no longer held.";
+  }
+  if (command.kind === "emoteonly") {
+    return command.on
+      ? "Emote-only chat is on: messages may hold only emotes and emoji."
+      : "Emote-only chat is off.";
   }
   if (command.kind === "followers") {
     if (!command.on) return "Followers-only chat is off.";

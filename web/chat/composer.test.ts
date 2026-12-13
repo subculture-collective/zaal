@@ -62,6 +62,12 @@ test("lists the room's rules", () => {
   assert.deepEqual(roomRules({ ...openRoom, slowSeconds: 5, moderator: true }), [
     "Slow mode is on (5s); moderators skip it.",
   ]);
+  assert.deepEqual(roomRules({ ...openRoom, emoteOnly: true }), [
+    "Emote-only chat: send only emotes and emoji.",
+  ]);
+  assert.deepEqual(roomRules({ ...openRoom, emoteOnly: true, moderator: true }), [
+    "Emote-only chat is on; moderators skip it.",
+  ]);
   const followers = { ...openRoom, followersOnly: true };
   assert.deepEqual(roomRules(followers), ["Only followers can chat."]);
   assert.deepEqual(roomRules({ ...followers, followersSeconds: 604_800 }), [
@@ -90,6 +96,10 @@ test("each refusal code gets its own message", () => {
     "You are banned from this channel.",
   );
   assert.equal(describeRefusal(401, "sign in to send messages").text, "Sign in to send messages.");
+  assert.equal(
+    describeRefusal(415, "emote-only chat: send only emotes and emoji").text,
+    "Emote-only chat: send only emotes and emoji.",
+  );
   assert.equal(
     describeRefusal(424, "followers-only chat: you can chat in 4m").text,
     "Followers-only chat: you can chat in 4m.",

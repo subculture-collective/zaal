@@ -29,6 +29,7 @@ export interface Action {
     | "reject"
     | "links"
     | "followers"
+    | "emoteonly"
     | "clear";
   channel: string;
   id?: string;
@@ -39,6 +40,7 @@ export interface Action {
   hold_links?: boolean;
   followers_only?: boolean;
   followers_seconds?: number;
+  emote_only?: boolean;
   at_ms: number;
   moderator: string;
   seq: number;
@@ -75,6 +77,7 @@ export function describeAction(action: Action): string {
       : action.followers_seconds
         ? `set followers-only chat to ${followerLabel(action.followers_seconds)}`
         : "set followers-only chat to any follower",
+    emoteonly: action.emote_only ? "turned emote-only chat on" : "turned emote-only chat off",
     clear: "cleared chat",
   }[action.type];
   return `${time(action.at_ms)} ${action.moderator} ${what} in ${action.channel}`;

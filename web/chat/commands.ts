@@ -33,6 +33,18 @@ export const COMMANDS: readonly Command[] = [
     moderator: true,
   },
   {
+    name: "emoteonly",
+    args: "",
+    help: "Let messages hold only emotes and emoji.",
+    moderator: true,
+  },
+  {
+    name: "emoteonlyoff",
+    args: "",
+    help: "Let messages hold words again.",
+    moderator: true,
+  },
+  {
     name: "followers",
     args: "[10m|1h|1d|1w|1mo]|off",
     help: "Let only followers chat, if you like only those who followed that long ago.",
@@ -58,6 +70,7 @@ export type Parsed =
   | { kind: "slow"; seconds: number }
   | { kind: "links"; hold: boolean }
   | { kind: "followers"; on: boolean; seconds: number }
+  | { kind: "emoteonly"; on: boolean }
   | { kind: "clear" }
   | { kind: "error"; text: string };
 
@@ -77,10 +90,7 @@ export function parseCommand(text: string, moderator: boolean): Parsed | null {
   if (command.moderator && !moderator) {
     return { kind: "error", text: `Only moderators can use /${name}.` };
   }
-  const usage: Parsed = {
-    kind: "error",
-    text: `Use it as /${name} ${command.args}`.trimEnd(),
-  };
+  const usage: Parsed = { kind: "error", text: `Use it as /${name} ${command.args}`.trimEnd() };
   const whole = (word: string) => /^\d+$/.test(word);
   const [first, second] = args;
   if (name === "help") return { kind: "help", commands: commandsFor(moderator) };
@@ -92,6 +102,9 @@ export function parseCommand(text: string, moderator: boolean): Parsed | null {
   }
   if (name === "ban" || name === "unban") {
     return args.length === 1 ? { kind: "user", method: name, name: bare(first) } : usage;
+  }
+  if (name === "emoteonly" || name === "emoteonlyoff") {
+    return args.length === 0 ? { kind: "emoteonly", on: name === "emoteonly" } : usage;
   }
   if (name === "followers") {
     if (args.length === 0) return { kind: "followers", on: true, seconds: 0 };

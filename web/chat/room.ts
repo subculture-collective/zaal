@@ -76,6 +76,8 @@ export interface RoomRules {
   following: boolean;
   /** When this viewer followed, if followers-only chat asks how long; 0 when unknown or exempt. */
   followedAt: number;
+  /** Messages may hold only the channel's emotes and emoji. */
+  emoteOnly: boolean;
 }
 
 /** Why the last message was not sent. */
@@ -116,6 +118,7 @@ interface RoomReply {
   followers_seconds: number;
   following: boolean;
   followed_ms: number;
+  emote_only: boolean;
 }
 
 export const openRoom: RoomRules = {
@@ -129,6 +132,7 @@ export const openRoom: RoomRules = {
   followersSeconds: 0,
   following: true,
   followedAt: 0,
+  emoteOnly: false,
 };
 
 export const initialChat: ChatState = {
@@ -151,6 +155,7 @@ interface ModeratorEvent {
   hold_links?: boolean;
   followers_only?: boolean;
   followers_seconds?: number;
+  emote_only?: boolean;
   /** Who cleared chat, shown to moderators only. */
   by?: string;
 }
@@ -169,6 +174,7 @@ export function describeRefusal(code: number, message: string): SendError {
         code,
         text: "Not sent: your message contains a blocked word. Edit it and try again.",
       };
+    case 415:
     case 423:
     case 424:
     case 429:
@@ -348,7 +354,16 @@ export class ChatRoom {
    * failure the status line says why and the promise rejects.
    */
   async moderate(
-    method: "delete" | "timeout" | "ban" | "unban" | "slow" | "links" | "followers" | "clear",
+    method:
+      | "delete"
+      | "timeout"
+      | "ban"
+      | "unban"
+      | "slow"
+      | "links"
+      | "followers"
+      | "emoteonly"
+      | "clear",
     args: { id?: string; user_id?: string; seconds?: number; hold?: boolean; on?: boolean },
   ): Promise<void> {
     const client = this.#client;
@@ -416,6 +431,7 @@ export class ChatRoom {
         followersSeconds: reply.followers_seconds,
         following: reply.following,
         followedAt: reply.followed_ms > 0 ? now - reply.followed_ms : 0,
+        emoteOnly: reply.emote_only,
       },
     });
     clearInterval(this.#heldTimer);
@@ -443,6 +459,8 @@ export class ChatRoom {
       room.followersOnly = Boolean(event.followers_only);
       room.followersSeconds = event.followers_seconds ?? 0;
       if (!room.followersOnly) room.following = true;
+    } else if (event.type === "emoteonly") {
+      room.emoteOnly = Boolean(event.emote_only);
     } else if (this.#userId && event.user_id === this.#userId) {
       if (event.type === "ban") room.banned = true;
       if (event.type === "unban") Object.assign(room, { banned: false, timeoutUntil: 0 });
