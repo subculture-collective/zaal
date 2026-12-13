@@ -272,13 +272,13 @@
   font-variant-numeric: tabular-nums;
 }
 /* What a slash command said, under the box. */
-.chat-note {
+.chat-command-note {
   font-size: 13px;
 }
-.chat-note p {
+.chat-command-note p {
   margin: 0;
 }
-.chat-note ul {
+.chat-command-note ul {
   display: flex;
   flex-direction: column;
   gap: 2px;
