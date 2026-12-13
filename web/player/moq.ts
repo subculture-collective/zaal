@@ -94,7 +94,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   let renewing = false;
   // A new connection loads the broadcast again. For a moment it has no catalog and, while
   // playing, no frame, so the canvas goes black. The clock stays on the last frame meanwhile,
-  // so chat held for the picture is not let go all at once.
+  // so a clip made then still gets a time.
   let handoverUntil = 0;
   let lastClock: number | undefined;
   let pausedClock: number | undefined;
@@ -266,7 +266,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     setPlaybackRate: () => {},
     wallClock: () => {
       // A paused player drops its subscription, and a renewal's new one paints a fresh frame:
-      // the clock stays where the viewer paused, so chat held for the picture stays held.
+      // the clock stays where the viewer paused, not on the newer frame.
       if (paused.peek()) return pausedClock;
       return currentClock();
     },

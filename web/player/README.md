@@ -109,8 +109,8 @@ clock readings; this is untested.
   loopback, it was 1.3–2.4 s; see the
   [packager](../../services/packager/README.md#latency).
 - `wallClock` is the playlist's `EXT-X-PROGRAM-DATE-TIME` for the picture on
-  screen, which the packager sets to the capture time, so chat sync works on this
-  tier too.
+  screen, which the packager sets to the capture time, so clips and the latency
+  reading work on this tier too.
 - Pause stops the video; play jumps to the live edge.
 - A browser that refuses to play with sound before the viewer has interacted with
   the page gets the video muted, and sound comes on with the next `muted = false`
@@ -259,8 +259,9 @@ until the function it returns is called. The watch page calls it right after
 
 ## Wall clock
 
-`wallClock` is the capture time of the frame on screen, read when called. Chat
-sync uses it to line messages up with the picture. It is the catalog's wall time
+`wallClock` is the capture time of the frame on screen, read when called. Clips
+and the latency reading use it; chat does not (live chat shows messages as they
+arrive, and a chat replay reads the recording's own clock). It is the catalog's wall time
 of PTS zero plus the frame's presentation time, read from `sync.clock`, where the
 pinned moq-dev build writes it, or from the root `clock` of older publishers
 ([clock.ts](clock.ts)). It is undefined before the first picture and for a
@@ -269,10 +270,10 @@ broadcast whose catalog has no clock.
 A token renewal's new connection loads the catalog again, and while playing the
 renderer has no frame for a moment and paints the canvas black. For up to 5 s
 after a renewal, `wallClock` keeps the last frame's time through such a gap
-instead of going undefined, which would release all held chat at once.
+instead of going undefined, so a clip made then still gets a time.
 While paused, `wallClock` stays at the frame shown when the viewer paused: the
 engine drops its subscription, and a renewal during the pause paints a newer
-frame, which would release chat the viewer has not reached.
+frame, which is not the one the viewer paused on.
 
 The time is when ingest placed the frame, which is within a few tens of
 milliseconds of capture for a live encoder; `make e2e` checks it against the
@@ -336,8 +337,7 @@ control plane's endpoint:
 - On stage the player shows each publisher's video side by side and plays their
   sound. `latency` is half the round trip to LiveKit plus the time frames wait in
   the jitter buffer, against a 300 ms target. It leaves out capture and encoding,
-  which the MoQ reading includes. There is no wall clock, so chat shows messages
-  as they arrive.
+  which the MoQ reading includes. There is no wall clock.
 - The player renews the seat every 10 s. `leaveFrontRow()`, a dropped
   connection, a seat that lapses, closing the player or leaving the page gives
   the seat back and starts MoQ again, with the same 1.5 s fallback to LL-HLS as at

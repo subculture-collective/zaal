@@ -11,8 +11,8 @@ export const SEEN_KEPT = 1000;
 
 /**
  * How many deleted message ids a room keeps. History lists up to 500 deletions, and a deletion
- * matters only while the message may still arrive: from history, held for the picture, or as a
- * reply on its way. The service refuses a reply to a message deleted earlier.
+ * matters only while the message may still arrive: from history, or as a reply on its way. The
+ * service refuses a reply to a message deleted earlier.
  */
 export const DELETED_KEPT = 2000;
 

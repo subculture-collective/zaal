@@ -1,13 +1,12 @@
-// A stream's chat channel, without any page: joining, history, holding each message until the
-// picture reaches it, moderators' deletions and sending. The React chat panel and the watch
-// page render its state. The messages and calls are described in deploy/chat/README.md, and
-// holding them for the video in README.md.
+// A stream's chat channel, without any page: joining, history, moderators' deletions and
+// sending. Messages show as they arrive. The React chat panel and the watch page render its
+// state. The messages and calls are described in deploy/chat/README.md, and the live and
+// replay views in README.md.
 import type { Centrifuge, Subscription } from "centrifuge";
 import { guestSession, openSession } from "../src/chat-session.ts";
 import type { ChatConfig } from "../src/config.ts";
 import { type Action, type Held, QUEUE_POLL_MS, type UserHistory } from "../src/moderation.ts";
 import { type Card, type CardTarget, lookupCard } from "./card.ts";
-import { Hold } from "./hold.ts";
 import type { Identity } from "./identity.ts";
 import { DELETED_KEPT, RecentIds, SEEN_KEPT } from "./ids.ts";
 import { type Reply, unquote } from "./replies.ts";
@@ -147,14 +146,7 @@ export function describeRefusal(code: number, message: string): SendError {
 /** How many lines are kept; older ones are dropped. */
 const MAX_LINES = 5000;
 
-/** How often held messages are checked against the picture. */
-const TICK_MS = 50;
-
-/**
- * One viewer's place in a channel. `frameTime` gives the capture time of the video frame on
- * screen, in Unix milliseconds; each message waits for it to pass the message's server time.
- * While it gives undefined, messages show as they arrive.
- */
+/** One viewer's place in a channel. Each message shows as soon as it arrives. */
 export class ChatRoom {
   #state: ChatState = initialChat;
   // This viewer's account, to tell which live time-outs and bans are theirs.
@@ -162,32 +154,23 @@ export class ChatRoom {
   readonly #listeners = new Set<() => void>();
   // Each keeps only the newest ids (see ids.ts), as an overlay can stay open for days.
   readonly #seen = new RecentIds(SEEN_KEPT);
-  // Remembered, as a deletion can arrive before the history that still holds the message,
-  // or while the message is held for the picture.
+  // Remembered, as a deletion can arrive before the history that still holds the message.
   readonly #deleted = new RecentIds(DELETED_KEPT);
-  readonly #held = new Hold<Message>();
   // The sender's own messages that wait for a moderator, shown at once and marked.
   readonly #pending = new Set<string>();
   #ordinal = 0;
   #client: Centrifuge | undefined;
   #sub: Subscription | undefined;
-  #timer: ReturnType<typeof setInterval> | undefined;
   // Reads the review queue again, as viewers are not told a message was held.
   #heldTimer: ReturnType<typeof setInterval> | undefined;
   #stopped = false;
 
   readonly config: ChatConfig;
-  frameTime: () => number | undefined;
   // A guest never asks for a token, even where a login cookie exists (the overlay).
   readonly #guest: boolean;
 
-  constructor(
-    config: ChatConfig,
-    frameTime: () => number | undefined = () => undefined,
-    { guest = false } = {},
-  ) {
+  constructor(config: ChatConfig, { guest = false } = {}) {
     this.config = config;
-    this.frameTime = frameTime;
     this.#guest = guest;
   }
 
@@ -214,7 +197,6 @@ export class ChatRoom {
     const sub = client.newSubscription(channel);
     this.#sub = sub;
     this.#set({ canSend: Boolean(name), viewer: name });
-    this.#timer = setInterval(() => this.#showDue(), TICK_MS);
 
     const report = (what: string) => (event: { error: { message: string } }) => {
       this.#set({ status: `${what}: ${event.error.message}` });
@@ -236,7 +218,6 @@ export class ChatRoom {
         return;
       }
       for (const message of data.messages as Message[]) this.#receive(message);
-      this.#showDue();
       this.#set({ dropped: this.#state.dropped + data.dropped });
     });
     // History is read after subscribing, so no message can fall between the two. This runs
@@ -248,7 +229,6 @@ export class ChatRoom {
         for (const message of data.messages as Message[]) this.#receive(message);
         // The sender's own held messages; any approved meanwhile came in above.
         for (const message of data.pending as Message[]) this.#receive(message);
-        this.#showDue();
         this.#joinedRoom(data.room as RoomReply);
         this.#set({
           status: name ? `joined ${channel} as ${name}` : `reading ${channel}; sign in to send`,
@@ -264,7 +244,6 @@ export class ChatRoom {
   /** Leaves the channel; the room cannot be started again. */
   stop(): void {
     this.#stopped = true;
-    clearInterval(this.#timer);
     clearInterval(this.#heldTimer);
     this.#sub?.removeAllListeners();
     this.#client?.removeAllListeners();
@@ -282,7 +261,6 @@ export class ChatRoom {
       // Taken from the reply, as a busy channel's batch may leave it out.
       const message = { channel: this.config.channel, text, reply_to: replyTo };
       this.#receive((await client.rpc("chat:send", message)).data);
-      this.#showDue();
       const { room } = this.#state;
       const nextSendAt =
         room.slowSeconds > 0 && !room.moderator ? Date.now() + room.slowSeconds * 1000 : 0;
@@ -404,10 +382,10 @@ export class ChatRoom {
       this.#pending.add(message.id);
       return;
     }
-    // Approved: it now waits for the picture like any other.
+    // Approved: the sender's marked copy gives way to the real message.
     if (this.#pending.delete(message.id)) this.#drop(message.id);
     this.#seen.add(message.id);
-    this.#held.add(message, performance.now());
+    this.#show(message);
   }
 
   /**
@@ -457,11 +435,5 @@ export class ChatRoom {
     lines.splice(later === -1 ? lines.length : later, 0, ...unquote([line], this.#deleted));
     if (lines.length > MAX_LINES) lines.shift();
     this.#set({ lines });
-  }
-
-  #showDue(): void {
-    for (const message of this.#held.release(this.frameTime(), performance.now())) {
-      if (!this.#deleted.has(message.id)) this.#show(message);
-    }
   }
 }

@@ -89,20 +89,6 @@ section { padding-block: clamp(40px, 6vw, 72px); }
 @media (max-width: 880px) { .split { grid-template-columns: minmax(0, 1fr); } }
 .rule-top { border-top: 1px solid var(--rule); }
 
-/* Demo: two seats, one broadcast. */
-.seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 640px) { .seats { grid-template-columns: 1fr; } }
-.seat { background: var(--board); border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; }
-.seat header { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; font: 600 13px var(--mono); color: var(--quiet); }
-.pic { background: var(--player); color: #F2F0F7; aspect-ratio: 16 / 9; display: grid; place-items: center; position: relative; }
-.pic .tc { font: 600 clamp(28px, 5vw, 44px) var(--mono); letter-spacing: .02em; }
-.pic .lv { position: absolute; left: 12px; bottom: 10px; font: 600 12px var(--mono); color: #CFC9DC; }
-.chat { list-style: none; margin: 0; padding: 10px 14px 14px; min-height: 118px; font-size: 15px; line-height: 1.4; }
-.chat li { padding: 4px 0; }
-.chat .at { font: 600 12px var(--mono); color: var(--quiet); margin-right: 6px; }
-.chat .u { font-weight: 800; margin-right: 4px; }
-.chat .held { color: var(--quiet); font-style: normal; font-size: 14px; }
-.demo-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
 .note { font-size: 14px; color: var(--quiet); }
 
 /* What it covers: tonight's board as a list. */
@@ -112,6 +98,8 @@ section { padding-block: clamp(40px, 6vw, 72px); }
 .rows h3 { margin: 0 0 4px; }
 .rows p { margin: 0; color: var(--quiet); }
 @media (max-width: 520px) { .rows li { grid-template-columns: 56px minmax(0, 1fr); } .rows .n { font-size: 30px; } }
+.rows.figures li { grid-template-columns: 132px minmax(0, 1fr); }
+@media (max-width: 520px) { .rows.figures li { grid-template-columns: 96px minmax(0, 1fr); } }
 
 .steps { counter-reset: s; list-style: none; padding: 0; margin: 0 0 18px; }
 .steps li { counter-increment: s; position: relative; padding-left: 44px; margin-bottom: 14px; max-width: 64ch; }

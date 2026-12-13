@@ -163,8 +163,9 @@ Messages logged before chat stamped these come back from history and replay with
 their colour and no badges.
 
 `received_at_ms` is when the chat service received the message, in Unix
-milliseconds. A held message keeps it when a moderator approves it. The watch page holds each message until the video frame of that
-moment is on screen ([web/chat](../../web/chat/README.md#in-step-with-the-video)).
+milliseconds. A held message keeps it when a moderator approves it. The watch page shows
+live messages as they arrive and replays chat against the picture by this time when the
+viewer is behind live ([web/chat](../../web/chat/README.md#live-and-replay)).
 
 A refused call gets an error that only the caller sees, with a reason to show:
 

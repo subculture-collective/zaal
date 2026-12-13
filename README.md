@@ -5,7 +5,7 @@ Zaal (formerly switch-tv) is SUBCULT's live streaming platform, at <https://zaal
 It is built on Media over QUIC (MoQ). The design and delivery
 plan are in [docs/architecture-plan.md](docs/architecture-plan.md). So far a local
 relay plays a test pattern, or a WHIP, SRT or RTMP stream, into a watch page, with the
-stream's chat beside it held to the frame on screen. Signed-in users chat, with
+stream's chat beside it. Signed-in users chat, with
 moderation. A transcoder publishes a rendition ladder for each stream, and a
 packager serves it as LL-HLS too. Users can sign up, sign in with a password or a
 passkey, and hold a role. Streamers go live with a stream key, and a directory
@@ -77,7 +77,7 @@ and run `make record`. See [services/recorder](services/recorder/README.md).
 To chat, run `make chat` and `make control` in two more terminals and sign up at
 <http://localhost:5180/account.html>. The watch page
 (<http://localhost:5180/?broadcast=test.hang>) shows the stream's chat beside the
-video, [in step with it](web/chat/README.md); <http://localhost:5180/chat.html> is
+video, [live and replay](web/chat/README.md#live-and-replay); <http://localhost:5180/chat.html> is
 chat alone. Ports, the client protocol and moderation are in
 [deploy/chat](deploy/chat/README.md).
 
