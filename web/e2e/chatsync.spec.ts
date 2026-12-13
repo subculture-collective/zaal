@@ -61,6 +61,26 @@ test("rewound into the live recording, chat is a replay with no box to send from
     .poll(() => recorder.started(), { timeout: 30_000, message: recorder.log() })
     .toBe(true);
 
+  // The page looks for the live recording only for a channel the directory lists, and this
+  // stream belongs to no account, so the test lists it.
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({
+      json: {
+        channels: [
+          {
+            name: stream.replace(/\.hang$/, ""),
+            broadcast: stream,
+            viewers: 1,
+            title: "",
+            category: "",
+            tags: [],
+            language: "",
+            mature: false,
+          },
+        ],
+      },
+    }),
+  );
   await watch(page, stream, `rewind_${run}`);
   await expectPlaying(page, 1280, 720);
   await send(page, `live ${run}`);
