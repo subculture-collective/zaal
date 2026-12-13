@@ -258,7 +258,11 @@ interface Note {
 
 function CommandNote({ id, note }: { id: string; note: Note }) {
   return (
-    <div id={id} className={note.error ? "chat-command-note chat-error" : "chat-command-note"} aria-live="polite">
+    <div
+      id={id}
+      className={note.error ? "chat-command-note chat-error" : "chat-command-note"}
+      aria-live="polite"
+    >
       <p>{note.text}</p>
       {note.help && (
         <ul aria-label="Commands">
