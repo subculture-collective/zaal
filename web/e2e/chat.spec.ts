@@ -512,7 +512,7 @@ test("a name or mention opens a card with the user's latest messages, for guests
   const broadcast = `card_${run}.hang`;
   const name = `alice_${run}`;
   const alice = await join(browser, broadcast, name);
-  for (const text of ["one", "two", "three"]) await type(alice, text);
+  for (const text of ["one", "two", "three :fire: https://example.com/x"]) await type(alice, text);
   const bob = await join(browser, broadcast, `bob_${run}`);
   await type(bob, `hello @${name.toUpperCase()}`);
 
@@ -520,7 +520,10 @@ test("a name or mention opens a card with the user's latest messages, for guests
   await expect(guest.getByRole("listitem")).toHaveCount(4);
   await guest.getByRole("button", { name }).first().click();
   const card = guest.getByRole("dialog", { name });
-  await expect(card.getByRole("listitem")).toHaveText([/three$/, /two$/, /one$/]);
+  // Messages read as they do in the log: emoji and links too.
+  const three = /three 🔥 https:\/\/example\.com\/x$/;
+  await expect(card.getByRole("listitem")).toHaveText([three, /two$/, /one$/]);
+  await expect(card.getByRole("link", { name: "https://example.com/x" })).toBeVisible();
 
   // Focus cannot leave it, and Escape closes it and gives the focus back.
   for (let i = 0; i < 6; i++) {
@@ -533,7 +536,7 @@ test("a name or mention opens a card with the user's latest messages, for guests
 
   // A mention finds the account by name, in any letter case.
   await guest.getByRole("button", { name: `@${name.toUpperCase()}` }).click();
-  await expect(card.getByRole("listitem")).toHaveText([/three$/, /two$/, /one$/]);
+  await expect(card.getByRole("listitem")).toHaveText([three, /two$/, /one$/]);
   await card.getByRole("button", { name: "Close" }).click();
   await expect(card).toBeHidden();
 });
@@ -617,9 +620,21 @@ test("hiding a user removes their messages and replies to them for this viewer, 
   await card.getByRole("button", { name: "Close" }).click();
 
   await viewer.getByRole("button", { name: bob }).first().click();
+  await expect(card.getByRole("listitem")).toHaveText([/bob speaking$/]);
   await card.getByRole("button", { name: "Hide messages" }).click();
   await expect(card.getByRole("button", { name: "Show messages" })).toBeVisible();
+  // The card no longer lists what they said unless asked.
+  await expect(card.getByRole("listitem")).toHaveCount(0);
+  await card.getByRole("button", { name: "List them anyway" }).click();
+  await expect(card.getByRole("listitem")).toHaveText([/bob speaking$/]);
   await card.getByRole("button", { name: "Close" }).click();
+  // Completion no longer offers them.
+  const box = viewer.getByLabel("Message", { exact: true });
+  await box.fill(`@${carol.slice(0, 5)}`);
+  await expect(viewer.getByRole("option")).toHaveText([`@${carol}`]);
+  await box.fill(`@${bob.slice(0, 4)}`);
+  await expect(viewer.getByRole("listbox", { name: "Suggestions" })).toBeHidden();
+  await box.fill("");
   // Bob's message and carol's reply to it are gone, and so is what bob sends next.
   await expect(rows).toHaveText([/alice here$/, /carol on her own$/]);
   await type(pageBob, "bob again");
