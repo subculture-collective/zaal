@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { COMMANDS, commandsFor, DEFAULT_TIMEOUT_SECONDS, parseCommand } from "./commands.ts";
+
+const mod = (text: string) => parseCommand(text, true);
+
+test("text that is not / and a word at the start is a message", () => {
+  for (const text of ["hi", "/r/zaal is good", "/ hi", "a /ban bob", "//ban", "/2"]) {
+    assert.equal(parseCommand(text, true), null, text);
+  }
+});
+
+test("moderators' commands become their calls, names without the @", () => {
+  assert.deepEqual(mod("/timeout bob"), {
+    kind: "user",
+    method: "timeout",
+    name: "bob",
+    seconds: DEFAULT_TIMEOUT_SECONDS,
+  });
+  assert.deepEqual(mod(" /TIMEOUT @bob 30 "), {
+    kind: "user",
+    method: "timeout",
+    name: "bob",
+    seconds: 30,
+  });
+  assert.deepEqual(mod("/ban @Bob"), { kind: "user", method: "ban", name: "Bob" });
+  assert.deepEqual(mod("/unban bob"), { kind: "user", method: "unban", name: "bob" });
+  assert.deepEqual(mod("/slow 30"), { kind: "slow", seconds: 30 });
+  assert.deepEqual(mod("/slow Off"), { kind: "slow", seconds: 0 });
+  assert.deepEqual(mod("/links on"), { kind: "links", hold: true });
+  assert.deepEqual(mod("/links off"), { kind: "links", hold: false });
+});
+
+test("a command used wrongly says how to use it", () => {
+  for (const text of ["/timeout", "/timeout bob soon", "/timeout bob 0", "/timeout a b c"]) {
+    assert.deepEqual(mod(text), { kind: "error", text: "Use it as /timeout <name> [seconds]" });
+  }
+  assert.deepEqual(mod("/ban"), { kind: "error", text: "Use it as /ban <name>" });
+  assert.deepEqual(mod("/slow"), { kind: "error", text: "Use it as /slow <seconds>|off" });
+  assert.deepEqual(mod("/slow fast"), { kind: "error", text: "Use it as /slow <seconds>|off" });
+  assert.deepEqual(mod("/links maybe"), { kind: "error", text: "Use it as /links on|off" });
+});
+
+test("an unknown command, or a moderator's from a viewer, is refused", () => {
+  assert.deepEqual(parseCommand("/shrug", false), {
+    kind: "error",
+    text: "/shrug is not a command. Type /help for the list.",
+  });
+  assert.deepEqual(parseCommand("/ban bob", false), {
+    kind: "error",
+    text: "Only moderators can use /ban.",
+  });
+});
+
+test("/help lists the commands the viewer may use", () => {
+  assert.deepEqual(parseCommand("/help", false), { kind: "help", commands: commandsFor(false) });
+  assert.deepEqual(
+    commandsFor(false).map((command) => command.name),
+    ["help"],
+  );
+  assert.equal(commandsFor(true).length, COMMANDS.length);
+});

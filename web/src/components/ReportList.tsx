@@ -1,4 +1,5 @@
 // The open reports on the moderator console: who reported, what, the reason, the note and when.
+// A report of a chat message also shows the message and when it was sent, and links to the channel.
 import { useEffect, useState } from "react";
 import {
   describeTarget,
@@ -29,12 +30,20 @@ export function ReportList() {
         {reports?.map((report) => (
           <li key={report.id}>
             {new Date(report.created_at).toLocaleString()} {report.reporter} reported{" "}
-            {describeTarget(report)}: {reasonLabel(report.reason)}
+            {describeTarget(report)}
+            {report.chat?.sent_at && <> at {new Date(report.chat.sent_at).toLocaleString()}</>}
+            {report.chat?.text && (
+              <>
+                {" "}
+                <q className="report-message">{report.chat.text}</q>
+              </>
+            )}
+            : {reasonLabel(report.reason)}
             {report.note && <q> {report.note}</q>}
             {targetPage(report) && (
               <>
                 {" "}
-                <a href={targetPage(report)}>Open</a>
+                <a href={targetPage(report)}>{report.chat ? "Open channel" : "Open"}</a>
               </>
             )}
           </li>

@@ -142,16 +142,16 @@ func TestRefusesBadReports(t *testing.T) {
 		body   request
 		status int
 	}{
-		"unknown reason":       {request{"channel", "alice_1", "boring", ""}, 400},
-		"no reason":            {request{"channel", "alice_1", "", ""}, 400},
-		"long note":            {request{"channel", "alice_1", "spam", strings.Repeat("x", MaxNote+1)}, 400},
-		"unknown type":         {request{"video", "abcdefghijkl", "spam", ""}, 400},
-		"no such clip":         {request{"clip", "abcdefghijkl", "spam", ""}, 404},
-		"bad clip id":          {request{"clip", "../x", "spam", ""}, 404},
-		"no such channel":      {request{"channel", "nobody", "spam", ""}, 404},
-		"a viewer, no channel": {request{"channel", "viewer_3", "spam", ""}, 404},
-		"bad broadcast":        {request{"broadcast", "alice_1.hang/latest", "spam", ""}, 400},
-		"path in broadcast":    {request{"broadcast", "../x/20260101T120000Z", "spam", ""}, 400},
+		"unknown reason":       {request{TargetType: "channel", TargetID: "alice_1", Reason: "boring"}, 400},
+		"no reason":            {request{TargetType: "channel", TargetID: "alice_1", Reason: ""}, 400},
+		"long note":            {request{TargetType: "channel", TargetID: "alice_1", Reason: "spam", Note: strings.Repeat("x", MaxNote+1)}, 400},
+		"unknown type":         {request{TargetType: "video", TargetID: "abcdefghijkl", Reason: "spam"}, 400},
+		"no such clip":         {request{TargetType: "clip", TargetID: "abcdefghijkl", Reason: "spam"}, 404},
+		"bad clip id":          {request{TargetType: "clip", TargetID: "../x", Reason: "spam"}, 404},
+		"no such channel":      {request{TargetType: "channel", TargetID: "nobody", Reason: "spam"}, 404},
+		"a viewer, no channel": {request{TargetType: "channel", TargetID: "viewer_3", Reason: "spam"}, 404},
+		"bad broadcast":        {request{TargetType: "broadcast", TargetID: "alice_1.hang/latest", Reason: "spam"}, 400},
+		"path in broadcast":    {request{TargetType: "broadcast", TargetID: "../x/20260101T120000Z", Reason: "spam"}, 400},
 	} {
 		if w := rt.do("POST", "viewer_3", tc.body); w.Code != tc.status {
 			t.Errorf("%s: %d %s, want %d", name, w.Code, w.Body, tc.status)
@@ -164,12 +164,12 @@ func TestLimitsReportsPerUser(t *testing.T) {
 	now := time.Now()
 	rt.h.now = func() time.Time { return now }
 	for i := range 5 {
-		body := request{"broadcast", "alice_1.hang/2026010" + string(rune('1'+i)) + "T120000Z", "spam", ""}
+		body := request{TargetType: "broadcast", TargetID: "alice_1.hang/2026010" + string(rune('1'+i)) + "T120000Z", Reason: "spam"}
 		if w := rt.do("POST", "viewer_3", body); w.Code != http.StatusAccepted {
 			t.Fatalf("report %d: %d", i, w.Code)
 		}
 	}
-	body := request{"channel", "alice_1", "spam", ""}
+	body := request{TargetType: "channel", TargetID: "alice_1", Reason: "spam"}
 	if w := rt.do("POST", "viewer_3", body); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("sixth: %d", w.Code)
 	}
@@ -226,5 +226,87 @@ func TestEnoughReportsHideAClip(t *testing.T) {
 	var got struct{ Reports []Report }
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Reports) != 3 || got.Reports[0].TargetType != "clip" {
 		t.Fatalf("moderators' list: %s %v", w.Body, err)
+	}
+}
+
+func TestChatReportsKeepWhatWasSeen(t *testing.T) {
+	rt := newReportTest(t)
+	sender := rt.users["other_4"]
+	sentMs := time.Now().Add(-time.Hour).UnixMilli()
+	message := request{
+		TargetType: TargetChatMessage, TargetID: "alice_1.hang/ABCDEFGHIJKLMNOPQRSTUVWXYZ", Reason: "harassment", Note: "again",
+		Chat: &chatRequest{UserID: sender, Text: "you are all fools", SentAtMs: sentMs},
+	}
+	// The name is the account's, whatever the browser says, and the text is kept as sent.
+	if w := rt.do("POST", "viewer_3", message); w.Code != http.StatusAccepted {
+		t.Fatalf("message: %d %s", w.Code, w.Body)
+	}
+	user := request{TargetType: TargetChatUser, TargetID: "alice_1.hang/" + strings.ToUpper(sender), Reason: "spam"}
+	if w := rt.do("POST", "viewer_3", user); w.Code != http.StatusAccepted {
+		t.Fatalf("user: %d %s", w.Code, w.Body)
+	}
+	// A repeat adds no row.
+	if w := rt.do("POST", "viewer_3", message); w.Code != http.StatusAccepted {
+		t.Fatalf("repeat: %d", w.Code)
+	}
+	// The report outlives the chat: nothing here reads the chat service.
+	w := rt.do("GET", "mod_5", nil)
+	var got struct{ Reports []Report }
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK || len(got.Reports) != 2 {
+		t.Fatalf("list: %d %s %v", w.Code, w.Body, err)
+	}
+	byUser, byMessage := got.Reports[0], got.Reports[1]
+	if byUser.TargetType != TargetChatUser || byUser.Chat == nil || byUser.Chat.User != "other_4" ||
+		byUser.Chat.UserID != sender || byUser.Chat.Channel != "alice_1.hang" || byUser.Chat.Text != "" || byUser.Chat.SentAt != nil {
+		t.Errorf("user report = %+v %+v", byUser, byUser.Chat)
+	}
+	c := byMessage.Chat
+	if byMessage.TargetType != TargetChatMessage || byMessage.Note != "again" || c == nil || c.User != "other_4" ||
+		c.Text != "you are all fools" || c.SentAt == nil || c.SentAt.UnixMilli() != sentMs || c.Channel != "alice_1.hang" {
+		t.Errorf("message report = %+v %+v", byMessage, c)
+	}
+	// Other reports carry no chat part.
+	if w := rt.do("POST", "viewer_3", request{TargetType: TargetChannel, TargetID: "alice_1", Reason: "spam"}); w.Code != http.StatusAccepted {
+		t.Fatalf("channel: %d", w.Code)
+	}
+	w = rt.do("GET", "mod_5", nil)
+	if strings.Count(w.Body.String(), `"chat"`) != 2 {
+		t.Errorf("list = %s", w.Body)
+	}
+}
+
+func TestRefusesBadChatReports(t *testing.T) {
+	rt := newReportTest(t)
+	viewer, other := rt.users["viewer_3"], rt.users["other_4"]
+	now := time.Now().UnixMilli()
+	chat := func(user, text string, at int64) *chatRequest {
+		return &chatRequest{UserID: user, Text: text, SentAtMs: at}
+	}
+	const msg = "alice_1.hang/ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	for name, tc := range map[string]struct {
+		body   request
+		status int
+	}{
+		"yourself, a message":      {request{TargetType: TargetChatMessage, TargetID: msg, Reason: "spam", Chat: chat(viewer, "hi", now)}, 400},
+		"yourself, a chatter":      {request{TargetType: TargetChatUser, TargetID: "alice_1.hang/" + viewer, Reason: "spam"}, 400},
+		"no chat part":             {request{TargetType: TargetChatMessage, TargetID: msg, Reason: "spam"}, 400},
+		"no text":                  {request{TargetType: TargetChatMessage, TargetID: msg, Reason: "spam", Chat: chat(other, "", now)}, 400},
+		"long text":                {request{TargetType: TargetChatMessage, TargetID: msg, Reason: "spam", Chat: chat(other, strings.Repeat("x", MaxChatText+1), now)}, 400},
+		"no time":                  {request{TargetType: TargetChatMessage, TargetID: msg, Reason: "spam", Chat: chat(other, "hi", 0)}, 400},
+		"sender is not an account": {request{TargetType: TargetChatMessage, TargetID: msg, Reason: "spam", Chat: chat("bob", "hi", now)}, 400},
+		"no such sender":           {request{TargetType: TargetChatMessage, TargetID: msg, Reason: "spam", Chat: chat("00000000-0000-4000-8000-000000000000", "hi", now)}, 404},
+		"no such chatter":          {request{TargetType: TargetChatUser, TargetID: "alice_1.hang/00000000-0000-4000-8000-000000000000", Reason: "spam"}, 404},
+		"bad channel":              {request{TargetType: TargetChatMessage, TargetID: "../x/ABC", Reason: "spam", Chat: chat(other, "hi", now)}, 400},
+		"no message id":            {request{TargetType: TargetChatMessage, TargetID: "alice_1.hang", Reason: "spam", Chat: chat(other, "hi", now)}, 400},
+		"bad message id":           {request{TargetType: TargetChatMessage, TargetID: "alice_1.hang/a b", Reason: "spam", Chat: chat(other, "hi", now)}, 400},
+	} {
+		if w := rt.do("POST", "viewer_3", tc.body); w.Code != tc.status {
+			t.Errorf("%s: %d %s, want %d", name, w.Code, w.Body, tc.status)
+		}
+	}
+	// A signed-out viewer is asked to sign in.
+	body := request{TargetType: TargetChatUser, TargetID: "alice_1.hang/" + other, Reason: "spam"}
+	if w := rt.do("POST", "", body); w.Code != http.StatusUnauthorized {
+		t.Errorf("signed out: %d", w.Code)
 	}
 }
