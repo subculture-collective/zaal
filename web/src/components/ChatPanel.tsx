@@ -1,5 +1,5 @@
-// The chat panel: a stream's messages, each held until the picture reaches it, and a box to
-// send. Used on its own by the pop-out chat page and beside the video on the watch page.
+// The chat panel: a stream's messages as they arrive, and a box to send. Used on its own by
+// the pop-out chat page and beside the video on the watch page.
 import {
   type FormEvent,
   useEffect,
@@ -32,16 +32,12 @@ import { useCompletion } from "./ChatSuggest.tsx";
 
 interface Props {
   config: ChatConfig;
-  /** The capture time of the frame on screen, in Unix milliseconds; undefined shows at once. */
-  frameTime?: () => number | undefined;
   /** Prefixed to the panel's element ids, so a page can hold it beside others ("chat-"). */
   idPrefix?: string;
 }
 
-export function ChatPanel({ config, frameTime, idPrefix = "" }: Props) {
+export function ChatPanel({ config, idPrefix = "" }: Props) {
   const room = useRoom(config);
-  // The latest picture clock, read on every check.
-  if (room) room.frameTime = frameTime ?? (() => undefined);
   const {
     status,
     lines,
