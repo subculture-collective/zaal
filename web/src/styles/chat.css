@@ -750,6 +750,34 @@ button.chat-mention:hover {
   border-radius: 6px;
   cursor: pointer;
 }
+.chat-settings-keys {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+.chat-settings-keys div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.chat-settings-keys dt {
+  flex: none;
+  min-width: 2.5em;
+}
+.chat-settings-keys dd {
+  margin: 0;
+}
+.chat-settings-keys kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  background: var(--felt);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
 /* The moderators' part of the menu: set off from the viewer's own settings. */
 .chat-settings-channel {
   display: flex;

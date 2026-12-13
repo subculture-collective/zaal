@@ -18,8 +18,10 @@ import {
   type TextSize,
   updateSettings,
 } from "../../chat/settings.ts";
+import { SHORTCUTS, stepTextSize } from "../../chat/shortcuts.ts";
 import { useChatRules } from "../chat-rules.ts";
 import "../styles/chat.css";
+import { useChatShortcuts } from "./useChatShortcuts.ts";
 
 const FLAGS: { name: "timestamps" | "compact" | "striped" | "colors"; label: string }[] = [
   { name: "timestamps", label: "Show timestamps" },
@@ -37,6 +39,11 @@ export function ChatSettings({ room }: { room?: ChatRoom | null }) {
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
+  useChatShortcuts({
+    settings: () => setOpen((now) => !now),
+    larger: () => updateSettings({ textSize: stepTextSize(getSettings().textSize, 1) }),
+    smaller: () => updateSettings({ textSize: stepTextSize(getSettings().textSize, -1) }),
+  });
 
   // Escape closes the panel and gives the focus back; so does a press outside it.
   useEffect(() => {
@@ -65,7 +72,8 @@ export function ChatSettings({ room }: { room?: ChatRoom | null }) {
         type="button"
         className="chat-settings-button"
         aria-label="Chat settings"
-        title="Chat settings"
+        title="Chat settings (s)"
+        aria-keyshortcuts="s"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
@@ -202,6 +210,7 @@ function SettingsPanel({
           Show channel modes
         </label>
       )}
+      <Shortcuts />
     </div>
   );
 }
@@ -210,6 +219,31 @@ const noUpdates = () => () => {};
 
 // The followers-only select's value for off; its other values are follow ages in seconds.
 const FOLLOWERS_OFF = -1;
+
+/** The chat's keyboard shortcuts, from web/chat/shortcuts.ts. */
+function Shortcuts() {
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading}>
+      <h3 id={heading}>Keyboard shortcuts</h3>
+      <dl className="chat-settings-keys">
+        {SHORTCUTS.map(({ action, keys, label }) => (
+          <div key={action}>
+            <dt>
+              {keys.map((key) => (
+                <kbd key={key}>{key}</kbd>
+              ))}
+            </dt>
+            <dd>{label}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="chat-settings-hint">
+        They work anywhere on the page except in a text box or a dialog.
+      </p>
+    </section>
+  );
+}
 
 /**
  * Slow mode, followers-only chat, link holding and emote-only chat, for everyone in the channel. Each shows the room's value and

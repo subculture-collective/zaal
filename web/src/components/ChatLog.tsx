@@ -21,6 +21,7 @@ import { getSettings, subscribeSettings } from "../../chat/settings.ts";
 import { LogView } from "../../chat/virtual.ts";
 import { useLinkPreview } from "./ChatPreview.tsx";
 import { ChatRow, type Props as RowProps } from "./ChatRow.tsx";
+import { useChatShortcuts } from "./useChatShortcuts.ts";
 
 interface Props extends Omit<RowProps, "line" | "onQuote" | "words"> {
   id: string;
@@ -114,6 +115,16 @@ export function ChatLog({ id, lines: all, jump, ...row }: Props) {
     return () => observer.disconnect();
   });
 
+  /** Lets the log go to the newest message, as its button does. */
+  function toNewest(): void {
+    if (!view.paused) return;
+    view.follow();
+    released.current = true;
+    placed.current = -1;
+    redraw();
+  }
+  useChatShortcuts({ newest: toNewest });
+
   // Flashes a message, and first pauses the log at it if it is out of view. Nothing happens
   // when it is no longer loaded. Stable, so that rows do not render again.
   const find = useCallback(
@@ -190,16 +201,7 @@ export function ChatLog({ id, lines: all, jump, ...row }: Props) {
       </ul>
       {preview.card}
       {paused && (
-        <button
-          type="button"
-          className="btn fill chat-jump"
-          onClick={() => {
-            view.follow();
-            released.current = true;
-            placed.current = -1;
-            redraw();
-          }}
-        >
+        <button type="button" className="btn fill chat-jump" onClick={toNewest}>
           {jumpLabel(pausedBy, unseen)}
         </button>
       )}

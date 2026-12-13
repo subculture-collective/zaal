@@ -44,6 +44,7 @@ import { useReport } from "./ChatReport.tsx";
 import { ChatRulesCard } from "./ChatRules.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { useChatShortcuts } from "./useChatShortcuts.ts";
 import { useFollows } from "./useFollows.ts";
 
 interface Props {
@@ -81,6 +82,8 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   useMentionAlerts(lines, viewer, status);
   // The log's way of scrolling to a message, for the list of mentions.
   const jump = useRef<((id: string) => void) | null>(null);
+  const writable = canSend && !rules.banned;
+  useChatShortcuts({ box: writable ? () => box.current?.focus() : undefined });
   // Where Up and Down have got to in the viewer's sent messages.
   const recall = useRef<Recall>(null);
   const now = useClock(rules);

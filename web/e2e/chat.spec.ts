@@ -656,6 +656,109 @@ test("the settings menu changes how the log looks, and highlight words work like
   await expect(menu.getByText("No one is hidden.")).toBeVisible();
 });
 
+test("keyboard shortcuts work from anywhere on the page but not while typing", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `keys_${run}.hang`;
+  const alice = await join(browser, broadcast, `alice_${run}`);
+  const bob = await join(browser, broadcast, `bob_${run}`);
+  await alice.setViewportSize({ width: 390, height: 360 });
+  for (let n = 1; n <= 14; n++) await type(bob, `line ${n}`);
+  const log = alice.locator("#log");
+  await expect(log.getByRole("listitem").last()).toContainText("line 14");
+  const fromEnd = () =>
+    log.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
+  const elsewhere = () => alice.getByRole("heading", { name: "Zaal chat" }).click();
+  const box = alice.getByLabel("Message", { exact: true });
+
+  // c moves the focus to the box from elsewhere, without being typed; in the box it types.
+  await elsewhere();
+  await expect(box).not.toBeFocused();
+  await alice.keyboard.press("c");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("");
+  await alice.keyboard.press("c");
+  await alice.keyboard.press("n");
+  await alice.keyboard.press("e");
+  await expect(box).toHaveValue("cne");
+  await expect(alice.getByRole("dialog", { name: "Emoji and emotes" })).toHaveCount(0);
+  await box.fill("");
+
+  // Ctrl and Alt leave the browser's keys alone.
+  await elsewhere();
+  await alice.keyboard.press("Control+e");
+  await alice.keyboard.press("Alt+c");
+  await expect(alice.getByRole("dialog", { name: "Emoji and emotes" })).toHaveCount(0);
+  await expect(box).not.toBeFocused();
+
+  // + and - change the text size, up to the largest and the smallest.
+  await expect(log).toHaveClass(/size-medium/);
+  await alice.keyboard.press("+");
+  await expect(log).toHaveClass(/size-large/);
+  await alice.keyboard.press("+");
+  await expect(log).toHaveClass(/size-large/);
+  await alice.keyboard.press("-");
+  await alice.keyboard.press("-");
+  await expect(log).toHaveClass(/size-small/);
+  await alice.keyboard.press("-");
+  await expect(log).toHaveClass(/size-small/);
+  await alice.keyboard.press("=");
+  await expect(log).toHaveClass(/size-medium/);
+
+  // n goes back to the newest message from a log scrolled up.
+  const jump = alice.locator(".chat-jump");
+  await log.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(jump).toBeVisible();
+  expect(await fromEnd()).toBeGreaterThan(100);
+  await elsewhere();
+  await alice.keyboard.press("n");
+  await expect(jump).toHaveCount(0);
+  await expect.poll(fromEnd).toBeLessThan(4);
+
+  // e opens the picker, with the search focused, and the key then types in it.
+  const picker = alice.getByRole("dialog", { name: "Emoji and emotes" });
+  const search = picker.getByRole("searchbox", { name: "Search emoji and emotes" });
+  await elsewhere();
+  await alice.keyboard.press("e");
+  await expect(picker).toBeVisible();
+  await expect(search).toBeFocused();
+  await alice.keyboard.press("e");
+  await expect(search).toHaveValue("e");
+  await alice.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+
+  // s opens the settings menu, which lists the keys; typing in its fields leaves it open.
+  const menu = alice.getByRole("dialog", { name: "Chat settings" });
+  await elsewhere();
+  await alice.keyboard.press("s");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("heading", { name: "Keyboard shortcuts" })).toBeVisible();
+  await expect(menu.locator("kbd")).toHaveText(["c", "n", "+", "-", "e", "s"]);
+  await expect(menu.getByRole("term")).toHaveCount(6);
+  await expect(menu.getByRole("definition").first()).toHaveText("Write a message");
+  const words = menu.getByLabel("Highlight words");
+  await words.press("s");
+  await expect(words).toHaveValue("s");
+  await expect(menu).toBeVisible();
+  // The dialog has its own keys: c does not take the focus out of it.
+  await menu.getByLabel("Show timestamps").focus();
+  await alice.keyboard.press("c");
+  await expect(box).not.toBeFocused();
+  // Escape gives the focus to the button, which is outside the dialog, so s shuts it again.
+  await alice.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await alice.keyboard.press("s");
+  await expect(menu).toBeVisible();
+  await alice.keyboard.press("s");
+  await expect(menu).toBeHidden();
+
+  await alice.context().close();
+  await bob.context().close();
+});
+
 test("hiding a user removes their messages and replies to them for this viewer, in every channel", async ({
   browser,
 }) => {
