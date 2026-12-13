@@ -1,6 +1,7 @@
 // The watch page, laid out like Twitch around a player that works like YouTube's: live channels
-// on the left, the video with the channel's row under it, and chat held to the picture in a
-// column on the right whose width the viewer sets.
+// on the left, the video with the channel's row under it, and chat in a column on the right
+// whose width the viewer sets. Live viewers see messages as they arrive and can send; a viewer
+// behind live, or on a past broadcast, gets a replay against the picture with no input.
 
 import { Centrifuge } from "centrifuge";
 import {
@@ -310,12 +311,7 @@ export function Watch() {
             {recording ? (
               <ReplayChat config={chat} recording={recording} video={() => mediaRef.current} />
             ) : (
-              <ChatPanel
-                config={chat}
-                idPrefix="chat-"
-                frameTime={() => playerRef.current?.wallClock?.getTime()}
-                onRoom={setChatRoom}
-              />
+              <ChatPanel config={chat} idPrefix="chat-" onRoom={setChatRoom} />
             )}
           </ChatColumn>
         </div>
@@ -552,6 +548,9 @@ function ReplayChat({
         emotes={emotes}
         onUser={card.open}
       />
+      <p id="chat-replay-note" className="chat-replay-note">
+        {recording.live ? "Chat replay. Go back to live to chat." : "Chat replay."}
+      </p>
       {card.dialog}
     </section>
   );

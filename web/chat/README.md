@@ -49,8 +49,7 @@ The service checks the role on each call, so a viewer who found the buttons woul
   placeholder: moderators keep its text, struck through and marked "(deleted)"; everyone else
   sees "message deleted". It does not come back after a reload, as history leaves deleted
   messages out. A placeholder is a row that changes height, so a paused log does not move. Quotes
-  of it empty, as before. A message deleted while held for the picture never shows, and a
-  rejected or held message is removed, not marked.
+  of it empty, as before. A rejected or held message is removed, not marked.
 - **Time out** has presets of 1 minute, 10 minutes, 1 hour and 1 day, which act at once, and a
   custom length of whole minutes, hours or days, up to the service's 14 days
   ([moderation.ts](../src/moderation.ts)).
@@ -173,68 +172,41 @@ and never swaps it for `PogChamp`. The box is an
 list is a `listbox` of `option`s followed by `aria-activedescendant`, and a polite live region
 says how many there are. The emoji catalogue is fetched when the first `:` completion asks for it.
 
-## In step with the video
+## Live and replay
 
-Every message carries `received_at_ms`, when the chat service received it. The
-player knows when the frame on screen was captured
-([`wallClock`](../player/README.md#wall-clock)). The panel holds each message until
-the frame's capture time reaches the message's server time, so a viewer 0.3 s behind
-and one 3 s behind both see it beside the same picture. This includes the sender's
-own messages. It checks every 50 ms ([panel.ts](panel.ts), [hold.ts](hold.ts)). A message a
-moderator deletes while it is held never shows.
+A viewer on live sees each message as soon as it reaches the page, with the video playing,
+paused or stalled. This includes the sender's own messages. A viewer further behind than the
+picture's delay sees a message before the picture shows what it answers. That is the cost of
+a live chat: the box stays open, so people can talk to each other, and it does not make
+anyone wait for the stream. It is [room.ts](room.ts); nothing there reads the video.
+
+A viewer who is not on live gets a replay instead ([Beside a recording](#beside-a-recording)).
+That is a viewer who rewound into the live recording, or who opened a past broadcast. The
+replay has no box to send from, so nobody chats into a stream that is far ahead of them. A
+line under the log says why: "Chat replay. Go back to live to chat." while the broadcast is
+still live, and "Chat replay." on a past one. Return to live, and the box and the live log
+come back.
+
+Pausing a live stream does not leave live. The picture stops, the live recording is not
+opened, and chat stays live with its box. Only a seek into the recording starts the replay.
 
 A message the chat service holds for a moderator's review is another matter: only its
 sender has it, and the panel shows it at once, marked "waiting for review". If a
-moderator approves it, it arrives in a batch with its original server time and goes
-through the hold like any message; as that time has usually passed, it shows at once,
-in its place by server time. If a moderator rejects it, the panel removes it
+moderator approves it, it arrives in a batch with its original server time and takes its
+place by that time. If a moderator rejects it, the panel removes it
 ([deploy/chat](../../deploy/chat/README.md#held-for-review)).
 
-| Situation                                                                                                                                   | What the panel does                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| No video: the chat page, no picture yet, or a broadcast that does not exist                                                                 | Shows messages as they arrive                                                                                       |
-| No wall clock: the catalog has none, or it is more than an hour off, as from [OBS over WHIP](../../services/ingest/README.md#whip-from-obs) | Shows messages as they arrive, and any it was holding                                                               |
-| Paused, or the picture stalls                                                                                                               | The frame's time stands still, so new messages wait, up to the cap. Play resumes at the live edge and releases them |
-| The clock jumps forwards                                                                                                                    | Shows everything the picture passed, together                                                                       |
-| The clock jumps backwards                                                                                                                   | Shown messages stay. Others wait for the new clock, up to the cap                                                   |
-| The viewer is further behind live than the cap                                                                                              | Each message shows 15 s after it arrived, ahead of its picture                                                      |
+| Situation                                                                   | What the panel does                                        |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| On live, video playing                                                      | Shows each message as it arrives                           |
+| On live, paused or stalled                                                  | The same                                                   |
+| No video: the chat page, no picture yet, or a broadcast that does not exist | The same                                                   |
+| Rewound into the live recording                                             | Replays chat against the picture, with no box to send from |
+| A past broadcast                                                            | The same                                                   |
 
-**The cap is 15 s** (`MAX_HOLD_MS`), counted from when a message reaches the page, on
-the browser's monotonic clock, so setting the viewer's clock does not change it. It
-is well above the expected delay on MoQ and LL-HLS (about 3 s behind), and above the
-9 s that 95% of frames stayed within on a 100 ms round trip with 5% packet loss
-([spike S5](../../spikes/s5-chat-moq/README.md#against-the-video-frame-of-the-same-moment-video-playing-bbr)).
-Past it, a chat that answers what was said a while ago is worse than one that runs
-ahead of the picture. A message that reaches the cap takes any older held one with
-it, so the order on screen is always server order.
-
-The two times come from different hosts: ingest places frames on its clock, and the
-chat service stamps messages with its own. Keep both on NTP; any difference between
-them shows up one to one as chat running early or late.
-
-## Measured
-
-Kvant, 2026-12-04, on loopback: an ffmpeg SRT stream with the wall clock burned
-into each frame, watched on the watch page while 20 messages were sent
-([wallclock.spec.ts](../e2e/wallclock.spec.ts)). Six ffmpeg sessions at each SRT
-receive latency. "Frame minus message" is the time burned into the frame on screen
-when a message appeared, minus the message's `received_at_ms`; negative means chat
-ran early.
-
-|                                                                     | 120 ms         | 3 s            |
-| ------------------------------------------------------------------- | -------------- | -------------- |
-| Message shown after the server received it (median of each session) | 28–242 ms      | 3.06–3.14 s    |
-| Frame minus message, all messages                                   | −166 to +24 ms | −104 to +18 ms |
-| Player clock minus burned clock (median of each session)            | 39–166 ms      | 38–106 ms      |
-| Frame minus message, with that clock error taken out                | 0–65 ms        | 0–65 ms        |
-
-The panel adds the last row. The rest is the player's wall clock, which these
-sessions ran ahead of the burned one, so chat runs early by as much. One other
-session at 120 ms ran 282 ms ahead, and its messages appeared 219–282 ms early.
-That is more than the 34–91 ms measured for
-[ingest](../../services/ingest/README.md#capture-wall-clock-time); why it differs
-between sessions was not examined. The latency here is added before the relay;
-neither LL-HLS nor a real network was measured.
+[chatsync.spec.ts](../e2e/chatsync.spec.ts) checks each row against the stack, and
+[wallclock.spec.ts](../e2e/wallclock.spec.ts) that a message shows within a second of the
+server receiving it when the picture is 0.1 s or 3 s behind.
 
 ## The log
 
@@ -275,8 +247,7 @@ limit ([overlay.ts](overlay.ts)). With no `broadcast`, or one that is no stream 
 says so, as the streamer sees it only in OBS. The chat service accepts any well-formed name, so
 a typo that is still one shows an empty chat.
 
-- Messages show as they arrive. There is no video to hold them for
-  ([the panel does](#in-step-with-the-video)).
+- Messages show as they arrive, as in the panel.
 - A deleted message goes at once. A message held for review is its sender's alone, so the
   overlay never has one. A reply shows as a plain message, without its quote.
 - The overlay keeps the messages that fit: when a new one needs room, the oldest leave at the
@@ -305,8 +276,17 @@ once the frame on screen was captured at or after the message's `received_at_ms`
 The frame's capture time comes from the playlist's `EXT-X-PROGRAM-DATE-TIME`,
 which the recorder took from the stream's catalog clock (hls.js `playingDate`;
 Safari's own player, `getStartDate()` plus the position). Seeking back removes
-the messages after the new frame again. There is no 15 s cap: a recording has no
-live edge to fall behind.
+the messages after the new frame again. There is no box to send from: a replay is not
+live, and a message sent into it would land in the channel long after what it answers
+([Live and replay](#live-and-replay)).
+
+The watch page shows the same replay, in the same column, when a viewer rewinds into the
+live recording (`ReplayChat` in [Watch.tsx](../src/components/watch/Watch.tsx)).
+
+The two times come from different hosts: the recorder takes the frame's time from the
+stream's clock, and the chat service stamps messages with its own. Keep both on NTP; any
+difference between them shows up one to one as a message appearing early or late in the
+replay.
 
 A recording with no clock (`started_at` null) gets no chat replay. Messages sent
 while no recorder ran are in no recording.

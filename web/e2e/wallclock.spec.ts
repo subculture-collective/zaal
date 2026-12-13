@@ -1,7 +1,7 @@
 // Capture wall-clock time end to end: an ffmpeg SRT stream draws the wall clock
 // into each frame as a barcode (as in spike S1). The wall-clock time the player
-// derives for the frame on screen must match it, and a chat message must appear
-// when the frame on screen reaches the message's server time. Both publish the same
+// derives for the frame on screen must match it, and on live a chat message must
+// appear at once, ahead of the frame it was sent against. Both publish the same
 // stream, so they stay in one file, which runs them one at a time.
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -14,7 +14,7 @@ import { control, streams, subscribeUrl } from "./stack.ts";
 declare global {
   interface Window {
     clockPlayer: Player;
-    shownMessages: { offset: number | undefined; held: number }[];
+    shownMessages: { offset: number | undefined; shownAfterMs: number }[];
   }
 }
 
@@ -48,9 +48,10 @@ test("the player's wall clock for an SRT frame matches the clock burned into it"
 });
 
 // A viewer close to live, and one about as far behind as on LL-HLS: the longer SRT
-// receive latency delays the picture without moving the clock burned into it.
+// receive latency delays the picture without moving the clock burned into it. Chat does
+// not wait for the picture in either case.
 for (const latencyMs of [120, 3000]) {
-  test(`a chat message appears with its frame, ${latencyMs} ms of SRT latency`, async ({
+  test(`a chat message appears at once, ${latencyMs} ms of SRT latency`, async ({
     page,
     browser,
   }) => {
@@ -65,14 +66,6 @@ for (const latencyMs of [120, 3000]) {
     // The relay can still be serving the previous test's stream when the page opens.
     await page.waitForTimeout(latencyMs + 3000);
 
-    // How far the player's clock is from the burned one differs from one ffmpeg
-    // session to the next, and chat can only be as close as that clock.
-    const probe = await (await browser.newContext()).newPage();
-    await openProbe(probe);
-    const errors = await probe.evaluate(sampleOffsets, { count: 30, module: "/e2e/burned.ts" });
-    const clockError = errors.toSorted((a, b) => a - b)[errors.length >> 1];
-    await probe.context().close();
-
     // The channel keeps history across runs, so this run's messages carry a tag.
     const tag = `sync-${unique()}`;
     await page.evaluate(watchChat, { tag, module: "/e2e/burned.ts" });
@@ -85,7 +78,7 @@ for (const latencyMs of [120, 3000]) {
     for (let i = 0; i < count; i++) {
       await sender.getByLabel("Message").fill(`${tag} ${i}`);
       await sender.getByLabel("Message").press("Enter");
-      // Spread the messages over different points between frames and ticks.
+      // Spread the messages over different points between frames.
       await sender.waitForTimeout(137);
     }
     // Counted as they came, as the log drops rows that scroll out of view.
@@ -95,27 +88,18 @@ for (const latencyMs of [120, 3000]) {
     await sender.context().close();
 
     const offsets = shown.flatMap((message) => message.offset ?? []).toSorted((a, b) => a - b);
-    const held = shown.map((message) => message.held).toSorted((a, b) => a - b);
+    const shownAfter = shown.map((message) => message.shownAfterMs).toSorted((a, b) => a - b);
     const range = (v: number[]) => `min ${v[0]}, median ${v[v.length >> 1]}, max ${v.at(-1)}`;
-    const summary = `${latencyMs} ms SRT latency, ${offsets.length} messages, ms: frame on screen minus message time ${range(offsets)}; shown after receipt ${range(held)}; player clock minus burned clock ${clockError}`;
+    const summary = `${latencyMs} ms SRT latency, ${shown.length} messages, ms: shown after receipt ${shownAfter.length ? range(shownAfter) : "none"}; frame on screen minus message time ${offsets.length ? range(offsets) : "none"}`;
     test.info().annotations.push({ type: "offsets", description: summary });
-    console.log(`chat sync: ${summary}`);
+    console.log(`chat live: ${summary}`);
 
-    // Far behind, every message waited for the picture. Close to live, a session
-    // whose clock runs far ahead can leave nothing to wait for.
-    if (latencyMs > 1000) expect(held[0]).toBeGreaterThan(latencyMs - 500);
-    // A frame whose barcode did not decode gives no offset; that should be rare.
-    expect(offsets.length).toBeGreaterThanOrEqual(count - 2);
-    // Frame on screen minus message time, with this session's clock error taken out
-    // (the test above bounds that error). The panel adds up to a 50 ms tick and a
-    // frame; the rest is slack for a loaded runner. Chat that did not wait would
-    // be early by the whole delay of the picture.
-    const late = offsets.map((offset) => offset + clockError);
-    expect(late[late.length >> 1]).toBeGreaterThanOrEqual(-20);
-    expect(late[late.length >> 1]).toBeLessThanOrEqual(100);
-    for (const ms of late) {
-      expect(ms).toBeGreaterThanOrEqual(-50);
-      expect(ms).toBeLessThanOrEqual(150);
+    // Chat does not wait for the picture: each message shows within a second of the
+    // server receiving it, however far behind the picture is.
+    expect(shownAfter.at(-1)).toBeLessThan(1000);
+    // With the picture far behind, the frame on screen is older than the message.
+    if (latencyMs > 1000 && offsets.length > 0) {
+      expect(offsets[offsets.length >> 1]).toBeLessThan(-(latencyMs - 1500));
     }
   });
 }
@@ -140,8 +124,8 @@ async function openProbe(page: Page): Promise<void> {
 
 /**
  * Runs in the page: as each chat message with `tag` appears, notes the time burned
- * into the frame on screen minus the message's server time, and how long after that
- * server time it appeared.
+ * into the frame on screen minus the message's server time (negative when the message
+ * ran ahead of the picture), and how long after that server time it appeared.
  */
 async function watchChat({ tag, module }: { tag: string; module: string }): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>("#player canvas");
@@ -159,7 +143,7 @@ async function watchChat({ tag, module }: { tag: string; module: string }): Prom
       window.shownMessages.push({
         // The frame's time minus the message's: negative when chat ran early.
         offset: frame === undefined ? undefined : -sinceBurned(received, frame),
-        held: now - received,
+        shownAfterMs: now - received,
       });
     }
   }).observe(log, { childList: true });

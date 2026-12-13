@@ -1,5 +1,7 @@
 # Zaal marketing packet
 
+> **Withdrawn in part, 2026-12-13.** The chat no longer holds messages until the picture reaches their frame: live viewers see each message as it arrives, and a viewer who rewinds or watches a past broadcast gets chat replayed beside the picture with no message box. Every line here that sells chat held to the frame (C-SWITCHTV-02 and -11) is withdrawn. The tagline is now "Live streaming that's actually live.", and latency figures come from C-ZAAL-10 to 12 in the Studio claims register, not the design targets in C-SWITCHTV-03. Do not post from this packet until it is rewritten.
+
 Status: approved by the owner on 2026-12-07; nothing posted, scheduled or sent. Owner: SUBCULT. Based on [product context](context.md). Campaign: introduction of Zaal to small streamers and communities near SUBCULT. All "Unresolved" items must be settled or removed before publication.
 
 ## One-page product brief

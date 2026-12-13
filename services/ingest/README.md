@@ -251,7 +251,7 @@ node services/ingest/latency.mjs http://127.0.0.1:5180 http://127.0.0.1:4480 \
 
 ## Capture wall-clock time
 
-Chat sync needs the capture time of the frame on screen. The hang catalog carries
+Clips and the latency reading need the capture time of the frame on screen. The hang catalog carries
 one mapping per broadcast, `sync.clock: { wall, timescale }`: a frame's wall time
 is `wall + PTS`, with `wall` counted from 2020-01-01. The player reads it as
 `wallClock` ([web/player](../../web/player/README.md#wall-clock)); no sidecar
@@ -295,10 +295,10 @@ Why each column is off:
 
 **RTMP** gets no such correction: the patch changes the SRT importer only. The
 player's clock for an RTMP stream usually ran 40 to 90 ms late, once 217 ms
-([above](#rtmp-latency-compared-with-srt)), so synced chat shows that much early.
+([above](#rtmp-latency-compared-with-srt)), so a clip starts that much early.
 The likely cause is the one `650aae7` has for SRT: the first frame places the
-clock, and an encoder that is starting up sends it late. Streamers who need chat
-within 100 ms of the picture should use SRT.
+clock, and an encoder that is starting up sends it late. Streamers who need a
+clock within 100 ms of the picture should use SRT.
 
 The stream's own timestamps have to follow the wall clock, as a live encoder's
 do. Two ffmpeg settings matter when ffmpeg is the encoder:
@@ -319,8 +319,8 @@ have one. It is not fixed here, and was not reproduced, because OBS cannot run
 on the development host; the PR for #39 holds the text for an upstream report.
 
 Workaround: the player reports no wall clock when the time it would give is
-more than an hour from the viewer's clock, so chat sync can fall back to the
-time messages arrive. Streamers who need synced chat from OBS can use SRT.
+more than an hour from the viewer's clock. Streamers who need a capture clock
+from OBS can use SRT.
 
 ## Limits found with moq-cli 0.14.20
 
