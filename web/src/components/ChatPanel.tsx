@@ -32,6 +32,7 @@ import type { ChatConfig } from "../config.ts";
 import { isFollowing } from "../follows.ts";
 import type { Held } from "../moderation.ts";
 import "../styles/chat.css";
+import { useChatRules } from "../chat-rules.ts";
 import { useCard } from "./ChatCard.tsx";
 import { useEmotes } from "./ChatEmote.tsx";
 import { ChatLog } from "./ChatLog.tsx";
@@ -39,6 +40,7 @@ import { useDelete } from "./ChatModerate.tsx";
 import { ChatPicker } from "./ChatPicker.tsx";
 import { ReplyingTo, useReply } from "./ChatReply.tsx";
 import { useReport } from "./ChatReport.tsx";
+import { ChatRulesCard } from "./ChatRules.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { useFollows } from "./useFollows.ts";
@@ -68,6 +70,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
     held,
   } = useSyncExternalStore(room?.subscribe ?? noUpdates, room?.getState ?? (() => initialChat));
   const emotes = useEmotes(config.channel);
+  const chatRules = useChatRules(config.channel);
   const moderation = rules.moderator ? room : null;
   const report = useReport(config.channel, viewer);
   const card = useCard(room?.lookup, viewer, moderation ?? undefined, emotes, report.open);
@@ -178,6 +181,9 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         onReport={report.open}
       />
       {card.dialog}
+      {chatRules.open && chatRules.rules && (
+        <ChatRulesCard rules={chatRules.rules} close={chatRules.close} />
+      )}
       {report.dialog}
       <p id={id("dropped")} className="chat-dropped" hidden={dropped === 0}>
         {dropped} messages not shown while chat was busy
@@ -209,12 +215,14 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
           ref={box}
           id={id("text")}
           aria-label="Message"
+          placeholder="Send a message"
           aria-describedby={id("count")}
           autoComplete="off"
           required
           disabled={!canSend || Boolean(rules.banned)}
           value={text}
           {...completion.input}
+          onFocus={chatRules.ask}
           onChange={(event) => {
             setText(event.target.value);
             completion.typed(event.target);

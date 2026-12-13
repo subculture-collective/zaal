@@ -16,6 +16,7 @@ import {
   type TextSize,
   updateSettings,
 } from "../../chat/settings.ts";
+import { useChatRules } from "../chat-rules.ts";
 import "../styles/chat.css";
 
 const FLAGS: { name: "timestamps" | "compact" | "striped" | "colors"; label: string }[] = [
@@ -73,7 +74,19 @@ export function ChatSettings({ room }: { room?: ChatRoom | null }) {
           <circle cx="9" cy="17" r="2.5" />
         </svg>
       </button>
-      {open && <SettingsPanel id={id} panel={panel} room={room ?? null} />}
+      {open && (
+        <SettingsPanel
+          id={id}
+          panel={panel}
+          room={room ?? null}
+          // The card gives the focus back to what had it, which must outlive the menu.
+          showRules={(show) => {
+            setOpen(false);
+            button.current?.focus();
+            show();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -82,16 +95,19 @@ function SettingsPanel({
   id,
   panel,
   room,
+  showRules,
 }: {
   id: string;
   panel: React.RefObject<HTMLDivElement | null>;
   room: ChatRoom | null;
+  showRules: (show: () => void) => void;
 }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const { room: rules } = useSyncExternalStore(
     room?.subscribe ?? noUpdates,
     room?.getState ?? (() => initialChat),
   );
+  const chatRules = useChatRules(room?.config.channel);
   const hint = useId();
   const moderator = room !== null && rules.moderator;
   return (
@@ -103,6 +119,15 @@ function SettingsPanel({
       className="chat-settings-panel"
     >
       {moderator && settings.modes && <ChannelModes room={room} rules={rules} />}
+      {chatRules.rules && (
+        <button
+          type="button"
+          className="chat-settings-rules"
+          onClick={() => showRules(chatRules.show)}
+        >
+          Chat rules
+        </button>
+      )}
       <label>
         Text size
         <select

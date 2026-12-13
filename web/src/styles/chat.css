@@ -756,6 +756,28 @@ button.chat-mention:hover {
   padding-top: 10px;
   border-top: 1px solid var(--rule);
 }
+/* The chat rules card reuses the user card's box. */
+.chat-rules-text {
+  margin: 12px 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-rules .chat-rules-agree {
+  width: 100%;
+  min-height: 36px;
+  justify-content: center;
+}
+.chat-settings-panel .chat-settings-rules {
+  align-self: flex-start;
+  padding: 6px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--felt);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  cursor: pointer;
+}
 .chat-settings-hint {
   margin: 0;
   font-size: 13px;

@@ -125,6 +125,25 @@ bottom, takes the section away for a moderator who wants the viewers' menu; it i
 other settings. The chat service gives a streamer no rights in their own channel, so a streamer
 sees the section only with a moderator or admin role.
 
+## Chat rules
+
+A streamer writes the channel's chat rules, up to 500 characters, in
+[Channel info](../../control/README.md#channel-info) on their account page. The first time a
+viewer focuses the send box in a channel with rules, the panel shows them in a modal card with a
+Got it button ([ChatRules.tsx](../src/components/ChatRules.tsx)). Got it keeps the agreement in
+`localStorage`, under `zaal-chat-rules:<channel>`, as the version of the rules
+([rules.ts](rules.ts)): it holds in every tab of that browser for that channel, and when the
+streamer edits the rules the version changes and the viewer is asked again. Escape closes the card
+without agreeing; it does not come back until the page is loaded again. Guests have a disabled
+box, so they see no card. A browser that refuses storage asks on every page.
+
+The Chat rules row of the [settings menu](#settings) shows the card again; it is there only when
+the channel has rules. The page reads the rules once, from `GET /api/channels/{channel}/info`
+([chat-rules.ts](../src/chat-rules.ts)), so a viewer who is already in the channel sees an edit
+after a reload. The overlay and a recording's chat do not read them. A channel without rules, a
+chat that is not a user's channel and a failed read behave as before. The empty box says "Send a
+message".
+
 ## Channel emotes
 
 A whole word that is the code of one of the channel's
