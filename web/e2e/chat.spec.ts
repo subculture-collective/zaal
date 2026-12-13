@@ -519,19 +519,21 @@ test("an open chat shows an emote added or removed after it opened, within a min
   await guest.goto(`/chat.html?broadcast=${broadcast}`);
   const rows = guest.getByRole("listitem");
   await expect(rows).toHaveText([/: hi Blink$/]);
-  await expect(rows.getByRole("img")).toHaveCount(0);
+  // The streamer's badge is an image too, so the emote is looked for by name.
+  const emote = rows.getByRole("img", { name: "Blink" });
+  await expect(emote).toHaveCount(0);
 
   const added = await alice.request.post(`${control.webUrl}/api/channels/${name}/emotes`, {
     data: { code: "Blink", image: blinking },
   });
   expect(added.status()).toBe(201);
   await guest.clock.fastForward(61_000);
-  await expect(rows.getByRole("img", { name: "Blink" })).toBeVisible();
+  await expect(emote).toBeVisible();
 
   const removed = await alice.request.delete(`${control.webUrl}/api/channels/${name}/emotes/Blink`);
   expect(removed.status()).toBe(204);
   await guest.clock.fastForward(61_000);
-  await expect(rows.getByRole("img")).toHaveCount(0);
+  await expect(emote).toHaveCount(0);
   await expect(rows).toHaveText([/: hi Blink$/]);
   for (const page of [alice, guest]) await page.context().close();
 });
