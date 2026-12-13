@@ -56,6 +56,17 @@ export interface RoomRules {
   timeoutUntil: number;
   /** When slow mode lets this viewer send again; 0 is now. */
   nextSendAt: number;
+  /** Only followers can chat. */
+  followersOnly: boolean;
+  /** While followers-only chat is on, how long a viewer must have followed; 0 is any follower. */
+  followersSeconds: number;
+  /**
+   * False while followers-only chat stops this viewer for not following. The streamer,
+   * moderators and admins count as following.
+   */
+  following: boolean;
+  /** When this viewer followed, if followers-only chat asks how long; 0 when unknown or exempt. */
+  followedAt: number;
 }
 
 /** Why the last message was not sent. */
@@ -75,7 +86,10 @@ export interface ChatState {
   /** The signed-in account's name; null for a guest. */
   viewer: string | null;
   room: RoomRules;
-  /** Why the last message was not sent; null after a message goes through. */
+  /**
+   * Why the last message was not sent; null after a message goes through, and when the send box
+   * already says why (followers-only chat, for a viewer who does not follow).
+   */
   sendError: SendError | null;
   /** Messages waiting for review, oldest first; null unless this viewer moderates. */
   held: readonly Held[] | null;
@@ -89,6 +103,10 @@ interface RoomReply {
   banned: boolean;
   timeout_ms: number;
   slow_wait_ms: number;
+  followers_only: boolean;
+  followers_seconds: number;
+  following: boolean;
+  followed_ms: number;
 }
 
 export const openRoom: RoomRules = {
@@ -98,6 +116,10 @@ export const openRoom: RoomRules = {
   banned: false,
   timeoutUntil: 0,
   nextSendAt: 0,
+  followersOnly: false,
+  followersSeconds: 0,
+  following: true,
+  followedAt: 0,
 };
 
 export const initialChat: ChatState = {
@@ -118,6 +140,8 @@ interface ModeratorEvent {
   at_ms?: number;
   slow_seconds?: number;
   hold_links?: boolean;
+  followers_only?: boolean;
+  followers_seconds?: number;
 }
 
 /**
@@ -135,6 +159,7 @@ export function describeRefusal(code: number, message: string): SendError {
         text: "Not sent: your message contains a blocked word. Edit it and try again.",
       };
     case 423:
+    case 424:
     case 429:
       return { code, text: `${sentence}.` };
     default:
@@ -265,24 +290,33 @@ export class ChatRoom {
       this.#set({ sendError: null, room: { ...room, nextSendAt } });
     } catch (error) {
       const refusal = error as { code?: number; message?: string };
-      const sendError = describeRefusal(refusal.code ?? 0, refusal.message ?? String(error));
-      const room =
-        refusal.code === 423 && /banned/.test(refusal.message ?? "")
-          ? { ...this.#state.room, banned: true }
-          : this.#state.room;
+      let sendError: SendError | null = describeRefusal(
+        refusal.code ?? 0,
+        refusal.message ?? String(error),
+      );
+      let { room } = this.#state;
+      if (refusal.code === 423 && /banned/.test(refusal.message ?? "")) {
+        room = { ...room, banned: true };
+      }
+      // Followers-only chat came on after this viewer joined, and they do not follow. The send
+      // box says so, with a Follow button, so the refusal is not repeated beside it.
+      if (refusal.code === 424 && /follow the channel/.test(refusal.message ?? "")) {
+        room = { ...room, followersOnly: true, following: false };
+        sendError = null;
+      }
       this.#set({ sendError, room });
       throw error;
     }
   }
 
   /**
-   * Deletes a message, times out, bans or unbans a user, or sets slow mode or link holding in
-   * this channel, for moderators; the service refuses anyone else. On failure the status line
-   * says why and the promise rejects.
+   * Deletes a message, times out, bans or unbans a user, or sets slow mode, link holding or
+   * followers-only chat in this channel, for moderators; the service refuses anyone else. On
+   * failure the status line says why and the promise rejects.
    */
   async moderate(
-    method: "delete" | "timeout" | "ban" | "unban" | "slow" | "links",
-    args: { id?: string; user_id?: string; seconds?: number; hold?: boolean },
+    method: "delete" | "timeout" | "ban" | "unban" | "slow" | "links" | "followers",
+    args: { id?: string; user_id?: string; seconds?: number; hold?: boolean; on?: boolean },
   ): Promise<void> {
     const client = this.#client;
     if (!client) throw new Error("not connected");
@@ -292,6 +326,13 @@ export class ChatRoom {
       this.#set({ status: `${method} failed: ${(error as { message: string }).message}` });
       throw error;
     }
+  }
+
+  /** Records that this viewer just followed the channel, so followers-only chat lets them in. */
+  followed(): void {
+    const { room } = this.#state;
+    if (room.following) return;
+    this.#set({ room: { ...room, following: true, followedAt: Date.now() }, sendError: null });
   }
 
   /** The actions taken against a user, newest first, for moderators. */
@@ -338,6 +379,10 @@ export class ChatRoom {
         banned: reply.banned,
         timeoutUntil: reply.timeout_ms > 0 ? now + reply.timeout_ms : 0,
         nextSendAt: reply.slow_wait_ms > 0 ? now + reply.slow_wait_ms : 0,
+        followersOnly: reply.followers_only,
+        followersSeconds: reply.followers_seconds,
+        following: reply.following,
+        followedAt: reply.followed_ms > 0 ? now - reply.followed_ms : 0,
       },
     });
     clearInterval(this.#heldTimer);
@@ -355,6 +400,12 @@ export class ChatRoom {
       if (!room.slowSeconds) room.nextSendAt = 0;
     } else if (event.type === "links") {
       room.holdLinks = Boolean(event.hold_links);
+    } else if (event.type === "followers") {
+      // Whether this viewer follows is not known until they join again or send; until then
+      // they count as following.
+      room.followersOnly = Boolean(event.followers_only);
+      room.followersSeconds = event.followers_seconds ?? 0;
+      if (!room.followersOnly) room.following = true;
     } else if (this.#userId && event.user_id === this.#userId) {
       if (event.type === "ban") room.banned = true;
       if (event.type === "unban") Object.assign(room, { banned: false, timeoutUntil: 0 });

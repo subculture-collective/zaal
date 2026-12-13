@@ -29,6 +29,10 @@ test("moderators' commands become their calls, names without the @", () => {
   assert.deepEqual(mod("/slow Off"), { kind: "slow", seconds: 0 });
   assert.deepEqual(mod("/links on"), { kind: "links", hold: true });
   assert.deepEqual(mod("/links off"), { kind: "links", hold: false });
+  assert.deepEqual(mod("/followers"), { kind: "followers", on: true, seconds: 0 });
+  assert.deepEqual(mod("/followers 10m"), { kind: "followers", on: true, seconds: 600 });
+  assert.deepEqual(mod("/followers 3mo"), { kind: "followers", on: true, seconds: 7_776_000 });
+  assert.deepEqual(mod("/followers OFF"), { kind: "followers", on: false, seconds: 0 });
 });
 
 test("a command used wrongly says how to use it", () => {
@@ -39,6 +43,16 @@ test("a command used wrongly says how to use it", () => {
   assert.deepEqual(mod("/slow"), { kind: "error", text: "Use it as /slow <seconds>|off" });
   assert.deepEqual(mod("/slow fast"), { kind: "error", text: "Use it as /slow <seconds>|off" });
   assert.deepEqual(mod("/links maybe"), { kind: "error", text: "Use it as /links on|off" });
+  for (const text of ["/followers soon", "/followers 1h 2h"]) {
+    assert.deepEqual(mod(text), {
+      kind: "error",
+      text: "Use it as /followers [10m|1h|1d|1w|1mo]|off",
+    });
+  }
+  assert.deepEqual(mod("/followers 91d"), {
+    kind: "error",
+    text: "Followers-only chat asks for 3 months at most.",
+  });
 });
 
 test("an unknown command, or a moderator's from a viewer, is refused", () => {

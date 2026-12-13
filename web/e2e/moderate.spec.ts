@@ -360,7 +360,7 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   await expect(note(bob).getByRole("listitem")).toHaveText([/^\/help List the commands/]);
   await expect(bob.locator("#log li")).toHaveText([/: hello$/]);
   await send(mod, "/help");
-  await expect(note(mod).getByRole("listitem")).toHaveCount(6);
+  await expect(note(mod).getByRole("listitem")).toHaveCount(7);
 
   // Tab completes the command and then the name.
   await box(mod).pressSequentially("/ti");
@@ -405,4 +405,88 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   ]);
 
   for (const page of [bob, mod, boss]) await page.context().close();
+});
+
+test("followers-only chat lets followers in, and Follow in the chat lets a viewer chat", async ({
+  browser,
+}) => {
+  const run = unique();
+  const [aliceName, bobName, modName, bossName] = ["alice", "bob", "mod", "boss"].map(
+    (who) => `${who}_${run}`,
+  );
+  // The channel is the streamer's: followers follow alice, and she is never stopped.
+  const alice = await account(browser, aliceName, "streamer");
+  const broadcast = `${aliceName}.hang`;
+  const channel = `chat:${broadcast}`;
+  const bob = await account(browser, bobName);
+  const mod = await account(browser, modName, "moderator");
+  for (const [page, name] of [
+    [alice, aliceName],
+    [bob, bobName],
+    [mod, modName],
+  ] as const) {
+    await join(page, broadcast, name);
+  }
+  const rules = bob.locator(".chat-rule");
+  const blocked = bob.locator("#blocked");
+
+  await mod.getByRole("button", { name: "Chat settings" }).click();
+  const followers = mod.getByRole("dialog", { name: "Chat settings" }).getByLabel("Followers-only");
+  await expect(followers).toHaveValue("-1");
+  await followers.selectOption({ label: "Any follower" });
+  await expect(followers).toHaveValue("0");
+  await expect(rules).toHaveText(["Only followers can chat."]);
+
+  // Bob was here before it came on, so his next send tells him; following in the chat lets him in.
+  await send(bob, "let me in");
+  await expect(blocked).toHaveText("Followers-only chat: follow this channel to chat.");
+  await expect(bob.locator("#error")).toHaveCount(0);
+  const follow = bob.locator(".chat-follow").getByRole("button", { name: /^Follow / });
+  const followed = bob.waitForResponse(
+    (response) => response.url().endsWith("/follow") && response.request().method() === "PUT",
+  );
+  await follow.click();
+  expect((await followed).ok()).toBe(true);
+  await expect(blocked).toHaveCount(0);
+  await send(bob, "let me in");
+  await expect(mod.locator("#log li")).toHaveText([/: let me in$/]);
+
+  // Asking for 10 minutes stops him again, counting down, and still after a reload.
+  await send(mod, "/followers 10m");
+  await expect(mod.locator(".chat-note")).toHaveText(
+    "Followers-only chat is on: only those who have followed for 10 minutes can chat.",
+  );
+  await expect(followers).toHaveValue("600");
+  await expect(rules).toHaveText(["Only those who have followed for 10 minutes can chat."]);
+  const wait = /^Followers-only chat: you can chat in (10m|9m \d+s)\.$/;
+  await expect(blocked).toHaveText(wait);
+  await join(bob, broadcast, bobName);
+  await expect(blocked).toHaveText(wait);
+  await expect(mod.locator(".chat-rule")).toHaveText([
+    "Followers-only chat is on (10 minutes); moderators skip it.",
+  ]);
+
+  // The streamer and moderators chat anyway.
+  await send(alice, "my channel");
+  await send(mod, "moderating");
+  await expect(bob.locator("#log li")).toHaveText([
+    /: let me in$/,
+    /: my channel$/,
+    /: moderating$/,
+  ]);
+
+  await send(mod, "/followers off");
+  await expect(rules).toHaveCount(0);
+  await expect(blocked).toHaveCount(0);
+
+  const boss = await account(browser, bossName, "admin");
+  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
+  await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
+    new RegExp(`${modName} turned followers-only chat off in`),
+    new RegExp(`${modName} set followers-only chat to 10 minutes in`),
+    new RegExp(`${modName} set followers-only chat to any follower in`),
+  ]);
+
+  for (const page of [alice, bob, mod, boss]) await page.context().close();
 });

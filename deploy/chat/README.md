@@ -62,6 +62,7 @@ The chat service reads these, from `make chat` too:
 | `CHAT_BATCH_RATE` | Messages a second a channel delivers live before sampling | `30` |
 | `CHAT_ADDR` | Listen address | `127.0.0.1:4488` |
 | `NATS_URL` | NATS server | `nats://127.0.0.1:4486` |
+| `CONTROL_INTERNAL_URL` | controld's internal API, which says who follows a channel, for [followers-only chat](#followers-only-chat) | `http://127.0.0.1:4485` |
 | `CHAT_METRICS_ADDR` | Address that serves Prometheus metrics at `/metrics`: calls by method and result (`switchtv_chat_calls_total`) | none |
 
 Centrifugo's Prometheus metrics are on (`centrifugo.json`). Outside development,
@@ -97,11 +98,14 @@ against `ws://<gateway>/connection/websocket`.
    the caller meets them. Call it again after a reconnect, and remove the
    deleted ones from the screen. A message can arrive both live and in history,
    so drop repeats by `id`. `room` is
-   `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms"}`:
+   `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms", "followers_only", "followers_seconds", "following", "followed_ms"}`:
    slow mode and the link rule, the caller's account ID (empty for a guest) to
    match live `timeout`, `ban` and `unban` actions with, whether the caller is a
    moderator, and how long the caller's time-out and slow-mode wait have left,
-   in milliseconds from the reply, as the client's clock may differ.
+   in milliseconds from the reply, as the client's clock may differ. The last
+   four are [followers-only chat](#followers-only-chat): whether it is on, how
+   long a viewer must have followed, whether the caller counts as following, and
+   how many milliseconds ago they followed (0 when that does not matter).
 4. Send with `chat:send` and `{"channel": "chat:test.hang", "text": "hi"}`. Text
    is one line of 1 to 500 characters. The reply is the stored message; show it
    from there, as a busy channel's batch may leave it out. To
@@ -177,6 +181,7 @@ A refused call gets an error that only the caller sees, with a reason to show:
 | 404 | No such message is waiting for review; or the message a reply answers is unknown, deleted or in another channel |
 | 422 | The message contains a blocked term |
 | 423 | Banned from the channel, or timed out |
+| 424 | Followers-only chat: the caller does not follow the channel, or followed too recently; the reason says which, and how long to wait |
 | 429 | Rate limit or slow mode; the reason says how long to wait |
 
 ## Replies
@@ -238,6 +243,7 @@ channel.
 | `chat:unban` | `user_id` | Lifts a ban and a time-out | `unban`, `user_id` |
 | `chat:slow` | `seconds` (0 to 600; 0 is off) | Everyone but moderators waits that long between messages in the channel | `slow`, `slow_seconds` |
 | `chat:links` | `hold` (`true` or `false`) | Holds, or stops holding, messages with links for review | `links`, `hold_links` |
+| `chat:followers` | `on` (`true` or `false`), `seconds` (0 to 7776000; 0 is any follower) | Only followers who followed at least that long ago can send; see [Followers-only chat](#followers-only-chat) | `followers`, `followers_only`, and `followers_seconds` while on |
 | `chat:approve` | `id` | Sends a held message to everyone | `approve`, `id`, `user_id` |
 | `chat:reject` | `id` | Drops a held message; history lists it as deleted | `reject`, `id`, `user_id` |
 
@@ -254,19 +260,39 @@ Limits, in the order a message meets them:
 1. **Per-user rate limit**, across all channels and connections, for every role.
    An attempt it refuses is not counted.
 2. **Ban or time-out** in the channel.
-3. **Blocklist**, for every role. A term matches whole words, ignoring case,
+3. **Followers-only chat**, which the streamer, moderators and admins skip.
+4. **Blocklist**, for every role. A term matches whole words, ignoring case,
    punctuation, full-width and other compatibility letters, and invisible
    characters. Look-alike letters from other alphabets get past it.
-4. **Slow mode**, which moderators skip.
-5. **Review**: the link rule, then the classifier. Moderators skip both. See
+5. **Slow mode**, which moderators skip.
+6. **Review**: the link rule, then the classifier. Moderators skip both. See
    [Held for review](#held-for-review).
 
-Bans, time-outs and slow mode are kept in NATS and survive restarts. The rate
+Bans, time-outs, slow mode and followers-only chat are kept in NATS and survive restarts. The rate
 limit and the last send times for slow mode are kept in the chat service's
 memory, so each instance counts on its own.
 
 A deleted message is erased from the logs, and clients remove it, but whoever
 received it may keep a copy.
+
+### Followers-only chat
+
+`chat:followers` lets only the channel's followers send, and with `seconds`
+only those who followed at least that long ago, up to 90 days. The streamer,
+whose name is the stream's (`alice` for `alice.hang`), moderators and admins
+send anyway; guests cannot. A channel whose stream is not `<name>.hang` has no
+streamer to follow, so the call refuses it.
+
+The chat service asks controld's internal API,
+`GET /internal/follows/<channel>/<user ID>`, when a viewer sends or joins
+([control/README.md](../../control/README.md)). A follow it finds is trusted
+for a minute, so an unfollow counts within a minute; one it does not find is
+asked again each time, so a new follow counts at once. If controld cannot be
+reached, sending is refused with an error, and history reads the caller as
+following, so chat still loads.
+
+When a moderator turns the mode on, viewers already in the channel are not
+told whether they follow; their next send says. Joining again reads it.
 
 ### Held for review
 

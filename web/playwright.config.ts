@@ -127,6 +127,8 @@ export default defineConfig({
         CHAT_USER_BURST: "20",
         // chat.spec.ts checks that a blocked term is refused.
         CHAT_BLOCKLIST: path.resolve(import.meta.dirname, "e2e/blocklist.txt"),
+        // Followers-only chat asks controld who follows.
+        CONTROL_INTERNAL_URL: control.internalUrl,
         WEB_PORT: String(ports.web),
       },
       url: chat.healthUrl,

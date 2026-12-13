@@ -137,6 +137,15 @@ type Room struct {
 	TimeoutMS int64 `json:"timeout_ms"`
 	// SlowWaitMS is how long the caller must wait to send in slow mode.
 	SlowWaitMS int64 `json:"slow_wait_ms"`
+	// FollowersOnly is whether only followers can chat, FollowersSeconds how long
+	// they must have followed (0 is any follower).
+	FollowersOnly    bool `json:"followers_only"`
+	FollowersSeconds int  `json:"followers_seconds"`
+	// Following is false while followers-only chat is on and the caller does not
+	// follow the channel; the streamer, moderators and admins count as following.
+	// FollowedMS is how long ago the caller followed; 0 when they need not.
+	Following  bool  `json:"following"`
+	FollowedMS int64 `json:"followed_ms"`
 }
 
 // Config sets the limits. The zero value has no blocklist and the default rate
@@ -159,6 +168,8 @@ type Config struct {
 	Classifier      Classifier
 	HoldScore       float64
 	ClassifyTimeout time.Duration
+	// Follows, if set, makes followers-only chat available.
+	Follows Follows
 }
 
 // Service sends and moderates messages and reads history.
@@ -182,6 +193,7 @@ type Service struct {
 	slow    pacer
 
 	classifier      Classifier
+	follows         Follows
 	holdScore       float64
 	classifyTimeout time.Duration
 
@@ -298,6 +310,7 @@ func newService(cfg Config) (*Service, error) {
 		perUser:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		classifier:      cfg.Classifier,
+		follows:         cfg.Follows,
 		holdScore:       cfg.HoldScore,
 		classifyTimeout: cfg.ClassifyTimeout,
 		batches:         newBatcher(cfg.BatchRate),
@@ -325,6 +338,9 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 		return Message{}, &refusal{codeTooFast, "you are sending too fast; try again in " + roundUp(wait)}
 	}
 	if err := s.checkRestrictions(ctx, stream, from.id, receivedAt); err != nil {
+		return Message{}, err
+	}
+	if err := s.checkFollowers(ctx, stream, from, receivedAt); err != nil {
 		return Message{}, err
 	}
 	if s.blocklist.matches(text) {
