@@ -79,11 +79,19 @@ test("the watch page shows what the streamer says about the stream", async ({
   // The rules are limited to 500 characters, by the form and by the server; a save that leaves
   // them as they are keeps their version, and an edit counts.
   await expect(form.getByLabel("Chat rules")).toHaveAttribute("maxlength", "500");
-  const tooLong = await page.request.put(`/api/channels/${channel}/info`, {
-    data: { rules: "r".repeat(501) },
+  // From the page, which holds the session on its own host.
+  const tooLong = await page.evaluate(async (path) => {
+    const response = await fetch(path, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rules: "r".repeat(501) }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, `/api/channels/${channel}/info`);
+  expect(tooLong).toEqual({
+    status: 400,
+    body: { error: "rules: at most 500 characters; this has 501" },
   });
-  expect(tooLong.status()).toBe(400);
-  expect(await tooLong.json()).toEqual({ error: "rules: at most 500 characters; this has 501" });
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form.getByText("Saved")).toBeVisible();
   expect(

@@ -13,6 +13,9 @@ interface Props {
 export function ChatRulesCard({ rules, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
+  // Got it closes the dialog like Escape does, so the browser gives the focus back; only then
+  // does the card go.
+  const agreed = useRef(false);
 
   // Opens as a modal, and gives the focus back to what had it.
   useEffect(() => {
@@ -29,11 +32,18 @@ export function ChatRulesCard({ rules, close }: Props) {
       ref={dialog}
       className="chat-card chat-rules"
       aria-labelledby={heading}
-      onClose={() => close(false)}
+      onClose={() => close(agreed.current)}
     >
       <h3 id={heading}>Chat rules</h3>
       <p className="chat-rules-text">{rules.text}</p>
-      <button type="button" className="btn fill chat-rules-agree" onClick={() => close(true)}>
+      <button
+        type="button"
+        className="btn fill chat-rules-agree"
+        onClick={() => {
+          agreed.current = true;
+          dialog.current?.close();
+        }}
+      >
         Got it
       </button>
     </dialog>
