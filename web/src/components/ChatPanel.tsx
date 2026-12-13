@@ -57,7 +57,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   } = useSyncExternalStore(room?.subscribe ?? noUpdates, room?.getState ?? (() => initialChat));
   const emotes = useEmotes(config.channel);
   const moderation = rules.moderator ? room : null;
-  const card = useCard(room?.lookup, viewer, moderation ?? undefined);
+  const card = useCard(room?.lookup, viewer, moderation ?? undefined, emotes);
   const remove = useDelete(moderation);
   const [text, setText] = useDraft(config.channel);
   const { replyTo, setReplyTo, box } = useReply(config.channel);

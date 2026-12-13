@@ -6,6 +6,7 @@ import { type Command, USER_COMMANDS } from "./commands.ts";
 import type { EmojiGroup } from "./emoji.ts";
 import type { Spacing } from "./insert.ts";
 import { searchEmoji, searchEmotes } from "./search.ts";
+import type { HiddenUser } from "./settings.ts";
 
 /** The word the cursor is at the end of, and what it asks for. */
 export interface Trigger {
@@ -48,17 +49,24 @@ export function triggerAt(text: string, caret: number): Trigger | null {
   return null;
 }
 
-/** The names of those who spoke in the log, the latest speaker first, without the viewer. */
+/**
+ * The names of those who spoke in the log, the latest speaker first, without the viewer and the
+ * users the viewer hid, by account or by name.
+ */
 export function recentChatters(
-  lines: readonly { user: string }[],
+  lines: readonly { user: string; userId?: string }[],
   viewer: string | null,
+  hidden: readonly HiddenUser[] = [],
   limit = 200,
 ): string[] {
   const seen = new Set<string>(viewer ? [viewer.toLowerCase()] : []);
+  for (const user of hidden) seen.add(user.name.toLowerCase());
+  const hiddenIds = new Set(hidden.map((user) => user.id));
   const names: string[] = [];
   for (let i = lines.length - 1; i >= 0 && names.length < limit; i--) {
     const key = lines[i].user.toLowerCase();
-    if (seen.has(key)) continue;
+    const id = lines[i].userId;
+    if (seen.has(key) || (id && hiddenIds.has(id))) continue;
     seen.add(key);
     names.push(lines[i].user);
   }

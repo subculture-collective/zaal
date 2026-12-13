@@ -2,7 +2,14 @@
 // channel emote for a bare word, a slash command and the name it takes. The box is a combobox:
 // the focus stays in it and the list is followed with aria-activedescendant. What is suggested is
 // decided in web/chat/complete.ts.
-import { type FocusEvent, type KeyboardEvent, type SyntheticEvent, useMemo, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type SyntheticEvent,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { commandsFor } from "../../chat/commands.ts";
 import {
   completionSpacing,
@@ -14,6 +21,7 @@ import {
 } from "../../chat/complete.ts";
 import type { Spacing } from "../../chat/insert.ts";
 import type { ChatLine } from "../../chat/room.ts";
+import { getSettings, subscribeSettings } from "../../chat/settings.ts";
 import type { Emote } from "../emotes.ts";
 import { ChatEmote } from "./ChatEmote.tsx";
 import { useEmojiGroups } from "./ChatPicker.tsx";
@@ -51,9 +59,10 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, moderator
   const trigger = live?.trigger;
   const groups = useEmojiGroups(trigger?.kind === "emoji");
   const names = trigger?.kind === "name" || trigger?.kind === "user";
+  const { hidden } = useSyncExternalStore(subscribeSettings, getSettings);
   const chatters = useMemo(
-    () => (names ? recentChatters(lines, viewer) : []),
-    [names, lines, viewer],
+    () => (names ? recentChatters(lines, viewer, hidden) : []),
+    [names, lines, viewer, hidden],
   );
   const commands = useMemo(() => commandsFor(moderator), [moderator]);
   const items = useMemo(
