@@ -114,7 +114,7 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	case "chat:replay":
 		data, err = s.replay(r.Context(), req.Data.Channel, req.Data.FromMS, req.Data.ToMS, req.Data.After)
 	case "chat:delete", "chat:timeout", "chat:ban", "chat:unban", "chat:slow",
-		"chat:approve", "chat:reject", "chat:links":
+		"chat:approve", "chat:reject", "chat:links", "chat:clear":
 		data, err = s.moderate(r.Context(), strings.TrimPrefix(req.Method, channelPrefix), from, req.Data.moderation, receivedAt)
 	case "chat:card":
 		// A guest has no account, so their connection stands in.

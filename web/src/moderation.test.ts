@@ -61,6 +61,7 @@ test("an action reads as who did what, and where", () => {
   assert.match(line({ type: "slow" }), /turned slow mode off in/);
   assert.match(line({ type: "links", hold_links: true }), /held messages with links in/);
   assert.match(line({ type: "unban", user_id: "u1" }), /unbanned u1 in/);
+  assert.match(line({ type: "clear" }), /mod cleared chat in chat:a\.hang$/);
 });
 
 const act = (type: Action["type"], extra: Partial<Action> = {}): Action => ({

@@ -117,7 +117,7 @@ function start(log: HTMLElement, size: number, fade: number): void {
     // placeholder; here it goes.
     const lines = room
       .getState()
-      .lines.filter((line) => !line.pending && !line.deleted && !gone.has(line.id));
+      .lines.filter((line) => !line.pending && !line.deleted && !line.notice && !gone.has(line.id));
     const ids = new Set(lines.map((line) => line.id));
     for (const id of rows.keys()) if (!ids.has(id)) retire(id);
     lines.forEach((line, index) => {

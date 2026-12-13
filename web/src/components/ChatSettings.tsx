@@ -1,7 +1,7 @@
 // The chat settings menu: a button for the chat header and the panel it opens, with the text
 // size, timestamps, row looks, name colours, highlight words and the list of hidden users. The
 // settings are stored in web/chat/settings.ts, which every chat on the page reads. Moderators
-// also get the channel's modes, set for everyone through the room.
+// also get the channel's modes, set for everyone through the room, and a way to clear chat.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { slowChoices, slowLabel } from "../../chat/modes.ts";
 import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
@@ -187,7 +187,48 @@ function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
         />
         Hold links for review
       </label>
+      <ClearChat onClear={() => act("clear", {})} />
     </section>
+  );
+}
+
+/** Clears chat for everyone, after the moderator confirms. */
+function ClearChat({ onClear }: { onClear: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const confirm = useRef<HTMLButtonElement>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  // The focus moves to the question and back, as each replaces the other.
+  useEffect(() => {
+    if (asking) confirm.current?.focus();
+    else if (asked.current) start.current?.focus();
+    asked.current = asking;
+  }, [asking]);
+  if (!asking) {
+    return (
+      <button ref={start} type="button" className="btn chat-clear" onClick={() => setAsking(true)}>
+        Clear chat
+      </button>
+    );
+  }
+  return (
+    <fieldset className="chat-clear-confirm">
+      <legend>Clear chat for everyone? The overlay empties too.</legend>
+      <button
+        ref={confirm}
+        type="button"
+        className="btn fill chat-clear"
+        onClick={() => {
+          onClear();
+          setAsking(false);
+        }}
+      >
+        Clear
+      </button>
+      <button type="button" className="btn" onClick={() => setAsking(false)}>
+        Cancel
+      </button>
+    </fieldset>
   );
 }
 

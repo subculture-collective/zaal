@@ -41,6 +41,8 @@ export interface ChatLine extends Identity {
    * deleted; for everyone else it is empty.
    */
   deleted?: boolean;
+  /** Not a message but the chat's own word, such as that chat was cleared; it has no sender. */
+  notice?: boolean;
 }
 
 /** The room's rules as this viewer meets them. Deadlines are in local `Date.now()` time. */
@@ -118,6 +120,8 @@ interface ModeratorEvent {
   at_ms?: number;
   slow_seconds?: number;
   hold_links?: boolean;
+  /** Who cleared chat, shown to moderators only. */
+  by?: string;
 }
 
 /**
@@ -157,6 +161,8 @@ export class ChatRoom {
   // When each timed-out or banned user's earlier messages were cleared, in the service's time:
   // their messages from before then go, even ones still on their way.
   readonly #cleared = new Map<string, number>();
+  // When a moderator last cleared chat, in the service's time; messages from before then go.
+  #clearedAt = 0;
   // The sender's own messages that wait for a moderator, shown at once and marked.
   readonly #pending = new Set<string>();
   #ordinal = 0;
@@ -226,6 +232,8 @@ export class ChatRoom {
     sub.on("subscribed", async () => {
       try {
         const { data } = await client.rpc("chat:history", { channel });
+        // A clear this viewer missed while away.
+        if (data.cleared_ms) this.#clearAll(data.cleared_ms as number);
         for (const id of data.deleted as string[]) this.#remove(id);
         for (const message of data.messages as Message[]) this.#receive(message);
         // The sender's own held messages; any approved meanwhile came in above.
@@ -284,7 +292,7 @@ export class ChatRoom {
    * says why and the promise rejects.
    */
   async moderate(
-    method: "delete" | "timeout" | "ban" | "unban" | "slow" | "links",
+    method: "delete" | "timeout" | "ban" | "unban" | "slow" | "links" | "clear",
     args: { id?: string; user_id?: string; seconds?: number; hold?: boolean },
   ): Promise<void> {
     const client = this.#client;
@@ -355,6 +363,7 @@ export class ChatRoom {
     if ((event.type === "timeout" || event.type === "ban") && event.user_id && event.at_ms) {
       this.#clear(event.user_id, event.at_ms);
     }
+    if (event.type === "clear" && event.at_ms) this.#clearAll(event.at_ms, event.by ?? "");
     const room = { ...this.#state.room };
     if (event.type === "slow") {
       room.slowSeconds = event.slow_seconds ?? 0;
@@ -433,8 +442,37 @@ export class ChatRoom {
     if (changed) this.#set({ lines: unquote(lines, this.#deleted) });
   }
 
+  /**
+   * Removes every message received up to `atMs`, in the service's time, when a moderator clears
+   * chat, and says so in their place. `by` names the moderator, for moderators; it is undefined
+   * when history reports a clear this viewer missed, which is said only if lines went.
+   */
+  #clearAll(atMs: number, by?: string): void {
+    if (atMs <= this.#clearedAt) return;
+    this.#clearedAt = atMs;
+    const lines = this.#state.lines.filter((line) => line.receivedAtMs > atMs);
+    if (by === undefined && lines.length === this.#state.lines.length) return;
+    const who = by && this.#state.room.moderator ? by : "a moderator";
+    const notice: ChatLine = {
+      id: `clear-${atMs}`,
+      userId: "",
+      user: "",
+      text: `Chat was cleared by ${who}`,
+      color: "",
+      badges: [],
+      receivedAtMs: atMs,
+      ordinal: this.#ordinal++,
+      pending: false,
+      notice: true,
+    };
+    this.#set({ lines: [notice, ...lines] });
+  }
+
   #isCleared(message: Message): boolean {
-    return message.received_at_ms <= (this.#cleared.get(message.user_id) ?? 0);
+    return (
+      message.received_at_ms <= this.#clearedAt ||
+      message.received_at_ms <= (this.#cleared.get(message.user_id) ?? 0)
+    );
   }
 
   /** A deleted line as this viewer sees it: moderators keep its text, to see what was deleted. */

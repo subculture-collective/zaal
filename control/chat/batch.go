@@ -86,6 +86,16 @@ func (b *batcher) removeUser(stream, userID string, atMS int64) {
 	}
 }
 
+// removeUntil takes every message received up to atMS (Unix milliseconds) out
+// of the next batch.
+func (b *batcher) removeUntil(stream string, atMS int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if q, ok := b.channels[stream]; ok {
+		q.waiting = slices.DeleteFunc(q.waiting, func(m Message) bool { return m.ReceivedAtMS <= atMS })
+	}
+}
+
 // flush hands each channel's batch to publish.
 func (b *batcher) flush(now time.Time, publish func(stream string, batch Batch)) {
 	b.mu.Lock()

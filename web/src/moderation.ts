@@ -18,7 +18,7 @@ export interface Held extends Message {
 }
 
 export interface Action {
-  type: "delete" | "timeout" | "ban" | "unban" | "slow" | "approve" | "reject" | "links";
+  type: "delete" | "timeout" | "ban" | "unban" | "slow" | "approve" | "reject" | "links" | "clear";
   channel: string;
   id?: string;
   user_id?: string;
@@ -57,6 +57,7 @@ export function describeAction(action: Action): string {
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
     links: action.hold_links ? "held messages with links" : "stopped holding messages with links",
+    clear: "cleared chat",
   }[action.type];
   return `${time(action.at_ms)} ${action.moderator} ${what} in ${action.channel}`;
 }

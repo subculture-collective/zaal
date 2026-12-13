@@ -23,8 +23,8 @@ const (
 // Event is a moderator action. It is published on the channel it applies to at
 // once, and its Type tells it apart from a batch of messages.
 type Event struct {
-	// Type is "delete", "timeout", "ban", "unban", "slow", "approve", "reject"
-	// or "links".
+	// Type is "delete", "timeout", "ban", "unban", "slow", "approve", "reject",
+	// "links" or "clear".
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
 	// ID is the deleted, approved or rejected message.
@@ -38,6 +38,9 @@ type Event struct {
 	SlowSeconds *int `json:"slow_seconds,omitempty"`
 	// HoldLinks is whether the channel now holds messages with links for review.
 	HoldLinks *bool `json:"hold_links,omitempty"`
+	// By is the display name of the moderator who cleared chat. Clients show it
+	// to moderators only.
+	By string `json:"by,omitempty"`
 	// AtMS is when the chat service received the action, in Unix milliseconds.
 	AtMS int64 `json:"at_ms"`
 }
@@ -82,6 +85,9 @@ func (s *Service) moderate(ctx context.Context, action string, by caller, args m
 		err = s.setLinkRule(ctx, stream, args.Hold, &done.Event)
 	case "approve", "reject":
 		err = s.decide(ctx, stream, args, &done)
+	case "clear":
+		done.By = by.name
+		err = s.clearChat(ctx, stream, &done.Event)
 	default:
 		err = s.restrict(ctx, stream, by, args, at, &done)
 	}
@@ -269,6 +275,19 @@ func (s *Service) clearUser(ctx context.Context, stream string, event *Event) er
 	return nil
 }
 
+// clearChat takes every message received up to the action off screens. It
+// records when, so that history leaves those messages out, and takes them out
+// of the next batch; clients remove the ones they show when the action
+// arrives. The logs keep them, so moderators can still read them in each
+// user's history.
+func (s *Service) clearChat(ctx context.Context, stream string, event *Event) error {
+	if _, err := s.state.Put(ctx, clearedKey(stream), strconv.AppendInt(nil, event.AtMS, 10)); err != nil {
+		return fmt.Errorf("clear chat: %w", err)
+	}
+	s.batches.removeUntil(stream, event.AtMS)
+	return s.publish(stream, event)
+}
+
 // setSlowMode makes everyone but moderators wait between messages in a channel.
 func (s *Service) setSlowMode(ctx context.Context, stream string, seconds int, event *Event) error {
 	if seconds < 0 || seconds > int(MaxSlowMode/time.Second) {
@@ -377,6 +396,7 @@ func (s *Service) get(ctx context.Context, key string) (int64, bool, error) {
 func banKey(stream, userID string) string     { return "ban." + userID + "." + stream }
 func timeoutKey(stream, userID string) string { return "timeout." + userID + "." + stream }
 func slowKey(stream string) string            { return "slow." + stream }
+func clearedKey(stream string) string         { return "cleared." + stream }
 
 // pacer remembers when each user last sent in a channel in slow mode. It is
 // kept in memory, so each chat service instance counts on its own.

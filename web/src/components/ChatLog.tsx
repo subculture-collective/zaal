@@ -133,9 +133,15 @@ export function ChatLog({ id, lines: all, ...row }: Props) {
         }}
         {...preview.handlers}
       >
-        {lines.slice(start, end).map((line) => (
-          <ChatRow key={line.id} line={line} onQuote={find} words={settings.words} {...row} />
-        ))}
+        {lines.slice(start, end).map((line) =>
+          line.notice ? (
+            <li key={line.id} data-id={line.id} className="chat-notice">
+              {line.text}
+            </li>
+          ) : (
+            <ChatRow key={line.id} line={line} onQuote={find} words={settings.words} {...row} />
+          ),
+        )}
       </ul>
       {preview.card}
       {paused && (

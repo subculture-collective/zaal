@@ -102,7 +102,12 @@ Moderators and admins (`room.moderator`) also get a Channel modes section at the
 [console](../../deploy/chat/README.md#moderator-console) set) and Hold links for review. Each shows
 the channel's value and changes it for everyone at once, through the same
 [`chat:slow` and `chat:links`](../../deploy/chat/README.md#moderation) calls as the console, so the
-change is in the audit log. A refusal shows in the chat's status line. Show channel modes, at the
+change is in the audit log. A refusal shows in the chat's status line. Clear chat, below them,
+asks first, then empties every viewer's log and the [overlay](overlay.ts) through
+[`chat:clear`](../../deploy/chat/README.md#moderation); in its place moderators see "Chat was
+cleared by" the moderator's name, and viewers "Chat was cleared by a moderator". A viewer who was
+away when it happened sees the same line when they come back, if they still showed messages from
+before it. Show channel modes, at the
 bottom, takes the section away for a moderator who wants the viewers' menu; it is saved with the
 other settings. The chat service gives a streamer no rights in their own channel, so a streamer
 sees the section only with a moderator or admin role.
