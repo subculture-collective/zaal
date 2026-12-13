@@ -96,7 +96,8 @@ against `ws://<gateway>/connection/websocket`.
    50 that a [time-out or ban](#moderation) removed, the caller's own
    messages that [wait for review](#held-for-review), and the room's rules as
    the caller meets them. Call it again after a reconnect, and remove the
-   deleted ones from the screen. A message can arrive both live and in history,
+   deleted ones from the screen. When it is full and starts after the newest
+   message the client had, the client missed some; the web chat marks the place. A message can arrive both live and in history,
    so drop repeats by `id`. `room` is
    `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms"}`:
    slow mode and the link rule, the caller's account ID (empty for a guest) to

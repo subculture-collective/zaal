@@ -29,6 +29,7 @@ import { ChatLog } from "./ChatLog.tsx";
 import { useDelete } from "./ChatModerate.tsx";
 import { ChatPicker } from "./ChatPicker.tsx";
 import { ReplyingTo, useReply } from "./ChatReply.tsx";
+import { useReport } from "./ChatReport.tsx";
 import { ChatRulesCard } from "./ChatRules.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
 
@@ -59,7 +60,8 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   const emotes = useEmotes(config.channel);
   const chatRules = useChatRules(config.channel);
   const moderation = rules.moderator ? room : null;
-  const card = useCard(room?.lookup, viewer, moderation ?? undefined, emotes);
+  const report = useReport(config.channel, viewer);
+  const card = useCard(room?.lookup, viewer, moderation ?? undefined, emotes, report.open);
   const remove = useDelete(moderation);
   const [text, setText] = useDraft(config.channel);
   const { replyTo, setReplyTo, box } = useReply(config.channel);
@@ -120,11 +122,13 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         onReply={canSend && !rules.banned ? setReplyTo : undefined}
         onUser={card.open}
         onDelete={remove}
+        onReport={report.open}
       />
       {card.dialog}
       {chatRules.open && chatRules.rules && (
         <ChatRulesCard rules={chatRules.rules} close={chatRules.close} />
       )}
+      {report.dialog}
       <p id={id("dropped")} className="chat-dropped" hidden={dropped === 0}>
         {dropped} messages not shown while chat was busy
       </p>

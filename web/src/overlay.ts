@@ -3,7 +3,7 @@
 // It is plain DOM, not React, to stay under the script budget (scripts/check-budget.mjs). Text
 // is only ever put in as text, never as HTML.
 import { emojiByShortcode, hasShortcode, subscribeEmoji } from "../chat/emoji.ts";
-import { loadEmotes } from "../chat/emotes.ts";
+import { watchEmotes } from "../chat/emotes.ts";
 import { BADGES } from "../chat/identity.ts";
 import { overlayOptions } from "../chat/overlay.ts";
 import { type ChatLine, ChatRoom } from "../chat/room.ts";
@@ -117,7 +117,7 @@ function start(log: HTMLElement, size: number, fade: number): void {
     // placeholder; here it goes.
     const lines = room
       .getState()
-      .lines.filter((line) => !line.pending && !line.deleted && !gone.has(line.id));
+      .lines.filter((line) => !line.pending && !line.deleted && !line.gap && !gone.has(line.id));
     const ids = new Set(lines.map((line) => line.id));
     for (const id of rows.keys()) if (!ids.has(id)) retire(id);
     lines.forEach((line, index) => {
@@ -133,13 +133,10 @@ function start(log: HTMLElement, size: number, fade: number): void {
   });
   addEventListener("resize", fit);
   room.subscribe(render);
-  loadEmotes(config.channel).then(
-    (loaded) => {
-      emotes = loaded;
-      fillAll();
-    },
-    // The control plane is down: the codes stay text.
-    () => {},
-  );
+  // Read again every minute, so that an emote added or removed mid-stream shows in OBS.
+  watchEmotes(config.channel, (loaded) => {
+    emotes = loaded;
+    fillAll();
+  });
   void room.start();
 }
