@@ -453,7 +453,7 @@ test("followers-only chat lets followers in, and Follow in the chat lets a viewe
 
   // Asking for 10 minutes stops him again, counting down, and still after a reload.
   await send(mod, "/followers 10m");
-  await expect(mod.locator(".chat-note")).toHaveText(
+  await expect(mod.locator(".chat-command-note")).toHaveText(
     "Followers-only chat is on: only those who have followed for 10 minutes can chat.",
   );
   await expect(followers).toHaveValue("600");
