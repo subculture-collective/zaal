@@ -5,31 +5,45 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/nats-io/nats.go/jetstream"
 )
 
 const (
 	// CardSize is how many of a user's messages a card lists.
 	CardSize = 20
-	// cardScan is how many of the replay log's latest messages, of all
-	// channels, a card looks through, so one call costs about the same on any
-	// channel.
-	cardScan = 2000
+	// cardKept is how many of a user's messages in a channel the card log
+	// keeps, so that deletions leave a card full.
+	cardKept = 2 * CardSize
+	// cardBytes bounds the disk the card log uses.
+	cardBytes = 64 << 20
 	// maxCardName bounds a name a card is asked for, in bytes.
 	maxCardName = 100
 )
+
+// Account names, as the account service allows them. A name of any other shape
+// has no card log.
+var cardNamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+
+// cardSubjectFor is where a user's messages in a channel are kept for cards:
+// by name, so that a mention finds them, and by account, so that a name that
+// changed hands keeps its holders apart. It reports false for a name or account
+// that cannot be part of a subject.
+func cardSubjectFor(stream, name, userID string) (string, bool) {
+	if !cardNamePattern.MatchString(name) || !userIDPattern.MatchString(userID) {
+		return "", false
+	}
+	return cardSubject + stream + "." + strings.ToLower(name) + "." + userID, true
+}
 
 // Card is what a client shows when someone opens a user from a name in chat.
 type Card struct {
 	// UserID is the account, or empty if no recent message names it.
 	UserID string `json:"user_id"`
-	// Messages are the user's latest in the channel, newest first, from the
-	// last cardScan messages the service logged. Deleted and held messages are
-	// not in the replay log.
+	// Messages are the user's latest in the channel from the past day, newest
+	// first, without deleted or held ones.
 	Messages []Message `json:"messages"`
 }
 
@@ -47,30 +61,24 @@ func (s *Service) card(ctx context.Context, channel, key, userID, name string, a
 	if ok, wait := s.lookups.Allow(key, at); !ok {
 		return Card{}, &refusal{codeTooFast, "you are opening cards too fast; try again in " + roundUp(wait)}
 	}
-	info, err := s.replays.Info(ctx)
-	if err != nil {
-		return Card{}, fmt.Errorf("read replay log: %w", err)
+	card := Card{Messages: []Message{}}
+	// Each name the account used, or each account that used the name; each
+	// subject holds at most cardKept, so a call costs the same on any channel.
+	filter := cardSubject + stream + ".*." + userID
+	if userID == "" {
+		if !cardNamePattern.MatchString(name) {
+			return card, nil
+		}
+		filter = cardSubject + stream + "." + strings.ToLower(name) + ".*"
 	}
-	start := max(info.State.FirstSeq, 1)
-	if last := info.State.LastSeq; last >= start+cardScan {
-		start = last - cardScan + 1
-	}
-	logged, err := consume(ctx, s.replays, jetstream.ConsumerConfig{
-		FilterSubject: replaySubject + stream + ".*",
-		DeliverPolicy: jetstream.DeliverByStartSequencePolicy,
-		OptStartSeq:   start,
-	}, cardScan)
+	logged, err := read(ctx, s.cards, filter)
 	if err != nil {
 		return Card{}, err
 	}
-	card := Card{Messages: []Message{}}
 	for _, raw := range logged {
 		var msg Message
 		if err := json.Unmarshal(raw.Data(), &msg); err != nil {
-			return Card{}, fmt.Errorf("decode replay of %s: %w", channel, err)
-		}
-		if userID != "" && msg.UserID != userID || userID == "" && !strings.EqualFold(msg.User, name) {
-			continue
+			return Card{}, fmt.Errorf("decode card log of %s: %w", channel, err)
 		}
 		msg.complete()
 		card.Messages = append(card.Messages, msg)

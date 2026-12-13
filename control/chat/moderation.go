@@ -138,8 +138,14 @@ func (s *Service) delete(ctx context.Context, stream string, args moderation, do
 			copies = nil // Another channel's message, or none.
 		}
 	}
+	var carded []uint64
 	if msg != nil {
 		done.UserID, done.User = msg.UserID, msg.User
+		if subject, ok := cardSubjectFor(stream, msg.User, msg.UserID); ok {
+			if carded, _, err = find(ctx, s.cards, subject, args.ID); err != nil {
+				return err
+			}
+		}
 	}
 	data, err := json.Marshal(done.Event)
 	if err != nil {
@@ -154,7 +160,8 @@ func (s *Service) delete(ctx context.Context, stream string, args moderation, do
 	if err := s.publish(stream, &done.Event); err != nil {
 		return err
 	}
-	return errors.Join(erase(ctx, s.history, logged), erase(ctx, s.users, copies), s.eraseReplay(ctx, stream, args.ID))
+	return errors.Join(erase(ctx, s.history, logged), erase(ctx, s.users, copies), erase(ctx, s.cards, carded),
+		s.eraseReplay(ctx, stream, args.ID))
 }
 
 // eraseReplay removes a message from the replay log.

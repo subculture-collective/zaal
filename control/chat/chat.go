@@ -63,6 +63,7 @@ const (
 	deletionsStream = "CHAT_DELETIONS"
 	userLogStream   = "CHAT_USERS"
 	replayStream    = "CHAT_REPLAY"
+	cardStream      = "CHAT_CARDS"
 	auditStream     = "CHAT_AUDIT"
 	stateBucket     = "CHAT_MODERATION"
 	pendingBucket   = "CHAT_PENDING"
@@ -78,6 +79,9 @@ const (
 	// deletion finds it without reading the channel.
 	replaySubject = "chatreplay."
 	auditSubject  = "chataudit."
+	// chatcard.<stream>.<name in lower case>.<user id>: a user's latest
+	// messages in one channel, for cards. See cardSubjectFor.
+	cardSubject = "chatcard."
 )
 
 // Stream names are dot-separated words, so each one is a literal NATS subject.
@@ -170,6 +174,8 @@ type Service struct {
 	users, audit jetstream.Stream
 	// replay holds every channel's messages for ReplayAge.
 	replays jetstream.Stream
+	// cards holds each user's latest cardKept messages in each channel.
+	cards jetstream.Stream
 	// state holds bans, time-outs, slow mode and link rules.
 	state jetstream.KeyValue
 	// pending holds the messages waiting for review.
@@ -240,6 +246,16 @@ func New(ctx context.Context, nc *nats.Conn, cfg Config) (*Service, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create stream %s: %w", replayStream, err)
+	}
+	s.cards, err = s.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name:              cardStream,
+		Subjects:          []string{cardSubject + ">"},
+		MaxMsgsPerSubject: cardKept,
+		MaxAge:            historyAge,
+		MaxBytes:          cardBytes,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create stream %s: %w", cardStream, err)
 	}
 	s.audit, err = s.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:     auditStream,
@@ -387,10 +403,15 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 	if _, err := s.js.Publish(ctx, replaySubject+stream+"."+msg.ID, data); err != nil {
 		log.Printf("log message in %s for replay: %v", msg.Channel, err)
 	}
-	// History does not need the user's copy, so the message goes out without it.
+	// History does not need the user's copies, so the message goes out without them.
 	if userIDPattern.MatchString(msg.UserID) {
 		if _, err := s.js.Publish(ctx, userSubject+msg.UserID, data); err != nil {
 			log.Printf("log message of user %s: %v", msg.UserID, err)
+		}
+	}
+	if subject, ok := cardSubjectFor(stream, msg.User, msg.UserID); ok {
+		if _, err := s.js.Publish(ctx, subject, data); err != nil {
+			log.Printf("log message of user %s for cards: %v", msg.UserID, err)
 		}
 	}
 	s.batches.add(stream, msg, time.Now())
