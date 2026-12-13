@@ -344,3 +344,74 @@ test("moderators set slow mode and link holding from the chat settings menu", as
 
   for (const page of [bob, mod, boss]) await page.context().close();
 });
+
+test("moderators act with slash commands, and viewers get /help", async ({ browser }) => {
+  const run = unique();
+  const broadcast = `slash-${run}.hang`;
+  const channel = `chat:${broadcast}`;
+  const [bobName, modName, bossName] = ["bob", "mod", "boss"].map((who) => `${who}_${run}`);
+  const bob = await account(browser, bobName);
+  const mod = await account(browser, modName, "moderator");
+  await join(bob, broadcast, bobName);
+  await join(mod, broadcast, modName);
+  await send(bob, "hello");
+  await expect(mod.locator("#log li")).toHaveText([/: hello$/]);
+  const note = (page: Page) => page.locator(".chat-command-note");
+  const box = (page: Page) => page.getByLabel("Message", { exact: true });
+
+  // A viewer's moderator command, or an unknown one, sends nothing and stays in the box.
+  await send(bob, "/slow 30");
+  await expect(note(bob)).toHaveText("Only moderators can use /slow.");
+  await expect(box(bob)).toHaveValue("/slow 30");
+  await send(bob, "/shrug");
+  await expect(note(bob)).toHaveText("/shrug is not a command. Type /help for the list.");
+  await send(bob, "/help");
+  await expect(note(bob).getByRole("listitem")).toHaveText([/^\/help List the commands/]);
+  await expect(bob.locator("#log li")).toHaveText([/: hello$/]);
+  await send(mod, "/help");
+  await expect(note(mod).getByRole("listitem")).toHaveCount(6);
+
+  // Tab completes the command and then the name.
+  await box(mod).pressSequentially("/ti");
+  await box(mod).press("Tab");
+  await expect(box(mod)).toHaveValue("/timeout ");
+  await box(mod).pressSequentially("bo");
+  await box(mod).press("Tab");
+  await expect(box(mod)).toHaveValue(`/timeout ${bobName} `);
+  await box(mod).press("Enter");
+  await expect(note(mod)).toHaveText(`Timed out ${bobName} for 10m.`);
+  await expect(bob.locator("#blocked")).toHaveText(/^You are timed out for another/);
+  await send(mod, `/unban ${bobName}`);
+  await expect(note(mod)).toHaveText(`Unbanned ${bobName}.`);
+  await expect(bob.locator("#blocked")).toHaveCount(0);
+
+  const rules = bob.locator(".chat-rule");
+  await send(mod, "/slow 30");
+  await expect(rules).toHaveText(["Slow mode: one message every 30s."]);
+  await send(mod, "/slow off");
+  await send(mod, "/links on");
+  await expect(rules).toHaveText(["Messages with links wait for a moderator."]);
+  await send(mod, "/links off");
+  await expect(rules).toHaveCount(0);
+
+  // A name nobody here has used is not acted on.
+  await send(mod, `/ban nobody_${run}`);
+  await expect(note(mod)).toHaveText(
+    `Not done: no one called nobody_${run} has chatted here lately`,
+  );
+  await expect(box(mod)).toHaveValue(`/ban nobody_${run}`);
+
+  const boss = await account(browser, bossName, "admin");
+  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
+  await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
+    new RegExp(`${modName} stopped holding messages with links in`),
+    new RegExp(`${modName} held messages with links in`),
+    new RegExp(`${modName} turned slow mode off in`),
+    new RegExp(`${modName} set slow mode to 30 s in`),
+    new RegExp(`${modName} unbanned ${bobName} in`),
+    new RegExp(`${modName} timed out ${bobName} until`),
+  ]);
+
+  for (const page of [bob, mod, boss]) await page.context().close();
+});

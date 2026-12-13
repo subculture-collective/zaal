@@ -8,7 +8,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { countChars, MAX_CHARS, roomRules, sendBlock } from "../../chat/composer.ts";
+import { type Command, type Parsed, parseCommand } from "../../chat/commands.ts";
+import { countChars, formatWait, MAX_CHARS, roomRules, sendBlock } from "../../chat/composer.ts";
 import {
   loadDraft,
   loadSent,
@@ -18,7 +19,7 @@ import {
   step,
 } from "../../chat/drafts.ts";
 import { insertAt, type Spacing } from "../../chat/insert.ts";
-import { ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
+import { type ChatLine, ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import type { ChatConfig } from "../config.ts";
 import type { Held } from "../moderation.ts";
 import "../styles/chat.css";
@@ -69,6 +70,8 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   const chars = countChars(text);
   const tooLong = chars > MAX_CHARS;
   const caret = useRef<number | null>(null);
+  // What the last slash command said, under the box until the next send.
+  const [note, setNote] = useState<Note | null>(null);
   // Where the cursor goes once the box shows the text put into it.
   useLayoutEffect(() => {
     if (caret.current !== null) box.current?.setSelectionRange(caret.current, caret.current);
@@ -88,6 +91,9 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   async function send(event: FormEvent) {
     event.preventDefault();
     if (block || tooLong) return;
+    setNote(null);
+    const command = parseCommand(text, rules.moderator);
+    if (command) return run(command);
     const sent = text;
     const parent = replyTo;
     setText("");
@@ -103,7 +109,44 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
     }
   }
 
-  const completion = useCompletion({ idPrefix, text, lines, viewer, emotes, put });
+  /** Carries out a slash command; on failure the text stays in the box and the note says why. */
+  async function run(command: Parsed) {
+    if (command.kind === "error") return setNote({ text: command.text, error: true });
+    const sent = text;
+    setText("");
+    recall.current = null;
+    rememberSent(session(), sent);
+    if (command.kind === "help")
+      return setNote({ text: "Commands you can use:", help: command.commands });
+    try {
+      if (!room) throw new Error("not connected");
+      if (command.kind === "slow") {
+        await room.moderate("slow", { seconds: command.seconds });
+      } else if (command.kind === "links") {
+        await room.moderate("links", { hold: command.hold });
+      } else {
+        const { method, name, seconds } = command;
+        await room.moderate(method, { user_id: await userIdOf(name, lines, room), seconds });
+      }
+      setNote({ text: done(command) });
+    } catch (error) {
+      setText((current) => current || sent);
+      setNote({
+        text: `Not done: ${(error as { message?: string }).message ?? error}`,
+        error: true,
+      });
+    }
+  }
+
+  const completion = useCompletion({
+    idPrefix,
+    text,
+    lines,
+    viewer,
+    emotes,
+    moderator: rules.moderator,
+    put,
+  });
   const id = (name: string) => `${idPrefix}${name}`;
   return (
     <section className="chat-panel" aria-label="Chat">
@@ -164,7 +207,10 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
           }}
           onKeyDown={(event) => {
             if (completion.key(event)) return;
-            if (event.key === "Escape") setReplyTo(null);
+            if (event.key === "Escape") {
+              setReplyTo(null);
+              setNote(null);
+            }
             if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
             const key = event.key === "ArrowUp" ? "up" : "down";
             const place = step(loadSent(session()), recall.current, text, key);
@@ -200,11 +246,73 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       >
         {chars}/{MAX_CHARS}
       </p>
+      {note && <CommandNote id={id("note")} note={note} />}
     </section>
   );
 }
 
 const noUpdates = () => () => {};
+
+/** What a slash command said: that it was done, why not, or the list of commands. */
+interface Note {
+  text: string;
+  error?: boolean;
+  help?: readonly Command[];
+}
+
+function CommandNote({ id, note }: { id: string; note: Note }) {
+  return (
+    <div
+      id={id}
+      className={note.error ? "chat-command-note chat-error" : "chat-command-note"}
+      aria-live="polite"
+    >
+      <p>{note.text}</p>
+      {note.help && (
+        <ul aria-label="Commands">
+          {note.help.map((command) => (
+            <li key={command.name}>
+              <code>
+                /{command.name}
+                {command.args && ` ${command.args}`}
+              </code>{" "}
+              {command.help}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The account of the user called `name`, in any letter case: from the log, or else from their
+ * latest messages in the channel. A name not seen there cannot be acted on.
+ */
+async function userIdOf(name: string, lines: readonly ChatLine[], room: ChatRoom): Promise<string> {
+  const key = name.toLowerCase();
+  const line = lines.findLast((other) => other.user.toLowerCase() === key);
+  if (line) return line.userId;
+  const card = await room.lookup({ name });
+  if (card.user_id) return card.user_id;
+  throw new Error(`no one called ${name} has chatted here lately`);
+}
+
+/** What a command did, said when the service accepts it. */
+function done(command: Exclude<Parsed, { kind: "error" | "help" }>): string {
+  if (command.kind === "slow") {
+    return command.seconds
+      ? `Slow mode is on: one message every ${formatWait(command.seconds * 1000)}.`
+      : "Slow mode is off.";
+  }
+  if (command.kind === "links") {
+    return command.hold ? "Messages with links now wait for review." : "Links are no longer held.";
+  }
+  if (command.method === "timeout") {
+    return `Timed out ${command.name} for ${formatWait((command.seconds ?? 0) * 1000)}.`;
+  }
+  return command.method === "ban" ? `Banned ${command.name}.` : `Unbanned ${command.name}.`;
+}
 
 /** Moderators' list of messages waiting for review, folded behind its count. */
 function HeldQueue({
