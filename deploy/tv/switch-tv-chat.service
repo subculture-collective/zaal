@@ -8,6 +8,8 @@ DynamicUser=yes
 Environment=CHAT_ADDR=127.0.0.1:4706
 Environment=CHAT_METRICS_ADDR=127.0.0.1:9106
 Environment=NATS_URL=nats://127.0.0.1:4704
+# Followers-only chat asks controld who follows.
+Environment=CONTROL_INTERNAL_URL=http://127.0.0.1:4702
 ExecStart=/usr/local/lib/switch-tv/bin/chatd
 Restart=always
 RestartSec=2

@@ -291,6 +291,9 @@
   color: var(--ink);
   font-weight: 600;
 }
+.chat-follow {
+  display: flex;
+}
 .chat-error {
   margin: 0;
   font-size: 14px;

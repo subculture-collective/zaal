@@ -176,8 +176,8 @@ All bodies are JSON. Errors are `{"error": "…"}`.
   role loses the key at once.
 - Keys are not logged; making one is logged with the user ID.
 
-The ingest gateway checks keys, and the Stage mixer gets its join tokens, through
-the internal API, which `controld` serves on `INTERNAL_ADDR`. It has no
+The ingest gateway checks keys, the Stage mixer gets its join tokens, and the
+chat service asks who follows a channel, through the internal API, which `controld` serves on `INTERNAL_ADDR`. It has no
 authentication of its own: bind it where only those services can reach it, and
 never route it through the public proxy.
 
@@ -185,6 +185,7 @@ never route it through the public proxy.
 |---|---|---|
 | `POST /internal/ingest/authorize` | `key` | 200 `user_id`, `name`, `broadcast`; 403 for a missing, unknown or replaced key, or a user who is no longer a streamer or admin |
 | `POST /internal/stage/compositor` | `room` | 200 `room`, `url`, `token`, `identity`, `expires_at`: a `compositor` token for that room; 400 for a room name that is not a lower-case display name; 503 without LiveKit |
+| `GET /internal/follows/{channel}/{user ID}` | | 200 `followed_at`, when the user followed the channel, whose streamer's name is `{channel}` in any letter case; 404 if they do not follow it; 400 for a user ID that is not a UUID |
 | `GET /healthz` | | 200 |
 
 ## Directory and viewer counts
@@ -830,7 +831,7 @@ Twitter tags, `<title>` and `<meta name="description">`.
 | `DATABASE_URL` | Postgres connection URL; migrations run at start | required |
 | `PUBLIC_URL` | The web app's origin, for email links and passkeys | `http://localhost:5180` |
 | `CONTROL_ADDR` | Listen address | `127.0.0.1:4484` |
-| `INTERNAL_ADDR` | Listen address of the internal API, for the ingest gateway and the Stage mixer | `127.0.0.1:4485` |
+| `INTERNAL_ADDR` | Listen address of the internal API, for the ingest gateway, the Stage mixer and the chat service | `127.0.0.1:4485` |
 | `DIRECTORY_RELAY_URL` | The relay's HTTP listener, which the directory reads live broadcasts from | `http://127.0.0.1:4480` |
 | `VIEWER_HEARTBEAT` | How often players report that they are watching; a Go duration of 1s or more | `30s` |
 | `SESSION_TTL` | Session lifetime, a Go duration | `336h` |

@@ -9,7 +9,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type Command, type Parsed, parseCommand } from "../../chat/commands.ts";
-import { countChars, formatWait, MAX_CHARS, roomRules, sendBlock } from "../../chat/composer.ts";
+import {
+  countChars,
+  followersOpenAt,
+  formatWait,
+  MAX_CHARS,
+  roomRules,
+  sendBlock,
+} from "../../chat/composer.ts";
 import {
   loadDraft,
   loadSent,
@@ -19,8 +26,10 @@ import {
   step,
 } from "../../chat/drafts.ts";
 import { insertAt, type Spacing } from "../../chat/insert.ts";
+import { followerLabel } from "../../chat/modes.ts";
 import { type ChatLine, ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import type { ChatConfig } from "../config.ts";
+import { isFollowing } from "../follows.ts";
 import type { Held } from "../moderation.ts";
 import "../styles/chat.css";
 import { useCard } from "./ChatCard.tsx";
@@ -31,6 +40,8 @@ import { ChatPicker } from "./ChatPicker.tsx";
 import { ReplyingTo, useReply } from "./ChatReply.tsx";
 import { useReport } from "./ChatReport.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
+import { FollowButton } from "./FollowButton.tsx";
+import { useFollows } from "./useFollows.ts";
 
 interface Props {
   config: ChatConfig;
@@ -124,6 +135,8 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         await room.moderate("slow", { seconds: command.seconds });
       } else if (command.kind === "links") {
         await room.moderate("links", { hold: command.hold });
+      } else if (command.kind === "followers") {
+        await room.moderate("followers", { on: command.on, seconds: command.seconds });
       } else {
         const { method, name, seconds } = command;
         await room.moderate(method, { user_id: await userIdOf(name, lines, room), seconds });
@@ -184,6 +197,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
           {block.text}
         </p>
       )}
+      {block?.follow && room && <FollowToChat room={room} channel={config.channel} />}
       {sendError && (
         <p id={id("error")} className="chat-error" role="alert">
           {sendError.text}
@@ -308,6 +322,12 @@ function done(command: Exclude<Parsed, { kind: "error" | "help" }>): string {
   if (command.kind === "links") {
     return command.hold ? "Messages with links now wait for review." : "Links are no longer held.";
   }
+  if (command.kind === "followers") {
+    if (!command.on) return "Followers-only chat is off.";
+    return command.seconds
+      ? `Followers-only chat is on: only those who have followed for ${followerLabel(command.seconds)} can chat.`
+      : "Followers-only chat is on: only followers can chat.";
+  }
   if (command.method === "timeout") {
     return `Timed out ${command.name} for ${formatWait((command.seconds ?? 0) * 1000)}.`;
   }
@@ -380,10 +400,31 @@ function useDraft(
   return [current.text, setText];
 }
 
-/** The time now, ticking every quarter second while a time-out or slow-mode wait runs. */
+/**
+ * Follow, shown while followers-only chat stops a viewer who does not follow. Following, here or
+ * on the page's other Follow button, lets them chat; the service checks again when they send.
+ */
+function FollowToChat({ room, channel }: { room: ChatRoom; channel: string }) {
+  const broadcast = channel.replace(/^chat:/, "");
+  const [follows] = useFollows();
+  const following = follows.status === "ready" && isFollowing(follows.channels, broadcast);
+  // Only a new follow counts: the page's list can be older than the service's answer.
+  const before = useRef(following);
+  useEffect(() => {
+    if (following && !before.current) room.followed();
+    before.current = following;
+  }, [following, room]);
+  return (
+    <div className="chat-follow">
+      <FollowButton channel={{ name: broadcast.replace(/\.hang$/, ""), broadcast }} />
+    </div>
+  );
+}
+
+/** The time now, ticking every quarter second while a wait to send runs. */
 function useClock(rules: RoomRules): number {
   const [now, setNow] = useState(Date.now);
-  const until = Math.max(rules.timeoutUntil, rules.nextSendAt);
+  const until = Math.max(rules.timeoutUntil, rules.nextSendAt, followersOpenAt(rules));
   useEffect(() => {
     setNow(Date.now());
     if (until <= Date.now()) return;

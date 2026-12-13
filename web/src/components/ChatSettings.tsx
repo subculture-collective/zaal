@@ -3,7 +3,7 @@
 // hidden users. The settings are stored in web/chat/settings.ts, which every chat on the page
 // reads. Moderators also get the channel's modes, set for everyone through the room.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { slowChoices, slowLabel } from "../../chat/modes.ts";
+import { followerChoices, followerLabel, slowChoices, slowLabel } from "../../chat/modes.ts";
 import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import {
   getSettings,
@@ -169,8 +169,11 @@ function SettingsPanel({
 
 const noUpdates = () => () => {};
 
+// The followers-only select's value for off; its other values are follow ages in seconds.
+const FOLLOWERS_OFF = -1;
+
 /**
- * Slow mode and link holding, for everyone in the channel. Each shows the room's value and
+ * Slow mode, followers-only chat and link holding, for everyone in the channel. Each shows the room's value and
  * changes it at once; the room hears of the change from the channel like everyone else, and a
  * refusal shows in the chat's status line.
  */
@@ -193,6 +196,25 @@ function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
               {slowLabel(seconds)}
             </option>
           ))}
+        </select>
+      </label>
+      <label>
+        Followers-only
+        <select
+          value={rules.followersOnly ? rules.followersSeconds : FOLLOWERS_OFF}
+          onChange={(event) => {
+            const seconds = Number(event.target.value);
+            act("followers", { on: seconds !== FOLLOWERS_OFF, seconds: Math.max(0, seconds) });
+          }}
+        >
+          <option value={FOLLOWERS_OFF}>Off</option>
+          {followerChoices(rules.followersOnly ? rules.followersSeconds : FOLLOWERS_OFF).map(
+            (seconds) => (
+              <option key={seconds} value={seconds}>
+                {followerLabel(seconds)}
+              </option>
+            ),
+          )}
         </select>
       </label>
       <label className="chat-settings-flag">
