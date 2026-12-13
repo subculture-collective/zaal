@@ -149,12 +149,15 @@ export function useCompletion({ idPrefix, text, lines, viewer, emotes, put }: Op
     "aria-activedescendant": open && active >= 0 ? optionId(active) : undefined,
     // The cursor moved off the word.
     onSelect: (event: SyntheticEvent<HTMLInputElement>) => {
-      const { selectionStart, selectionEnd } = event.currentTarget;
-      setTyping((now) =>
-        now && selectionStart === (now.placed ?? now.trigger.end) && selectionEnd === selectionStart
+      const { value, selectionStart, selectionEnd } = event.currentTarget;
+      setTyping((now) => {
+        // The box does not show the text Tab put in yet (React reports a selection on the same
+        // key), so this cursor is the old text's.
+        if (!now || value !== now.text) return now;
+        return selectionStart === (now.placed ?? now.trigger.end) && selectionEnd === selectionStart
           ? now
-          : null,
-      );
+          : null;
+      });
     },
     onBlur: (_event: FocusEvent<HTMLInputElement>) => setTyping(null),
   } as const;
