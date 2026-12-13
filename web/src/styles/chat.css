@@ -167,10 +167,12 @@
   border: 0;
   cursor: pointer;
 }
-/* Over the row's top corner, shown while the row is pointed at or has the focus. A moderator's
-   delete button sits beside the reply button, or in its place. */
+/* Over the row's top corner, shown while the row is pointed at or has the focus. The report
+   button is leftmost, then a moderator's delete button, then the reply button; each one that is
+   missing lets the others move right. */
 .chat-reply,
-.chat-delete {
+.chat-delete,
+.chat-report-button {
   position: absolute;
   top: 2px;
   right: 0;
@@ -186,8 +188,12 @@
 .chat-delete {
   right: 30px;
 }
+.chat-report-button {
+  right: 30px;
+}
 .chat-reply svg,
-.chat-delete svg {
+.chat-delete svg,
+.chat-report-button svg {
   width: 14px;
   height: 14px;
   fill: none;
@@ -196,22 +202,34 @@
 }
 .chat-reply:focus-visible,
 .chat-delete:focus-visible,
-.chat-log li:hover :is(.chat-reply, .chat-delete) {
+.chat-report-button:focus-visible,
+.chat-log li:hover :is(.chat-reply, .chat-delete, .chat-report-button) {
   opacity: 1;
 }
 .chat-log li:not(:has(.chat-reply)) .chat-delete {
   right: 0;
 }
+.chat-log li:has(.chat-reply):has(.chat-delete) .chat-report-button {
+  right: 60px;
+}
+.chat-log li:not(:has(.chat-reply)):not(:has(.chat-delete)) .chat-report-button {
+  right: 0;
+}
 /* Nothing to point with: always shown, beside the text. */
 @media (hover: none) {
-  .chat-log li:has(.chat-reply, .chat-delete) {
+  .chat-log li:has(.chat-reply, .chat-delete, .chat-report-button) {
     padding-right: 30px;
   }
-  .chat-log li:has(.chat-reply):has(.chat-delete) {
+  .chat-log li:has(.chat-reply):has(.chat-delete),
+  .chat-log li:has(.chat-report-button):has(.chat-reply, .chat-delete) {
     padding-right: 60px;
   }
+  .chat-log li:has(.chat-reply):has(.chat-delete):has(.chat-report-button) {
+    padding-right: 90px;
+  }
   .chat-reply,
-  .chat-delete {
+  .chat-delete,
+  .chat-report-button {
     opacity: 1;
   }
 }
@@ -281,6 +299,21 @@
 .chat-count {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/* What a slash command said, under the box. */
+.chat-command-note {
+  font-size: 13px;
+}
+.chat-command-note p {
+  margin: 0;
+}
+.chat-command-note ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
 }
 .chat-count.over {
   color: var(--live);
@@ -775,12 +808,67 @@ button.chat-mention:hover {
   font-size: 13px;
   color: var(--quiet);
 }
-.chat-card .chat-card-hide {
+.chat-card .chat-card-hide,
+.chat-card .chat-card-report {
   width: 100%;
   min-height: 36px;
   margin-top: 12px;
   justify-content: center;
   font-size: 14px;
+}
+
+.chat-card-report-message {
+  margin-left: 6px;
+  padding: 2px;
+  line-height: 0;
+  vertical-align: middle;
+  color: var(--quiet);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.chat-card-report-message svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+/* The report dialog opened from a row or a card. */
+.chat-report {
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.chat-report::backdrop {
+  background: color-mix(in srgb, var(--player) 60%, transparent);
+}
+.chat-report blockquote {
+  margin: 0 0 8px;
+  padding-left: 8px;
+  overflow-wrap: anywhere;
+  color: var(--quiet);
+  border-left: 2px solid var(--rule);
+}
+.chat-report form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-report select,
+.chat-report textarea {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 6px 8px;
 }
 
 /* A deleted message: moderators see its text struck through, everyone else a placeholder. */

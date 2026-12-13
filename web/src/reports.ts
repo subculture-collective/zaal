@@ -1,4 +1,4 @@
-// Reports of a channel, a past broadcast or a clip: what a viewer may pick as the reason, sending one to
+// Reports of a channel, a past broadcast, a clip, a chat message or a chatter: what a viewer may pick as the reason, sending one to
 // controld's /api/reports, and the open reports moderators read. The calls are described in
 // control/README.md#reports.
 
@@ -7,7 +7,20 @@ export type ReportTarget =
   /** A past broadcast: `id` is `<stream>/<recording>`. */
   | { type: "broadcast"; id: string }
   /** A clip: `id` is the clip's id. */
-  | { type: "clip"; id: string };
+  | { type: "clip"; id: string }
+  /** A chat message: `id` is `<channel>/<message id>`; `chat` is what the viewer saw. */
+  | { type: "chat_message"; id: string; chat: ChatSeen }
+  /** A chatter: `id` is `<channel>/<account id>`. */
+  | { type: "chat_user"; id: string };
+
+/** What a viewer saw of a chat message; chat expires, so the report keeps it. */
+export interface ChatSeen {
+  /** The sender's account. */
+  user_id: string;
+  text: string;
+  /** When the chat service received the message, in Unix milliseconds. */
+  sent_at_ms: number;
+}
 
 /** The reasons controld takes, with how the form words them. */
 export const REPORT_REASONS = [
@@ -22,6 +35,16 @@ export const REPORT_REASONS = [
 
 export const MAX_NOTE = 500;
 
+/** What a report of a chat message or a chatter kept. */
+export interface ChatEvidence {
+  channel: string;
+  user_id: string;
+  user: string;
+  /** For a message only. */
+  text?: string;
+  sent_at?: string;
+}
+
 export interface OpenReport {
   id: number;
   reporter: string;
@@ -30,6 +53,7 @@ export interface OpenReport {
   reason: string;
   note: string;
   created_at: string;
+  chat?: ChatEvidence;
 }
 
 /** Sends a report; throws with controld's reason if it refuses. */
@@ -41,7 +65,13 @@ export async function sendReport(
   const response = await fetch("/api/reports", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ target_type: target.type, target_id: target.id, reason, note }),
+    body: JSON.stringify({
+      target_type: target.type,
+      target_id: target.id,
+      reason,
+      note,
+      ...("chat" in target && { chat: target.chat }),
+    }),
   });
   if (!response.ok) {
     const { error } = (await response.json().catch(() => ({}))) as { error?: string };
@@ -63,14 +93,24 @@ export function reasonLabel(reason: string): string {
 
 /** The page a moderator opens to see what a report is about, if it has one. */
 export function targetPage(
-  report: Pick<OpenReport, "target_type" | "target_id">,
+  report: Pick<OpenReport, "target_type" | "target_id" | "chat">,
 ): string | undefined {
+  if (report.chat) return `/?broadcast=${encodeURIComponent(report.chat.channel)}`;
   return report.target_type === "clip"
     ? `/clip.html?id=${encodeURIComponent(report.target_id)}`
     : undefined;
 }
 
-/** What a report is about, in a line: "channel alice" or "broadcast alice.hang, 20260101T120000Z". */
-export function describeTarget(report: Pick<OpenReport, "target_type" | "target_id">): string {
+/**
+ * What a report is about, in a line: "channel alice", "broadcast alice.hang, 20260101T120000Z",
+ * "message from bob in alice.hang" or "chatter bob in alice.hang".
+ */
+export function describeTarget(
+  report: Pick<OpenReport, "target_type" | "target_id" | "chat">,
+): string {
+  const { chat } = report;
+  if (chat) {
+    return `${report.target_type === "chat_message" ? "message from" : "chatter"} ${chat.user} in ${chat.channel}`;
+  }
   return `${report.target_type} ${report.target_id.replace("/", ", ")}`;
 }

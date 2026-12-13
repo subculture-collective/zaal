@@ -30,6 +30,7 @@ import { useCard } from "../ChatCard.tsx";
 import { useEmotes } from "../ChatEmote.tsx";
 import { ChatLog } from "../ChatLog.tsx";
 import { ChatPanel } from "../ChatPanel.tsx";
+import { useReport } from "../ChatReport.tsx";
 import { PlayerFrame } from "../player/PlayerFrame.tsx";
 import { usePlayer } from "../player/usePlayer.ts";
 import {
@@ -488,7 +489,8 @@ function ReplayChat({
   const emotes = useEmotes(config.channel);
   const [lookup, setLookup] = useState<Lookup | undefined>();
   const [viewer, setViewer] = useState<string | null>(null);
-  const card = useCard(lookup, viewer, undefined, emotes);
+  const report = useReport(config.channel, viewer);
+  const card = useCard(lookup, viewer, undefined, emotes, report.open);
   useEffect(() => {
     void viewerName().then(setViewer);
   }, []);
@@ -547,11 +549,13 @@ function ReplayChat({
         viewer={viewer}
         emotes={emotes}
         onUser={card.open}
+        onReport={report.open}
       />
       <p id="chat-replay-note" className="chat-replay-note">
         {recording.live ? "Chat replay. Go back to live to chat." : "Chat replay."}
       </p>
       {card.dialog}
+      {report.dialog}
     </section>
   );
 }

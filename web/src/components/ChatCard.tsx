@@ -18,10 +18,12 @@ import {
 import { createPortal } from "react-dom";
 import { type Card, type CardTarget, cardIdentity, type Lookup } from "../../chat/card.ts";
 import { toggleHidden } from "../../chat/hidden.ts";
+import type { ChatReportTarget } from "../../chat/report.ts";
 import { getSettings, subscribeSettings, updateSettings } from "../../chat/settings.ts";
 import type { Emote } from "../emotes.ts";
 import { type Moderation, ModerationPanel } from "./ChatModerate.tsx";
 import { ChatName } from "./ChatName.tsx";
+
 import { ChatText } from "./ChatText.tsx";
 
 /** The tallest the card gets, the least room worth placing it in, and its gap to the edges. */
@@ -41,10 +43,21 @@ interface Props {
   moderation?: Moderation;
   /** The channel's emotes by code, once read. */
   emotes: ReadonlyMap<string, Emote> | undefined;
+  /** Opens the report dialog, over the card. */
+  report: (target: ChatReportTarget) => void;
   close: () => void;
 }
 
-export function ChatCard({ target, anchor, lookup, viewer, moderation, emotes, close }: Props) {
+export function ChatCard({
+  target,
+  anchor,
+  lookup,
+  viewer,
+  moderation,
+  emotes,
+  report,
+  close,
+}: Props) {
   const { hidden } = useSyncExternalStore(subscribeSettings, getSettings);
   const root = useRef<HTMLDivElement>(null);
   // Set when the viewer hides the user, whose rows then leave the log with the anchor.
@@ -183,6 +196,15 @@ export function ChatCard({ target, anchor, lookup, viewer, moderation, emotes, c
           {isHidden ? "Show messages" : "Hide messages"}
         </button>
       )}
+      {others && (
+        <button
+          type="button"
+          className="btn chat-card-report"
+          onClick={() => report({ kind: "user", userId: user.id, name: target.name })}
+        >
+          Report user
+        </button>
+      )}
       {others && moderation && (
         <ModerationPanel moderation={moderation} userId={user.id} name={target.name} />
       )}
@@ -224,6 +246,30 @@ export function ChatCard({ target, anchor, lookup, viewer, moderation, emotes, c
                   {new Date(message.received_at_ms).toLocaleTimeString()}
                 </time>{" "}
                 <ChatText text={message.text} emotes={emotes} />
+                {others && (
+                  <button
+                    type="button"
+                    className="chat-card-report-message"
+                    aria-label={`Report “${message.text.slice(0, 40)}”`}
+                    title="Report"
+                    onClick={() =>
+                      report({
+                        kind: "message",
+                        line: {
+                          id: message.id,
+                          userId: user.id,
+                          user: target.name,
+                          text: message.text,
+                          receivedAtMs: message.received_at_ms,
+                        },
+                      })
+                    }
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                      <path d="M3.5 14V2.5h8l-1.5 3 1.5 3h-8" />
+                    </svg>
+                  </button>
+                )}
               </li>
             ))}
           </ol>
@@ -240,6 +286,7 @@ export function useCard(
   viewer: string | null,
   moderation: Moderation | undefined,
   emotes: ReadonlyMap<string, Emote> | undefined,
+  report: (target: ChatReportTarget) => void,
 ): {
   open: (target: CardTarget, anchor: HTMLElement) => void;
   dialog: ReactNode;
@@ -266,6 +313,7 @@ export function useCard(
         viewer={viewer}
         moderation={moderation}
         emotes={emotes}
+        report={report}
         close={close}
       />
     ),
