@@ -18,6 +18,9 @@ interface Props {
 export function ChatReport({ target, channel, viewer, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [sent, setSent] = useState(false);
+  // Closed as Escape closes it, so the browser gives the focus back; the dialog goes on its close
+  // event.
+  const shut = () => dialog.current?.close();
   const subject = target.kind === "message" ? `what ${target.line.user} said` : target.name;
 
   // Opens as a modal, and gives the focus back to what had it.
@@ -37,14 +40,14 @@ export function ChatReport({ target, channel, viewer, close }: Props) {
           <p>
             <a href="/account.html">Sign in</a> to report {subject}.
           </p>
-          <button type="button" className="btn" onClick={close}>
+          <button type="button" className="btn" onClick={shut}>
             Close
           </button>
         </>
       ) : sent ? (
         <>
           <p role="status">Thanks for letting us know.</p>
-          <button type="button" className="btn" onClick={close}>
+          <button type="button" className="btn" onClick={shut}>
             Close
           </button>
         </>
@@ -55,7 +58,7 @@ export function ChatReport({ target, channel, viewer, close }: Props) {
             target={reportFor(channel, target)}
             subject={subject}
             onSent={() => setSent(true)}
-            onCancel={close}
+            onCancel={shut}
           />
         </>
       )}
