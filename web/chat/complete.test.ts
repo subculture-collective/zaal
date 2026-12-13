@@ -54,7 +54,7 @@ test("nothing is asked inside a word", () => {
 });
 
 test("chatters come latest first, once each, without the viewer", () => {
-  // The empty one is a notice, such as that chat was cleared.
+  // The empty one is a line from the chat itself: a gap, or that chat was cleared.
   const lines = ["ann", "bob", "Ann", "me", "", "cy", "bob"].map((user) => ({ user }));
   assert.deepEqual(recentChatters(lines, "ME"), ["bob", "cy", "Ann"]);
   assert.deepEqual(recentChatters(lines, null, [], 2), ["bob", "cy"]);

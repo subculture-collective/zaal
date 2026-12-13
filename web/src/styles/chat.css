@@ -63,6 +63,20 @@
 .chat-log li.pending {
   color: var(--quiet);
 }
+/* Where a reconnect missed messages. */
+.chat-log li.chat-gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--quiet);
+}
+.chat-log li.chat-gap::before,
+.chat-log li.chat-gap::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--rule);
+}
 /* The chat's own word, such as that chat was cleared. */
 .chat-log li.chat-notice {
   font-size: 12px;

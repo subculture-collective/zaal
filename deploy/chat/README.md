@@ -96,7 +96,8 @@ against `ws://<gateway>/connection/websocket`.
    50 that a [time-out or ban](#moderation) removed, the caller's own
    messages that [wait for review](#held-for-review), and the room's rules as
    the caller meets them. Call it again after a reconnect, and remove the
-   deleted ones from the screen. A message can arrive both live and in history,
+   deleted ones from the screen. When it is full and starts after the newest
+   message the client had, the client missed some; the web chat marks the place. A message can arrive both live and in history,
    so drop repeats by `id`. If a moderator has [cleared chat](#moderation), the
    reply also has `cleared_ms`, when, and leaves out every message from before
    then; remove any still on screen. `room` is
