@@ -36,6 +36,7 @@ import { useChatRules } from "../chat-rules.ts";
 import { useCard } from "./ChatCard.tsx";
 import { useEmotes } from "./ChatEmote.tsx";
 import { ChatLog } from "./ChatLog.tsx";
+import { MentionList, useMentionAlerts } from "./ChatMentions.tsx";
 import { useDelete } from "./ChatModerate.tsx";
 import { ChatPicker } from "./ChatPicker.tsx";
 import { ReplyingTo, useReply } from "./ChatReply.tsx";
@@ -77,6 +78,9 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   const remove = useDelete(moderation);
   const [text, setText] = useDraft(config.channel);
   const { replyTo, setReplyTo, box } = useReply(config.channel);
+  useMentionAlerts(lines, viewer, status);
+  // The log's way of scrolling to a message, for the list of mentions.
+  const jump = useRef<((id: string) => void) | null>(null);
   // Where Up and Down have got to in the viewer's sent messages.
   const recall = useRef<Recall>(null);
   const now = useClock(rules);
@@ -172,8 +176,10 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         {status}
       </p>
       {held && room && <HeldQueue held={held} decide={(...args) => void room.decide(...args)} />}
+      <MentionList lines={lines} viewer={viewer} jump={jump} />
       <ChatLog
         id={id("log")}
+        jump={jump}
         lines={lines}
         viewer={viewer}
         emotes={emotes}
