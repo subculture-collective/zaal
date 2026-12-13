@@ -39,6 +39,7 @@ test("the watch page shows what the streamer says about the stream", async ({
   await form.getByLabel(/Mature/).check();
   await form.getByLabel("Avatar image URL").fill("https://images.example/me.png");
   await form.getByLabel("About").fill("I run platformers.\nMostly at night.");
+  await form.getByLabel("Chat rules").fill("  Be kind.\nNo spoilers.  ");
   await form.getByRole("button", { name: "Add a link" }).click();
   await form.getByLabel("Label").fill("Schedule");
   await form.getByLabel("URL", { exact: true }).fill("https://example.com/schedule");
@@ -64,12 +65,36 @@ test("the watch page shows what the streamer says about the stream", async ({
     tags: ["PB", "chill", "Retro"],
     language: "en",
     mature: true,
+    // Trimmed, and the first rules are version 1.
+    rules: "Be kind.\nNo spoilers.",
+    rules_version: 1,
   });
   await anonymous.dispose();
 
   // It stays after a reload.
   await page.reload();
   await expect(form.getByLabel("Stream title")).toHaveValue("Any% practice, then viewer races");
+  await expect(form.getByLabel("Chat rules")).toHaveValue("Be kind.\nNo spoilers.");
+
+  // The rules are limited to 500 characters, by the form and by the server; a save that leaves
+  // them as they are keeps their version, and an edit counts.
+  await expect(form.getByLabel("Chat rules")).toHaveAttribute("maxlength", "500");
+  const tooLong = await page.request.put(`/api/channels/${channel}/info`, {
+    data: { rules: "r".repeat(501) },
+  });
+  expect(tooLong.status()).toBe(400);
+  expect(await tooLong.json()).toEqual({ error: "rules: at most 500 characters; this has 501" });
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByText("Saved")).toBeVisible();
+  expect(
+    (await (await page.request.get(`/api/channels/${channel}/info`)).json()).rules_version,
+  ).toBe(1);
+  await form.getByLabel("Chat rules").fill("Be kind.");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByText("Saved")).toBeVisible();
+  expect(
+    (await (await page.request.get(`/api/channels/${channel}/info`)).json()).rules_version,
+  ).toBe(2);
 
   // The channel is offline; its row and About section show the info anyway.
   await page.goto(`/?broadcast=${channel}.hang`);
