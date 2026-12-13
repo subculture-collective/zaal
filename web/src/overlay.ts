@@ -1,5 +1,5 @@
 // overlay.html: the chat for an OBS browser source. Transparent, with no composer or controls,
-// and no login: it reads as a guest. Messages show as they arrive, not held for the picture.
+// and no login: it reads as a guest. Messages show as they arrive.
 // It is plain DOM, not React, to stay under the script budget (scripts/check-budget.mjs). Text
 // is only ever put in as text, never as HTML.
 import { emojiByShortcode, hasShortcode, subscribeEmoji } from "../chat/emoji.ts";
@@ -30,7 +30,7 @@ if ("problem" in options) {
 function start(log: HTMLElement, size: number, fade: number): void {
   document.documentElement.style.setProperty("--overlay-size", `${size}px`);
   const config = chatConfig(import.meta.env, location.search);
-  const room = new ChatRoom(config, undefined, { guest: true });
+  const room = new ChatRoom(config, { guest: true });
 
   const rows = new Map<string, { line: ChatLine; row: HTMLElement; text: HTMLElement }>();
   // Rows that faded, or were pushed off the top; they do not come back.

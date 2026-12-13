@@ -15,7 +15,7 @@ The relay serves the newest publisher of a broadcast name and keeps the one befo
 - Measured in [mix.spec.ts](../../web/e2e/mix.spec.ts) in three runs: 35–83 ms between the last feed frame and the first mix frame on screen, 34–50 ms on the way back, with no error and no fallback to LL-HLS.
 - moq-dev calls this a program switch. On the wire the relay re-announces the name, so a subscriber that does not follow re-announcements stays on the old source. The web player follows them. By its source, `moq transcode` starts a new ladder for each new publisher; that was not tested here.
 
-The importer gives the mix its own capture clock (the catalog's `sync.clock`), so chat stays in step (below).
+The importer gives the mix its own capture clock (the catalog's `sync.clock`), so the capture clock stays right (below).
 
 ## Added latency
 
@@ -32,9 +32,9 @@ Measured with `make e2e` (the `mix` project) on Kvant on 2026-12-05, on loopback
 - After that point a mix frame travels as any stream does. The player holds playback 300 ms behind arrival ([web/player](../../web/player/README.md)), so a viewer usually sees a guest about 300 ms late.
 - Run 2 shows 52 ms because of a player bug, fixed since (#136). The mix's timestamps count from its own zero, and the player kept the feed's reference for them, so it showed mix frames as soon as they decoded and its latency reading was seconds high: about 4.5 s in `make e2e`, and 26.9 s on Kvant, where the feed had run longer before the mix. The player now starts its reference again when the catalog's clock changes ([web/player](../../web/player/README.md#program-switches)), and `mix.spec.ts` checks that the reading stays within 100 ms of 300 ms during the mix.
 
-## Chat sync
+## Capture clock
 
-The mix's catalog clock is the time the importer received the compositor's first frame, so a frame's wall clock is 14–65 ms after the compositor drew it, and 49–100 ms after the guest's camera saw it (medians). [Chat sync](../../web/chat/README.md) uses that clock as it does for any stream, so a chat message appears that much early relative to the guest's camera. The target is 100 ms. Before and after the mix, the streamer's feed kept its own clock: the median frame was within 1 ms of its burned clock in runs 1, 2 and 4.
+The mix's catalog clock is the time the importer received the compositor's first frame, so a frame's wall clock is 14–65 ms after the compositor drew it, and 49–100 ms after the guest's camera saw it (medians). Clips and the [chat replay](../../web/chat/README.md#beside-a-recording) use that clock as they do for any stream, so they place a moment that much after the guest's camera saw it. The target is 100 ms. Before and after the mix, the streamer's feed kept its own clock: the median frame was within 1 ms of its burned clock in runs 1, 2 and 4.
 
 ## Keyframes
 

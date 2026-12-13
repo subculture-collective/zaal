@@ -199,7 +199,7 @@ test("a Stage room is mixed into the stream's broadcast, and the streamer's feed
   expect(result.guestToViewer.median).toBeLessThan(500);
   expect(result.guestToViewer.median - result.compositorToViewer.median).toBeLessThan(200);
   // The mix's clock is the time the compositor drew the frame: after the guest's camera by
-  // what LiveKit takes, and within the 100 ms chat sync needs of the compositor's own clock.
+  // what LiveKit takes, and within the 100 ms that clips and the chat replay need of the compositor's own clock.
   expect(result.mixClockMinusGuest.median).toBeGreaterThan(-50);
   expect(result.mixClockMinusGuest.median).toBeLessThan(300);
   expect(Math.abs(result.mixClockMinusCompositor.median)).toBeLessThanOrEqual(100);

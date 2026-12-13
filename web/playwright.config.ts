@@ -42,6 +42,7 @@ export default defineConfig({
         "mix.spec.ts",
         "vod.spec.ts",
         "clip.spec.ts",
+        "chatsync.spec.ts",
       ],
     },
     // Every copy publishes to the one clock stream, so `--repeat-each` must not run two at once.
@@ -72,6 +73,8 @@ export default defineConfig({
     { name: "vod", testMatch: "vod.spec.ts", dependencies: ["mix"] },
     // The same for clips, after it.
     { name: "clip", testMatch: "clip.spec.ts", dependencies: ["vod"] },
+    // It records a stream of its own to rewind into, so it runs after the others.
+    { name: "chatsync", testMatch: "chatsync.spec.ts", dependencies: ["clip"] },
   ],
   webServer: [
     {
