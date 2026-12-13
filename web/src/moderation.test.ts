@@ -67,6 +67,7 @@ test("an action reads as who did what, and where", () => {
   assert.match(line({ type: "followers" }), /turned followers-only chat off in/);
   assert.match(line({ type: "emoteonly", emote_only: true }), /turned emote-only chat on in/);
   assert.match(line({ type: "unban", user_id: "u1" }), /unbanned u1 in/);
+  assert.match(line({ type: "clear" }), /mod cleared chat in chat:a\.hang$/);
 });
 
 const act = (type: Action["type"], extra: Partial<Action> = {}): Action => ({

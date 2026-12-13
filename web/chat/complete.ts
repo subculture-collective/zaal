@@ -66,7 +66,7 @@ export function recentChatters(
   for (let i = lines.length - 1; i >= 0 && names.length < limit; i--) {
     const key = lines[i].user.toLowerCase();
     const id = lines[i].userId;
-    // A line with no sender marks a gap.
+    // A line with no sender marks a gap, or says chat was cleared.
     if (!key || seen.has(key) || (id && hiddenIds.has(id))) continue;
     seen.add(key);
     names.push(lines[i].user);

@@ -167,6 +167,8 @@ export function useDesk(
         if ((data.type === "timeout" || data.type === "ban") && data.user_id) {
           setMessages((shown) => withoutUser(shown, data.user_id, data.at_ms));
         }
+        if (data.type === "clear")
+          setMessages((shown) => shown.filter((m) => m.received_at_ms > data.at_ms));
         refresh();
       });
       sub.on("error", (event) => setStatus(`channel error: ${event.error.message}`));

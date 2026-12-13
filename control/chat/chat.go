@@ -121,6 +121,10 @@ type History struct {
 	Pending []Message `json:"pending"`
 	// Room is the channel's rules and where the caller stands with them.
 	Room Room `json:"room"`
+	// ClearedMS is when a moderator last cleared chat, in Unix milliseconds; 0
+	// if never. Messages received up to then are left out, and a client that
+	// shows any removes them.
+	ClearedMS int64 `json:"cleared_ms,omitempty"`
 }
 
 // Room is a channel's rules as one caller meets them, so a client can say why
@@ -467,11 +471,15 @@ func (s *Service) recent(ctx context.Context, channel string, from caller) (Hist
 	if err != nil {
 		return History{}, err
 	}
+	clearedAt, _, err := s.get(ctx, clearedKey(stream))
+	if err != nil {
+		return History{}, err
+	}
 	room, err := s.room(ctx, stream, from, time.Now())
 	if err != nil {
 		return History{}, err
 	}
-	history := History{Messages: []Message{}, Deleted: []string{}, Pending: pending, Room: room}
+	history := History{Messages: []Message{}, Deleted: []string{}, Pending: pending, Room: room, ClearedMS: clearedAt}
 	// When each timed-out or banned user's earlier messages were cleared.
 	cleared := map[string]int64{}
 	for _, raw := range removed {
@@ -489,6 +497,10 @@ func (s *Service) recent(ctx context.Context, channel string, from caller) (Hist
 		var msg Message
 		if err := json.Unmarshal(raw.Data(), &msg); err != nil {
 			return History{}, fmt.Errorf("decode history of %s: %w", channel, err)
+		}
+		// ClearedMS tells a client to remove these.
+		if msg.ReceivedAtMS <= clearedAt {
+			continue
 		}
 		// Listed as deleted, for a client that shows it from before the action.
 		if msg.ReceivedAtMS <= cleared[msg.UserID] {

@@ -77,6 +77,12 @@
   flex: 1;
   border-top: 1px solid var(--rule);
 }
+/* The chat's own word, such as that chat was cleared. */
+.chat-log li.chat-notice {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--quiet);
+}
 .chat-time {
   font-size: 12px;
   color: var(--quiet);
@@ -751,6 +757,26 @@ button.chat-mention:hover {
   gap: 10px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--rule);
+}
+.chat-settings-channel .chat-clear {
+  align-self: flex-start;
+  color: var(--live);
+}
+.chat-settings-channel .btn.fill.chat-clear {
+  background: var(--live);
+  border-color: var(--live);
+  color: var(--board);
+}
+.chat-clear-confirm {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.chat-clear-confirm legend {
+  margin-bottom: 8px;
+  padding: 0;
 }
 .chat-settings-panel .chat-settings-modes {
   padding-top: 10px;

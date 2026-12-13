@@ -35,6 +35,7 @@ test("moderators' commands become their calls, names without the @", () => {
   assert.deepEqual(mod("/followers OFF"), { kind: "followers", on: false, seconds: 0 });
   assert.deepEqual(mod("/emoteonly"), { kind: "emoteonly", on: true });
   assert.deepEqual(mod("/EmoteOnlyOff"), { kind: "emoteonly", on: false });
+  assert.deepEqual(mod("/clear"), { kind: "clear" });
 });
 
 test("a command used wrongly says how to use it", () => {
@@ -56,6 +57,7 @@ test("a command used wrongly says how to use it", () => {
     kind: "error",
     text: "Followers-only chat asks for 3 months at most.",
   });
+  assert.deepEqual(mod("/clear all"), { kind: "error", text: "Use it as /clear" });
 });
 
 test("an unknown command, or a moderator's from a viewer, is refused", () => {

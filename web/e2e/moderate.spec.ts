@@ -345,6 +345,72 @@ test("moderators set slow mode and link holding from the chat settings menu", as
   for (const page of [bob, mod, boss]) await page.context().close();
 });
 
+test("a moderator clears chat for everyone from the chat settings menu, the overlay too", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `clear-${run}.hang`;
+  const channel = `chat:${broadcast}`;
+  const [bobName, modName, bossName] = ["bob", "mod", "boss"].map((who) => `${who}_${run}`);
+  const bob = await account(browser, bobName);
+  const mod = await account(browser, modName, "moderator");
+  await join(bob, broadcast, bobName);
+  await join(mod, broadcast, modName);
+  const overlay = await bob.context().newPage();
+  await overlay.goto(`${control.webUrl}/overlay.html?broadcast=${broadcast}`);
+  const shown = overlay.locator(".overlay-row");
+  const theirs = bob.locator(".chat-log").getByRole("listitem");
+  const ours = mod.locator(".chat-log").getByRole("listitem");
+
+  await send(bob, "before one");
+  await send(mod, "before two");
+  await expect(theirs).toHaveText([/: before one$/, /: before two$/]);
+  await expect(shown).toHaveText([/: before one$/, /: before two$/]);
+
+  // It asks first; Cancel leaves chat as it is and gives the focus back.
+  await mod.getByRole("button", { name: "Chat settings" }).click();
+  const menu = mod.getByRole("dialog", { name: "Chat settings" });
+  await menu.getByRole("button", { name: "Clear chat" }).click();
+  const confirm = menu.getByRole("group", { name: "Clear chat for everyone?" });
+  await expect(confirm.getByRole("button", { name: "Clear" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(menu.getByRole("button", { name: "Clear chat" })).toBeFocused();
+  await expect(theirs).toHaveCount(2);
+
+  // Every log and the overlay empty; moderators are told who did it, viewers only that it was done.
+  await menu.getByRole("button", { name: "Clear chat" }).click();
+  await confirm.getByRole("button", { name: "Clear" }).click();
+  await expect(theirs).toHaveText(["Chat was cleared by a moderator"]);
+  await expect(ours).toHaveText([`Chat was cleared by ${modName}`]);
+  await expect(shown).toHaveCount(0);
+
+  // Chat goes on; anyone who joins or reloads gets nothing from before the clear.
+  await send(bob, "after");
+  await expect(theirs).toHaveText(["Chat was cleared by a moderator", /: after$/]);
+  await expect(shown).toHaveText([/: after$/]);
+  await join(bob, broadcast, bobName);
+  await expect(theirs).toHaveText([/: after$/]);
+  await overlay.reload();
+  await expect(shown).toHaveText([/: after$/]);
+
+  // /clear does the same.
+  await send(mod, "/clear");
+  await expect(mod.locator(".chat-command-note")).toHaveText("Chat is cleared for everyone.");
+  await expect(theirs).toHaveText(["Chat was cleared by a moderator"]);
+  await expect(shown).toHaveCount(0);
+
+  // Each clear is in the audit log.
+  const boss = await account(browser, bossName, "admin");
+  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
+  await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
+    new RegExp(`${modName} cleared chat in`),
+    new RegExp(`${modName} cleared chat in`),
+  ]);
+
+  for (const page of [bob, mod, boss]) await page.context().close();
+});
+
 test("moderators act with slash commands, and viewers get /help", async ({ browser }) => {
   const run = unique();
   const broadcast = `slash-${run}.hang`;
@@ -369,7 +435,7 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   await expect(note(bob).getByRole("listitem")).toHaveText([/^\/help List the commands/]);
   await expect(bob.locator("#log li")).toHaveText([/: hello$/]);
   await send(mod, "/help");
-  await expect(note(mod).getByRole("listitem")).toHaveCount(9);
+  await expect(note(mod).getByRole("listitem")).toHaveCount(10);
 
   // Tab completes the command and then the name.
   await box(mod).pressSequentially("/ti");

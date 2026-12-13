@@ -149,7 +149,12 @@ Moderators and admins (`room.moderator`) also get a Channel modes section at the
 Hold links for review and Emote-only chat. Each shows the channel's value and changes it for
 everyone at once, through the same [`chat:slow`, `chat:followers`, `chat:links` and
 `chat:emoteonly`](../../deploy/chat/README.md#moderation) calls as the console, so the change is in
-the audit log. A refusal shows in the chat's status line. Show channel modes, at the
+the audit log. A refusal shows in the chat's status line. Clear chat, below them, asks first, then
+empties every viewer's log and the [overlay](overlay.ts) through
+[`chat:clear`](../../deploy/chat/README.md#moderation); in its place moderators see "Chat was
+cleared by" the moderator's name, and viewers "Chat was cleared by a moderator". A viewer who was
+away when it happened sees the same line when they come back, if they still showed messages from
+before it. Show channel modes, at the
 bottom, takes the section away for a moderator who wants the viewers' menu; it is saved with the
 other settings. The chat service gives a streamer no rights in their own channel, so a streamer
 sees the section only with a moderator or admin role.
@@ -259,6 +264,7 @@ typed.
 | `/links on` or `off`           | Moderators | Holds messages with links for review, or stops (`chat:links`)                |
 | `/followers [age]` or `off`    | Moderators | Lets only followers chat, or those who followed `age` ago (`chat:followers`) |
 | `/emoteonly`, `/emoteonlyoff`  | Moderators | Lets messages hold only emotes and emoji, or words again (`chat:emoteonly`)  |
+| `/clear`                       | Moderators | Clears chat for everyone (`chat:clear`), as the settings menu does           |
 
 An age is `10m`, `1h`, `2d`, `1w`, `3mo` or seconds, up to 3 months. They are the moderator calls
 the chat column and the console make, so each is in the audit log.

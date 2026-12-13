@@ -50,6 +50,7 @@ export const COMMANDS: readonly Command[] = [
     help: "Let only followers chat, if you like only those who followed that long ago.",
     moderator: true,
   },
+  { name: "clear", args: "", help: "Clear chat for everyone.", moderator: true },
 ];
 
 /** The commands a viewer may use. */
@@ -70,6 +71,7 @@ export type Parsed =
   | { kind: "links"; hold: boolean }
   | { kind: "followers"; on: boolean; seconds: number }
   | { kind: "emoteonly"; on: boolean }
+  | { kind: "clear" }
   | { kind: "error"; text: string };
 
 /**
@@ -92,6 +94,7 @@ export function parseCommand(text: string, moderator: boolean): Parsed | null {
   const whole = (word: string) => /^\d+$/.test(word);
   const [first, second] = args;
   if (name === "help") return { kind: "help", commands: commandsFor(moderator) };
+  if (name === "clear") return args.length === 0 ? { kind: "clear" } : usage;
   if (name === "timeout") {
     if (!first || args.length > 2 || (second !== undefined && !whole(second))) return usage;
     const seconds = second === undefined ? DEFAULT_TIMEOUT_SECONDS : Number(second);

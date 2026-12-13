@@ -179,8 +179,8 @@ export function ChatLog({ id, lines: all, jump, ...row }: Props) {
         {...preview.handlers}
       >
         {lines.slice(start, end).map((line) =>
-          line.gap ? (
-            <li key={line.id} data-id={line.id} className="chat-gap">
+          line.gap || line.notice ? (
+            <li key={line.id} data-id={line.id} className={line.gap ? "chat-gap" : "chat-notice"}>
               {line.text}
             </li>
           ) : (

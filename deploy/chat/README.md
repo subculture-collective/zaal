@@ -99,7 +99,9 @@ against `ws://<gateway>/connection/websocket`.
    the caller meets them. Call it again after a reconnect, and remove the
    deleted ones from the screen. When it is full and starts after the newest
    message the client had, the client missed some; the web chat marks the place. A message can arrive both live and in history,
-   so drop repeats by `id`. `room` is
+   so drop repeats by `id`. If a moderator has [cleared chat](#moderation), the
+   reply also has `cleared_ms`, when, and leaves out every message from before
+   then; remove any still on screen. `room` is
    `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms", "followers_only", "followers_seconds", "following", "followed_ms", "emote_only"}`:
    slow mode and the link rule, the caller's account ID (empty for a guest) to
    match live `timeout`, `ban` and `unban` actions with, whether the caller is a
@@ -252,6 +254,7 @@ channel.
 | `chat:followers` | `on` (`true` or `false`), `seconds` (0 to 7776000; 0 is any follower) | Only followers who followed at least that long ago can send; see [Followers-only chat](#followers-only-chat) | `followers`, `followers_only`, and `followers_seconds` while on |
 | `chat:approve` | `id` | Sends a held message to everyone | `approve`, `id`, `user_id` |
 | `chat:reject` | `id` | Drops a held message; history lists it as deleted | `reject`, `id`, `user_id` |
+| `chat:clear` | none | Clears chat: every message received until then leaves screens and history | `clear`, `by` (the moderator's display name) |
 
 Every action has `channel` and `at_ms` too. Each one is written to the
 [audit log](#audit-log) and to the service's log, with the moderator's and the
@@ -268,6 +271,13 @@ still holds whose `user_id` matches and whose `received_at_ms` is at or before
 the action's `at_ms`. The user's own log and the replay beside recordings keep
 them, so moderators can still read them. Unbanning, or the time-out ending,
 does not bring them back.
+
+Clearing chat does the same for everyone's messages. On a `clear`, a client
+removes every message it shows or still holds whose `received_at_ms` is at or
+before the action's `at_ms`, and says chat was cleared: by `by` to moderators,
+and by "a moderator" to everyone else. History leaves those messages out
+without listing them and gives the time as `cleared_ms`, so a client that missed
+the action removes them too. Each user's log and the replay keep them.
 
 Limits, in the order a message meets them:
 

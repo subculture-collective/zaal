@@ -164,6 +164,48 @@ func TestModeration(t *testing.T) {
 		alice.send(ctx, t, "back again")
 	})
 
+	t.Run("clear chat", func(t *testing.T) {
+		alice, bob, mod := room(t, "chat:clear")
+		elsewhere := join(ctx, t, s.gateways[0], viewer("alice"), "chat:clear.elsewhere")
+		said := alice.send(ctx, t, "before the clear")
+		bob.send(ctx, t, "me too")
+		kept := elsewhere.send(ctx, t, "other channels keep theirs")
+
+		bob.refused(ctx, t, "chat:clear", nil, 403, "only moderators")
+		var done chat.Event
+		mod.rpc(ctx, t, "chat:clear", nil, &done)
+		for _, m := range []*member{alice, bob, mod} {
+			if got := m.nextEvent(ctx, t); got != done || got.Type != "clear" || got.By != "mod" || got.AtMS == 0 {
+				t.Fatalf("%s got %+v, want the clear", m.name, got)
+			}
+		}
+		var log chat.AuditLog
+		join(ctx, t, s.gateways[0], admin("boss"), "chat:clear").rpc(ctx, t, "chat:audit", nil, &log)
+		if got := log.Actions[0]; got.Type != "clear" || got.Moderator != "mod" || got.Channel != "chat:clear" || got.AtMS != done.AtMS {
+			t.Fatalf("latest audit entry = %+v, want mod's clear", got)
+		}
+		// History leaves out everything from before it, on any connection and after a restart.
+		after := bob.send(ctx, t, "after the clear")
+		s.restart()
+		newcomer := join(ctx, t, s.gateways[1], guest(), "chat:clear")
+		for _, m := range []*member{newcomer, alice} {
+			history := m.history(ctx, t)
+			if !reflect.DeepEqual(history.Messages, []chat.Message{after}) || history.ClearedMS != done.AtMS || len(history.Deleted) != 0 {
+				t.Fatalf("history after the clear = %+v, cleared %d, deleted %v; want only %+v, cleared at %d",
+					history.Messages, history.ClearedMS, history.Deleted, after, done.AtMS)
+			}
+		}
+		if got := elsewhere.history(ctx, t); !reflect.DeepEqual(got.Messages, []chat.Message{kept}) || got.ClearedMS != 0 {
+			t.Fatalf("history of another channel = %+v, cleared %d; want %+v", got.Messages, got.ClearedMS, kept)
+		}
+		// Moderators still read what was said in each user's history.
+		var theirs chat.UserHistory
+		mod.rpc(ctx, t, "chat:user", map[string]any{"user_id": alice.id}, &theirs)
+		if !slices.ContainsFunc(theirs.Messages, func(m chat.Message) bool { return m.ID == said.ID }) {
+			t.Fatalf("her history = %+v, want %s in it", theirs.Messages, said.ID)
+		}
+	})
+
 	t.Run("slow mode", func(t *testing.T) {
 		alice, bob, mod := room(t, "chat:slow")
 		elsewhere := join(ctx, t, s.gateways[0], viewer("alice"), "chat:slow.elsewhere")

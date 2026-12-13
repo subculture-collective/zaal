@@ -13,7 +13,8 @@ var calls = promauto.NewCounterVec(prometheus.CounterOpts{
 }, []string{"method", "result"})
 
 var methods = []string{"chat:send", "chat:history", "chat:card", "chat:delete", "chat:timeout", "chat:ban", "chat:unban", "chat:slow",
-	"chat:pending", "chat:approve", "chat:reject", "chat:links", "chat:followers", "chat:emoteonly"}
+	"chat:pending", "chat:approve", "chat:reject", "chat:links", "chat:followers", "chat:emoteonly",
+	"chat:clear"}
 
 var classified = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "switchtv_chat_classified_total",
