@@ -65,6 +65,30 @@ test("counts the lines that come while paused, until the log follows again", () 
   assert.equal(view.unseen, 0);
 });
 
+test("holds still while the pointer is over the log, until it leaves", () => {
+  const { view } = log(100);
+  const end = 100 * ESTIMATE - VIEWPORT;
+  assert.equal(view.hover(end), true);
+  assert.equal(view.pausedBy, "hover");
+  view.update(rows(0, 103));
+  assert.equal(view.unseen, 3);
+  assert.equal(view.top(), end);
+  assert.equal(view.unhover(), true);
+  assert.equal(view.pausedBy, null);
+
+  // Scrolling up while over it pauses as scrolling does, so leaving does not let it go.
+  view.hover(end);
+  view.scrolled(0, false);
+  assert.equal(view.pausedBy, "scroll");
+  assert.equal(view.unhover(), false);
+  assert.equal(view.paused, true);
+  // And a log the viewer paused stays as it was when the pointer comes over it.
+  assert.equal(view.hover(end), false);
+  assert.equal(view.top(), 0);
+  view.follow();
+  assert.equal(view.pausedBy, null);
+});
+
 test("keeps the view still when lines leave or change height above it", () => {
   const { view, lines } = log(100);
   view.scrolled(40 * ESTIMATE + 5, false);

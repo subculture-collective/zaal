@@ -103,11 +103,12 @@ browser contacts no site the viewer has not opened. A guest gets no previews.
 ## Settings
 
 The settings button in the chat's header (on the watch page, and on `chat.html`) opens a panel
-([ChatSettings.tsx](../src/components/ChatSettings.tsx)) with the text size, timestamps, compact
-rows, alternating row backgrounds, name colours, highlight words and the list of hidden
+([ChatSettings.tsx](../src/components/ChatSettings.tsx)) with the text size, when chat pauses,
+timestamps, compact rows, alternating row backgrounds, name colours, highlight words and the list of hidden
 users. They are saved in `localStorage` under `zaal-chat-settings`, so they follow the viewer to
 every channel and every tab, and the log applies them as classes
-([settings.ts](settings.ts)). The defaults are the log as it was, with name colours on. A
+([settings.ts](settings.ts)). The defaults are the log as it was, with name colours on and
+pausing on hover. A
 highlight word is a whole word or phrase, in any letter case, 30 at most. Alternating
 backgrounds follow the order lines came in, not their place on screen, so that the stripes do not
 move as rows leave the DOM.
@@ -238,6 +239,12 @@ sends only the latest 50 messages and 500 deletions again.
 The log follows the newest message. Scrolling up pauses it: the rows on screen stay
 where they are while messages arrive, are deleted or change height around them, and
 a button counts the new ones and goes back to the end, as scrolling there does.
+With the Pause chat setting On hover, the default, the log also holds still while a mouse
+pointer is over it, its button or a link's preview, and the button reads "Chat paused" with
+the count. Moving the pointer off the log lets it go, and so does the button, until the pointer
+leaves and comes back. Scrolling up meanwhile pauses it as scrolling does, so leaving keeps it
+paused. A touch never pauses it, and On scroll leaves only scrolling. Messages keep arriving in
+batches while it is paused, so it catches up at once.
 Screen readers have new messages announced while the log follows, not while it is
 paused. A click on a reply's quote pauses the log at the quoted message, if it is out of
 view and still loaded.

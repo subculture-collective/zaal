@@ -7,6 +7,10 @@
 export const TEXT_SIZES = ["small", "medium", "large"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 
+/** When the log holds still for reading: only when scrolled up, or also under the pointer. */
+export const PAUSE_MODES = ["hover", "scroll"] as const;
+export type PauseMode = (typeof PAUSE_MODES)[number];
+
 /** A user the viewer hid, by account; the name is only for the list in the menu. */
 export interface HiddenUser {
   id: string;
@@ -27,6 +31,8 @@ export interface ChatSettings {
   hidden: HiddenUser[];
   /** The Channel modes section, for moderators; off leaves them the viewers' menu. */
   modes: boolean;
+  /** "hover" also holds the log while a mouse pointer is over it; touch never does. */
+  pause: PauseMode;
 }
 
 export const defaultSettings: ChatSettings = {
@@ -38,6 +44,7 @@ export const defaultSettings: ChatSettings = {
   words: [],
   hidden: [],
   modes: true,
+  pause: "hover",
 };
 
 const KEY = "zaal-chat-settings";
@@ -85,6 +92,7 @@ export function parseSettings(raw: string | null): ChatSettings {
       return typeof id === "string" && typeof name === "string" ? [{ id, name }] : [];
     }),
     modes: flag("modes"),
+    pause: PAUSE_MODES.find((mode) => mode === saved.pause) ?? defaultSettings.pause,
   };
 }
 
