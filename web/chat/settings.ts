@@ -25,6 +25,8 @@ export interface ChatSettings {
   /** Words that highlight a message like a mention. */
   words: string[];
   hidden: HiddenUser[];
+  /** The Channel modes section, for moderators; off leaves them the viewers' menu. */
+  modes: boolean;
 }
 
 export const defaultSettings: ChatSettings = {
@@ -35,6 +37,7 @@ export const defaultSettings: ChatSettings = {
   colors: true,
   words: [],
   hidden: [],
+  modes: true,
 };
 
 const KEY = "zaal-chat-settings";
@@ -63,7 +66,7 @@ export function parseSettings(raw: string | null): ChatSettings {
   } catch {
     // Not saved yet, or not ours.
   }
-  const flag = (name: "timestamps" | "compact" | "striped" | "colors") =>
+  const flag = (name: "timestamps" | "compact" | "striped" | "colors" | "modes") =>
     typeof saved[name] === "boolean" ? saved[name] : defaultSettings[name];
   const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
   return {
@@ -81,6 +84,7 @@ export function parseSettings(raw: string | null): ChatSettings {
       const { id, name } = (user ?? {}) as Record<string, unknown>;
       return typeof id === "string" && typeof name === "string" ? [{ id, name }] : [];
     }),
+    modes: flag("modes"),
   };
 }
 

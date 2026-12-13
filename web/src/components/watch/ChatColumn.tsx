@@ -1,6 +1,7 @@
 // The chat column on the right of the watch page: a header with collapse and pop-out, the chat
 // panel, and a handle on its left edge that sets its width by dragging or with the arrow keys.
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
+import type { ChatRoom } from "../../../chat/room.ts";
 import { ChatSettings } from "../ChatSettings.tsx";
 
 export const CHAT_MIN = 260;
@@ -12,10 +13,12 @@ interface Props {
   setWidth: (width: number) => void;
   collapse: () => void;
   popOut: string;
+  /** The live chat's room, for the settings menu's channel modes; none beside a recording. */
+  room?: ChatRoom | null;
   children: ReactNode;
 }
 
-export function ChatColumn({ width, setWidth, collapse, popOut, children }: Props) {
+export function ChatColumn({ width, setWidth, collapse, popOut, room, children }: Props) {
   const clamp = (value: number) => Math.round(Math.min(CHAT_MAX, Math.max(CHAT_MIN, value)));
 
   const drag = (event: PointerEvent<HTMLDivElement>) => {
@@ -79,7 +82,7 @@ export function ChatColumn({ width, setWidth, collapse, popOut, children }: Prop
           </svg>
         </button>
         <h2>Stream chat</h2>
-        <ChatSettings />
+        <ChatSettings room={room} />
         <a
           className="icon-button"
           href={popOut}

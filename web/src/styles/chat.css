@@ -694,6 +694,18 @@ button.chat-mention:hover {
   border-radius: 6px;
   cursor: pointer;
 }
+/* The moderators' part of the menu: set off from the viewer's own settings. */
+.chat-settings-channel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.chat-settings-panel .chat-settings-modes {
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
 .chat-settings-hint {
   margin: 0;
   font-size: 13px;

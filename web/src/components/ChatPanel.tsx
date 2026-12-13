@@ -34,10 +34,16 @@ interface Props {
   config: ChatConfig;
   /** Prefixed to the panel's element ids, so a page can hold it beside others ("chat-"). */
   idPrefix?: string;
+  /** Told of the panel's room, and of null when it goes, for the settings menu's channel modes. */
+  onRoom?: (room: ChatRoom | null) => void;
 }
 
-export function ChatPanel({ config, idPrefix = "" }: Props) {
+export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   const room = useRoom(config);
+  useEffect(() => {
+    onRoom?.(room);
+    return () => onRoom?.(null);
+  }, [room, onRoom]);
   const {
     status,
     lines,

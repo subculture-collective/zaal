@@ -1,7 +1,10 @@
 // The chat settings menu: a button for the chat header and the panel it opens, with the text
 // size, timestamps, row looks, name colours, highlight words and the list of hidden users. The
-// settings are stored in web/chat/settings.ts, which every chat on the page reads.
+// settings are stored in web/chat/settings.ts, which every chat on the page reads. Moderators
+// also get the channel's modes, set for everyone through the room.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { slowChoices, slowLabel } from "../../chat/modes.ts";
+import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import {
   getSettings,
   parseWords,
@@ -22,7 +25,8 @@ const FLAGS: { name: "timestamps" | "compact" | "striped" | "colors"; label: str
 
 const SIZES: Record<TextSize, string> = { small: "Small", medium: "Medium", large: "Large" };
 
-export function ChatSettings() {
+/** `room` is the chat beside the menu, once it has joined; none leaves out the channel modes. */
+export function ChatSettings({ room }: { room?: ChatRoom | null }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -66,7 +70,7 @@ export function ChatSettings() {
           <circle cx="9" cy="17" r="2.5" />
         </svg>
       </button>
-      {open && <SettingsPanel id={id} panel={panel} />}
+      {open && <SettingsPanel id={id} panel={panel} room={room ?? null} />}
     </>
   );
 }
@@ -74,12 +78,19 @@ export function ChatSettings() {
 function SettingsPanel({
   id,
   panel,
+  room,
 }: {
   id: string;
   panel: React.RefObject<HTMLDivElement | null>;
+  room: ChatRoom | null;
 }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
+  const { room: rules } = useSyncExternalStore(
+    room?.subscribe ?? noUpdates,
+    room?.getState ?? (() => initialChat),
+  );
   const hint = useId();
+  const moderator = room !== null && rules.moderator;
   return (
     <div
       ref={panel}
@@ -88,6 +99,7 @@ function SettingsPanel({
       aria-label="Chat settings"
       className="chat-settings-panel"
     >
+      {moderator && settings.modes && <ChannelModes room={room} rules={rules} />}
       <label>
         Text size
         <select
@@ -125,7 +137,57 @@ function SettingsPanel({
         Separate words with commas. A message with one is highlighted like a mention.
       </p>
       <HiddenUsers settings={settings} />
+      {moderator && (
+        <label className="chat-settings-flag chat-settings-modes">
+          <input
+            type="checkbox"
+            checked={settings.modes}
+            onChange={(event) => updateSettings({ modes: event.target.checked })}
+          />
+          Show channel modes
+        </label>
+      )}
     </div>
+  );
+}
+
+const noUpdates = () => () => {};
+
+/**
+ * Slow mode and link holding, for everyone in the channel. Each shows the room's value and
+ * changes it at once; the room hears of the change from the channel like everyone else, and a
+ * refusal shows in the chat's status line.
+ */
+function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
+  const heading = useId();
+  const act = (...args: Parameters<ChatRoom["moderate"]>) => {
+    room.moderate(...args).catch(() => {});
+  };
+  return (
+    <section aria-labelledby={heading} className="chat-settings-channel">
+      <h3 id={heading}>Channel modes</h3>
+      <label>
+        Slow mode
+        <select
+          value={rules.slowSeconds}
+          onChange={(event) => act("slow", { seconds: Number(event.target.value) })}
+        >
+          {slowChoices(rules.slowSeconds).map((seconds) => (
+            <option key={seconds} value={seconds}>
+              {slowLabel(seconds)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="chat-settings-flag">
+        <input
+          type="checkbox"
+          checked={rules.holdLinks}
+          onChange={(event) => act("links", { hold: event.target.checked })}
+        />
+        Hold links for review
+      </label>
+    </section>
   );
 }
 

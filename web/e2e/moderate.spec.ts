@@ -281,3 +281,66 @@ test("moderators approve and reject held messages from the chat column", async (
   }
   for (const page of [alice, mod, other]) await page.context().close();
 });
+
+test("moderators set slow mode and link holding from the chat settings menu", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `modes-${run}.hang`;
+  const channel = `chat:${broadcast}`;
+  const [bobName, modName, bossName] = ["bob", "mod", "boss"].map((who) => `${who}_${run}`);
+  const bob = await account(browser, bobName);
+  const mod = await account(browser, modName, "moderator");
+  await join(bob, broadcast, bobName);
+  await join(mod, broadcast, modName);
+
+  // Viewers never see the section.
+  await bob.getByRole("button", { name: "Chat settings" }).click();
+  const theirs = bob.getByRole("dialog", { name: "Chat settings" });
+  await expect(theirs.getByLabel("Text size")).toBeVisible();
+  await expect(theirs.getByRole("heading", { name: "Channel modes" })).toHaveCount(0);
+  await expect(theirs.getByLabel("Show channel modes")).toHaveCount(0);
+
+  // Each change reaches everyone at once; the boxes show the channel's value.
+  await mod.getByRole("button", { name: "Chat settings" }).click();
+  const menu = mod.getByRole("dialog", { name: "Chat settings" });
+  const slow = menu.getByLabel("Slow mode");
+  const links = menu.getByLabel("Hold links for review");
+  await expect(slow).toHaveValue("0");
+  await expect(links).not.toBeChecked();
+  const rules = bob.locator(".chat-rule");
+  await slow.selectOption({ label: "10 s" });
+  await expect(slow).toHaveValue("10");
+  await expect(rules).toHaveText(["Slow mode: one message every 10s."]);
+  await links.click();
+  await expect(links).toBeChecked();
+  await expect(rules).toHaveText([
+    "Slow mode: one message every 10s.",
+    "Messages with links wait for a moderator.",
+  ]);
+  await slow.selectOption({ label: "Off" });
+  await expect(slow).toHaveValue("0");
+  await links.click();
+  await expect(links).not.toBeChecked();
+  await expect(rules).toHaveCount(0);
+
+  // The toggle at the bottom takes the section away for this moderator, and brings it back.
+  const show = menu.getByLabel("Show channel modes");
+  await show.uncheck();
+  await expect(menu.getByRole("heading", { name: "Channel modes" })).toHaveCount(0);
+  await show.check();
+  await expect(slow).toHaveValue("0");
+
+  // The changes are in the audit log, newest first.
+  const boss = await account(browser, bossName, "admin");
+  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
+  await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
+    new RegExp(`${modName} stopped holding messages with links in`),
+    new RegExp(`${modName} turned slow mode off in`),
+    new RegExp(`${modName} held messages with links in`),
+    new RegExp(`${modName} set slow mode to 10 s in`),
+  ]);
+
+  for (const page of [bob, mod, boss]) await page.context().close();
+});

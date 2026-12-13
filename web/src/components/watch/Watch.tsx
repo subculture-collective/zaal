@@ -15,6 +15,7 @@ import {
 } from "react";
 import { type Lookup, lookupCard } from "../../../chat/card.ts";
 import { loadReplay, type ReplayMessage, reached, replayLine } from "../../../chat/replay.ts";
+import type { ChatRoom } from "../../../chat/room.ts";
 import type { Player, PlayerOptions } from "../../../player/index.ts";
 import { viewerName } from "../../chat-session.ts";
 import { type Clip, createClip, MAX_LIVE_CLIP_MS, signedIn } from "../../clips.ts";
@@ -82,6 +83,8 @@ export function Watch() {
     mediaRef.current = video;
   }, []);
   const [stats, setStats] = useState(false);
+  // The live chat's room, for the chat settings menu's channel modes.
+  const [chatRoom, setChatRoom] = useState<ChatRoom | null>(null);
   const container = useRef<HTMLDivElement>(null);
   // A ladder such as live.hang/transcode.hang is recorded under its stream, live.hang.
   const stream = config.broadcast.split("/")[0] ?? config.broadcast;
@@ -303,11 +306,12 @@ export function Watch() {
             setWidth={setChatWidth}
             collapse={() => setChatOpen(false)}
             popOut={`/chat.html?${new URLSearchParams({ broadcast: stream })}`}
+            room={recording ? null : chatRoom}
           >
             {recording ? (
               <ReplayChat config={chat} recording={recording} video={() => mediaRef.current} />
             ) : (
-              <ChatPanel config={chat} idPrefix="chat-" />
+              <ChatPanel config={chat} idPrefix="chat-" onRoom={setChatRoom} />
             )}
           </ChatColumn>
         </div>
