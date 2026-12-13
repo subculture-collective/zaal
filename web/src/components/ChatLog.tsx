@@ -1,8 +1,9 @@
 // The chat log: only the rows in view are mounted. It follows the newest message until the
-// viewer scrolls up, then holds still and offers a button back to the end. The arithmetic is in
-// web/chat/virtual.ts.
+// viewer scrolls up, or, by the viewer's setting, while a mouse pointer is over it; then it holds
+// still and offers a button back to the end. The arithmetic is in web/chat/virtual.ts.
 import {
   type CSSProperties,
+  type PointerEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -36,7 +37,7 @@ export function ChatLog({ id, lines: all, ...row }: Props) {
   const placed = useRef(-1);
   view.update(lines);
   const { start, end, above, below } = view.slice();
-  const { paused, unseen } = view;
+  const { paused, pausedBy, unseen } = view;
   // controld gives link previews to accounts only.
   const preview = useLinkPreview(row.viewer !== null);
 
@@ -48,6 +49,22 @@ export function ChatLog({ id, lines: all, ...row }: Props) {
     const frame = requestAnimationFrame(() => setLive(true));
     return () => cancelAnimationFrame(frame);
   }, [paused, live]);
+
+  // The viewer let the log go with its button: it follows until the pointer leaves.
+  const released = useRef(false);
+
+  /** Holds the log where it is while the pointer is over it; a log that fits has nothing to hold. */
+  function hover(log: HTMLUListElement | null): void {
+    if (released.current || !log || log.scrollHeight <= log.clientHeight) return;
+    if (view.hover(log.scrollTop)) redraw();
+  }
+
+  function unhover(): void {
+    if (view.unhover()) {
+      placed.current = -1;
+      redraw();
+    }
+  }
 
   /** Takes a scroll the viewer made; false when there was none. */
   function read(log: HTMLUListElement): boolean {
@@ -111,8 +128,26 @@ export function ChatLog({ id, lines: all, ...row }: Props) {
     [view],
   );
 
+  // Only a mouse: a touch has no hover, and a pen's would pause chat as it nears the screen.
+  const pointer =
+    settings.pause === "hover"
+      ? {
+          onPointerOver: (event: PointerEvent<HTMLDivElement>) => {
+            if (event.pointerType !== "mouse") return;
+            const target = event.target as Element;
+            // A link's preview belongs to the row under it.
+            if (target.closest(".chat-log, .chat-jump, .chat-preview")) hover(list.current);
+            else unhover();
+          },
+          onPointerLeave: () => {
+            released.current = false;
+            unhover();
+          },
+        }
+      : {};
+
   return (
-    <div className="chat-log-box">
+    <div className="chat-log-box" {...pointer}>
       <ul
         id={id}
         ref={list}
@@ -150,15 +185,23 @@ export function ChatLog({ id, lines: all, ...row }: Props) {
           className="btn fill chat-jump"
           onClick={() => {
             view.follow();
+            released.current = true;
             placed.current = -1;
             redraw();
           }}
         >
-          {unseen === 0 ? "Back to the end" : `${unseen} new message${unseen === 1 ? "" : "s"}`}
+          {jumpLabel(pausedBy, unseen)}
         </button>
       )}
     </div>
   );
+}
+
+/** The button's words: why the log is held, and how many messages wait. */
+function jumpLabel(by: "scroll" | "hover" | null, unseen: number): string {
+  const waiting = `${unseen} new message${unseen === 1 ? "" : "s"}`;
+  if (by === "hover") return unseen === 0 ? "Chat paused" : `Chat paused: ${waiting}`;
+  return unseen === 0 ? "Back to the end" : waiting;
 }
 
 /** Whether a row is wholly in view. */
