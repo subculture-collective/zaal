@@ -385,7 +385,10 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
   stored as its SHA-256. The link works for anyone who has it until it expires,
   after an hour by default (5 minutes to 24 hours with `expires_in`), or until
   the streamer revokes their links. A streamer who loses the role loses their
-  links too.
+  links too. The stage page offers 15 minutes, 1 hour, 8 hours or 24 hours, has a
+  Copy button, and says before the first invite and above a guest's Join that
+  guests appear in the broadcast and its recording. There is no way to revoke one
+  link: `DELETE /api/stage/invites` stops all of a streamer's links.
 - `POST /api/stage/join` turns a valid invite into a guest token. Guests need no
   account; they pick a name with the same rules as display names, and each join
   gets a new identity (`guest-…`). Refusals are 403, and the endpoint has the
