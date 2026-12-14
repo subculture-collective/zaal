@@ -52,24 +52,30 @@ export function useMentionAlerts(
 }
 
 /**
- * This session's mentions and replies, newest first, folded behind a button that says how many.
- * A choice scrolls the log to the message through `jump`, if the log still has it.
+ * This session's mentions and replies of the viewer, newest first, leaving out hidden users. A
+ * hook, so that the list gets only the mentions: in React's development build every component
+ * whose props change has them compared on each render, and the whole log is thousands of lines.
  */
-export function MentionList({
-  lines,
-  viewer,
-  jump,
-}: {
-  lines: readonly ChatLine[];
-  viewer: string | null;
-  jump: RefObject<((id: string) => void) | null>;
-}) {
-  const [open, setOpen] = useState(false);
+export function useMentions(lines: readonly ChatLine[], viewer: string | null): ChatLine[] {
   const { hidden } = useSyncExternalStore(subscribeSettings, getSettings);
-  const mentions = useMemo(
+  return useMemo(
     () => mentionsOf(withoutHidden(lines, hidden), viewer).reverse(),
     [lines, hidden, viewer],
   );
+}
+
+/**
+ * The mentions from `useMentions`, folded behind a button that says how many. A choice scrolls
+ * the log to the message through `jump`, if the log still has it.
+ */
+export function MentionList({
+  mentions,
+  jump,
+}: {
+  mentions: readonly ChatLine[];
+  jump: RefObject<((id: string) => void) | null>;
+}) {
+  const [open, setOpen] = useState(false);
   if (mentions.length === 0) return null;
   return (
     <div className="chat-mentions">
