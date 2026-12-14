@@ -157,9 +157,28 @@ test("a category with no live channel says so", async ({ page }) => {
   await expect(page.getByText("No category was named.")).toBeVisible();
 });
 
-test("a browse card links to its category", async ({ page }) => {
+test("Browse opens on Categories: a tile for each, most watched first, linking to its page", async ({
+  page,
+}) => {
   await answer(page);
   await page.goto("/directory.html");
+  const tiles = page.locator(".tiles .tile");
+  // Chess has 9 viewers; Just Chatting has 8 in two channels, however it is spelled.
+  await expect(tiles).toHaveText([
+    "Chess9 viewers1 live channel",
+    "Just Chatting8 viewers2 live channels",
+  ]);
+  await expect(tiles.first().locator(".tile-name")).toHaveText("Chess");
+  await expect(tiles.last()).toHaveAttribute("href", "/category.html?name=just-chatting");
+  await expect(page.locator(".cards")).toHaveCount(0);
+  await tiles.last().click();
+  await expect(page).toHaveURL("/category.html?name=just-chatting");
+  await expect(page.getByTestId("category-viewers")).toContainText("8 viewers");
+});
+
+test("a browse card links to its category", async ({ page }) => {
+  await answer(page);
+  await page.goto("/directory.html?tab=live");
   await page.getByRole("link", { name: "Chess", exact: true }).click();
   await expect(page).toHaveURL("/category.html?name=chess");
 });

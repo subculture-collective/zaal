@@ -27,7 +27,7 @@ cd control && DATABASE_URL=postgres://postgres:postgres@127.0.0.1:4483/postgres 
 ```
 
 Use `streamer` instead of `admin` to try stream keys with `make ingest`. Live
-channels are listed on <http://localhost:5180/directory.html>.
+channels are listed on <http://localhost:5180/directory.html?tab=live>.
 
 ## Accounts
 
@@ -200,8 +200,13 @@ never route it through the public proxy.
 
 ## Directory and viewer counts
 
-`/directory.html` lists the channels that are live, with approximate viewer
-counts, and asks again every 2 s. Neither endpoint needs a session.
+`/directory.html` is Browse. It opens on a Categories tab: a tile for each category with a live
+channel, most watched first, with its viewers and live channels. The Live channels tab
+(`/directory.html?tab=live`) lists the channels that are live, with approximate viewer counts, and
+asks again every 2 s. The Categories tab adds up the same list in the browser, asking every 10 s, so it leaves out
+mature streams a viewer chose to hide; it does not call `GET /api/categories`. A link from before the
+tabs, with `sort`, `lang`, `tag` or `mature` and no `tab`, opens Live channels. Neither endpoint
+needs a session.
 
 A category's page is `/category.html?name=<slug>&tab=<tab>`, where the slug is the one
 `GET /api/categories` gives (`just-chatting` for "Just Chatting") and the tab is `live` (the

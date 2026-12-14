@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { sortChannels } from "../../browse.ts";
+import { livePage } from "../../browse-tabs.ts";
 import { getMature, listable } from "../../preferences.ts";
 import { Card, type Channel } from "../Directory.tsx";
 import { Row, type RowState } from "./Row.tsx";
@@ -52,7 +53,7 @@ export function LiveRow({ recommend }: Props) {
       state={state.kind === "ready" ? { kind: "ready", items } : state}
       empty="No one is live right now."
       failed="Cannot load the live channels right now."
-      more={<a href="/directory.html">Browse all</a>}
+      more={<a href={livePage()}>Browse all</a>}
     >
       {(channels) =>
         sortChannels(channels, "viewers")
