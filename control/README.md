@@ -106,7 +106,7 @@ Each user has one role: `viewer` (the default), `streamer`, `moderator` or
 |---|---|
 | `/api/me`, `/api/chat/token`, `/api/passkeys…`, `POST /api/clips`, `PATCH /api/clips/{id}` | any signed-in user |
 | `DELETE /api/clips/{id}` | the clip's creator, the streamer of its channel; see [Clips](#clips) |
-| `GET /api/follows`, `PUT` and `DELETE /api/channels/{channel}/follow` | any signed-in user; see [Follows](#follows) |
+| `GET /api/follows`, `GET /api/following/videos`, `PUT` and `DELETE /api/channels/{channel}/follow` | any signed-in user; see [Follows](#follows) |
 | `/api/stream-key`, `/api/stage/room`, `/api/stage/invites` | streamer, admin |
 | `POST` and `DELETE /api/channels/{channel}/emotes…` | the channel's streamer, any admin; see [Emotes](#emotes) |
 | `PUT /api/channels/{channel}/info` | the channel's streamer, any admin; see [Channel info](#channel-info) |
@@ -796,9 +796,12 @@ anything that acts on `mature`.
 The channels a signed-in viewer follows, in `control/follow` (Postgres table
 `follows`, one row per viewer and channel). The web app asks `GET /api/follows`
 once for all the Follow buttons on a page (`web/src/follow-store.ts`), never one
-request per card. `/following.html` lists the channels: the live ones with their
-category and viewers, then the offline ones with `last_live_at`; signed out, it
-asks the viewer to sign in. The sidebar lists the same channels under Followed channels: up to 10 live ones,
+request per card. `/following.html` has four tabs, kept in the address as `?tab=`: Overview
+(no `tab`, and any value that is not listed) lists the live channels with their category and
+viewers, then the offline ones with `last_live_at`; Live lists only the live ones; Videos lists
+recent recordings and clips of the followed channels (see [Following videos](#following-videos));
+Channels shows a tile for each followed channel, the live ones first, then by name. Signed out,
+every tab asks the viewer to sign in. The sidebar lists the same channels under Followed channels: up to 10 live ones,
 most watched first, then Show more adds 10 rows at a time, the offline channels last
 by name, dimmed and marked Offline, and Show less goes back. Collapsed, it keeps the
 avatars of up to 10 live channels. It shows the live channels from `GET /api/directory`
@@ -821,6 +824,7 @@ was opened is not listed.
 | `GET /api/follows` | 200 `channels`, the viewer's followed channels; 401 |
 | `PUT /api/channels/{channel}/follow` | optional body `{"notify": true or false}`; 204, also when already followed; 400 for another body, 401, 403 from another site, 404 for a channel that does not exist, 409 at the limit, 415 for a body that is not JSON, 429 |
 | `DELETE /api/channels/{channel}/follow` | 204, also when not followed; 401, 403 from another site, 429 |
+| `GET /api/following/videos` | 200 `videos`, the newest recordings and clips of the viewer's followed channels; 401 signed out; 429; 503 without a recording store |
 
 `{channel}` is as for [emotes](#emotes): `alice` for `alice.hang`. Unfollowing
 takes no body. Following takes none to follow with notifications on; `{"notify": false}`
@@ -851,6 +855,34 @@ of many channels the viewer follows from this one request.
   every 2 s, per user, in memory.
 - A follow is deleted with either account. A channel that loses the streamer or
   admin role leaves the list and comes back with the role.
+
+### Following videos
+
+`GET /api/following/videos` backs the Videos tab. It is in `control/vod`, because it reads
+recordings and clips. It needs a session and takes no parameters. It answers `{"videos": [...]}`:
+at most 48 of the newest finished recordings and visible clips of the channels the viewer follows
+(streamers and admins), mixed and sorted newest first by `at`. Each video has:
+
+- `kind`: `recording` or `clip`.
+- `id`: the recording's name, or the clip's ID.
+- `broadcast` and `channel`: the stream, and its streamer's display name.
+- `title`: what the channel said when the recording was first listed, or what the clip's
+  creator named it. Empty when none was set; the web app then writes "Clip by *name*" or
+  "Broadcast of *date*".
+- `category`, left out when unknown, and `by`, the display name of a clip's creator.
+- `at`: the sort key. For a recording, the capture time of its first frame, or the time in its
+  name when it has no clock; for a clip, when it was made. A clip therefore sorts above its
+  own recording.
+- `duration_ms` and `views`.
+- `page`: where it plays, `/?broadcast=…&recording=…` or `/clip.html?id=…`.
+
+Recordings come from `recording_stats`, as `last_live_at` does, so a recording nobody has listed
+or played is not here yet; the bucket is read only for the index of each recording shown, to
+check that it is finished and to time it. A recording still in progress, one that is gone from
+the bucket and a clip that is gone, deleted or hidden by a report are left out. Recordings are
+read per channel, its 48 newest, so a channel with many does not crowd the others out; clips come
+from one query. The route is limited per viewer like the other recording lists (30 at once, then
+one a second).
 
 ## Reports
 
