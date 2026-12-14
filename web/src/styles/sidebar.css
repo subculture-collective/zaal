@@ -209,3 +209,61 @@
   flex: 1;
   min-width: 0;
 }
+
+/* The hover card beside a channel row (#402). Fixed, so the list's scrolling does not clip it;
+   SideCard.tsx sets left and top from the row's place. The sidebar sits above the page so the card
+   is not painted under it. */
+.side {
+  z-index: 6;
+}
+.side-card {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  width: min(260px, calc(100vw - 16px));
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--felt);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+.side-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.side-card-name {
+  font-weight: 800;
+}
+.side-card-category {
+  font-size: 13px;
+  color: var(--quiet);
+}
+/* The title, at most two lines. */
+.side-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  margin-top: 4px;
+}
+.side-card-status {
+  margin-top: 6px;
+  font: 600 13px var(--mono);
+  color: var(--quiet);
+}
+.side-card-status[data-live]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--live);
+}

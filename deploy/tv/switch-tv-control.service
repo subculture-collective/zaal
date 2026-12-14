@@ -18,6 +18,9 @@ Environment=RELAY_SIGNING_KEY=%d/signing.jwk
 Environment=HLS_URL=/hls/{broadcast}/index.m3u8
 Environment=LIVEKIT_URL=wss://stage.subcult.tv
 Environment=LIVEKIT_API_KEY=switch-tv
+# The address streamers connect to, which the account page shows next to their ports. The
+# ingest unit's INGEST_BIND, and reachable from the LAN only.
+Environment=INGEST_HOST=10.0.0.50
 # Emails go to files here until /etc/switch-tv/control/mail.env sets BREVO_API_KEY.
 Environment=MAIL_DIR=/var/lib/switch-tv-control/mail
 StateDirectory=switch-tv-control
@@ -28,6 +31,8 @@ EnvironmentFile=/etc/switch-tv/control/control.env
 # The bucket of past broadcasts. TODO for the owner: a read-only R2 token (README.md).
 EnvironmentFile=/etc/switch-tv/recorder/r2.env
 EnvironmentFile=-/etc/switch-tv/control/mail.env
+# INGEST_STREAMS, the streamers' ports (install.sh writes it; no secrets).
+EnvironmentFile=-/etc/switch-tv/streams.env
 # The emote bucket, EMOTE_S3_* (control/README.md#emotes).
 EnvironmentFile=-/etc/switch-tv/control/emote.env
 ExecStart=/usr/local/lib/switch-tv/bin/controld

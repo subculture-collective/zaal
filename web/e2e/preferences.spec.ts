@@ -71,7 +71,7 @@ test("preferences are kept and applied on the next load", async ({ page }) => {
 
 test("hiding mature streams leaves them out of browse and search", async ({ page }) => {
   await stub(page);
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   const cards = page.getByRole("main").getByRole("listitem");
   await expect(cards.filter({ hasText: "adultone" })).toHaveCount(1);
 

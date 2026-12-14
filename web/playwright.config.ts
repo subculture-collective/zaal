@@ -5,6 +5,7 @@ import {
   control,
   ensureRelayKey,
   frontRowSeats,
+  ingestHost,
   keyed,
   listed,
   mixed,
@@ -13,6 +14,7 @@ import {
   relayAuth,
   relayToken,
   relayUrl,
+  slot,
   stage,
   streams,
   webUrl,
@@ -158,6 +160,9 @@ export default defineConfig({
         RELAY_TOKEN_TTL: `${relayAuth.viewerTtlSeconds}s`,
         // The API key and secret are deploy/stage/dev.sh's defaults.
         LIVEKIT_URL: stage.url,
+        // The account page shows each streamer their slot's addresses.
+        INGEST_HOST: ingestHost,
+        INGEST_STREAMS: [keyed.spec, listed.spec, slot.spec].join(" "),
         STAGE_FRONT_ROW_SEATS: String(frontRowSeats),
         // Past broadcasts and clips, from the store vod.spec.ts and clip.spec.ts record to.
         ...recordings.env,

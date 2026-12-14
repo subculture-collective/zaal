@@ -14,7 +14,9 @@ streamer).
 
 A streamer goes live only with their current stream key. Streamers and admins
 make a key on the account page, or with `POST /api/stream-key`
-([control](../../control/README.md#stream-keys)). A key publishes one broadcast,
+([control](../../control/README.md#stream-keys)). The page lists the SRT and RTMP server
+addresses of the streamer's slot with Copy buttons, from `INGEST_HOST` and `INGEST_STREAMS`, and
+asks before it replaces a key. A key publishes one broadcast,
 `<name>.hang`, where `<name>` is the owner's display name in lower case. Making a
 new key replaces the old one, which stops working for the next connection.
 
@@ -339,9 +341,11 @@ Not checked again on the pinned build:
 ## Test
 
 `make e2e` runs [streamkey.spec.ts](../../web/e2e/streamkey.spec.ts): a streamer
-makes a key on the account page and replaces it, then publishes over SRT (ffmpeg),
+makes a key on the account page and replaces it (after the confirmation), then publishes over SRT (ffmpeg),
 RTMP (ffmpeg) and WHIP (Chromium) with no key, the replaced key and the current
-key; only the current key goes live, and the RTMP stream plays on the watch page.
+key; only the current key goes live, and the RTMP stream plays on the watch page. The same spec checks
+the Copy buttons for a new key and for the slot's addresses, the message for a streamer without a
+slot, and that Cancel keeps the old key.
 The Go tests in `control/ingest` check the SRT handshake handling, the RTMP proxy
 and the WHIP proxy without the `moq` CLI, and `control/auth` checks making,
 replacing and checking keys against Postgres.

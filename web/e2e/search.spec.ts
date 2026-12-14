@@ -1,5 +1,6 @@
 // The top bar's search field (#234): on every React page, it sends the term to the search page.
 import { expect, test } from "@playwright/test";
+import { signedInFollows } from "./follows.ts";
 
 for (const path of ["/directory.html", "/account.html", "/search.html"]) {
   test(`search field on ${path} goes to the search page by keyboard`, async ({ page }) => {
@@ -178,4 +179,138 @@ test("a failed request keeps the typed text and offers a retry", async ({ page }
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("listbox").getByRole("option").first()).toContainText("alice");
   await expect(field).toHaveValue("al");
+});
+
+// Each suggestion says what it is (#384), and the last one searches for the typed text.
+const kinds = {
+  ...found,
+  query: "al",
+  channels: [
+    { name: "alice", broadcast: "alice.hang", live: true, viewers: 12 },
+    { name: "alan", broadcast: "alan.hang", live: false, viewers: 0 },
+  ],
+  categories: [{ name: "Jazz", slug: "jazz", channels: 3, viewers: 41 }],
+};
+
+test("suggestions say Channel or Category, with viewers for a live channel", async ({ page }) => {
+  await page.route("**/api/search?*", (route) => route.fulfill({ json: kinds }));
+  await page.goto("/directory.html");
+  await page.getByRole("combobox", { name: "Search Zaal" }).click();
+  await page.keyboard.type("al");
+  const options = page.getByRole("listbox").getByRole("option");
+  await expect(options).toHaveCount(4);
+  await expect(options.nth(0)).toContainText("Channel");
+  await expect(options.nth(0)).toContainText("Live, 12 viewers");
+  await expect(options.nth(1)).toContainText("Channel");
+  await expect(options.nth(1)).not.toContainText("Live");
+  await expect(options.nth(2)).toContainText("Category");
+  await expect(options.nth(2)).not.toContainText("Live");
+  // A screen reader hears the kind too.
+  await expect(options.nth(0)).toHaveAccessibleName("alice, Channel, live, 12 viewers");
+  await expect(options.nth(1)).toHaveAccessibleName("alan, Channel");
+  await expect(options.nth(2)).toHaveAccessibleName("Jazz, Category");
+});
+
+test("the last suggestion searches for the typed text, and arrows reach it", async ({ page }) => {
+  await page.route("**/api/search?*", (route) => route.fulfill({ json: kinds }));
+  await page.goto("/directory.html");
+  const field = page.getByRole("combobox", { name: "Search Zaal" });
+  await field.click();
+  await page.keyboard.type("al");
+  const options = page.getByRole("listbox").getByRole("option");
+  await expect(options.last()).toHaveText("Search for al");
+  await expect(options.last()).toHaveAccessibleName("Search for al");
+  await page.keyboard.press("ArrowUp");
+  await expect(options.last()).toHaveAttribute("aria-selected", "true");
+  await expect(field).toHaveAttribute(
+    "aria-activedescendant",
+    (await options.last().getAttribute("id")) ?? "",
+  );
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/search\.html\?q=al$/);
+});
+
+test("a term with no matches still offers to search for it", async ({ page }) => {
+  await page.route("**/api/search?*", (route) => route.fulfill({ json: empty }));
+  await page.goto("/directory.html");
+  await page.getByRole("combobox", { name: "Search Zaal" }).click();
+  await page.keyboard.type("zzzz");
+  const options = page.getByRole("listbox").getByRole("option");
+  await expect(options).toHaveText(["Search for zzzz"]);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/search\.html\?q=zzzz$/);
+});
+
+// An exact channel match leads the results as a card (#384).
+const lead = {
+  ...kinds,
+  query: "alice",
+  clips: [],
+  live: [{ name: "alice", broadcast: "alice.hang", viewers: 12 }],
+};
+
+test("an exact channel match leads as a card with a working Follow button", async ({ page }) => {
+  const follows = await signedInFollows(page, []);
+  const queries: string[] = [];
+  await page.route("**/api/search?*", (route) => {
+    queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+    return route.fulfill({ json: lead });
+  });
+  await page.goto("/search.html?q=%40ALICE");
+  const card = page.getByRole("region", { name: "Best match" });
+  await expect(card.getByRole("link", { name: /alice/ })).toHaveAttribute(
+    "href",
+    "/channel.html?name=alice",
+  );
+  await expect(card).toContainText("Live, 12 viewers");
+  // The "@" is left out of what the API is asked.
+  expect(queries.length).toBeGreaterThan(0);
+  expect(new Set(queries)).toEqual(new Set(["ALICE"]));
+  await card.getByRole("button", { name: "Follow alice" }).click();
+  await expect(card.getByRole("button", { name: "Following alice" })).toBeVisible();
+  expect(follows.calls).toEqual(["PUT alice"]);
+  // The card sits above the groups, and the tabs are the same six.
+  await expect(page.getByRole("region", { name: "Channels" })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveText([
+    "All",
+    "Channels 2",
+    "Live 1",
+    "Videos",
+    "Clips 0",
+    "Categories 1",
+  ]);
+});
+
+test("an offline exact match leads too, and a partial match does not", async ({ page }) => {
+  await page.route("**/api/search?*", (route) =>
+    route.fulfill({
+      json: { ...lead, query: new URL(route.request().url()).searchParams.get("q") },
+    }),
+  );
+  await page.goto("/search.html?q=alan");
+  await expect(page.getByRole("region", { name: "Best match" })).toContainText("Offline");
+  await page.goto("/search.html?q=ali");
+  await expect(page.getByRole("region", { name: "Channels" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Best match" })).toHaveCount(0);
+});
+
+test("category results show their live channels and viewers", async ({ page }) => {
+  await page.route("**/api/search?*", (route) =>
+    route.fulfill({
+      json: {
+        ...empty,
+        categories: [
+          { name: "Jazz", slug: "jazz", channels: 3, viewers: 41 },
+          { name: "Chess", slug: "chess", channels: 1, viewers: 1 },
+          { name: "Go", slug: "go", channels: 0, viewers: 0 },
+        ],
+      },
+    }),
+  );
+  await page.goto("/search.html?q=j&tab=categories");
+  const items = page.getByRole("region", { name: "Categories" }).getByRole("listitem");
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toContainText("Jazz 3 live channels, 41 viewers");
+  await expect(items.nth(1)).toContainText("Chess 1 live channel, 1 viewer");
+  await expect(items.nth(2)).toContainText("Go No live channels");
 });

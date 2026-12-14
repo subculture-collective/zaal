@@ -43,3 +43,48 @@
   font-weight: 800;
   color: var(--ink);
 }
+.search-lead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin: 0 0 20px;
+  padding: 16px;
+  background: var(--board);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+.search-lead-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.search-lead-link:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 2px;
+}
+.search-lead .badge {
+  width: 64px;
+  height: 64px;
+  font-size: 28px;
+  flex: none;
+}
+.search-lead-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.search-lead-text strong {
+  font-size: 20px;
+}
+.search-lead-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

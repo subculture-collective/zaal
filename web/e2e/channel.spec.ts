@@ -371,7 +371,7 @@ test("the watch page no longer lists past broadcasts", async ({ page }) => {
 
 test("the watch page and the directory link to the channel page", async ({ page }) => {
   await answer(page, true);
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   await page.getByRole("main").getByRole("link", { name: "Alice", exact: true }).click();
   await expect(page).toHaveURL(page0);
 

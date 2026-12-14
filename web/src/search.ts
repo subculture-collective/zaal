@@ -50,6 +50,34 @@ function viewers(n: number): string {
   return `${n} ${n === 1 ? "viewer" : "viewers"}`;
 }
 
+/** What a category row says about what is live in it: "2 live channels, 5 viewers". */
+export function categoryNote(
+  channels: number | undefined,
+  viewerCount: number | undefined,
+): string {
+  if (channels === undefined) return "";
+  if (channels === 0) return "No live channels";
+  return `${channels} live ${channels === 1 ? "channel" : "channels"}, ${viewers(viewerCount ?? 0)}`;
+}
+
+/** A term without a leading "@" and surrounding space ("@" alone stays); what the API is asked, so "@alice" finds alice. */
+export function bareTerm(term: string): string {
+  const bare = term.trim().replace(/^@/, "").trim();
+  return bare || term.trim();
+}
+
+/**
+ * The channel whose name is the term, ignoring case and a leading "@": it leads the results as a
+ * card. None when no channel is named that, and the page then lists as usual.
+ */
+export function leadChannel(
+  results: SearchResults,
+  term: string,
+): SearchResults["channels"][number] | undefined {
+  const wanted = bareTerm(term).toLowerCase();
+  return results.channels.find((c) => c.name.toLowerCase() === wanted);
+}
+
 function minutes(ms: number): string {
   const s = Math.round(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -95,7 +123,7 @@ export function hits(results: SearchResults): Record<Group, Hit[]> {
       key: c.slug,
       label: c.name,
       href: categoryPage(c.slug),
-      note: c.channels ? `${c.channels} live, ${viewers(c.viewers ?? 0)}` : "",
+      note: categoryNote(c.channels, c.viewers),
     })),
   };
 }
