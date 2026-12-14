@@ -45,27 +45,96 @@
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   gap: 16px;
 }
+/* The stream card (#383): the still with LIVE and the viewers over its corner, then the title, the
+   channel and category, the tags and Follow. */
 .card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px;
+  min-width: 0;
   background: var(--board);
   border: 2px solid var(--ink);
   border-radius: var(--radius);
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 .card p {
   margin: 0;
 }
+.card-top {
+  position: relative;
+}
+/* The still: a 16:9 box. The stills epic (#363, #366) puts an img.card-still-image in it, which
+   Card takes as its `still` prop; until then it shows the channel's initial. */
+.card-still {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--rule);
+  color: var(--quiet);
+  text-decoration: none;
+}
+.card-still-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.card-still-initial {
+  font: 800 clamp(32px, 6vw, 56px) var(--display);
+  line-height: 1;
+}
+/* LIVE and the viewers sit over the still's top-left corner. They come first in the markup, so
+   the pointer passes through them to the still's link. */
+.card-live {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.card-live .live,
+.card-viewers {
+  padding: 2px 6px;
+  font: 700 12px var(--mono);
+  line-height: 1.3;
+  border-radius: 4px;
+}
+.card-live .live {
+  color: var(--felt);
+  background: var(--live);
+}
+/* The video surround is dark in every theme and its text is white, as in watch.css. */
+.card-viewers {
+  color: #fff;
+  background: color-mix(in srgb, var(--player) 85%, transparent);
+}
+.card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 14px;
+}
 .card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   font-weight: 800;
   font-size: 18px;
+  line-height: 1.25;
   color: var(--ink);
   text-decoration: none;
 }
 .card-title:hover {
   text-decoration: underline;
+}
+.card-body .follow-actions {
+  margin-top: auto;
+  padding-top: 4px;
 }
 .channel {
   font-weight: 800;
@@ -96,6 +165,22 @@
   padding: 2px 8px;
   border: 1px solid var(--rule);
   border-radius: 999px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* "+2" is all anyone sees; the rest is for assistive technology. */
+.card-tags-more {
+  position: relative;
+}
+.card-tags-more-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .browse-more {
   display: block;

@@ -87,15 +87,20 @@ const units: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60_000],
 ];
 
+/** "3 days ago", "yesterday" or "just now", for a time in milliseconds since the epoch. */
+export function agoText(at: number, now: number): string {
+  const ago = Math.max(0, now - at);
+  const formatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  for (const [unit, size] of units) {
+    if (ago >= size) return formatter.format(-Math.floor(ago / size), unit);
+  }
+  return "just now";
+}
+
 /** "Last live 3 days ago" for an offline channel; null when no recording is known. */
 export function lastLiveText(iso: string | null, now: number): string {
   if (!iso) return "No past broadcast known";
-  const ago = Math.max(0, now - Date.parse(iso));
-  const formatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-  for (const [unit, size] of units) {
-    if (ago >= size) return `Last live ${formatter.format(-Math.floor(ago / size), unit)}`;
-  }
-  return "Last live just now";
+  return `Last live ${agoText(Date.parse(iso), now)}`;
 }
 
 // A Follow click while signed out is kept in this browser across the sign-in, which may end in
