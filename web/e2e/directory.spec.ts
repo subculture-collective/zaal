@@ -5,6 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { followed, signedInFollows } from "./follows.ts";
 import { listed } from "./stack.ts";
 import { publishSrt, signUpStreamer } from "./streamer.ts";
+import { openMore } from "./topbar.ts";
 
 const publishers: ChildProcess[] = [];
 
@@ -525,20 +526,30 @@ test("signed out, the following page asks to sign in, and the top bar links to i
   await expect(page.getByRole("list", { name: /Followed channels/ })).toHaveCount(0);
 });
 
-test("on a phone, the top bar's links are in a menu", async ({ page }) => {
+test("on a phone, Following and Browse are in the More menu", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await answer(page, 0);
   await page.goto("/directory.html");
-  const menu = page.getByRole("button", { name: "Menu", exact: true });
   const links = page.getByRole("navigation", { name: "Main" }).getByRole("link");
   await expect(links).toHaveCount(0);
-  await menu.click();
-  await expect(links).toHaveText(["Live channels", "Following", "Account", "About Zaal"]);
+  const { button, menu } = await openMore(page);
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Following",
+    "Browse",
+    "About Zaal",
+    "Docs",
+    "Source",
+    "Support",
+  ]);
+  await expect(menu.getByRole("menuitem", { name: "Browse" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await page.keyboard.press("Escape");
-  await expect(links).toHaveCount(0);
-  await expect(menu).toBeFocused();
-  await menu.click();
-  await page.getByRole("link", { name: "Following" }).click();
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  await openMore(page);
+  await page.getByRole("menuitem", { name: "Following" }).click();
   await expect(page).toHaveURL("/following.html");
 });
 

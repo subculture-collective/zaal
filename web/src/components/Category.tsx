@@ -93,7 +93,7 @@ export function Category() {
     !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0);
 
   return (
-    <Shell sidebar>
+    <Shell current="category" sidebar>
       <div className="channel-page">
         <header className="category-head">
           <div>

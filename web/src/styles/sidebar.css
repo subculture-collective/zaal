@@ -193,3 +193,19 @@
 .side-more button:hover {
   text-decoration: none;
 }
+/* Layout under the sticky header (#381): the sidebar starts at the header's bottom edge and stays
+   in view while the page scrolls. --bar-h is set in zaal.css. */
+.side {
+  top: var(--bar-h);
+  max-height: calc(100vh - var(--bar-h));
+}
+@supports (height: 100dvh) {
+  .side {
+    max-height: calc(100dvh - var(--bar-h));
+  }
+}
+/* The main column and the footer under it, beside the sidebar. */
+.shell-col {
+  flex: 1;
+  min-width: 0;
+}

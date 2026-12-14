@@ -712,7 +712,8 @@ most watched first, then Show more adds 10 rows at a time, the offline channels 
 by name, dimmed and marked Offline, and Show less goes back. Collapsed, it keeps the
 avatars of up to 10 live channels. It shows the live channels from `GET /api/directory`
 when signed out.
-The bell in the top bar lists the live sessions of the followed channels, one
+The top bar stays at the top of the window while a page scrolls, and its Following link opens
+`/following.html`. The bell in the top bar lists the live sessions of the followed channels, one
 notification for each channel and `started_at`, and counts those the viewer has not
 opened. The server stores no notifications: the web app derives them from this list
 and keeps which are read in the browser (`web/src/notifications.ts`), so read marks
