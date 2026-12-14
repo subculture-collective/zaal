@@ -76,6 +76,7 @@ export function Watch() {
   const setMedia = useCallback((video: HTMLVideoElement | null) => {
     mediaRef.current = video;
   }, []);
+  const getVideo = useCallback(() => mediaRef.current, []);
   const [stats, setStats] = useState(false);
   // The live chat's room, for the chat settings menu's channel modes.
   const [chatRoom, setChatRoom] = useState<ChatRoom | null>(null);
@@ -305,7 +306,7 @@ export function Watch() {
             room={recording ? null : chatRoom}
           >
             {recording ? (
-              <ReplayChat config={chat} recording={recording} video={() => mediaRef.current} />
+              <ReplayChat config={chat} recording={recording} video={getVideo} />
             ) : (
               <ChatPanel config={chat} idPrefix="chat-" onRoom={setChatRoom} />
             )}
@@ -381,7 +382,23 @@ function ReplayChat({
 }) {
   const [status, setStatus] = useState("loading replay");
   const [messages, setMessages] = useState<ReplayMessage[]>([]);
-  const lines = useMemo(() => messages.map(replayLine), [messages]);
+  // Each line says where in the video its message falls, for the time the row shows.
+  const lines = useMemo(() => {
+    const startedMs = Date.parse(recording.started_at ?? "");
+    const span = Number.isNaN(startedMs)
+      ? undefined
+      : { startedMs, durationMs: recording.duration_ms };
+    return messages.map((message, ordinal) => replayLine(message, ordinal, span));
+  }, [messages, recording.started_at, recording.duration_ms]);
+  // Seeking leaves the video playing or paused as it was. A millisecond on, so that the frame
+  // shown is one the message has reached and it stays in the log.
+  const seek = useCallback(
+    (ms: number) => {
+      const element = video();
+      if (element) element.currentTime = (ms + 1) / 1000;
+    },
+    [video],
+  );
   const [shown, setShown] = useState(0);
   const emotes = useEmotes(config.channel);
   const [lookup, setLookup] = useState<Lookup | undefined>();
@@ -445,6 +462,7 @@ function ReplayChat({
         lines={lines.slice(0, shown)}
         viewer={viewer}
         emotes={emotes}
+        onSeek={seek}
         onUser={card.open}
         onReport={report.open}
       >

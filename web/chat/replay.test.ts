@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadReplay, type ReplayMessage, reached } from "./replay.ts";
+import { loadReplay, type ReplayMessage, reached, replayLine, videoTimeMs } from "./replay.ts";
 
 const message = (id: string, at: number): ReplayMessage => ({
   id,
@@ -54,4 +54,35 @@ test("reached counts the messages at or before the frame's time", () => {
   assert.equal(reached(messages, 15), 1);
   assert.equal(reached(messages, undefined), 4);
   assert.equal(reached([], 10), 0);
+});
+
+test("videoTimeMs is the inverse of the frame time the replay reaches messages by", () => {
+  const recording = { startedMs: 1_000_000, durationMs: 60_000 };
+  const messages = [10_000, 56_600, 59_999].map((at, i) => message(`m${i}`, 1_000_000 + at));
+  for (const m of messages) {
+    const at = videoTimeMs(m.received_at_ms, recording);
+    // Playing there reaches that message, and a frame before it does not.
+    assert.equal(reached(messages, recording.startedMs + at), messages.indexOf(m) + 1);
+    assert.equal(reached(messages, recording.startedMs + at - 1), messages.indexOf(m));
+  }
+  assert.equal(videoTimeMs(1_056_600, recording), 56_600);
+});
+
+test("videoTimeMs keeps a message inside the recording", () => {
+  const recording = { startedMs: 1_000_000, durationMs: 60_000 };
+  // Sent before the first frame, as on a recording that began after the chat did.
+  assert.equal(videoTimeMs(999_000, recording), 0);
+  assert.equal(videoTimeMs(1_000_000, recording), 0);
+  // After the last frame.
+  assert.equal(videoTimeMs(1_060_000, recording), 60_000);
+  assert.equal(videoTimeMs(1_090_000, recording), 60_000);
+  // A fraction of a millisecond is rounded.
+  assert.equal(videoTimeMs(1_000_000.4, recording), 0);
+});
+
+test("replayLine gives the video time only beside a recording", () => {
+  const m = message("a", 1_012_345);
+  assert.equal(replayLine(m, 0).videoMs, undefined);
+  assert.equal("videoMs" in replayLine(m, 0), false);
+  assert.equal(replayLine(m, 0, { startedMs: 1_000_000, durationMs: 60_000 }).videoMs, 12_345);
 });
