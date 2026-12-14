@@ -240,7 +240,7 @@ settings menu lists them under Keyboard shortcuts.
 | `e`        | Opens or closes the emoji and emotes picker                    |
 | `s`        | Opens or closes the settings menu                              |
 
-They are keys the player leaves alone (it takes `k`, space, `m`, `f`, `i`, `t`, `j`, `l` and
+They are keys the player leaves alone (it takes `k`, space, `m`, `f`, `i`, `t`, `j`, `l`, `?` and
 the arrows). A shortcut does nothing while the focus is in a text box, a select, a
 contenteditable element or a dialog (the picker, the settings menu and a user's card have their
 own keys, so `e` types in the picker's search); with Ctrl, Meta or Alt held, which are the
