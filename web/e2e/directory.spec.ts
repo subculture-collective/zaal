@@ -218,19 +218,56 @@ test("on a phone the category tiles are two or three to a row", async ({ page })
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("sorting by recency reorders the cards and is kept in the URL", async ({ page }) => {
-  await answer(page, 3);
+test("each sort orders the cards as named and is kept in the URL", async ({ page }) => {
+  // Viewers and start times disagree, so each sort gives its own order.
+  const live = [
+    { name: "Amy", viewers: 1, started: 10 },
+    { name: "Bea", viewers: 9, started: 8 },
+    { name: "Cal", viewers: 4, started: 12 },
+  ].map(({ name, viewers, started }) => ({
+    name,
+    broadcast: `${name.toLowerCase()}.hang`,
+    viewers,
+    started_at: new Date(Date.UTC(2026, 11, 8, started)).toISOString(),
+    title: "",
+    category: "",
+    tags: [],
+    language: "",
+    mature: false,
+  }));
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: live } }));
   await page.goto("/directory.html?tab=live");
   const names = page.locator(".cards .card .channel");
-  await expect(names).toHaveText(["Chan00", "Chan01", "Chan02"]);
-  await page.getByLabel("Sort by").selectOption("recent");
-  await expect(page).toHaveURL(/\/directory\.html\?sort=recent$/);
-  await expect(names).toHaveText(["Chan02", "Chan01", "Chan00"]);
-  await page.reload();
-  await expect(page.getByLabel("Sort by")).toHaveValue("recent");
-  await expect(names).toHaveText(["Chan02", "Chan01", "Chan00"]);
-  await page.getByLabel("Sort by").selectOption("viewers");
+  const sort = page.getByLabel("Sort by");
+  await expect(sort.locator("option")).toHaveText([
+    "Viewers (high to low)",
+    "Viewers (low to high)",
+    "Recently started",
+  ]);
+  await expect(names).toHaveText(["Bea", "Cal", "Amy"]);
+
+  const orders: [string, RegExp, string[]][] = [
+    ["viewers-low", /\/directory\.html\?sort=viewers-low$/, ["Amy", "Cal", "Bea"]],
+    ["recent", /\/directory\.html\?sort=recent$/, ["Cal", "Amy", "Bea"]],
+  ];
+  for (const [value, url, order] of orders) {
+    await sort.selectOption(value);
+    await expect(page).toHaveURL(url);
+    await expect(names).toHaveText(order);
+    await page.reload();
+    await expect(sort).toHaveValue(value);
+    await expect(names).toHaveText(order);
+  }
+  await sort.selectOption("viewers");
   await expect(page).toHaveURL(/\/directory\.html\?tab=live$/);
+  await expect(names).toHaveText(["Bea", "Cal", "Amy"]);
+});
+
+test("an unknown sort in the URL is viewers, high to low", async ({ page }) => {
+  await answer(page, 3);
+  await page.goto("/directory.html?sort=nope");
+  await expect(page.getByLabel("Sort by")).toHaveValue("viewers");
+  await expect(page.locator(".cards .card .channel")).toHaveText(["Chan00", "Chan01", "Chan02"]);
 });
 
 test("scrolling to the end loads more cards, and the button does too", async ({ page }) => {
@@ -287,6 +324,68 @@ test("language, tag and mature filters narrow the cards and are kept in the URL"
   await page.goto("/directory.html?lang=fr");
   await expect(page.getByLabel("Language")).toHaveValue("fr");
   await expect(page.getByRole("status")).toHaveText("no live channel matches the filters");
+});
+
+test("the language filter names languages for the reader and keeps the code in the URL", async ({
+  page,
+}) => {
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
+  await page.goto("/directory.html?tab=live");
+  // The test browser reads English.
+  await expect(page.getByLabel("Language").locator("option")).toHaveText([
+    "Any",
+    "English",
+    "German",
+  ]);
+  await page.getByLabel("Language").selectOption({ label: "German" });
+  await expect(page).toHaveURL(/\/directory\.html\?lang=de$/);
+  await expect(page.locator(".cards .card .channel")).toHaveText(["Ben"]);
+});
+
+test.describe("a German reader", () => {
+  test.use({ locale: "de-DE" });
+
+  test("sees language names in German", async ({ page }) => {
+    await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
+    await page.goto("/directory.html?tab=live");
+    await expect(page.getByLabel("Language").locator("option")).toHaveText([
+      "Any",
+      "Deutsch",
+      "Englisch",
+    ]);
+  });
+});
+
+test("Clear filters shows only with a filter set, and clears all of them but the sort", async ({
+  page,
+}) => {
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
+  const clear = page.getByRole("button", { name: "Clear filters" });
+  await page.goto("/directory.html?tab=live");
+  await expect(page.locator(".cards .card .channel")).toHaveText(["Ann", "Ben", "Cy"]);
+  await expect(clear).toHaveCount(0);
+
+  await page.getByLabel("Sort by").selectOption("viewers-low");
+  await page.getByLabel("Language").selectOption("en");
+  await expect(clear).toBeVisible();
+  await page.getByRole("combobox", { name: /^Tag/ }).selectOption("race");
+  await page.getByLabel("Mature").selectOption("hide");
+  await expect(page).toHaveURL(/\?sort=viewers-low&lang=en&tag=race&mature=hide$/);
+
+  await clear.click();
+  await expect(page).toHaveURL(/\/directory\.html\?sort=viewers-low$/);
+  await expect(page.locator(".cards .card .channel")).toHaveText(["Cy", "Ben", "Ann"]);
+  await expect(page.getByLabel("Sort by")).toHaveValue("viewers-low");
+  await expect(page.getByLabel("Language")).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: /^Tag/ })).toHaveValue("");
+  await expect(page.getByLabel("Mature")).toHaveValue("any");
+  await expect(clear).toHaveCount(0);
+  // Keyboard focus lands on the first filter, not on the removed button.
+  await expect(page.getByLabel("Language")).toBeFocused();
+
+  // A shared link with a mature filter alone shows it too.
+  await page.goto("/directory.html?mature=only");
+  await expect(clear).toBeVisible();
 });
 
 test("a viewer who hides mature streams has no mature filter, and none is shown", async ({

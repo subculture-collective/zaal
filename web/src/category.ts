@@ -1,4 +1,4 @@
-import { browseQuery, type Filters, noFilters } from "./browse.ts";
+import { asSort, browseQuery, type Filters, noFilters } from "./browse.ts";
 
 // The address of a category's page: category.html?name=<slug>&tab=<tab>. The slug is the key
 // controld goes by (GET /api/categories), so "Just Chatting" and "just-chatting" are one page.
@@ -28,7 +28,7 @@ export function categoryPage(
   if (tab !== "live") query.set("tab", tab);
   if (tab === "clips") clipViewQuery(query, clips, categoryClips);
   if (tab === "live") {
-    for (const [key, value] of browseQuery(sort === "recent" ? "recent" : "viewers", filters)) {
+    for (const [key, value] of browseQuery(asSort(sort), filters)) {
       query.set(key, value);
     }
   }
