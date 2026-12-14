@@ -1,23 +1,33 @@
 // The picture with its control bar over it, as on a video site: the bar fades out while the
 // stream plays and the pointer rests, clicking the picture pauses or plays, and the keyboard
-// drives it (k or Space, m, f, i, Alt+X for Clip, and the up and down arrows). Over the seek bar
-// a mouse shows the time under the pointer (SeekLabel.tsx).
+// drives it. The keys are the table in player-keys.ts, which the Keyboard shortcuts dialog
+// (ShortcutsDialog.tsx; the ? key or the settings menu) lists too. Over the seek bar a mouse
+// shows the time under the pointer (SeekLabel.tsx).
 import {
   type CSSProperties,
   type ReactNode,
+  type Ref,
   type RefObject,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import type { Player } from "../../../player/index.ts";
-import { isClipKey } from "../../clips.ts";
 import { formatDuration, type Recording } from "../../past.ts";
+import {
+  offeredKeys,
+  type Place,
+  type PlayerAction,
+  playerAction,
+  SEEK_SECONDS,
+} from "../../player-keys.ts";
 import { getCaptions, getQuality, rungFor } from "../../preferences.ts";
 import { seekTime } from "../../seek-label.ts";
 import { type ClipBar, ClipControl } from "./ClipControl.tsx";
 import { SeekLabel, useSeekLabel } from "./SeekLabel.tsx";
+import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
 import type { PlayerStatus } from "./usePlayerStatus.ts";
 
 /** How long the pointer rests before the bar fades out. */
@@ -62,6 +72,9 @@ export function PlayerFrame({
   onStats,
 }: Props) {
   const frame = useRef<HTMLDivElement>(null);
+  const keysDialog = useRef<HTMLDialogElement>(null);
+  const keysOpener = useRef<HTMLElement | null>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
   const [idle, setIdle] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [pip, setPip] = useState(false);
@@ -237,51 +250,74 @@ export function PlayerFrame({
     return () => document.removeEventListener("fullscreenchange", change);
   }, []);
 
+  // Opens the Keyboard shortcuts dialog and remembers where the focus goes back to when it closes:
+  // `from`, or the element that had the focus. With the focus on the page itself, as after a click
+  // on the picture, it goes back there, and the player's keys work as before.
+  const openKeys = useCallback((from?: HTMLElement | null) => {
+    const dialog = keysDialog.current;
+    if (!dialog || dialog.open) return;
+    const active = document.activeElement;
+    keysOpener.current =
+      from ?? (active instanceof HTMLElement && active !== document.body ? active : null);
+    setSettings(false);
+    dialog.showModal();
+  }, []);
+  const closedKeys = useCallback(() => {
+    const opener = keysOpener.current;
+    keysOpener.current = null;
+    if (opener?.isConnected) opener.focus();
+  }, []);
+
   const clipReady = clip?.signedIn === true;
   const onClip = clip?.onClip;
+  const canClip = clip !== undefined;
+  const canSeek = Boolean(recording || liveRecording);
+  const canTheater = onTheater !== undefined;
+  const offer = useMemo(
+    () => ({
+      pip: document.pictureInPictureEnabled,
+      theater: canTheater,
+      seek: canSeek,
+      clip: canClip,
+    }),
+    [canTheater, canSeek, canClip],
+  );
+  const shortcuts = useMemo(() => offeredKeys(offer), [offer]);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      // A control has handled the key, such as an arrow in the chat's picker.
-      if (event.defaultPrevented) return;
+      // The dialog has the keys while it is open, even if the focus has slipped out of it.
+      if (keysDialog.current?.open) return;
+      const action = playerAction(event, placeOf(event.target), offer);
+      if (!action) return;
+      event.preventDefault();
       // Alt+X clips, when signed in; signed out it does nothing, as the key is not a way to sign in.
-      if (isClipKey(event)) {
-        if (typing(event.target)) return;
-        event.preventDefault();
+      if (action === "clip") {
         if (clipReady && !event.repeat) onClip?.();
         return;
       }
-      if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
-      const action: Record<string, () => void> = {
-        k: togglePlay,
-        " ": togglePlay,
-        m: toggleMute,
-        f: toggleFullscreen,
-        i: togglePip,
-        ...(onTheater && { t: onTheater }),
-        ArrowUp: () => setVolume((player?.volume ?? 1) + VOLUME_STEP),
-        ArrowDown: () => setVolume((player?.volume ?? 1) - VOLUME_STEP),
+      const seek = (seconds: number) => {
+        if (!recording && liveRecording) {
+          const edge = liveRecording.duration_ms / 1000;
+          const target = Math.min(edge, Math.max(0, (rewindPosition ?? edge) + seconds));
+          if (target >= edge - 1) onLive?.();
+          else onRewind?.(target);
+          return;
+        }
+        seekMedia(container, seconds);
       };
-      if (recording || liveRecording) {
-        const seek = (seconds: number) => {
-          if (!recording && liveRecording) {
-            const edge = liveRecording.duration_ms / 1000;
-            const target = Math.min(edge, Math.max(0, (rewindPosition ?? edge) + seconds));
-            if (target >= edge - 1) onLive?.();
-            else onRewind?.(target);
-            return;
-          }
-          seekMedia(container, seconds);
-        };
-        action.j = () => seek(-10);
-        action.l = () => seek(10);
-        action.ArrowLeft = () => seek(-10);
-        action.ArrowRight = () => seek(10);
-      }
-      const run = action[event.key.length === 1 ? event.key.toLowerCase() : event.key];
-      // Space would also press a focused button, and the arrows would scroll the page.
-      if (!run || (event.key === " " && event.target instanceof HTMLButtonElement)) return;
-      event.preventDefault();
-      run();
+      const run: Record<Exclude<PlayerAction, "clip">, () => void> = {
+        play: togglePlay,
+        mute: toggleMute,
+        fullscreen: toggleFullscreen,
+        pip: togglePip,
+        theater: () => onTheater?.(),
+        volumeUp: () => setVolume((player?.volume ?? 1) + VOLUME_STEP),
+        volumeDown: () => setVolume((player?.volume ?? 1) - VOLUME_STEP),
+        back: () => seek(-SEEK_SECONDS),
+        forward: () => seek(SEEK_SECONDS),
+        help: () => openKeys(),
+      };
+      run[action]();
       wake();
     };
     document.addEventListener("keydown", key);
@@ -292,8 +328,10 @@ export function PlayerFrame({
     toggleFullscreen,
     togglePip,
     setVolume,
+    openKeys,
     player,
     wake,
+    offer,
     onTheater,
     recording,
     liveRecording,
@@ -491,6 +529,7 @@ export function PlayerFrame({
           <BarButton
             label={settings ? "Close settings" : "Settings"}
             keyName=""
+            buttonRef={settingsButton}
             onClick={() => setSettings((open) => !open)}
           >
             <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" className="stroke" />
@@ -580,6 +619,14 @@ export function PlayerFrame({
                 />
                 Stats for nerds
               </label>
+              <button
+                type="button"
+                className="player-settings-keys"
+                onClick={() => openKeys(settingsButton.current)}
+              >
+                Keyboard shortcuts
+                <kbd>?</kbd>
+              </button>
             </div>
           )}
         </div>
@@ -614,6 +661,7 @@ export function PlayerFrame({
           )}
         </BarButton>
       </div>
+      <ShortcutsDialog ref={keysDialog} shortcuts={shortcuts} onClose={closedKeys} />
     </div>
   );
 }
@@ -622,15 +670,18 @@ function BarButton({
   label,
   keyName,
   onClick,
+  buttonRef,
   children,
 }: {
   label: string;
   keyName?: string;
   onClick: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       className="player-button"
       aria-label={label}
@@ -645,13 +696,16 @@ function BarButton({
   );
 }
 
-/** Whether a key press belongs to a field the viewer is typing in, or to an open dialog. */
-function typing(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.closest("dialog, [role=dialog]")) return true;
-  if (target.isContentEditable) return true;
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
-  return target instanceof HTMLInputElement && target.type !== "range";
+/** Where a key press landed, for the table in player-keys.ts. */
+function placeOf(target: EventTarget | null): Place {
+  if (!(target instanceof HTMLElement)) return { tag: "", editable: false, inDialog: false };
+  return {
+    tag: target.tagName,
+    inputType: target instanceof HTMLInputElement ? target.type : undefined,
+    editable: target.isContentEditable,
+    // A closed dialog keeps the focus until the browser next lays out, so only an open one counts.
+    inDialog: target.closest("dialog[open], [role=dialog]") !== null,
+  };
 }
 
 function seekMedia(container: RefObject<HTMLDivElement | null>, seconds: number): void {
