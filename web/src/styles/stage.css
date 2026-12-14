@@ -38,3 +38,19 @@
   margin-top: 4px;
   overflow-wrap: anywhere;
 }
+.row .note {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.row select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 7px 8px;
+}
+.row .invite-expiry {
+  flex: 1 1 100%;
+  margin: 0;
+}

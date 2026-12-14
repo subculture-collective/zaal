@@ -247,6 +247,24 @@
     rgb(255 255 255 / 0.2) var(--buffered)
   );
 }
+/* The time under the pointer, above the seek bar; the bar is as wide as the player. Only where
+   the primary input hovers, so a phone never shows it. */
+.player-seek-label {
+  display: none;
+  position: absolute;
+  bottom: 56px;
+  padding: 2px 6px;
+  font: 12px var(--mono);
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--player) 85%, transparent);
+  border-radius: 4px;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .player-seek-label {
+    display: block;
+  }
+}
 .player-settings {
   position: relative;
 }

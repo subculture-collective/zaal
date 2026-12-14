@@ -17,7 +17,7 @@ test("a mature stream asks before it plays", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Mature stream" })).toBeHidden();
 
   // The streamer marks it mature.
-  await page.goto(control.accountUrl);
+  await page.goto(`${control.accountUrl}#channel`);
   const form = page
     .getByRole("region", { name: "Stream and channel" })
     .getByRole("form", { name: "Stream and channel" });
