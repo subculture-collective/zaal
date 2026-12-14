@@ -10,6 +10,21 @@ import (
 	"unicode/utf8"
 )
 
+// checkTitle refuses a clip title, already trimmed, that a clip may not have:
+// an empty one, or one over maxTitle characters or with control characters.
+// A rename and the creation of a clip share it.
+func checkTitle(title string) error {
+	switch {
+	case title == "":
+		return &httpError{http.StatusBadRequest, "title: must not be empty"}
+	case utf8.RuneCountInString(title) > maxTitle:
+		return &httpError{http.StatusBadRequest, "title: at most 100 characters"}
+	case strings.ContainsFunc(title, unicode.IsControl):
+		return &httpError{http.StatusBadRequest, "title: no control characters"}
+	}
+	return nil
+}
+
 // rename answers PATCH /api/clips/{id} with {"title": "..."}: only the viewer
 // who made the clip may rename it, and only within renameWindow of making it.
 func (c *Clips) rename(w http.ResponseWriter, r *http.Request) {
@@ -52,15 +67,7 @@ func (c *Clips) rename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := strings.TrimSpace(req.Title)
-	switch {
-	case title == "":
-		err = &httpError{http.StatusBadRequest, "title: must not be empty"}
-	case utf8.RuneCountInString(title) > maxTitle:
-		err = &httpError{http.StatusBadRequest, "title: at most 100 characters"}
-	case strings.ContainsFunc(title, unicode.IsControl):
-		err = &httpError{http.StatusBadRequest, "title: no control characters"}
-	}
-	if err != nil {
+	if err = checkTitle(title); err != nil {
 		h.fail(w, r, err)
 		return
 	}
