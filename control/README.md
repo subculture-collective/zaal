@@ -72,6 +72,22 @@ channels are listed on <http://localhost:5180/directory.html?tab=live>.
     with the user ID.
 - **Links** put their token in the URL fragment (`/account.html#verify=…`), which
   browsers do not send to servers, so the token stays out of proxy logs.
+- **The sign-in dialog** (`web/src/components/AuthDialog.tsx`, rules in
+  `web/src/auth-dialog.ts`) is on every page with the top bar. A plain click on Log in
+  or Sign up there, or on Follow while signed out, opens it over the page instead of
+  going to `/account.html`. It is a modal `<dialog>`: the page behind is inert, Tab
+  stays inside, Escape closes it and the focus goes back to what opened it. Its tabs,
+  Log in and Sign up, switch between the account page's own forms, and Log in holds
+  the passkey, the two-factor code and the reset-link request. Both links stay links
+  to `/account.html`, so a middle click or Ctrl-click opens the page. A Follow opens
+  it on Sign up with a line on what following gives. After a sign-in the dialog sends
+  the `zaal-session-changed` event: the account menu, the follow store (so the follow
+  buttons, the sidebar and the bell) and the chat room ask again, and a Follow that
+  opened the dialog is carried out, with no reload. Sign-up waits for the emailed link,
+  so the dialog says so, and the follow is kept for the page the link leads back to.
+  Closing the dialog without signing in drops the follow. Password resets, email
+  changes and the emailed links stay on `/account.html`, and so do the prompts that
+  link to it, such as "Sign in or sign up to chat".
 - **Account page tabs** are the fragment too: `/account.html#profile`, `#security`,
   `#preferences` and, for streamers and admins, `#channel`. With no fragment, or one
   for a tab the account lacks, the page opens Profile. Signed out it shows the sign-in

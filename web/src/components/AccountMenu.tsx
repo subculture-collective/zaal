@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, type User } from "../account-api.ts";
+import { openFromClick } from "../auth-dialog.ts";
 import { broadcastOf, channelPage } from "../channel.ts";
 import { initialOf, loadViewer, sessionChanged } from "../viewer.ts";
 
@@ -47,10 +48,20 @@ export function AccountMenu() {
   if (viewer === null) {
     return (
       <div className="shell-account">
-        <a className="btn" href="/account.html">
+        {/* Links to the account page, so a middle click or Ctrl-click still opens it; a plain
+            click opens the sign-in dialog over this page (#390). */}
+        <a
+          className="btn"
+          href="/account.html"
+          onClick={(event) => openFromClick(event, { kind: "log-in" })}
+        >
           Log in
         </a>
-        <a className="btn fill" href="/account.html">
+        <a
+          className="btn fill"
+          href="/account.html"
+          onClick={(event) => openFromClick(event, { kind: "sign-up" })}
+        >
           Sign up
         </a>
       </div>

@@ -460,8 +460,8 @@ test("a channel with no bio says so, and only its owner is offered the edit", as
   );
 });
 
-// Follow (#239). The click survives the sign-in round trip, on the real control plane.
-test("Follow signs a visitor in first and follows after, and the follow stays", async ({
+// Follow (#239, #390). The click survives the sign-in, on the real control plane.
+test("Follow signs a visitor in first, in a dialog, and follows after, and the follow stays", async ({
   page,
 }) => {
   const channel = `fch_${unique()}`;
@@ -477,13 +477,16 @@ test("Follow signs a visitor in first and follows after, and the follow stays", 
   const here = `${control.webUrl}/channel.html?name=${channel}`;
   await page.goto(here);
   await page.getByRole("button", { name: `Follow ${channel}` }).click();
-  await expect(page).toHaveURL(control.accountUrl);
-  const form = page.getByRole("form", { name: "Sign in" });
+  // A dialog over the channel page (#390); the viewer has an account, so they log in.
+  const dialog = page.getByRole("dialog", { name: "Log in or sign up" });
+  await dialog.getByRole("button", { name: "Log in" }).click();
+  const form = dialog.getByRole("form", { name: "Sign in" });
   await form.getByLabel("Email or username").fill(`${viewer}@example.com`);
   await form.getByLabel("Password").fill("correct horse battery");
   await form.getByRole("button", { name: "Sign in", exact: true }).click();
 
-  // Back where the viewer came from, and following.
+  // Still on the channel page, and following.
+  await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(here);
   await expect(page.getByRole("button", { name: `Following ${channel}` })).toBeVisible();
   await page.reload();

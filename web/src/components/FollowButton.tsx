@@ -1,6 +1,6 @@
 // Follow on a channel's card, header and watch page. One click follows and shows at once; then it
 // reads Following and opens a menu to unfollow, with a bell beside it for notifications. Signed
-// out, it goes to sign in and follows after. A refusal and Undo show in FollowNotice.
+// out, it opens the sign-in dialog and follows after. A refusal and Undo show in FollowNotice.
 import "../styles/follow.css";
 import { isFollowing, type Seed } from "../follows.ts";
 import { NotifyMenu } from "./NotifyMenu.tsx";
