@@ -23,8 +23,11 @@ function setup(
     list?: Followed[];
     refuse?: Record<string, number>;
     here?: string;
+    /** Opens the sign-in dialog for a Follow; returns false when the page has none. */
+    signIn?: (channelName: string) => boolean;
   } = {},
 ) {
+  let signedIn = options.signedIn ?? true;
   let list = options.list ?? [];
   const calls: Call[] = [];
   const memory = new Map<string, string>();
@@ -36,7 +39,7 @@ function setup(
       calls.push({ method, url, body: init?.body });
       const json = (status: number, body: unknown = {}) =>
         new Response(status === 204 ? null : JSON.stringify(body), { status });
-      if (options.signedIn === false) return json(401, { error: "sign in first" });
+      if (!signedIn) return json(401, { error: "sign in first" });
       const refused = options.refuse?.[`${method} ${url}`];
       if (refused) return json(refused, { error: "the server says no" });
       if (url === "/api/follows") return json(200, { channels: list });
@@ -56,6 +59,7 @@ function setup(
     here: () => options.here ?? "/directory.html",
     origin: "https://zaal.example",
     go: (path) => void left.push(path),
+    signIn: options.signIn,
   };
   const store = createFollowStore(deps);
   return {
@@ -64,6 +68,9 @@ function setup(
     calls,
     memory,
     left,
+    signInNow: () => {
+      signedIn = true;
+    },
     serverList: (next: Followed[]) => {
       list = next;
     },
@@ -187,6 +194,67 @@ test("signed out, Follow keeps the click and goes to sign in", async () => {
   assert.equal(kept.broadcast, "bob.hang");
   assert.equal(kept.path, "/?broadcast=bob.hang");
   assert.equal(store.pendingPath(), "/?broadcast=bob.hang");
+});
+
+test("signed out, Follow opens the dialog over the page and stays on it", async () => {
+  const asked: string[] = [];
+  const { store, memory, left } = setup({
+    signedIn: false,
+    here: "/?broadcast=bob.hang",
+    signIn: (name) => {
+      asked.push(name);
+      return true;
+    },
+  });
+  await store.refresh();
+  await store.follow(bob);
+  assert.deepEqual(asked, ["Bob"]);
+  assert.deepEqual(left, []);
+  assert.equal(store.pendingPath(), "/?broadcast=bob.hang");
+  assert.equal(JSON.parse(memory.get(pendingKey) ?? "null").broadcast, "bob.hang");
+});
+
+test("a page with no dialog still goes to the account page", async () => {
+  const { store, left } = setup({ signedIn: false, signIn: () => false });
+  await store.refresh();
+  await store.follow(bob);
+  assert.deepEqual(left, ["/account.html"]);
+});
+
+test("signing in under the dialog carries out the click without leaving the page", async () => {
+  const { store, memory, calls, left, signInNow } = setup({
+    signedIn: false,
+    here: "/?broadcast=bob.hang",
+    signIn: () => true,
+  });
+  const stop = store.subscribe(() => undefined);
+  await store.refresh();
+  await store.follow(bob);
+  // The dialog signs the viewer in and tells the page, which restarts the store.
+  signInNow();
+  store.restart();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.ok(calls.some((c) => c.method === "PUT" && c.url === "/api/channels/bob/follow"));
+  assert.equal(memory.has(pendingKey), false);
+  assert.deepEqual(left, []);
+  stop();
+});
+
+test("closing the dialog without signing in drops the click", async () => {
+  const { store, memory, calls } = setup({
+    signedIn: false,
+    here: "/?broadcast=bob.hang",
+    signIn: () => true,
+  });
+  await store.refresh();
+  await store.follow(bob);
+  store.forgetPending();
+  assert.equal(memory.has(pendingKey), false);
+  assert.equal(store.pendingPath(), undefined);
+  assert.equal(
+    calls.some((c) => c.method === "PUT"),
+    false,
+  );
 });
 
 test("back on the page after signing in, the kept click follows", async () => {

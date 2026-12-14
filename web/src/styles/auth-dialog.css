@@ -1,0 +1,94 @@
+/* The sign-in dialog (#390): Log in and Sign up over the current page. The forms are the account
+   page's (.panel in account.css), shown without their box. */
+.auth-dialog {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0 20px 20px;
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.auth-dialog::backdrop {
+  background: color-mix(in srgb, var(--player) 60%, transparent);
+}
+.auth-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 -20px 16px;
+  padding: 0 8px 0 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.auth-tabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* The name of the group, for a screen reader; the buttons say the rest. */
+.auth-tabs legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.auth-tabs button {
+  min-height: 48px;
+  padding: 0 16px;
+  font: 600 16px var(--display);
+  color: var(--quiet);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+}
+.auth-tabs button:hover {
+  color: var(--ink);
+}
+.auth-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--mint);
+}
+.auth-close {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--quiet);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.auth-close:hover {
+  color: var(--ink);
+}
+.auth-tabs button:focus-visible,
+.auth-close:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: -3px;
+}
+.auth-reason {
+  margin: 0 0 12px;
+}
+.auth-status {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.auth-status:not(:empty) {
+  margin-bottom: 12px;
+}
+.auth-dialog .panel {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}

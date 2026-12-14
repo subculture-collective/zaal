@@ -1,5 +1,7 @@
 // The forms of a signed-out visitor: sign in with a password or a passkey, sign up, ask for a
-// reset link, choose a new password from one, and enter a two-factor code after a password.
+// reset link, choose a new password from one, and enter a two-factor code after a password. The
+// account page lays them out one under another; the sign-in dialog (AuthDialog.tsx) shows one at
+// a time, with its tabs naming the sign-in and sign-up forms, so it leaves their headings out.
 
 import { useEffect, useState } from "react";
 import {
@@ -33,14 +35,19 @@ export function SignedOutForms({
   );
 }
 
+interface Titled {
+  /** Shows the form's heading; the dialog's tabs take its place there. */
+  heading?: boolean;
+}
+
 /** Signs in, or asks for the second factor when the reply is a challenge. */
 function proceed(reply: SignInReply, { onSignedIn, onChallenge }: Props) {
   if (needsSecondFactor(reply)) onChallenge(reply.challenge);
   else onSignedIn(reply);
 }
 
-function SignIn(props: Props) {
-  const { onSignedIn } = props;
+export function SignIn(props: Props & Titled & { onForgot?: () => void }) {
+  const { onSignedIn, heading = true, onForgot } = props;
   const [error, attempt] = useAttempt();
 
   const passkey = () =>
@@ -64,7 +71,7 @@ function SignIn(props: Props) {
   return (
     <form
       className="panel"
-      aria-labelledby="sign-in-title"
+      {...(heading ? { "aria-labelledby": "sign-in-title" } : { "aria-label": "Sign in" })}
       onSubmit={(event) => {
         event.preventDefault();
         const body = fields(event.currentTarget);
@@ -73,7 +80,7 @@ function SignIn(props: Props) {
         );
       }}
     >
-      <h2 id="sign-in-title">Sign in</h2>
+      {heading && <h2 id="sign-in-title">Sign in</h2>}
       <label>
         Email or username{" "}
         <input name="email" type="text" autoComplete="username webauthn" required />
@@ -88,6 +95,11 @@ function SignIn(props: Props) {
         <button className="btn" type="button" onClick={passkey}>
           Sign in with a passkey
         </button>
+        {onForgot && (
+          <button className="btn" type="button" onClick={onForgot}>
+            Forgot your password?
+          </button>
+        )}
       </div>
       <FormError message={error} />
     </form>
@@ -126,14 +138,17 @@ function useNameCheck(name: string) {
   return state;
 }
 
-function SignUp({ onStatus }: { onStatus: (status: string) => void }) {
+export function SignUp({
+  onStatus,
+  heading = true,
+}: Titled & { onStatus: (status: string) => void }) {
   const [error, attempt] = useAttempt();
   const [name, setName] = useState("");
   const nameState = useNameCheck(name);
   return (
     <form
       className="panel"
-      aria-labelledby="sign-up-title"
+      {...(heading ? { "aria-labelledby": "sign-up-title" } : { "aria-label": "Sign up" })}
       onSubmit={(event) => {
         event.preventDefault();
         const body = fields(event.currentTarget);
@@ -143,7 +158,7 @@ function SignUp({ onStatus }: { onStatus: (status: string) => void }) {
         });
       }}
     >
-      <h2 id="sign-up-title">Sign up</h2>
+      {heading && <h2 id="sign-up-title">Sign up</h2>}
       <label>
         Email <input name="email" type="email" autoComplete="email" required />
       </label>
@@ -190,7 +205,7 @@ function SignUp({ onStatus }: { onStatus: (status: string) => void }) {
   );
 }
 
-function ResetRequest({ onStatus }: { onStatus: (status: string) => void }) {
+export function ResetRequest({ onStatus }: { onStatus: (status: string) => void }) {
   const [error, attempt] = useAttempt();
   return (
     <form

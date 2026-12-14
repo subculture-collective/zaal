@@ -15,6 +15,7 @@ import {
 } from "../theme.ts";
 import { barLinks, type Section } from "../topbar.ts";
 import { AccountMenu } from "./AccountMenu.tsx";
+import { AuthDialog } from "./AuthDialog.tsx";
 import { FollowNotice } from "./FollowNotice.tsx";
 import { MoreMenu } from "./MoreMenu.tsx";
 import markDark from "./marks/mark-dark.svg";
@@ -104,6 +105,7 @@ export function Shell({
         </>
       )}
       <FollowNotice />
+      <AuthDialog />
     </>
   );
 }

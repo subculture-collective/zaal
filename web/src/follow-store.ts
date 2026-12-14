@@ -3,6 +3,7 @@
 // so no card or button asks for itself. Changes show at once and are sent in order; a refusal puts
 // the list back and leaves a message. No React here: components/useFollows.ts connects it.
 
+import { requestAuth } from "./auth-dialog.ts";
 import {
   type Followed,
   followedOf,
@@ -42,6 +43,8 @@ export interface Deps {
   origin: string;
   /** Leaves for another page. */
   go: (path: string) => void;
+  /** Opens the sign-in dialog over this page for a Follow; false when the page has none. */
+  signIn?: (channelName: string) => boolean;
 }
 
 function reasonOf(error: unknown): string {
@@ -182,6 +185,15 @@ export function createFollowStore(deps: Deps) {
     return pending()?.path;
   }
 
+  /** Drops the click, as when the viewer closes the sign-in dialog without signing in. */
+  function forgetPending(): void {
+    try {
+      deps.storage?.removeItem(pendingKey);
+    } catch {
+      // Blocked storage keeps nothing to drop.
+    }
+  }
+
   /** Follows the channel clicked before signing in, once the viewer is back on that page. */
   function applyPending(): void {
     const click = pending();
@@ -206,11 +218,15 @@ export function createFollowStore(deps: Deps) {
     }
   }
 
-  /** Follows at once on screen; signed out, takes the viewer to sign in and follows after. */
+  /**
+   * Follows at once on screen. Signed out, asks the viewer to sign in, in a dialog over this page
+   * or on the account page, and follows after: a sign-in here restarts the store, which carries
+   * out the click; one on the account page leads back to this page first.
+   */
   function follow(seed: Seed): Promise<void> {
     if (state.status === "signedOut") {
       remember(seed);
-      deps.go("/account.html");
+      if (!deps.signIn?.(seed.name)) deps.go("/account.html");
       return Promise.resolve();
     }
     if (state.status !== "ready" || isFollowing(state.channels, seed.broadcast)) {
@@ -287,6 +303,7 @@ export function createFollowStore(deps: Deps) {
     setNotify,
     markRead,
     pendingPath,
+    forgetPending,
     /** Clears the message and Undo, which have been seen. */
     dismiss: () => set({ message: "", undo: undefined }),
   };
@@ -312,6 +329,7 @@ export function followStore(): FollowStore {
       here: () => location.pathname + location.search,
       origin: location.origin,
       go: (path) => location.assign(path),
+      signIn: (name) => requestAuth({ kind: "follow", name }),
     });
     addEventListener(sessionChanged, () => shared?.restart());
   }

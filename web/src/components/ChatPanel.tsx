@@ -33,6 +33,7 @@ import { isFollowing } from "../follows.ts";
 import type { Held } from "../moderation.ts";
 import "../styles/chat.css";
 import { useChatRules } from "../chat-rules.ts";
+import { sessionChanged } from "../viewer.ts";
 import { useCard } from "./ChatCard.tsx";
 import { useEmotes } from "./ChatEmote.tsx";
 import { ChatLog } from "./ChatLog.tsx";
@@ -467,14 +468,22 @@ function useClock(rules: RoomRules): number {
   return now;
 }
 
-/** One room per channel, made on mount and stopped on unmount (StrictMode does both twice). */
+/** One room per channel and session, made on mount and stopped on unmount (StrictMode does both twice). */
 function useRoom({ gatewayUrl, channel }: ChatConfig): ChatRoom | null {
   const [room, setRoom] = useState<ChatRoom | null>(null);
+  // A sign-in or sign-out in the sign-in dialog makes a new room, which joins with the new session.
+  const [session, setSession] = useState(0);
+  useEffect(() => {
+    const again = () => setSession((n) => n + 1);
+    window.addEventListener(sessionChanged, again);
+    return () => window.removeEventListener(sessionChanged, again);
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `session` only asks for a new room.
   useEffect(() => {
     const current = new ChatRoom({ gatewayUrl, channel });
     setRoom(current);
     void current.start();
     return () => current.stop();
-  }, [gatewayUrl, channel]);
+  }, [gatewayUrl, channel, session]);
   return room;
 }
