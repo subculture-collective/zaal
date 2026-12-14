@@ -1,9 +1,10 @@
 // The Stage page's LiveKit room: it joins with a token from the control plane, publishes the camera
 // and microphone the setup checked, keeps the tiles of the people on stage and what each has muted,
 // and leaves the room when the page goes away. In the room it also mutes, turns the camera off and
-// switches devices.
+// switches devices. It says when the host muted your microphone or removed you.
 
 import {
+  DisconnectReason,
   type LocalAudioTrack,
   type LocalVideoTrack,
   type RemoteTrack,
@@ -14,7 +15,15 @@ import {
 } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type DeviceKind, lkKind, rememberDevice } from "../stage-devices.ts";
-import { type Join, type StageTile, withMuted, withoutTrack, withTrack } from "../stage-room.ts";
+import {
+  hostMutedNote,
+  type Join,
+  leftNote,
+  type StageTile,
+  withMuted,
+  withoutTrack,
+  withTrack,
+} from "../stage-room.ts";
 
 /** What the setup checked and hands to the room: tracks already muted or not, as chosen. */
 export interface StageMedia {
@@ -45,6 +54,12 @@ export function useStageRoom(setStatus: (status: string) => void) {
 
   /** Which of the two you publish. */
   const [has, setHas] = useState<Record<DeviceKind, boolean>>({ camera: false, microphone: false });
+  /** The room's name, which the host's calls to mute and remove name. */
+  const [roomName, setRoomName] = useState("");
+  /** The host removed you; the page then offers no way back in on the same page. */
+  const [removed, setRemoved] = useState(false);
+  /** True while this page mutes its own microphone, so that is not taken for the host's doing. */
+  const mutingMyself = useRef(false);
 
   useEffect(() => {
     closed.current = false;
@@ -63,6 +78,8 @@ export function useStageRoom(setStatus: (status: string) => void) {
       setStatus("joining");
       const { url, token, room: name } = await get();
       if (closed.current) return;
+      setRemoved(false);
+      setRoomName(name);
       const room = new Room({ adaptiveStream: true, dynacast: true });
       roomRef.current = room;
       // Handlers go on before connecting, or tracks already in the room are missed.
@@ -90,6 +107,10 @@ export function useStageRoom(setStatus: (status: string) => void) {
         .on(RoomEvent.TrackMuted, (pub: TrackPublication, participant) => {
           const kind = mutedKind(pub);
           if (kind) setTiles((shown) => withMuted(shown, participant.identity, kind, true));
+          // Your own microphone went quiet and you did not do it: the host muted it.
+          if (participant === room.localParticipant && kind === "audio" && !mutingMyself.current) {
+            setStatus(hostMutedNote);
+          }
         })
         .on(RoomEvent.TrackUnmuted, (pub: TrackPublication, participant) => {
           const kind = mutedKind(pub);
@@ -98,11 +119,13 @@ export function useStageRoom(setStatus: (status: string) => void) {
         .on(RoomEvent.ParticipantDisconnected, (participant) =>
           setTiles((shown) => shown.filter((tile) => tile.identity !== participant.identity)),
         )
-        .on(RoomEvent.Disconnected, () => {
+        .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
           if (roomRef.current === room) roomRef.current = null;
+          const byHost = reason === DisconnectReason.PARTICIPANT_REMOVED;
           setTiles([]);
           setInRoom(false);
-          setStatus("left the stage");
+          setRemoved(byHost);
+          setStatus(leftNote(byHost));
         });
       await room.connect(url, token);
       if (closed.current) {
@@ -135,11 +158,14 @@ export function useStageRoom(setStatus: (status: string) => void) {
     async (kind: DeviceKind): Promise<void> => {
       const me = roomRef.current?.localParticipant;
       if (!me) return;
+      mutingMyself.current = true;
       try {
         if (kind === "camera") await me.setCameraEnabled(!me.isCameraEnabled);
         else await me.setMicrophoneEnabled(!me.isMicrophoneEnabled);
       } catch (error) {
         setStatus(message(error));
+      } finally {
+        mutingMyself.current = false;
       }
     },
     [setStatus],
@@ -168,5 +194,5 @@ export function useStageRoom(setStatus: (status: string) => void) {
     [active, setStatus],
   );
 
-  return { tiles, inRoom, has, active, join, leave, toggle, switchDevice };
+  return { tiles, inRoom, removed, roomName, has, active, join, leave, toggle, switchDevice };
 }

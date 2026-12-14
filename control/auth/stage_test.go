@@ -28,7 +28,7 @@ func withStage(cfg *auth.Config) {
 
 // joinClaims checks a stage join reply and returns its token's claims, verified
 // with the LiveKit secret.
-func joinClaims(t *testing.T, got reply, room string) jwt.MapClaims {
+func joinClaims(t *testing.T, got reply, room string, ttl time.Duration) jwt.MapClaims {
 	t.Helper()
 	if got.body["room"] != room || got.body["url"] != stageURL {
 		t.Fatalf("join reply = %v", got.body)
@@ -47,7 +47,7 @@ func joinClaims(t *testing.T, got reply, room string) jwt.MapClaims {
 		t.Fatalf("sub %v, identity %v", claims["sub"], got.body["identity"])
 	}
 	exp, _ := claims.GetExpirationTime()
-	if left := time.Until(exp.Time); left < 9*time.Minute || left > 10*time.Minute {
+	if left := time.Until(exp.Time); left < ttl-time.Minute/4 || left > ttl {
 		t.Fatalf("token lasts %v", left)
 	}
 	video, _ := claims["video"].(map[string]any)
@@ -83,7 +83,7 @@ func TestStage(t *testing.T) {
 	alice, user := e.as(t, "Alice", auth.Streamer)
 	got := alice.post("/api/stage/room", nil)
 	expect(t, "streamer opens their stage", got, http.StatusOK)
-	claims := joinClaims(t, got, "alice")
+	claims := joinClaims(t, got, "alice", 10*time.Minute)
 	if claims["sub"] != "user-"+user["id"].(string) || claims["name"] != "Alice" || role(claims) != "streamer" ||
 		!slices.Contains(sources(claims), "screen_share") {
 		t.Fatalf("streamer claims = %v", claims)
@@ -118,7 +118,7 @@ func TestStage(t *testing.T) {
 	}
 	got = join(invite, "Bob")
 	expect(t, "guest joins", got, http.StatusOK)
-	claims = joinClaims(t, got, "alice")
+	claims = joinClaims(t, got, "alice", time.Minute)
 	if !strings.HasPrefix(claims["sub"].(string), "guest-") || claims["name"] != "Bob" || role(claims) != "guest" ||
 		!slices.Equal(sources(claims), []string{"camera", "microphone"}) {
 		t.Fatalf("guest claims = %v", claims)
@@ -168,7 +168,7 @@ func TestStage(t *testing.T) {
 	got = carol.post("/api/stage/invites", map[string]any{})
 	got = join(inviteLink.FindStringSubmatch(got.body["invite_url"].(string))[1], "Bob")
 	expect(t, "guest of an admin", got, http.StatusOK)
-	joinClaims(t, got, "carol")
+	joinClaims(t, got, "carol", time.Minute)
 }
 
 func TestStageNotConfigured(t *testing.T) {
@@ -199,7 +199,7 @@ func TestCompositorToken(t *testing.T) {
 
 	got := internal.post("/internal/stage/compositor", map[string]string{"room": "alice"})
 	expect(t, "compositor token", got, http.StatusOK)
-	claims := joinClaims(t, got, "alice")
+	claims := joinClaims(t, got, "alice", 10*time.Minute)
 	video := claims["video"].(map[string]any)
 	if claims["sub"] != "compositor" || role(claims) != "compositor" || video["hidden"] != true || video["canPublish"] != false {
 		t.Fatalf("compositor claims = %v", claims)

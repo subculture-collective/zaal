@@ -2,6 +2,7 @@ package auth
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -25,11 +26,18 @@ import (
 // works for anyone who has the link until it expires or the streamer revokes
 // their links. It admits new guests only: someone already in the room stays
 // after it expires.
+//
+// The streamer, and only the streamer, can mute a guest's microphone or remove
+// a guest (stageguests.go).
 
 const (
 	// stageTokenTTL is how long a join token may wait before it is used.
 	// LiveKit renews it itself once the participant is in.
 	stageTokenTTL = 10 * time.Minute
+	// guestTokenTTL is the same for a guest, who joins as soon as the token
+	// arrives. It is short so that a guest the streamer removes cannot rejoin
+	// with the token they were given: it has expired by then.
+	guestTokenTTL = time.Minute
 
 	defaultInviteTTL = time.Hour
 	minInviteTTL     = 5 * time.Minute
@@ -83,8 +91,8 @@ type stageJoin struct {
 
 // stageToken answers with a token that joins room as p, or 503 when there is
 // no LiveKit server.
-func (s *Service) stageToken(w http.ResponseWriter, room string, p livekit.Participant) {
-	expires := time.Now().Add(stageTokenTTL)
+func (s *Service) stageToken(w http.ResponseWriter, room string, p livekit.Participant, ttl time.Duration) {
+	expires := time.Now().Add(ttl)
 	token, err := livekit.Sign(s.cfg.Stage.APIKey, s.cfg.Stage.APISecret, room, p, expires)
 	if err != nil {
 		s.internal(w, "sign stage token", err)
@@ -109,7 +117,7 @@ func (s *Service) openStage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := UserFrom(r.Context())
-	s.stageToken(w, stageRoom(u.Name), livekit.Participant{Identity: "user-" + u.ID, Name: u.Name, Role: livekit.Streamer})
+	s.stageToken(w, stageRoom(u.Name), livekit.Participant{Identity: "user-" + u.ID, Name: u.Name, Role: livekit.Streamer}, stageTokenTTL)
 }
 
 // roomPattern is a stage room's name: a display name in lower case.
@@ -130,7 +138,7 @@ func (s *Service) compositorToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "room needs 3 to 25 lower-case letters, digits or underscores")
 		return
 	}
-	s.stageToken(w, req.Room, livekit.Participant{Identity: "compositor", Name: "mix", Role: livekit.Compositor})
+	s.stageToken(w, req.Room, livekit.Participant{Identity: "compositor", Name: "mix", Role: livekit.Compositor}, stageTokenTTL)
 }
 
 // newStageInvite makes an invite link to the streamer's room. The body may set
@@ -197,10 +205,11 @@ func (s *Service) joinStage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var owner string
+	var invite []byte
 	err := s.db.QueryRow(r.Context(), `
-		SELECT u.name FROM stage_invites i JOIN users u ON u.id = i.user_id
+		SELECT u.name, i.token_hash FROM stage_invites i JOIN users u ON u.id = i.user_id
 		WHERE i.token_hash = $1 AND i.expires_at > now() AND u.role IN ('streamer', 'admin')`,
-		hashToken(req.Invite)).Scan(&owner)
+		hashToken(req.Invite)).Scan(&owner, &invite)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusForbidden, "this invite is unknown, revoked or expired")
 		return
@@ -209,7 +218,13 @@ func (s *Service) joinStage(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "check stage invite", err)
 		return
 	}
-	// A new identity each time: two guests may pick the same name.
-	identity := "guest-" + strings.ToLower(rand.Text()[:12])
-	s.stageToken(w, stageRoom(owner), livekit.Participant{Identity: identity, Name: req.Name, Role: livekit.Guest})
+	s.stageToken(w, stageRoom(owner), livekit.Participant{Identity: newGuestIdentity(invite), Name: req.Name, Role: livekit.Guest}, guestTokenTTL)
+}
+
+// newGuestIdentity makes a guest's identity: new for each join, since two
+// guests may pick the same name, and naming the invite it came in on, so that
+// removing the guest can revoke that invite. The invite shows as the first 8
+// bytes of its SHA-256, which says nothing of the link itself.
+func newGuestIdentity(inviteHash []byte) string {
+	return "guest-" + hex.EncodeToString(inviteHash[:inviteIDBytes]) + "-" + strings.ToLower(rand.Text()[:12])
 }
