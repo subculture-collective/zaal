@@ -8,6 +8,8 @@ import { signUp, unique } from "./accounts.ts";
 import { guest, sees } from "./guests.ts";
 import { control } from "./stack.ts";
 
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
 const percentile = (sorted: number[], p: number) =>
   sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
 
@@ -97,4 +99,93 @@ test("a streamer invites two guests, who see each other within 300 ms", async ({
   await a.getByRole("button", { name: "Leave" }).click();
   await expect(a.getByRole("status")).toHaveText("left the stage");
   await expect(b.locator("figure:not(.local)")).toHaveCount(1);
+});
+
+const inviteLifetimes = [
+  ["15 minutes", 900],
+  ["1 hour", 3600],
+  ["8 hours", 28_800],
+  ["24 hours", 86_400],
+] as const;
+
+test("a streamer chooses how long an invite lasts and copies it", async ({ page }) => {
+  const streamer = `st_${unique()}`;
+  await signUp(page, streamer, "streamer");
+  await page.goto(`${control.webUrl}/stage.html`);
+  await expect(page.getByRole("status")).toHaveText(`signed in as ${streamer}`);
+
+  // Before the first invite, the page says what joining means.
+  const note = page.getByRole("region", { name: "Guest invites" }).locator(".note");
+  await expect(note).toContainText("Guests appear in the broadcast and in its recording");
+  await expect(note).toContainText("until it expires or you revoke your invite links");
+  await expect(page.getByLabel("Invite link")).toHaveCount(0);
+
+  const lifetime = page.getByLabel("Invite lasts");
+  await expect(lifetime.locator("option")).toHaveText(inviteLifetimes.map(([label]) => label));
+  await expect(lifetime).toHaveValue("3600");
+
+  for (const [label, seconds] of inviteLifetimes) {
+    await lifetime.selectOption({ label });
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith("/api/stage/invites") && r.request().method() === "POST",
+      ),
+      page.getByRole("button", { name: "Make an invite link" }).click(),
+    ]);
+    expect(response.request().postDataJSON()).toEqual({ expires_in: seconds });
+    const made = await response.json();
+    // The server counted the lifetime from about now, and the page shows the server's expiry.
+    const left = (Date.parse(made.expires_at) - Date.now()) / 1000;
+    expect(left, label).toBeGreaterThan(seconds - 30);
+    expect(left, label).toBeLessThanOrEqual(seconds);
+    await expect(page.locator("time")).toHaveAttribute(
+      "dateTime",
+      new Date(made.expires_at).toISOString(),
+    );
+    await expect(page.locator(".invite-expiry")).toContainText("Works until");
+  }
+
+  // The link stays out of analytics: its field is blocked from session replays, and Copy
+  // uses the clipboard API, which raises no copy event for the page to track.
+  const field = page.getByLabel("Invite link");
+  await expect(field).toHaveClass(/rr-block/);
+  const link = await field.inputValue();
+
+  // Copy puts the link on the clipboard and says Copied for a moment.
+  await page.getByRole("button", { name: "Copy" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+
+  // When the browser refuses the clipboard, the link is selected for copying by hand.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
+  });
+  await page.getByRole("button", { name: "Copy" }).click();
+  await expect(page.getByRole("status")).toContainText("could not copy the link");
+  await expect(page.getByRole("button", { name: "Copied" })).toHaveCount(0);
+  expect(
+    await field.evaluate((input: HTMLInputElement) =>
+      input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0),
+    ),
+  ).toBe(link);
+});
+
+test("a guest's page says what joining means above Join", async ({ page, browser }) => {
+  const streamer = `st_${unique()}`;
+  await signUp(page, streamer, "streamer");
+  const invite = (await page.request
+    .post(`${control.webUrl}/api/stage/invites`, { data: {} })
+    .then((r) => r.json())) as { invite_url: string };
+
+  const context = await browser.newContext();
+  const guestPage = await context.newPage();
+  await guestPage.goto(invite.invite_url);
+  const note = guestPage.locator(".note");
+  await expect(note).toContainText("you appear in the streamer's broadcast and in its recording");
+  await expect(note).toContainText("until it expires or the streamer revokes it");
+  const join = guestPage.getByRole("button", { name: "Join with camera and microphone" });
+  const [noteBox, joinBox] = [await note.boundingBox(), await join.boundingBox()];
+  expect(noteBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(joinBox?.y ?? 0);
+  await context.close();
 });
