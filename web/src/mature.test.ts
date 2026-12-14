@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowsMature, confirmMature, matureConfirmed } from "./mature.ts";
+import { tabFromHash, tabsFor } from "./account-tabs.ts";
+import {
+  allowsMature,
+  confirmMature,
+  homeHref,
+  matureConfirmed,
+  matureWarning,
+  preferencesHref,
+} from "./mature.ts";
 
 function memory(): Storage {
   const items = new Map<string, string>();
@@ -37,4 +45,21 @@ test("only the show preference skips the question", () => {
   assert.equal(allowsMature(saved('"ask"')), false);
   assert.equal(allowsMature(saved('"hide"')), false);
   assert.equal(allowsMature(saved('"show"')), true);
+});
+
+test("the warning names the channel", () => {
+  assert.equal(matureWarning("alice").heading, "alice marked this stream as for adults");
+  assert.match(matureWarning("alice").text, /not suitable for everyone/);
+});
+
+test("Go home is the app's home page, not a step back", () => {
+  assert.equal(homeHref, "/home.html");
+});
+
+test("the preference link opens the Preferences tab for every account", () => {
+  const hash = preferencesHref.slice(preferencesHref.indexOf("#"));
+  assert.equal(preferencesHref.split("#")[0], "/account.html");
+  for (const role of ["viewer", "streamer", "admin"]) {
+    assert.equal(tabFromHash(hash, tabsFor(role)), "preferences");
+  }
 });

@@ -724,3 +724,16 @@
   color: var(--quiet);
   font-weight: 600;
 }
+.mature-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.mature-choices .btn {
+  text-decoration: none;
+}
+.mature-settings {
+  color: var(--quiet);
+  text-decoration: underline;
+}
