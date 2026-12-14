@@ -35,6 +35,7 @@ test("viewers fill the front row, and the next one stays on MoQ", async ({ page,
   await signUp(page, streamer, "streamer");
   await page.goto(`${control.webUrl}/stage.html`);
   await page.getByRole("button", { name: "Join my stage" }).click();
+  await page.getByRole("button", { name: "Go on stage" }).click();
   await expect(page.getByRole("status")).toHaveText(`on stage in ${streamer.toLowerCase()}`);
 
   const first = await viewer(browser, broadcast);

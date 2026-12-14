@@ -3,6 +3,7 @@
 // column on a phone. With SCREENSHOTS set to a folder, it also saves the page in each theme.
 import { expect, type Page, test } from "@playwright/test";
 import { openGroup } from "./settings-menu.ts";
+import { bar, openMore } from "./topbar.ts";
 
 const playing = async (page: Page) =>
   expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
@@ -103,11 +104,145 @@ test("phone: one column with chat under the video and no sideways scroll", async
   const row = await page.getByRole("region", { name: "Channel" }).boundingBox();
   expect(row && Math.abs(chat.y - (row.y + row.height))).toBeLessThan(2);
   expect((await page.locator(".shell-bar").boundingBox())?.height ?? 0).toBeLessThan(70);
-  await page.getByRole("combobox", { name: "Theme" }).selectOption("dark");
+  const { menu } = await openMore(page);
+  await menu.getByRole("menuitemradio", { name: "Dark" }).click();
   await expect(page.locator(":root")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
+});
+
+// The top bar (#381): Following and Browse with the current page marked, a More menu with the
+// rest and the theme choice, and a bar that stays at the top. The API is answered by the test.
+async function quiet(page: Page): Promise<void> {
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: [] } }));
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ status: 401, json: { error: "signed out" } }),
+  );
+}
+
+test("the bar has Following and Browse, and marks the page you are on", async ({ page }) => {
+  await quiet(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const links = bar(page).getByRole("navigation", { name: "Main" }).getByRole("link");
+  const current = async () =>
+    links.evaluateAll((all) =>
+      all.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent),
+    );
+  for (const [path, marked] of [
+    ["/following.html", ["Following"]],
+    ["/directory.html", ["Browse"]],
+    ["/category.html?name=chess", ["Browse"]],
+    ["/account.html", []],
+    ["/home.html", []],
+  ] as const) {
+    await page.goto(path);
+    await expect(links).toHaveText(["Following", "Browse"]);
+    await expect(links.first()).toHaveAttribute("href", "/following.html");
+    await expect(links.last()).toHaveAttribute("href", "/directory.html");
+    expect(await current(), path).toEqual(marked);
+  }
+  // The mark is visible, not only in the markup: the current link is underlined, the other is not.
+  await page.goto("/directory.html");
+  const lines = await links.evaluateAll((all) =>
+    all.map((a) => getComputedStyle(a).textDecorationLine),
+  );
+  expect(lines).toEqual(["none", "underline"]);
+  // The old links are gone from the bar.
+  await expect(bar(page).getByRole("link", { name: "About Zaal" })).toHaveCount(0);
+  await expect(bar(page).getByRole("link", { name: "Account" })).toHaveCount(0);
+  await expect(bar(page).getByRole("combobox", { name: "Theme" })).toHaveCount(0);
+});
+
+test("More lists About Zaal, Docs, Source, Support and the theme, and closes on Escape", async ({
+  page,
+}) => {
+  await quiet(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/directory.html");
+  const { button, menu } = await openMore(page);
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  const items = menu.getByRole("menuitem");
+  await expect(items).toHaveText(["About Zaal", "Docs", "Source", "Support"]);
+  await expect(items).toHaveCount(4);
+  const hrefs = await items.evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+  expect(hrefs).toEqual([
+    "/",
+    "/docs/",
+    "https://github.com/subculture-collective/zaal",
+    "https://subcult.tv/support",
+  ]);
+  await expect(menu.getByRole("menuitemradio")).toHaveText(["Auto", "Light", "Dark", "Violet"]);
+
+  // Opening puts focus on the first item; the arrows move and wrap.
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("menuitemradio", { name: "Violet" })).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(menu.getByRole("menuitemradio", { name: "Violet" })).toBeFocused();
+
+  // The theme changes from the menu and is kept.
+  await menu.getByRole("menuitemradio", { name: "Light" }).click();
+  await expect(page.locator(":root")).toHaveAttribute("data-theme", "light");
+  await expect(menu.getByRole("menuitemradio", { name: "Light" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await menu.getByRole("menuitemradio", { name: "Violet" }).click();
+  await expect(page.locator(":root")).toHaveAttribute("data-theme", "violet");
+  await expect(menu).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await page.reload();
+  await expect(page.locator(":root")).toHaveAttribute("data-theme", "violet");
+
+  // From the closed button, the down arrow opens it again.
+  await bar(page).getByRole("button", { name: "More", exact: true }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menu", { name: "More" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Docs" }).click();
+  await expect(page).toHaveURL("/docs/");
+});
+
+test("at 390 px the bar fits on one row, and More is reachable", async ({ page }) => {
+  await quiet(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/directory.html", "/following.html", "/account.html"]) {
+    await page.goto(path);
+    await expect(bar(page)).toBeVisible();
+    const box = await bar(page).boundingBox();
+    expect(box?.height ?? 0, path).toBeLessThan(60);
+    // The account page's own form is 13 px too wide on a phone, with or without the bar.
+    if (path !== "/account.html") {
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        path,
+      ).toBe(true);
+    }
+    // Nothing in the bar leaves it.
+    const outside = await bar(page).evaluate((el) => {
+      const right = el.getBoundingClientRect().right;
+      return Array.from(el.children).filter((child) => child.getBoundingClientRect().right > right)
+        .length;
+    });
+    expect(outside, path).toBe(0);
+  }
+  const { menu } = await openMore(page);
+  const [inside, viewport] = [await menu.boundingBox(), page.viewportSize()];
+  expect(inside && viewport).toBeTruthy();
+  if (!inside || !viewport) return;
+  expect(inside.x).toBeGreaterThanOrEqual(0);
+  expect(inside.x + inside.width).toBeLessThanOrEqual(viewport.width);
+  // The links the bar has no room for are in the menu.
+  await expect(menu.getByRole("menuitem").first()).toHaveText("Following");
 });
 
 test("screenshots in each theme", async ({ page }) => {

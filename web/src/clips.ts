@@ -20,6 +20,8 @@ export interface Clip {
   title?: string;
   /** Set on the clip page when the viewer made the clip and may still rename it. */
   can_rename?: boolean;
+  /** Set on the clip page when the viewer made the clip or streams the channel it was made on. */
+  can_delete?: boolean;
 }
 
 /** The longest title, in characters; controld enforces it too. */
@@ -41,6 +43,23 @@ export async function renameClip(id: string, title: string): Promise<Clip> {
   if (!response.ok) throw new Error(body.error ?? `cannot rename (${response.status})`);
   return body;
 }
+
+/** Deletes a clip, which its creator and its channel's streamer may do; throws with controld's reason. */
+export async function deleteClip(id: string): Promise<void> {
+  const response = await fetch(`/api/clips/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (response.ok) return;
+  const body = await response.json().catch(() => ({}));
+  throw new Error(body.error ?? `cannot delete (${response.status})`);
+}
+
+/** What the clip page says when it has no clip to show: controld's reason as a sentence. */
+export function missingClipText(status: number, reason?: string): string {
+  const text = (reason ?? "").trim() || `no such clip (${status})`;
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
+}
+
+/** What the page says once the viewer has deleted the clip. */
+export const CLIP_DELETED = "This clip was deleted.";
 
 /**
  * The longest clip of a recording, and the length the watch page clips of a live stream

@@ -43,8 +43,8 @@ const (
 	// and by Sweep at least this often.
 	checkOnOpen  = time.Hour
 	checkInSweep = 24 * time.Hour
-	// goneKept is how long a clip whose source was deleted keeps answering 410
-	// before its row is deleted too.
+	// goneKept is how long a clip whose source was deleted, or that was
+	// deleted, keeps answering 410 before its row is deleted too.
 	goneKept     = 30 * 24 * time.Hour
 	segmentLimit = 64 << 20
 	// renameWindow is how long after making a clip its creator may rename it,
@@ -121,6 +121,7 @@ func (c *Clips) Routes(mux *http.ServeMux) {
 	// It changes state, so it refuses requests from other sites, as control/auth does.
 	mux.Handle("POST /api/clips", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.create)))
 	mux.Handle("PATCH /api/clips/{id}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.rename)))
+	mux.Handle("DELETE /api/clips/{id}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.remove)))
 	mux.HandleFunc("GET /api/clips", c.list)
 	mux.HandleFunc("GET /api/clips/{id}", c.get)
 	mux.HandleFunc("GET /api/clips/{id}/index.m3u8", c.multivariant)
@@ -149,6 +150,9 @@ type Clip struct {
 	// CanRename is set on GET /api/clips/{id} when the viewer made the clip and
 	// may still rename it.
 	CanRename bool `json:"can_rename,omitempty"`
+	// CanDelete is set on GET /api/clips/{id} when the viewer made the clip or
+	// is the streamer of the channel it was made on.
+	CanDelete bool `json:"can_delete,omitempty"`
 }
 
 // clipRendition is one rendition of a clip, as stored.
@@ -645,9 +649,13 @@ type storedClip struct {
 	hidden bool
 }
 
-var errGone = &httpError{http.StatusGone, "the broadcast this clip came from has been deleted"}
+var (
+	errGone    = &httpError{http.StatusGone, "the broadcast this clip came from has been deleted"}
+	errDeleted = &httpError{http.StatusGone, "this clip was deleted"}
+)
 
-// load reads a clip; a clip whose source is gone is errGone.
+// load reads a clip; a clip whose source is gone is errGone, and one that was
+// deleted is errDeleted.
 func (c *Clips) load(ctx context.Context, id string) (*Clip, *storedClip, error) {
 	if !clipID.MatchString(id) {
 		return nil, nil, &httpError{http.StatusNotFound, "no such clip"}
@@ -655,17 +663,20 @@ func (c *Clips) load(ctx context.Context, id string) (*Clip, *storedClip, error)
 	var clip Clip
 	var stored storedClip
 	var renditions []byte
-	var goneAt, hiddenAt *time.Time
+	var goneAt, hiddenAt, deletedAt *time.Time
 	var category *string
 	err := c.db.QueryRow(ctx, `SELECT c.id, c.broadcast, c.recording, u.name, c.started_at, c.duration_ms, c.created_at,
-		c.renditions, c.checked_at, c.gone_at, c.views, c.category, c.title, c.user_id, c.hidden_at FROM clips c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, id).
+		c.renditions, c.checked_at, c.gone_at, c.views, c.category, c.title, c.user_id, c.hidden_at, c.deleted_at FROM clips c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, id).
 		Scan(&clip.ID, &clip.Broadcast, &clip.Recording, &clip.By, &clip.StartedAt, &clip.DurationMS, &clip.CreatedAt,
-			&renditions, &stored.checkedAt, &goneAt, &clip.Views, &category, &clip.Title, &stored.userID, &hiddenAt)
+			&renditions, &stored.checkedAt, &goneAt, &clip.Views, &category, &clip.Title, &stored.userID, &hiddenAt, &deletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, &httpError{http.StatusNotFound, "no such clip"}
 	}
 	if err != nil {
 		return nil, nil, err
+	}
+	if deletedAt != nil {
+		return nil, nil, errDeleted
 	}
 	if goneAt != nil {
 		return nil, nil, errGone
@@ -735,6 +746,11 @@ func (c *Clips) get(w http.ResponseWriter, r *http.Request) {
 	if viewer, err := c.viewer(r); err == nil && viewer != "" && viewer == stored.userID {
 		clip.CanRename = h.now().Sub(clip.CreatedAt) <= renameWindow
 	}
+	if viewer, err := c.viewer(r); err == nil && viewer != "" {
+		if clip.CanDelete, err = c.mayDelete(r.Context(), viewer, clip, stored); err != nil {
+			log.Printf("vod: may %s delete clip %s: %v", viewer, clip.ID, err)
+		}
+	}
 	// The page's own request counts as a view.
 	if _, err := c.db.Exec(r.Context(), "UPDATE clips SET views = views + 1 WHERE id = $1", clip.ID); err != nil {
 		log.Printf("vod: count a view of clip %s: %v", clip.ID, err)
@@ -775,7 +791,8 @@ func (c *Clips) check(ctx context.Context, id, broadcast, recording string, rend
 }
 
 // Sweep checks the clips not checked for a day, at most limit of them, and
-// deletes the rows of clips that have been gone for 30 days. controld runs it
+// deletes the rows of clips that have been gone for 30 days, whether their
+// recording was deleted or the clip was. controld runs it
 // every hour.
 func (c *Clips) Sweep(ctx context.Context, limit int) error {
 	if c.vod.store == nil {
