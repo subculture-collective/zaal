@@ -3,8 +3,8 @@
 import { channelPage } from "../channel.ts";
 import { tileOrder } from "../following-tabs.ts";
 import { type Followed, lastLiveText } from "../follows.ts";
+import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
-import { initial } from "./watch/useLiveChannels.ts";
 
 export function FollowingChannels({ channels }: { channels: Followed[] }) {
   return (
@@ -12,9 +12,7 @@ export function FollowingChannels({ channels }: { channels: Followed[] }) {
       {tileOrder(channels).map((channel) => (
         <li key={channel.broadcast} className="follow-tile">
           <a className="follow-tile-link" href={channelPage(channel.broadcast)}>
-            <span className="badge" aria-hidden="true">
-              {initial(channel.name)}
-            </span>
+            <Avatar name={channel.name} url={channel.avatar_url} />
             <span className="follow-tile-name">{channel.name}</span>
             {channel.live ? (
               <span>
