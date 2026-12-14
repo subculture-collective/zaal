@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SearchResults } from "./search.ts";
-import { addRecent, clearRecent, loadRecent, moveActive, suggestions } from "./suggest.ts";
+import {
+  addRecent,
+  clearRecent,
+  loadRecent,
+  moveActive,
+  recentSuggestions,
+  suggestionName,
+  suggestions,
+} from "./suggest.ts";
 
 function memory(initial?: string) {
   const data = new Map<string, string>(initial ? [["zaal.recent-searches", initial]] : []);
@@ -24,26 +32,49 @@ const results: SearchResults = {
   clips: [],
 };
 
-test("suggestions are channels then categories, with live channels marked", () => {
-  const list = suggestions(results);
+test("suggestions are channels then categories, each with its kind, and a search row last", () => {
+  const list = suggestions(results, "al");
   assert.deepEqual(
-    list.map((s) => [s.label, s.href, s.live?.viewers]),
+    list.map((s) => [s.kind, s.label, s.href, s.live?.viewers]),
     [
-      ["alice", "/channel.html?name=alice", 2],
-      ["alan", "/channel.html?name=alan", undefined],
-      ["Jazz", "/category.html?name=jazz", undefined],
+      ["channel", "alice", "/channel.html?name=alice", 2],
+      ["channel", "alan", "/channel.html?name=alan", undefined],
+      ["category", "Jazz", "/category.html?name=jazz", undefined],
+      ["search", "Search for al", "/search.html?q=al", undefined],
     ],
   );
 });
 
-test("at most six suggestions", () => {
+test("the search row is there when nothing matches, and not for a blank term", () => {
+  const nothing = { ...results, channels: [], categories: [] };
+  assert.deepEqual(
+    suggestions(nothing, " zz ").map((s) => [s.kind, s.href]),
+    [["search", "/search.html?q=zz"]],
+  );
+  assert.deepEqual(suggestions(nothing, "  "), []);
+});
+
+test("at most five matches, then the search row", () => {
   const channels = Array.from({ length: 9 }, (_, i) => ({
     name: `c${i}`,
     broadcast: `c${i}.hang`,
     live: false,
     viewers: 0,
   }));
-  assert.equal(suggestions({ ...results, channels }).length, 6);
+  const list = suggestions({ ...results, channels }, "c");
+  assert.equal(list.length, 6);
+  assert.equal(list[5]?.kind, "search");
+});
+
+test("an option's name says its kind, and viewers for a live channel", () => {
+  const names = [...suggestions(results, "al"), ...recentSuggestions(["jazz"])].map(suggestionName);
+  assert.deepEqual(names, [
+    "alice, Channel, live, 2 viewers",
+    "alan, Channel",
+    "Jazz, Category",
+    "Search for al",
+    "jazz, Recent search",
+  ]);
 });
 
 test("recent searches keep the newest first, once each, five at most", () => {

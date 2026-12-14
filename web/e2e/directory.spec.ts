@@ -17,7 +17,7 @@ test("lists a channel while it is live, with its viewers", async ({ context, pag
   const key = await makeKey(page);
 
   const directory = await context.newPage();
-  await directory.goto("/directory.html");
+  await directory.goto("/directory.html?tab=live");
   await expect(directory.getByRole("status")).toHaveText(/live/);
   const entry = directory.getByRole("main").getByRole("listitem").filter({ hasText: listed.owner });
   await expect(entry).toHaveCount(0);
@@ -28,7 +28,7 @@ test("lists a channel while it is live, with its viewers", async ({ context, pag
 
   // Two players watching, then one.
   const first = await context.newPage();
-  await first.goto("/directory.html");
+  await first.goto("/directory.html?tab=live");
   // The name opens the channel's page, which is live with its viewers and links to the player.
   await first.getByRole("main").getByRole("link", { name: listed.owner, exact: true }).click();
   await expect(first).toHaveURL(`/channel.html?name=${listed.name.replace(/\.hang$/, "")}`);
@@ -59,7 +59,7 @@ async function makeKey(page: Page): Promise<string> {
   await signUpStreamer(page, listed.owner);
   const section = page.getByRole("region", { name: "Stream key" });
   await section.getByRole("button", { name: "Make a stream key" }).click();
-  const value = section.getByLabel(/New key/);
+  const value = section.getByRole("textbox", { name: /New key/ });
   await expect(value).not.toHaveValue("");
   return value.inputValue();
 }
@@ -95,7 +95,7 @@ async function answer(page: Page, count: number): Promise<void> {
 
 test("a card shows the title, channel, category, tags, viewers and LIVE", async ({ page }) => {
   await answer(page, 2);
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "Any% tonight" });
   await expect(card.getByRole("link", { name: "Any% tonight" })).toHaveAttribute(
     "href",
@@ -107,9 +107,120 @@ test("a card shows the title, channel, category, tags, viewers and LIVE", async 
   await expect(card).toContainText(/LIVE 2 viewers/);
 });
 
-test("sorting by recency reorders the cards and is kept in the URL", async ({ page }) => {
+test("Browse is titled Browse and opens on the Categories tab, not the live cards", async ({
+  page,
+}) => {
   await answer(page, 3);
   await page.goto("/directory.html");
+  await expect(page.getByRole("heading", { name: "Browse", level: 1 })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Browse" });
+  await expect(tabs.getByRole("link")).toHaveText(["Categories", "Live channels"]);
+  await expect(tabs.getByRole("link", { name: "Categories" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("list", { name: "Categories" }).locator(".tile")).toHaveCount(1);
+  await expect(page.getByLabel("Sort by")).toHaveCount(0);
+  await expect(page.locator(".cards")).toHaveCount(0);
+});
+
+test("a category tile counts the viewers and live channels, and leaves out hidden mature ones", async ({
+  page,
+}) => {
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
+  await page.goto("/directory.html");
+  const tile = page.locator(".tiles .tile");
+  await expect(tile).toHaveText("Chess9 viewers3 live channels");
+  await page.evaluate(() => localStorage.setItem("zaal-mature", '"hide"'));
+  await page.reload();
+  await expect(tile).toHaveText("Chess4 viewers1 live channel");
+});
+
+test("with no live channel, Categories says so and offers the live list", async ({ page }) => {
+  await answer(page, 0);
+  await page.goto("/directory.html");
+  await expect(page.getByRole("status")).toContainText("No category has a live channel");
+  await page.getByRole("link", { name: "See live channels." }).click();
+  await expect(page).toHaveURL("/directory.html?tab=live");
+});
+
+test("the tab is kept in the URL, and Back returns to the one before", async ({ page }) => {
+  await answer(page, 3);
+  await page.goto("/directory.html");
+  const tabs = page.getByRole("navigation", { name: "Browse" });
+  await tabs.getByRole("link", { name: "Live channels" }).click();
+  await expect(page).toHaveURL("/directory.html?tab=live");
+  await expect(page.locator(".cards .card .channel")).toHaveText(["Chan00", "Chan01", "Chan02"]);
+  await expect(tabs.getByRole("link", { name: "Live channels" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  // A reload stays on the tab.
+  await page.reload();
+  await expect(page.locator(".cards .card")).toHaveCount(3);
+  await tabs.getByRole("link", { name: "Categories" }).click();
+  await expect(page).toHaveURL("/directory.html");
+  await expect(page.locator(".tiles .tile")).toHaveCount(1);
+  await page.goBack();
+  await expect(page).toHaveURL("/directory.html?tab=live");
+  await expect(page.locator(".cards .card")).toHaveCount(3);
+  await page.goBack();
+  await expect(page.locator(".tiles .tile")).toHaveCount(1);
+});
+
+test("an old link with a sort or filter opens Live channels, as it did before the tabs", async ({
+  page,
+}) => {
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
+  const tabs = page.getByRole("navigation", { name: "Browse" });
+  for (const search of ["?sort=recent", "?lang=en", "?tag=race", "?mature=hide", "?sort=viewers"]) {
+    await page.goto(`/directory.html${search}`);
+    await expect(tabs.getByRole("link", { name: "Live channels" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.locator(".cards .card")).not.toHaveCount(0);
+    await expect(page.locator(".tiles")).toHaveCount(0);
+  }
+  // The filters still apply, and choosing one keeps the address as it was.
+  await page.goto("/directory.html?lang=en&tag=pb");
+  await expect(page.locator(".cards .card .channel")).toHaveText(["Ann"]);
+  await expect(page).toHaveURL("/directory.html?lang=en&tag=pb");
+});
+
+test("on a phone the category tiles are two or three to a row", async ({ page }) => {
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({
+      json: {
+        channels: ["Art", "Chess", "Music", "Poetry", "Quilting"].map((category, i) => ({
+          ...mixed[0],
+          name: category,
+          broadcast: `${category.toLowerCase()}.hang`,
+          viewers: 5 - i,
+          category,
+        })),
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/directory.html");
+  const tiles = page.locator(".tiles .tile");
+  await expect(tiles).toHaveCount(5);
+  const tops = await tiles.evaluateAll((nodes) =>
+    nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
+  );
+  const perRow = tops.filter((top) => top === tops[0]).length;
+  expect(perRow).toBeGreaterThanOrEqual(2);
+  expect(perRow).toBeLessThanOrEqual(3);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("sorting by recency reorders the cards and is kept in the URL", async ({ page }) => {
+  await answer(page, 3);
+  await page.goto("/directory.html?tab=live");
   const names = page.locator(".cards .card .channel");
   await expect(names).toHaveText(["Chan00", "Chan01", "Chan02"]);
   await page.getByLabel("Sort by").selectOption("recent");
@@ -119,13 +230,13 @@ test("sorting by recency reorders the cards and is kept in the URL", async ({ pa
   await expect(page.getByLabel("Sort by")).toHaveValue("recent");
   await expect(names).toHaveText(["Chan02", "Chan01", "Chan00"]);
   await page.getByLabel("Sort by").selectOption("viewers");
-  await expect(page).toHaveURL(/\/directory\.html$/);
+  await expect(page).toHaveURL(/\/directory\.html\?tab=live$/);
 });
 
 test("scrolling to the end loads more cards, and the button does too", async ({ page }) => {
   await answer(page, 60);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   const cards = page.locator(".cards .card");
   await expect(cards).toHaveCount(24);
   const more = page.getByRole("button", { name: "Load more" });
@@ -153,7 +264,7 @@ test("language, tag and mature filters narrow the cards and are kept in the URL"
   page,
 }) => {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   const names = page.locator(".cards .card .channel");
   await expect(names).toHaveText(["Ann", "Ben", "Cy"]);
 
@@ -182,13 +293,13 @@ test("a viewer who hides mature streams has no mature filter, and none is shown"
   page,
 }) => {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   await page.evaluate(() => localStorage.setItem("zaal-mature", '"hide"'));
   await page.goto("/directory.html?mature=only");
   await expect(page.getByLabel("Language")).toBeVisible();
   await expect(page.getByLabel("Mature")).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveText("no live channel matches the filters");
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   await expect(page.locator(".cards .card .channel")).toHaveText(["Ann"]);
 });
 
@@ -402,7 +513,7 @@ test("a card's Follow shows at once, offers Undo on unfollow, and works from the
   follows.hold = new Promise((resolve) => {
     release = resolve;
   });
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "Any% tonight" });
   await card.getByRole("button", { name: "Follow Chan00" }).click();
   // The server has not answered, and the button already says so.
@@ -434,7 +545,7 @@ test("a card's Follow shows at once, offers Undo on unfollow, and works from the
 test("Undo goes away after a few seconds", async ({ page }) => {
   await answer(page, 1);
   await signedInFollows(page, [followed("Chan00", { live: true, viewers: 1 })]);
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   await page.getByRole("button", { name: "Following Chan00" }).click();
   await page.getByRole("menuitem", { name: "Unfollow" }).click();
   const undo = page.getByRole("button", { name: "Undo" });
@@ -446,7 +557,7 @@ test("a follow the server refuses is taken back with a message", async ({ page }
   await answer(page, 1);
   const follows = await signedInFollows(page, []);
   follows.refuse = { status: 409, error: "you can follow at most 500 channels" };
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   await page.getByRole("button", { name: "Follow Chan00" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Could not follow Chan00: you can follow at most 500 channels",
@@ -628,7 +739,7 @@ test("a channel with notifications off has no bell entry, and the choice goes to
     followed("Chan00", { live: true, viewers: 1, started_at: sessionOne }),
     followed("Bob", { live: true, viewers: 2, started_at: "2026-12-08T09:00:00Z", notify: false }),
   ]);
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   // Bob is live but silenced: one notification, not two.
   await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
 
@@ -652,7 +763,7 @@ test("a notification setting the server refuses is put back with a message", asy
     followed("Chan00", { live: true, viewers: 1, started_at: sessionOne }),
   ]);
   follows.refuse = { status: 429, error: "too many changes; wait 2 s" };
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   await page.getByRole("button", { name: "Notifications for Chan00: all" }).click();
   await page.getByRole("menuitemradio", { name: "Off" }).click();
   await expect(page.getByRole("alert")).toContainText(

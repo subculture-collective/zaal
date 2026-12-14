@@ -3,13 +3,16 @@
 // have no search API yet, so that tab says so.
 
 import { useEffect, useState } from "react";
+import { channelPage } from "../channel.ts";
 import { getMature } from "../preferences.ts";
 import {
+  bareTerm,
   firstHit,
   type Group,
   type Hit,
   hits,
   isEmpty,
+  leadChannel,
   parseSearchQuery,
   previewSize,
   relatedSearches,
@@ -19,8 +22,11 @@ import {
   tabs,
   withoutMature,
 } from "../search.ts";
+import { viewerNote } from "../suggest.ts";
 import "../styles/search.css";
+import { FollowButton } from "./FollowButton.tsx";
 import { Shell } from "./Shell.tsx";
+import { initial } from "./watch/useLiveChannels.ts";
 
 const tabLabels: Record<Tab, string> = {
   all: "All",
@@ -65,7 +71,7 @@ export function Search() {
       try {
         const results = withoutMature(
           await getJSON<SearchResults>(
-            `/api/search?${new URLSearchParams({ q: term, limit: "25" })}`,
+            `/api/search?${new URLSearchParams({ q: bareTerm(term), limit: "25" })}`,
             controller.signal,
           ),
           getMature() === "hide",
@@ -113,6 +119,7 @@ export function Search() {
   }
 
   const groups = results ? hits(results) : undefined;
+  const lead = results && !isEmpty(results) ? leadChannel(results, term) : undefined;
   const shown = tab === "all" ? groupOrder : groupOrder.filter((g) => g === tab);
 
   return (
@@ -154,6 +161,7 @@ export function Search() {
             liveNames={loaded.status === "ready" ? loaded.liveNames : []}
           />
         )}
+        {lead && tab !== "videos" && <LeadChannel channel={lead} />}
         {results &&
           groups &&
           tab !== "videos" &&
@@ -187,6 +195,34 @@ export function Search() {
           })}
       </div>
     </Shell>
+  );
+}
+
+/** The channel named exactly like the term, above the groups: its avatar, status and Follow. */
+function LeadChannel({ channel }: { channel: SearchResults["channels"][number] }) {
+  return (
+    <section className="search-lead" aria-label="Best match">
+      <a className="search-lead-link" href={channelPage(channel.broadcast)}>
+        <span className="badge" aria-hidden="true">
+          {initial(channel.name)}
+        </span>
+        <span className="search-lead-text">
+          <strong>{channel.name}</strong>
+          {channel.live ? (
+            <span className="search-lead-live">
+              <span aria-hidden="true" className="search-suggest-dot" />
+              Live, {viewerNote(channel.viewers)}
+            </span>
+          ) : (
+            <span className="quiet">Offline</span>
+          )}
+        </span>
+      </a>
+      <FollowButton
+        channel={{ name: channel.name, broadcast: channel.broadcast }}
+        live={channel.live}
+      />
+    </section>
   );
 }
 

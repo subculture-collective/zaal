@@ -4,21 +4,12 @@
 // behind live, or on a past broadcast, gets a replay against the picture with no input.
 
 import { Centrifuge } from "centrifuge";
-import {
-  type CSSProperties,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Lookup, lookupCard } from "../../../chat/card.ts";
 import { loadReplay, type ReplayMessage, reached, replayLine } from "../../../chat/replay.ts";
 import type { ChatRoom } from "../../../chat/room.ts";
 import type { Player, PlayerOptions } from "../../../player/index.ts";
 import { viewerName } from "../../chat-session.ts";
-import { type Clip, createClip, MAX_LIVE_CLIP_MS, signedIn } from "../../clips.ts";
 import { type ChatConfig, chatConfig, watchConfig } from "../../config.ts";
 import { frontRowSeats } from "../../frontrow.ts";
 import { startHeartbeat } from "../../heartbeat.ts";
@@ -44,8 +35,10 @@ import { About } from "./About.tsx";
 import { ChannelBar } from "./ChannelBar.tsx";
 import { ChannelRail } from "./ChannelRail.tsx";
 import { ChatColumn } from "./ChatColumn.tsx";
+import { ClipStatus } from "./ClipStatus.tsx";
 import { useStored } from "./stored.ts";
 import { useChannelInfoState } from "./useChannelInfo.ts";
+import { useClip } from "./useClip.ts";
 import { useLiveChannels } from "./useLiveChannels.ts";
 
 export function Watch() {
@@ -104,6 +97,7 @@ export function Watch() {
   const playerRef = useRef<Player | null>(null);
   playerRef.current = player;
   const [status, actions] = usePlayerStatus(player);
+  const clip = useClip(player, stream, recording ?? undefined, mediaRef);
   const [, redraw] = useState(0);
   const changed = useCallback(() => redraw((n) => n + 1), []);
 
@@ -232,6 +226,12 @@ export function Watch() {
               changed={changed}
               theater={theater}
               onTheater={toggleTheater}
+              clip={{
+                signedIn: clip.signedIn,
+                label: recording ? "Clip from here" : "Clip the last 30 s",
+                busy: clip.result.state === "clipping",
+                onClip: clip.clip,
+              }}
               recording={recording ?? undefined}
               liveRecording={liveRecording ?? undefined}
               rewindPosition={rewindPosition}
@@ -277,12 +277,7 @@ export function Watch() {
             actions={
               <>
                 <FrontRowButton player={player} status={status} actions={actions} />
-                <ClipButton
-                  player={player}
-                  stream={stream}
-                  recording={recording ?? undefined}
-                  videoRef={mediaRef}
-                />
+                <ClipStatus clip={clip} recording={recording !== null} />
               </>
             }
           />
@@ -372,104 +367,6 @@ function FrontRowButton({
     <button id="front-row" className="btn" type="button" disabled={joining} onClick={frontRow}>
       {onStage ? "Leave the front row" : "Watch from the front row"}
     </button>
-  );
-}
-
-type ClipResult =
-  | { state: "idle" }
-  | { state: "clipping" }
-  | { state: "done"; clip: Clip }
-  | {
-      state: "failed";
-      reason: string;
-    };
-
-/** Signed-in viewers may clip the last 30 s, up to the frame on their screen. */
-function ClipButton({
-  player,
-  stream,
-  recording,
-  videoRef,
-}: {
-  player: Player | null;
-  stream: string;
-  recording?: Recording;
-  videoRef: RefObject<HTMLVideoElement | null>;
-}) {
-  const [allowed, setAllowed] = useState(false);
-  const [result, setResult] = useState<ClipResult>({ state: "idle" });
-  const [clipLength, setClipLength] = useState(30);
-  useEffect(() => {
-    let current = true;
-    void signedIn().then((yes) => {
-      if (current) setAllowed(yes);
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  const clip = () => {
-    setResult({ state: "clipping" });
-    const made = recording
-      ? createClip({
-          broadcast: stream,
-          recording: recording.id,
-          start_ms: Math.round((videoRef.current?.currentTime ?? 0) * 1000),
-          duration_ms: clipLength * 1000,
-        })
-      : createClip({
-          broadcast: stream,
-          duration_ms: MAX_LIVE_CLIP_MS,
-          at_ms: player?.wallClock?.getTime(),
-        });
-    made.then(
-      (made) => setResult({ state: "done", clip: made }),
-      (error: Error) => setResult({ state: "failed", reason: error.message }),
-    );
-  };
-
-  return (
-    <>
-      {allowed && (
-        <>
-          {recording && (
-            <label>
-              Clip length (s)
-              <input
-                id="clip-length"
-                type="number"
-                min="1"
-                max="60"
-                value={clipLength}
-                onChange={(event) => setClipLength(Number(event.currentTarget.value))}
-              />
-            </label>
-          )}
-          <button
-            id="clip"
-            className="btn"
-            type="button"
-            disabled={result.state === "clipping"}
-            onClick={clip}
-          >
-            {recording ? "Clip from here" : "Clip the last 30 s"}
-          </button>
-        </>
-      )}
-      <output id="clip-result" className="clip-result">
-        {result.state === "clipping" && "clipping…"}
-        {result.state === "failed" && `cannot clip: ${result.reason}`}
-        {result.state === "done" && (
-          <>
-            Clip:{" "}
-            <a id="clip-link" href={result.clip.page}>
-              {new URL(result.clip.page, location.href).href}
-            </a>
-          </>
-        )}
-      </output>
-    </>
   );
 }
 

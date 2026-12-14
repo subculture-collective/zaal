@@ -5,7 +5,6 @@
 
 import { useEffect, useState } from "react";
 import {
-  browsePage,
   type Filters,
   filterChannels,
   parseFilters,
@@ -13,6 +12,7 @@ import {
   type Sort,
   sortChannels,
 } from "../browse.ts";
+import { livePage } from "../browse-tabs.ts";
 import {
   categoryClips,
   categoryPage,
@@ -75,7 +75,7 @@ export function Category() {
       <Shell>
         <h1>Category</h1>
         <p>
-          No category was named. <a href={browsePage("viewers")}>See who is live.</a>
+          No category was named. <a href={livePage()}>See who is live.</a>
         </p>
       </Shell>
     );

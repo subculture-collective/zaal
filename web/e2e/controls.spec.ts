@@ -44,6 +44,21 @@ test("the bar's controls, the picture and the keyboard drive the player", async 
   }
 });
 
+test("signed out, the bar's Clip says to sign in, and Alt+X does nothing", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
+  const bar = page.getByRole("toolbar", { name: "Player controls" });
+  const signIn = bar.getByRole("link", { name: "Sign in to clip" });
+  await expect(signIn).toBeVisible();
+  await expect(signIn).toHaveAttribute("href", "/account.html");
+  await page.keyboard.press("Alt+KeyX");
+  await expect(page.locator("#clip-result")).toBeEmpty();
+  // The player keeps its other keys and the page stays where it was.
+  await page.keyboard.press("k");
+  await expect(page.locator("#status")).toHaveText(/· paused$/);
+  await expect(page).not.toHaveURL(/account/);
+});
+
 test("typing in chat does not drive the player", async ({ page }) => {
   await page.goto("/");
   const status = page.locator("#status");

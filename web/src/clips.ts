@@ -73,6 +73,41 @@ export type ClipRequest =
   /** Live: the clip ends at the frame captured at `at_ms`, or at the newest stored one. */
   | { broadcast: string; duration_ms: number; at_ms?: number; title?: string };
 
+/**
+ * The request for a clip of what the viewer is watching. On a recording it starts at the
+ * position on screen and lasts `lengthSeconds`; live, it is the last 30 s, ending at the frame
+ * captured at `atMs` (the one on screen) when that is known.
+ */
+export function clipRequest(from: {
+  broadcast: string;
+  recording?: string;
+  positionSeconds: number;
+  lengthSeconds: number;
+  atMs?: number;
+}): ClipRequest {
+  if (from.recording) {
+    return {
+      broadcast: from.broadcast,
+      recording: from.recording,
+      start_ms: Math.round(from.positionSeconds * 1000),
+      duration_ms: from.lengthSeconds * 1000,
+    };
+  }
+  return { broadcast: from.broadcast, duration_ms: MAX_LIVE_CLIP_MS, at_ms: from.atMs };
+}
+
+/**
+ * Whether a key press is Alt+X, the shortcut for Clip. It reads the physical key, because
+ * Option+X types a symbol on macOS and `key` is then not "x".
+ */
+export function isClipKey(
+  event: Pick<KeyboardEvent, "code" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">,
+): boolean {
+  return (
+    event.code === "KeyX" && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+  );
+}
+
 /** Whether someone is signed in, who may make clips. */
 export async function signedIn(): Promise<boolean> {
   return (await fetch("/api/me").catch(() => undefined))?.ok ?? false;

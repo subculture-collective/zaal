@@ -27,7 +27,7 @@ cd control && DATABASE_URL=postgres://postgres:postgres@127.0.0.1:4483/postgres 
 ```
 
 Use `streamer` instead of `admin` to try stream keys with `make ingest`. Live
-channels are listed on <http://localhost:5180/directory.html>.
+channels are listed on <http://localhost:5180/directory.html?tab=live>.
 
 ## Accounts
 
@@ -155,8 +155,8 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `GET /api/moderation/users/{name}` | | ID, name, role and creation time; no email |
 | `GET /api/admin/users?offset=N` | | `users`, 100 at a time |
 | `PUT /api/admin/users/{id}/role` | `role` | 200 user |
-| `GET /api/stream-key` | | `broadcast`, and `created_at` or null if there is no key |
-| `POST /api/stream-key` | | 201 `broadcast`, `created_at` and `key`; replaces any old key |
+| `GET /api/stream-key` | | `broadcast`, `created_at` or null if there is no key, and `ingest` (below) |
+| `POST /api/stream-key` | | 201 `broadcast`, `created_at`, `key` and `ingest`; replaces any old key |
 | `POST /api/stage/room` | | 200 `room`, `url`, `token`, `identity`, `expires_at`: the streamer joins their own room; see [Stage](#stage) |
 | `POST /api/stage/invites` | `expires_in` (seconds, optional) | 201 `room`, `invite_url`, `expires_at` |
 | `DELETE /api/stage/invites` | | 204; every invite link of the streamer stops working |
@@ -180,6 +180,11 @@ All bodies are JSON. Errors are `{"error": "…"}`.
   next check. The key check also reads the role, so a streamer who loses the
   role loses the key at once.
 - Keys are not logged; making one is logged with the user ID.
+- `ingest` holds the server addresses of the caller's own slot on the ingest gateway, `srt`
+  (`srt://host:port`) and, if the slot takes RTMP, `rtmp` (`rtmp://host:port/live`). Neither
+  holds a key: the streamer adds it as the SRT `streamid` or the RTMP stream key. It is null when
+  `INGEST_HOST` is not set or the streamer has no slot in `INGEST_STREAMS`. Nobody sees another
+  streamer's slot.
 
 The ingest gateway checks keys, the Stage mixer gets its join tokens, and the
 chat service asks who follows a channel and which emotes it has, through the internal API, which `controld` serves on `INTERNAL_ADDR`. It has no
@@ -196,8 +201,13 @@ never route it through the public proxy.
 
 ## Directory and viewer counts
 
-`/directory.html` lists the channels that are live, with approximate viewer
-counts, and asks again every 2 s. Neither endpoint needs a session.
+`/directory.html` is Browse. It opens on a Categories tab: a tile for each category with a live
+channel, most watched first, with its viewers and live channels. The Live channels tab
+(`/directory.html?tab=live`) lists the channels that are live, with approximate viewer counts, and
+asks again every 2 s. The Categories tab adds up the same list in the browser, asking every 10 s, so it leaves out
+mature streams a viewer chose to hide; it does not call `GET /api/categories`. A link from before the
+tabs, with `sort`, `lang`, `tag` or `mature` and no `tab`, opens Live channels. Neither endpoint
+needs a session.
 
 A category's page is `/category.html?name=<slug>&tab=<tab>`, where the slug is the one
 `GET /api/categories` gives (`just-chatting` for "Just Chatting") and the tab is `live` (the
@@ -210,6 +220,11 @@ default, left out of the address), `videos`, `clips` or `about`. Channel names i
 directory and on the watch page link to it. It uses `/api/directory`, `/api/vods` and
 `/api/clips`; follower counts are not served yet, so it shows a dash. The videos tab sorts `&sort=popular`;
 the clips tab sorts `&sort=top` and takes `&window=24h`, `7d` or `30d` (recent and all time are the defaults, left out).
+The home tab shows the offline banner, the four newest recordings, a Top clips row and a Recently
+streamed categories row. Top clips asks `/api/clips?sort=top&limit=4` for the channel and links to the
+clips tab sorted top. The categories come from the channel's recordings, newest first, each once, at most
+six, and link to their category pages; a recording with no category adds none. A row with nothing to show
+is hidden.
 
 | Method and path | Body | Result |
 |---|---|---|
@@ -229,6 +244,12 @@ answers `suggestions` only, the channel names that start with it, from one small
 without reading the relay. Each list is cut to `limit` (default 10, at most 25), `suggestions`
 to 5, and `q` to 64 characters. If the relay cannot be asked, channels and clips still
 answer, with none live.
+
+The search field's suggestions label each row Channel or Category, show viewers for a live
+channel, and end with a row that searches for the typed text. The results page leads with a card
+for the channel whose name is the term, ignoring case and a leading `@`; the page asks the API
+for the term without that `@`. Category rows show their live channels and viewers from the
+`categories` list, so no other request is needed.
 
 **Live status** comes from the relay: `controld` reads its HTTP list of announced
 broadcasts (`GET /announced` under `DIRECTORY_RELAY_URL`), at most once a second however
@@ -502,9 +523,11 @@ endpoints needs a session.
 
 ### Clips
 
-A signed-in viewer can clip the last 30 s of a live stream (the watch page's
-**Clip the last 30 s**; the API takes up to 60 s) or up to 60 s of a finished recording from the position
-on screen (`/vod.html`'s **Clip from here**). Each clip gets its own page,
+A signed-in viewer can clip the last 30 s of a live stream (the API takes up to 60 s) or up
+to 60 s of a recording from the position on screen. On the watch page the **Clip** button is in
+the player's control bar, and Alt+X does the same; signed out, the button reads **Sign in to
+clip** and links to the account page. (`/vod.html` has its own **Clip from here**.) The link to
+the new clip shows under the video. Each clip gets its own page,
 `/clip.html?id=…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
 
@@ -717,7 +740,12 @@ asks the viewer to sign in. The sidebar lists the same channels under Followed c
 most watched first, then Show more adds 10 rows at a time, the offline channels last
 by name, dimmed and marked Offline, and Show less goes back. Collapsed, it keeps the
 avatars of up to 10 live channels. It shows the live channels from `GET /api/directory`
-when signed out.
+when signed out. Hovering or focusing a channel row, expanded or collapsed, shows a card
+beside it with the channel, its category, its title (two lines at most) and a live dot
+with the viewers, or Offline. The data is what the sidebar already loads: `title`,
+`category` and `viewers` from `/api/follows` or `/api/directory`, so a hover asks for
+nothing. The card shows after the pointer rests 300 ms, at once on keyboard focus, and
+closes on Escape with the focus kept on the row. The row has no `title` tooltip.
 The bell in the top bar lists the live sessions of the followed channels, one
 notification for each channel and `started_at`, and counts those the viewer has not
 opened. The server stores no notifications: the web app derives them from this list
@@ -887,6 +915,8 @@ Twitter tags, `<title>` and `<meta name="description">`.
 | `QOE_RETENTION` | How long player QoE events are kept, a Go duration of 1h or more | `336h` |
 | `LIVEKIT_URL` | The LiveKit signalling URL handed to browsers, `ws://` or `wss://` | |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | LiveKit's API key and secret (at least 32 bytes), for Stage join tokens | no Stage (`make control` uses the local ones) |
+| `INGEST_HOST` | The address streaming software connects to, a host name or IP address with no scheme or port; the account page shows it with each streamer's ports | no addresses |
+| `INGEST_STREAMS` | The streamers' ports, the list [ingest.sh](../services/ingest/README.md#several-streams) takes: `<name>.hang:<srt>:<whip>[:<rtmp>[:<mix>]]`, space-separated. controld refuses to start on a bad list | no slots |
 | `STAGE_FRONT_ROW_SEATS` | Front-row seats per stream; 0 turns the front row off | `5` |
 | `RECORD_S3_ENDPOINT`, `RECORD_S3_BUCKET`, `RECORD_S3_REGION`, `RECORD_PREFIX`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The bucket of [past broadcasts](#past-broadcasts), as the recorder's; the region defaults to `auto` | no past broadcasts |
 | `EMOTE_S3_ENDPOINT`, `EMOTE_S3_BUCKET`, `EMOTE_S3_REGION`, `EMOTE_S3_ACCESS_KEY_ID`, `EMOTE_S3_SECRET_ACCESS_KEY` | The bucket of [channel emotes](#emotes), which controld reads and writes; the region defaults to `auto` | no emote uploads or images |

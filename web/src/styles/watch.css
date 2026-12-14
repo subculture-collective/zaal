@@ -190,6 +190,37 @@
 .player-button:hover {
   background: rgb(255 255 255 / 0.14);
 }
+.player-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+/* Clip: the icon with a word, as on Twitch. */
+.player-pill {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 12px 0 8px;
+  font: 700 13px var(--mono);
+  white-space: nowrap;
+  text-decoration: none;
+  background: rgb(255 255 255 / 0.2);
+}
+.player-pill:hover {
+  background: rgb(255 255 255 / 0.3);
+}
+@media (max-width: 560px) {
+  /* The icon alone, so the seek bar keeps its room; the name stays for screen readers. */
+  .player-pill span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .player-pill {
+    padding: 0 8px;
+  }
+}
 .player-button svg {
   width: 24px;
   height: 24px;
