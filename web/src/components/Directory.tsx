@@ -5,6 +5,7 @@
 // more, and so does "Load more".
 
 import { useEffect, useRef, useState } from "react";
+import { initialOf } from "../avatar.ts";
 import {
   type Filters,
   filterChannels,
@@ -27,13 +28,13 @@ import {
 import { categoryPage } from "../category.ts";
 import { channelPage } from "../channel.ts";
 import { getMature, listable } from "../preferences.ts";
+import { cardTags, cardTitle, viewers as viewerLabel } from "../stream-card.ts";
 import "../styles/channel.css";
 import "../styles/directory.css";
 import { Avatar } from "./Avatar.tsx";
 import { BrowseFilters } from "./BrowseFilters.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { Shell } from "./Shell.tsx";
-import { viewers as viewerCount } from "./watch/ChannelRail.tsx";
 import { useLiveChannels } from "./watch/useLiveChannels.ts";
 
 export interface Channel {
@@ -120,7 +121,7 @@ function Categories() {
               <a className="tile" href={categoryPage(tile.slug)}>
                 <span className="tile-name">{tile.name}</span>
                 <span className="tile-counts">
-                  <span className="mono">{viewerCount(tile.viewers)}</span>
+                  <span className="mono">{viewerLabel(tile.viewers)}</span>
                   <span className="quiet">
                     {tile.channels} live {tile.channels === 1 ? "channel" : "channels"}
                   </span>
@@ -233,48 +234,87 @@ function LoadMore({ onMore }: { onMore: () => void }) {
   );
 }
 
+/**
+ * A live stream's card, in every list of live channels: Browse, a category, Home and Following (#383).
+ * From the top: the still with LIVE and the viewers over its corner, the title (two lines at most),
+ * the channel and category, up to four tags, and Follow.
+ *
+ * `still` is the hook for the stills epic: pass an image address and the slot shows it in place of
+ * the channel's initial. Nothing passes one yet; #363 and #366 make the image and wire it in.
+ */
 export function Card({
   // The tags are missing from an older control plane.
   channel: { name, broadcast, viewers, title, category, started_at, avatar_url, tags = [] },
+  still,
 }: {
   channel: Channel;
+  still?: string;
 }) {
+  const watch = `/?broadcast=${encodeURIComponent(broadcast)}`;
+  const text = cardTitle(title, name);
+  const { shown, more } = cardTags(tags);
   return (
     <li className="card">
-      <a className="card-title" href={`/?broadcast=${encodeURIComponent(broadcast)}`}>
-        {title || `${name} is live`}
-      </a>
-      <p className="card-meta">
-        <Avatar name={name} url={avatar_url} className="badge card-badge" />
-        <a className="channel" href={channelPage(broadcast)}>
-          {name}
+      {/* LIVE and the viewers come first, so a screen reader reads them before the title. The
+          still is only a bigger target for the title's link, so it is hidden from assistive
+          technology and out of the tab order. */}
+      <div className="card-top">
+        <p className="card-live">
+          <span className="live">LIVE</span>{" "}
+          <span className="card-viewers mono">{viewerLabel(viewers)}</span>
+        </p>
+        {/* biome-ignore lint/a11y/useAnchorContent: hidden on purpose; the title is the link for assistive technology */}
+        <a className="card-still" href={watch} tabIndex={-1} aria-hidden="true">
+          {still ? (
+            <img
+              className="card-still-image"
+              src={still}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <span className="card-still-initial">{initialOf(name)}</span>
+          )}
         </a>
-        {category && (
-          <span className="quiet">
-            {" · "}
-            <a className="category-link" href={categoryPage(category)}>
-              {category}
-            </a>
-          </span>
+      </div>
+      <div className="card-body">
+        <a className="card-title" href={watch} title={text}>
+          {text}
+        </a>
+        <p className="card-meta">
+          <Avatar name={name} url={avatar_url} className="badge card-badge" />
+          <a className="channel" href={channelPage(broadcast)}>
+            {name}
+          </a>
+          {category && (
+            <span className="quiet">
+              {" · "}
+              <a className="category-link" href={categoryPage(category)}>
+                {category}
+              </a>
+            </span>
+          )}
+        </p>
+        {shown.length > 0 && (
+          <ul className="card-tags" aria-label="Tags">
+            {shown.map((tag) => (
+              <li key={tag}>{tag}</li>
+            ))}
+            {more > 0 && (
+              <li className="card-tags-more">
+                +{more}
+                <span className="card-tags-more-text"> more {more === 1 ? "tag" : "tags"}</span>
+              </li>
+            )}
+          </ul>
         )}
-      </p>
-      {tags.length > 0 && (
-        <ul className="card-tags" aria-label="Tags">
-          {tags.map((tag) => (
-            <li key={tag}>{tag}</li>
-          ))}
-        </ul>
-      )}
-      <p className="card-live">
-        <span className="live">LIVE</span>{" "}
-        <span className="mono quiet">
-          {viewers} {viewers === 1 ? "viewer" : "viewers"}
-        </span>
-      </p>
-      <FollowButton
-        channel={{ name, broadcast, viewers, title, category, started_at, avatar_url, tags }}
-        live
-      />
+        <FollowButton
+          channel={{ name, broadcast, viewers, title, category, started_at, avatar_url, tags }}
+          live
+        />
+      </div>
     </li>
   );
 }

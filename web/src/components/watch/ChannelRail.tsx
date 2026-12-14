@@ -1,6 +1,7 @@
 // The column of live channels on the left of the watch page: round badges when collapsed, names
 // and viewer counts when open.
 
+import { viewers } from "../../stream-card.ts";
 import { Avatar } from "../Avatar.tsx";
 import type { Channel } from "../Directory.tsx";
 
@@ -48,6 +49,5 @@ export function ChannelRail({ channels, open, toggle, current }: Props) {
   );
 }
 
-export function viewers(count: number): string {
-  return `${count} ${count === 1 ? "viewer" : "viewers"}`;
-}
+// Moved to stream-card.ts so it can be tested; the other components still import it from here.
+export { viewers };
