@@ -268,6 +268,25 @@ code {
   align-items: flex-start;
   gap: 2px;
 }
+/* A channel option has its avatar beside two lines of text. */
+.search-suggest-option:has(.suggest-badge) {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.suggest-badge {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+.search-suggest-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
 .search-suggest-meta {
   display: inline-flex;
   align-items: center;
@@ -368,6 +387,13 @@ code {
   font-weight: 800;
   color: var(--on-mint);
   background: var(--mint);
+}
+/* An avatar image takes the badge's size and fills its circle. */
+img.badge,
+img.side-badge {
+  display: block;
+  object-fit: cover;
+  background: var(--rule);
 }
 .live-tag {
   position: absolute;

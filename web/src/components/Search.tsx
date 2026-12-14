@@ -24,9 +24,9 @@ import {
 } from "../search.ts";
 import { viewerNote } from "../suggest.ts";
 import "../styles/search.css";
+import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { Shell } from "./Shell.tsx";
-import { initial } from "./watch/useLiveChannels.ts";
 
 const tabLabels: Record<Tab, string> = {
   all: "All",
@@ -203,9 +203,7 @@ function LeadChannel({ channel }: { channel: SearchResults["channels"][number] }
   return (
     <section className="search-lead" aria-label="Best match">
       <a className="search-lead-link" href={channelPage(channel.broadcast)}>
-        <span className="badge" aria-hidden="true">
-          {initial(channel.name)}
-        </span>
+        <Avatar name={channel.name} url={channel.avatar_url} />
         <span className="search-lead-text">
           <strong>{channel.name}</strong>
           {channel.live ? (
@@ -231,6 +229,9 @@ function HitList({ hits, label }: { hits: Hit[]; label: string }) {
     <ul className="search-hits" aria-label={`${label} results`}>
       {hits.map((hit) => (
         <li key={hit.key}>
+          {hit.face && (
+            <Avatar name={hit.face.name} url={hit.face.url} className="badge hit-badge" />
+          )}
           <a href={hit.href}>{hit.label}</a>
           {hit.note && <span className="quiet"> {hit.note}</span>}
         </li>

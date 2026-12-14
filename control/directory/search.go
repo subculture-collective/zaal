@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
 
@@ -38,6 +39,8 @@ type ChannelMatch struct {
 	Broadcast string `json:"broadcast"`
 	Live      bool   `json:"live"`
 	Viewers   int    `json:"viewers"`
+	// AvatarURL is the channel's avatar, or empty; see channel.AvatarURL.
+	AvatarURL string `json:"avatar_url"`
 }
 
 // ClipMatch is a clip of a matching channel, or made by a matching viewer.
@@ -118,10 +121,6 @@ func (d *Directory) search(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-// channelsFrom selects the users that have a channel (see auth.Service.ChannelNames)
-// whose name contains the query.
-const channelsFrom = "FROM users WHERE role IN ('streamer', 'admin') AND strpos(lower(name), $1) > 0"
-
 // suggest returns the names of channels that start with needle.
 func (d *Directory) suggest(ctx context.Context, needle string) ([]string, error) {
 	rows, err := d.cfg.DB.Query(ctx,
@@ -158,20 +157,28 @@ func (d *Directory) fill(ctx context.Context, result *SearchResult, needle strin
 		}
 	}
 
+	// The users that have a channel (see auth.Service.ChannelNames) whose name contains the query,
+	// with their avatar columns, which a channel that never saved info has no row for.
 	rows, err := d.cfg.DB.Query(ctx,
-		"SELECT name "+channelsFrom+" ORDER BY starts_with(lower(name), $1) DESC, lower(name) LIMIT $2", needle, limit)
+		`SELECT u.name, coalesce(i.avatar_url, ''), coalesce(i.avatar_file, '')
+		FROM users u LEFT JOIN channel_info i ON i.user_id = u.id
+		WHERE u.role IN ('streamer', 'admin') AND strpos(lower(u.name), $1) > 0
+		ORDER BY starts_with(lower(u.name), $1) DESC, lower(u.name) LIMIT $2`, needle, limit)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var name, pasted, file string
+		if err := rows.Scan(&name, &pasted, &file); err != nil {
 			rows.Close()
 			return err
 		}
 		broadcast := strings.ToLower(name) + ".hang"
 		c := liveNow[broadcast]
-		result.Channels = append(result.Channels, ChannelMatch{Name: name, Broadcast: broadcast, Live: c.Broadcast != "", Viewers: c.Viewers})
+		result.Channels = append(result.Channels, ChannelMatch{
+			Name: name, Broadcast: broadcast, Live: c.Broadcast != "", Viewers: c.Viewers,
+			AvatarURL: channel.AvatarURL(strings.ToLower(name), file, pasted),
+		})
 		if len(result.Suggestions) < maxSuggestions && strings.HasPrefix(strings.ToLower(name), needle) {
 			result.Suggestions = append(result.Suggestions, name)
 		}

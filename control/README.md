@@ -228,7 +228,7 @@ is hidden.
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/directory` | | `channels`: `name`, `broadcast`, `viewers`, `started_at` (when the directory first saw the stream announced, so a control-plane restart resets it) and the stream's `title`, `category`, `tags`, `language` and `mature` from [Channel info](#channel-info) (empty when unset), most watched first; 503 if the relay or database cannot be asked |
+| `GET /api/directory` | | `channels`: `name`, `broadcast`, `viewers`, `started_at` (when the directory first saw the stream announced, so a control-plane restart resets it) and the stream's `title`, `category`, `tags`, `language`, `mature` and `avatar_url` from [Channel info](#channel-info) (empty when unset; see [Channel avatar](#channel-avatar)), most watched first; 503 if the relay or database cannot be asked |
 | `GET /api/categories` | | `categories`: the categories with a live channel, most watched first: `name`, `slug` (lower case, spaces and hyphens as one hyphen), `channels` live, `viewers`; 503 if the relay cannot be asked |
 | `POST /api/directory/heartbeat` | `viewer` (a random ID of 16 to 64 characters), `broadcast` | 200 `interval_ms`, how long to wait before the next one |
 | `GET /api/search?q=&limit=` | | Search; see below. 200 with every list empty for an empty `q`; 429 with `Retry-After` past 20 searches then 4 a second from one client; 503 if the database cannot be asked |
@@ -236,7 +236,7 @@ is hidden.
 **Search** (`GET /api/search`) answers `{query, suggestions, channels, live, categories, clips}`,
 every list always present. Matching ignores case and finds `q` anywhere in a name, with names
 that start with it first. `channels` are users with the streamer or admin role
-(`name`, `broadcast`, `live`, `viewers`); `live` is the live streams that match, in the
+(`name`, `broadcast`, `live`, `viewers`, `avatar_url`); `live` is the live streams that match, in the
 directory's shape; `clips` are the newest clips, whose recording still exists, of a matching
 channel or made by a matching viewer (`id`, `broadcast`, `by`, `duration_ms`, `created_at`,
 `page`). `categories` are the categories a channel has set or a recording was made under, once each however case, spaces or hyphens differ (`name`, `slug`, and `channels` and `viewers` live in it now, 0 when none). A one-character `q`
@@ -765,6 +765,16 @@ site's own address, so a viewer's browser never asks a host the streamer chose.
   (it does not answer 400, because the web app sends back what it read), and the
   answer carries the avatar the channel has. An upload or a removal clears the
   pasted URL as well. Old URLs are not migrated or fetched.
+- **In lists:** each channel in `GET /api/directory`, `GET /api/follows` and the
+  `channels` and `live` of `GET /api/search` carries `avatar_url`: the uploaded
+  file's `/api/avatars/…` path, else the pasted URL, else an empty string. One
+  function, `channel.AvatarURL`, makes it for the lists and for `GET …/info`.
+  The lists read it with what they already load: the directory in the query for
+  the stream's info, the follow list and search in their own channel query, so
+  no list asks the database once per channel. `/api/follows` carries it for an
+  offline channel too. The web app shows it in `web/src/components/Avatar.tsx`,
+  which falls back to the channel's initial when `avatar_url` is empty or the
+  image does not load.
 - Deleting an account deletes its channel row but leaves its avatar object in
   the bucket.
 

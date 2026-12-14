@@ -25,3 +25,37 @@ export function avatarFileProblem(file: { size: number }): string | undefined {
   if (file.size > AVATAR_MAX_BYTES) return `image: at most ${AVATAR_MAX_BYTES >> 20} MB`;
   return undefined;
 }
+
+/** The first letter or digit of a name in upper case, for the round badge; "?" when it has none. */
+export function initialOf(name: string): string {
+  return (name.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase();
+}
+
+/**
+ * The address an `<img>` may load for a channel's avatar: an uploaded one on this site (a path
+ * that starts with one slash) or a pasted https or http URL; undefined for anything else, which
+ * shows the initial.
+ */
+export function avatarSource(url: string | null | undefined): string | undefined {
+  const value = url?.trim();
+  if (!value) return undefined;
+  if (value.startsWith("/") && !value.startsWith("//")) return value;
+  return /^https?:\/\//i.test(value) ? value : undefined;
+}
+
+/** What a round badge shows: the image, or the name's initial. */
+export type AvatarView = { kind: "image"; src: string } | { kind: "initial"; letter: string };
+
+/**
+ * Picks what to show for a channel. `failed` is the source an image already failed to load, so a
+ * broken one shows the initial and a changed one gets a try.
+ */
+export function avatarView(
+  name: string,
+  url: string | null | undefined,
+  failed?: string,
+): AvatarView {
+  const src = avatarSource(url);
+  if (src === undefined || src === failed) return { kind: "initial", letter: initialOf(name) };
+  return { kind: "image", src };
+}
