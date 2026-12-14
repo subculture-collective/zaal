@@ -203,14 +203,19 @@ never route it through the public proxy.
 `/directory.html` is Browse. It opens on a Categories tab: a tile for each category with a live
 channel, most watched first, with its viewers and live channels. The Live channels tab
 (`/directory.html?tab=live`) lists the channels that are live, with approximate viewer counts, and
-asks again every 2 s. The Categories tab adds up the same list in the browser, asking every 10 s, so it leaves out
+asks again every 2 s. It sorts by viewers, high to low (the default, left out of the address),
+by viewers, low to high (`?sort=viewers-low`), or by when the stream started (`?sort=recent`); an
+unknown sort is the default. Its filters are a language, a tag and mature streams (`?lang=`,
+`?tag=`, `?mature=`). The language list shows names in the reader's browser languages
+(`en` reads "English"), and the address keeps the code. Clear filters appears once a filter is
+set; it clears all three and keeps the sort. The Categories tab adds up the same list in the browser, asking every 10 s, so it leaves out
 mature streams a viewer chose to hide; it does not call `GET /api/categories`. A link from before the
 tabs, with `sort`, `lang`, `tag` or `mature` and no `tab`, opens Live channels. Neither endpoint
 needs a session.
 
 A category's page is `/category.html?name=<slug>&tab=<tab>`, where the slug is the one
 `GET /api/categories` gives (`just-chatting` for "Just Chatting") and the tab is `live` (the
-default, left out of the address; `&sort=recent` lists it newest first), `videos` (past broadcasts from
+default, left out of the address; it takes the same `&sort=` and filters as Browse), `videos` (past broadcasts from
 `GET /api/vods?category=`) or `clips` (a placeholder until clips are listed by category).
 
 A channel's page is `/channel.html?name=<channel>&tab=<tab>`, where the channel is the

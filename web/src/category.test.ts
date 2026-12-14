@@ -13,6 +13,11 @@ test("a category page keeps its tab and live sort, leaving out the defaults", ()
   assert.equal(categoryPage("Just Chatting"), "/category.html?name=just-chatting");
   assert.equal(categoryPage("Chess", "videos"), "/category.html?name=chess&tab=videos");
   assert.equal(categoryPage("Chess", "live", "recent"), "/category.html?name=chess&sort=recent");
+  assert.equal(
+    categoryPage("Chess", "live", "viewers-low"),
+    "/category.html?name=chess&sort=viewers-low",
+  );
+  assert.equal(categoryPage("Chess", "live", "nope"), "/category.html?name=chess");
   assert.equal(categoryPage("Chess", "live", "viewers"), "/category.html?name=chess");
   assert.equal(categoryPage("Chess", "clips", "recent"), "/category.html?name=chess&tab=clips");
 });

@@ -1,4 +1,4 @@
-/* A category's page: the head with its name, viewers and Follow button. */
+/* A category's page: the head with its name and viewers. */
 .category-head {
   display: flex;
   flex-wrap: wrap;
