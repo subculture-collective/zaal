@@ -713,8 +713,11 @@ The channels a signed-in viewer follows, in `control/follow` (Postgres table
 once for all the Follow buttons on a page (`web/src/follow-store.ts`), never one
 request per card. `/following.html` lists the channels: the live ones with their
 category and viewers, then the offline ones with `last_live_at`; signed out, it
-asks the viewer to sign in. The sidebar lists the same channels, live first, and
-shows the live channels from `GET /api/directory` when signed out.
+asks the viewer to sign in. The sidebar lists the same channels under Followed channels: up to 10 live ones,
+most watched first, then Show more adds 10 rows at a time, the offline channels last
+by name, dimmed and marked Offline, and Show less goes back. Collapsed, it keeps the
+avatars of up to 10 live channels. It shows the live channels from `GET /api/directory`
+when signed out.
 The bell in the top bar lists the live sessions of the followed channels, one
 notification for each channel and `started_at`, and counts those the viewer has not
 opened. The server stores no notifications: the web app derives them from this list
