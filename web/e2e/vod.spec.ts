@@ -159,6 +159,30 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await menu.getByLabel("Time format").selectOption("24");
   await expect(page.locator("#chat-log")).toHaveClass(/size-xlarge/);
   await expect(page.locator("#chat-log .chat-time").first()).toHaveText(/^\d{1,2}:\d{2}:\d{2}$/);
+
+  // Not live, the channel's watch page offers the recording in its offline card (#409) and the
+  // link plays it. This comes last because playing it counts a view. The broadcast ended, but its
+  // importer still holds it on the relay, so the directory lists it until that stops too.
+  await Promise.all(children.filter((child) => child !== recorder.child).map(stop));
+  await expect
+    .poll(async () => {
+      const { channels } = await (await page.request.get(`${control.webUrl}/api/directory`)).json();
+      return channels.some((channel: { broadcast: string }) => channel.broadcast === stream);
+    })
+    .toBe(false);
+  // A channel is a streamer's, so it needs an account named as the stream.
+  const visitor = await browser.newContext();
+  const watcher = await visitor.newPage();
+  await signUp(watcher, stream.replace(".hang", ""), "streamer");
+  await watcher.goto(`${control.webUrl}/?broadcast=${stream}`);
+  const last = watcher
+    .getByRole("region", { name: "Offline" })
+    .getByRole("link", { name: /^Last broadcast: .*(just now|\d+ minutes? ago)$/ });
+  await expect(last).toBeVisible({ timeout: 30_000 });
+  await last.click();
+  await expect(watcher).toHaveURL(/\?broadcast=.*&recording=/);
+  await expect(watcher.locator("video")).toHaveJSProperty("videoWidth", 1280, { timeout: 30_000 });
+  await visitor.close();
   await stop(recorder.child);
 });
 

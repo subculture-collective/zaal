@@ -3,6 +3,7 @@
 import type { ChildProcess } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
 import { followed, signedInFollows } from "./follows.ts";
+import { expectPlaying } from "./player.ts";
 import { listed } from "./stack.ts";
 import { publishSrt, signUpStreamer } from "./streamer.ts";
 
@@ -13,7 +14,7 @@ test.afterEach(() => {
 });
 
 test("lists a channel while it is live, with its viewers", async ({ context, page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const key = await makeKey(page);
 
   const directory = await context.newPage();
@@ -52,6 +53,23 @@ test("lists a channel while it is live, with its viewers", async ({ context, pag
   await expect(entry).toHaveCount(1, { timeout: 5_000 });
   ffmpeg.kill("SIGKILL");
   await expect(entry).toHaveCount(0, { timeout: 10_000 });
+
+  // Not live, its watch page shows the offline card in the player's place (#409), and when the
+  // channel goes live again the player takes over with no reload.
+  const watch = await context.newPage();
+  await watch.goto(`/?broadcast=${listed.name}`);
+  const card = watch.getByRole("region", { name: "Offline" });
+  await expect(card.getByText("Offline", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: `Follow ${listed.owner}` })).toBeVisible();
+  await expect(watch.locator("#player")).toHaveCount(0);
+  await watch.evaluate(() => {
+    (window as unknown as { kept: boolean }).kept = true;
+  });
+  ffmpeg = publish(listed.srtUrl(key));
+  // The page asks the directory every 10 s.
+  await expect(card).toBeHidden({ timeout: 30_000 });
+  await expectPlaying(watch, 640, 360);
+  expect(await watch.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
 });
 
 /** Signs up the channel's owner as a streamer and makes their stream key. */

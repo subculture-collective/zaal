@@ -469,6 +469,18 @@ each opens `/vod.html`, which plays it in hls.js (or Safari's own player) and
 [replays its chat](../web/chat/README.md#beside-a-recording). None of these
 endpoints needs a session.
 
+**The offline card.** The watch page of a channel that exists (`GET /api/channels/{channel}/info`
+answers) and that `/api/directory` does not list shows a card in the player's 16:9 frame, where it
+used to show an empty player that said "connecting". The card says Offline, names the channel with
+its avatar, links to the channel's newest finished recording as "Last broadcast: title, age" (the
+age counts from the end of the recording; the title is left out when the recording has none), and
+has the Follow button with its notification bell. A channel with no recording has no link. The page
+asks the directory every 10 s and swaps the card for the player when the channel is listed, with no
+reload. A channel that was live on the page gets the card only after two answers in a row leave it
+out, so a short reconnect does not flash it; it no longer carries on into its recording. A
+broadcast that is no one's channel, such as the test pattern, and a page opened on a recording or
+a clip keep the player. The chat column stays as it was.
+
 | Method and path | Result |
 |---|---|
 | `GET /api/vods?broadcast=NAME[&live=1][&category=NAME]` | `recordings`, newest first: `id`, `started_at` (capture time of the first frame, or null), `duration_ms`, `playlist`, `views` (plays of the finished recording, counted when its multivariant playlist is fetched), `title` and `category` (what the channel said when the list or a play first saw the recording, left out when unset; the live recording is listed while its stream is live); with `live=1`, the recording the stream is making now comes first, with `"live": true`; `category` keeps the recordings under that category, as a name or slug in any case; 503 without a bucket |
