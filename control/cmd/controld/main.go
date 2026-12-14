@@ -30,6 +30,7 @@ import (
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
+	"github.com/subculture-collective/zaal/control/internal/s3"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/report"
@@ -153,12 +154,13 @@ func main() {
 	public.Handle("POST /api/qoe", qoe.New(service.ClientIP, qoeStore))
 	recordings.Routes(public)
 	clips.Routes(public)
-	emotes, err := emoteHandler(db, service.SessionUser)
+	images, err := imageStore()
 	if err != nil {
 		log.Fatal(err)
 	}
+	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)
-	channel.New(db, service.SessionUser).Routes(public)
+	channel.New(db, images, service.SessionUser).Routes(public)
 	report.New(db, service.SessionUser).Routes(public)
 	follows := follow.New(db, service.SessionUser, live.Live)
 	follows.Routes(public)
@@ -246,19 +248,19 @@ func vodHandler(clientIP func(*http.Request) string) (*vod.Handler, error) {
 	return h, nil
 }
 
-// emoteHandler serves channel emotes, whose images are kept in the bucket at
-// EMOTE_S3_ENDPOINT. Without it, uploads and images answer 503.
-func emoteHandler(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) (*emote.Handler, error) {
+// imageStore is the bucket at EMOTE_S3_ENDPOINT, where channel emotes and avatars keep their
+// images. Without it, uploads and images answer 503, and the store is nil.
+func imageStore() (emote.Store, error) {
 	endpoint := os.Getenv("EMOTE_S3_ENDPOINT")
 	if endpoint == "" {
-		return emote.New(db, nil, user), nil
+		return nil, nil
 	}
-	h, err := emote.NewS3(db, endpoint, os.Getenv("EMOTE_S3_BUCKET"), cmp.Or(os.Getenv("EMOTE_S3_REGION"), "auto"),
-		os.Getenv("EMOTE_S3_ACCESS_KEY_ID"), os.Getenv("EMOTE_S3_SECRET_ACCESS_KEY"), user)
+	store, err := s3.New(endpoint, os.Getenv("EMOTE_S3_BUCKET"), cmp.Or(os.Getenv("EMOTE_S3_REGION"), "auto"),
+		os.Getenv("EMOTE_S3_ACCESS_KEY_ID"), os.Getenv("EMOTE_S3_SECRET_ACCESS_KEY"))
 	if err != nil {
 		return nil, fmt.Errorf("EMOTE_S3_*: %w", err)
 	}
-	return h, nil
+	return store, nil
 }
 
 // qoeRetention is how long player QoE events are kept: QOE_RETENTION, 14 days

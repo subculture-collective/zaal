@@ -15,6 +15,7 @@ import {
   type Panel,
   parseTags,
 } from "../channel-info.ts";
+import { AvatarUpload } from "./AvatarUpload.tsx";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 
 // Each row of the form keeps a key of its own, so removing one leaves the others' inputs alone.
@@ -157,16 +158,11 @@ export function ChannelInfoSection({ channel }: { channel: string }) {
           />
           Mature: the stream is for adults
         </label>
-        <label>
-          Avatar image URL
-          <input
-            name="avatar_url"
-            type="url"
-            placeholder="https://"
-            value={info.avatar_url}
-            onChange={(event) => change({ avatar_url: event.currentTarget.value })}
-          />
-        </label>
+        <AvatarUpload
+          channel={channel}
+          url={info.avatar_url}
+          onChange={(avatar_url) => setInfo((current) => current && { ...current, avatar_url })}
+        />
         <label>
           About
           <textarea

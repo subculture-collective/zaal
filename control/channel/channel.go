@@ -123,6 +123,9 @@ type Panel struct {
 // Info is everything the streamer says about their stream and channel.
 type Info struct {
 	Stream
+	// AvatarURL is the uploaded avatar's address on Zaal's own origin, or the URL a streamer
+	// pasted before uploads existed, or empty. The server sets it: a value sent in a save is
+	// ignored, and an avatar is changed with PUT and DELETE on /api/channels/{channel}/avatar.
 	AvatarURL string  `json:"avatar_url"`
 	About     string  `json:"about"`
 	Links     []Link  `json:"links"`
@@ -137,20 +140,29 @@ type Info struct {
 // Handler serves the channel info endpoints.
 type Handler struct {
 	db *pgxpool.Pool
+	// store is nil when no bucket is configured: avatar uploads and images answer 503.
+	store Store
 	// user returns the user signed in on the request, or nil.
-	user  func(*http.Request) (*auth.User, error)
-	limit *ratelimit.Limiter
-	now   func() time.Time
+	user        func(*http.Request) (*auth.User, error)
+	limit       *ratelimit.Limiter
+	avatarLimit *ratelimit.Limiter
+	// decoding holds a slot for each avatar being decoded.
+	decoding chan struct{}
+	now      func() time.Time
 }
 
-// New serves the channel info kept in db.
-func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handler {
+// New serves the channel info kept in db and the avatars kept in store. store may be nil.
+func New(db *pgxpool.Pool, store Store, user func(*http.Request) (*auth.User, error)) *Handler {
 	return &Handler{
-		db:   db,
-		user: user,
+		db:    db,
+		store: store,
+		user:  user,
 		// Ten saves at once, then one every 3 s, per user.
 		limit: ratelimit.New(3*time.Second, 10),
-		now:   time.Now,
+		// Ten avatar uploads or removals at once, then one every 6 s, per user, as for emotes.
+		avatarLimit: ratelimit.New(6*time.Second, 10),
+		decoding:    make(chan struct{}, 4),
+		now:         time.Now,
 	}
 }
 
@@ -160,6 +172,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
 	mux.HandleFunc("GET /api/channels/{channel}/info", h.get)
 	mux.Handle("PUT /api/channels/{channel}/info", protect.Handler(http.HandlerFunc(h.put)))
+	mux.Handle("PUT /api/channels/{channel}/avatar", protect.Handler(http.HandlerFunc(h.putAvatar)))
+	mux.Handle("DELETE /api/channels/{channel}/avatar", protect.Handler(http.HandlerFunc(h.deleteAvatar)))
+	mux.HandleFunc("GET /api/avatars/{channel}/{file}", h.avatar)
 }
 
 type httpError struct {
@@ -206,13 +221,17 @@ func (h *Handler) channel(ctx context.Context, name string) (string, error) {
 	return id, err
 }
 
-const infoColumns = "title, category, tags, language, mature, avatar_url, about, links, panels, rules, rules_version"
+const infoColumns = "title, category, tags, language, mature, avatar_url, avatar_file, about, links, panels, rules, rules_version"
 
-func scanInfo(row pgx.Row) (Info, error) {
+func scanInfo(row pgx.Row, channel string) (Info, error) {
 	var info Info
+	var file string
 	var links, panels []byte
 	err := row.Scan(&info.Title, &info.Category, &info.Tags, &info.Language, &info.Mature,
-		&info.AvatarURL, &info.About, &links, &panels, &info.Rules, &info.RulesVersion)
+		&info.AvatarURL, &file, &info.About, &links, &panels, &info.Rules, &info.RulesVersion)
+	if file != "" {
+		info.AvatarURL = avatarPath(channel, file)
+	}
 	if err == nil {
 		err = json.Unmarshal(links, &info.Links)
 	}
@@ -237,12 +256,13 @@ func (info Info) filled() Info {
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	id, err := h.channel(r.Context(), r.PathValue("channel"))
+	channel := r.PathValue("channel")
+	id, err := h.channel(r.Context(), channel)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	info, err := scanInfo(h.db.QueryRow(r.Context(), "SELECT "+infoColumns+" FROM channel_info WHERE user_id = $1", id))
+	info, err := scanInfo(h.db.QueryRow(r.Context(), "SELECT "+infoColumns+" FROM channel_info WHERE user_id = $1", id), channel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		info, err = Info{}.filled(), nil
 	}
@@ -253,30 +273,36 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
+// editor checks that the signed-in user may change the channel: its streamer, or an admin, and
+// counts the change against limit. It returns the user and the channel's account ID.
+func (h *Handler) editor(r *http.Request, limit *ratelimit.Limiter) (*auth.User, string, error) {
 	u, err := h.user(r)
 	if err != nil {
-		h.fail(w, err)
-		return
+		return nil, "", err
 	}
 	if u == nil {
-		h.fail(w, &httpError{http.StatusUnauthorized, "sign in first"})
+		return nil, "", &httpError{http.StatusUnauthorized, "sign in first"}
+	}
+	id, err := h.channel(r.Context(), r.PathValue("channel"))
+	if err != nil {
+		return nil, "", err
+	}
+	if u.ID != id && u.Role != auth.Admin {
+		return nil, "", &httpError{http.StatusForbidden, "only the channel's streamer or an admin may change it"}
+	}
+	if ok, wait := limit.Allow(u.ID, h.now()); !ok {
+		return nil, "", &httpError{http.StatusTooManyRequests, fmt.Sprintf("too many changes; wait %d s", int(math.Ceil(wait.Seconds())))}
+	}
+	return u, id, nil
+}
+
+func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
+	u, id, err := h.editor(r, h.limit)
+	if err != nil {
+		h.fail(w, err)
 		return
 	}
 	channel := r.PathValue("channel")
-	id, err := h.channel(r.Context(), channel)
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	if u.ID != id && u.Role != auth.Admin {
-		h.fail(w, &httpError{http.StatusForbidden, "only the channel's streamer or an admin may change it"})
-		return
-	}
-	if ok, wait := h.limit.Allow(u.ID, h.now()); !ok {
-		h.fail(w, &httpError{http.StatusTooManyRequests, fmt.Sprintf("too many changes; wait %d s", int(math.Ceil(wait.Seconds())))})
-		return
-	}
 	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
 		h.fail(w, &httpError{http.StatusUnsupportedMediaType, "send application/json"})
 		return
@@ -294,32 +320,38 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 	links, _ := json.Marshal(info.Links)
 	panels, _ := json.Marshal(info.Panels)
 	// The rules' version goes up when the text changes: a new row starts at 1 for text, and an
-	// update compares with the saved text (every SET expression reads the old row).
+	// update compares with the saved text (every SET expression reads the old row). The avatar
+	// is not in the save: it has its own routes, and the answer carries the one the channel has.
+	var avatarFile string
 	err = h.db.QueryRow(r.Context(), `
-		INSERT INTO channel_info (user_id, title, category, tags, language, mature, avatar_url, about,
+		INSERT INTO channel_info (user_id, title, category, tags, language, mature, about,
 			links, panels, rules, rules_version, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text, CASE WHEN $11::text <> '' THEN 1 ELSE 0 END, now())
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text, CASE WHEN $10::text <> '' THEN 1 ELSE 0 END, now())
 		ON CONFLICT (user_id) DO UPDATE SET
 			title = EXCLUDED.title, category = EXCLUDED.category, tags = EXCLUDED.tags,
-			language = EXCLUDED.language, mature = EXCLUDED.mature, avatar_url = EXCLUDED.avatar_url,
+			language = EXCLUDED.language, mature = EXCLUDED.mature,
 			about = EXCLUDED.about, links = EXCLUDED.links, panels = EXCLUDED.panels,
 			rules = EXCLUDED.rules,
 			rules_version = CASE WHEN channel_info.rules <> EXCLUDED.rules
 				THEN channel_info.rules_version + 1 ELSE channel_info.rules_version END,
 			updated_at = now()
-		RETURNING rules_version`,
-		id, info.Title, info.Category, info.Tags, info.Language, info.Mature, info.AvatarURL, info.About,
-		links, panels, info.Rules).Scan(&info.RulesVersion)
+		RETURNING rules_version, avatar_url, avatar_file`,
+		id, info.Title, info.Category, info.Tags, info.Language, info.Mature, info.About,
+		links, panels, info.Rules).Scan(&info.RulesVersion, &info.AvatarURL, &avatarFile)
 	if err != nil {
 		h.fail(w, err)
 		return
+	}
+	if avatarFile != "" {
+		info.AvatarURL = avatarPath(channel, avatarFile)
 	}
 	log.Printf("channel: user %s changed the info of channel %s", u.ID, channel)
 	writeJSON(w, http.StatusOK, info)
 }
 
 // Check returns info tidied (spaces trimmed, tags without repeats, empty links
-// and panels dropped), or a 400 error naming the first field that breaks a rule.
+// and panels dropped, and the server's own fields emptied), or a 400 error naming the first
+// field that breaks a rule.
 func Check(info Info) (Info, error) {
 	var err error
 	check := func(field string, value *string, limit int, multiline bool) {
@@ -334,13 +366,11 @@ func Check(info Info) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	// The version is the server's, not the sender's.
+	// The version is the server's, not the sender's, and so is the avatar: it is set by an upload.
 	info.RulesVersion = 0
+	info.AvatarURL = ""
 	if info.Language != "" && !languagePattern.MatchString(info.Language) {
 		return Info{}, badRequest("language: a two- or three-letter ISO 639 code in lower case")
-	}
-	if info.AvatarURL, err = link("avatar_url", info.AvatarURL, true); err != nil {
-		return Info{}, err
 	}
 
 	tags := []string{}

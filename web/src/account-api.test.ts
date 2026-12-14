@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { ApiError, api, emailLink, groupSecret, needsSecondFactor } from "./account-api.ts";
+import { ApiError, api, emailLink, groupSecret, needsSecondFactor, upload } from "./account-api.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -19,6 +19,23 @@ test("api sends JSON and returns the reply", async () => {
   });
   assert.equal(sent?.method, "POST");
   assert.equal(sent?.body, '{"email":"a@b.c"}');
+});
+
+test("upload sends the file as the body, with its own type, and throws the server's message", async () => {
+  let sent: RequestInit | undefined;
+  globalThis.fetch = async (_url, init) => {
+    sent = init;
+    return Response.json({ avatar_url: "/api/avatars/a/b.jpg" });
+  };
+  const file = new Blob(["x"], { type: "image/png" });
+  assert.deepEqual(await upload("/api/channels/a/avatar", file), {
+    avatar_url: "/api/avatars/a/b.jpg",
+  });
+  assert.equal(sent?.method, "PUT");
+  assert.equal(sent?.body, file);
+  assert.deepEqual(sent?.headers, { "Content-Type": "image/png" });
+  globalThis.fetch = async () => Response.json({ error: "image: at most 2 MB" }, { status: 413 });
+  await assert.rejects(upload("/x", file), new ApiError("image: at most 2 MB", 413));
 });
 
 test("api throws the server's message, or the status line", async () => {
