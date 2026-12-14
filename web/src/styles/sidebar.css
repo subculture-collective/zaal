@@ -143,6 +143,17 @@
   font-size: 13px;
   color: var(--quiet);
 }
+/* An offline followed channel (#382): dimmed, with the word where the viewer count would be. */
+.side-list a[data-offline] .side-badge {
+  opacity: 0.55;
+}
+.side-list a[data-offline] .side-name {
+  color: var(--quiet);
+}
+.side-offline {
+  font-size: 13px;
+  color: var(--quiet);
+}
 /* Collapsed, the dot sits on the badge; open, the viewer count carries it. */
 .side:not([data-open]) .side-list a[data-live] .side-badge {
   position: relative;
@@ -157,4 +168,28 @@
   border-radius: 50%;
   background: var(--live);
   border: 2px solid var(--board);
+}
+/* Show more and Show less, side by side under the followed channels; open only. */
+.side-more {
+  display: flex;
+  gap: 14px;
+  padding: 4px 7px 2px;
+}
+.side:not([data-open]) .side-more {
+  display: none;
+}
+.side-more button {
+  min-height: 32px;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.side-more button:hover {
+  text-decoration: none;
 }
