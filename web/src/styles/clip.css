@@ -26,3 +26,18 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* The confirmation before a clip is deleted. */
+.clip-delete-dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 12px 16px 16px;
+  color: var(--ink);
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.clip-delete-dialog::backdrop {
+  background: color-mix(in srgb, var(--player) 60%, transparent);
+}
+.clip-delete-dialog h2 {
+  margin-top: 0;
+}

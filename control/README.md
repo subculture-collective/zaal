@@ -105,6 +105,7 @@ Each user has one role: `viewer` (the default), `streamer`, `moderator` or
 | Endpoints | Allowed |
 |---|---|
 | `/api/me`, `/api/chat/token`, `/api/passkeys…`, `POST /api/clips`, `PATCH /api/clips/{id}` | any signed-in user |
+| `DELETE /api/clips/{id}` | the clip's creator, the streamer of its channel; see [Clips](#clips) |
 | `GET /api/follows`, `PUT` and `DELETE /api/channels/{channel}/follow` | any signed-in user; see [Follows](#follows) |
 | `/api/stream-key`, `/api/stage/room`, `/api/stage/invites` | streamer, admin |
 | `POST` and `DELETE /api/channels/{channel}/emotes…` | the channel's streamer, any admin; see [Emotes](#emotes) |
@@ -242,7 +243,7 @@ is hidden.
 every list always present. Matching ignores case and finds `q` anywhere in a name, with names
 that start with it first. `channels` are users with the streamer or admin role
 (`name`, `broadcast`, `live`, `viewers`); `live` is the live streams that match, in the
-directory's shape; `clips` are the newest clips, whose recording still exists, of a matching
+directory's shape; `clips` are the newest clips, whose recording still exists and which were not deleted, of a matching
 channel or made by a matching viewer (`id`, `broadcast`, `by`, `duration_ms`, `created_at`,
 `page`). `categories` are the categories a channel has set or a recording was made under, once each however case, spaces or hyphens differ (`name`, `slug`, and `channels` and `viewers` live in it now, 0 when none). A one-character `q`
 answers `suggestions` only, the channel names that start with it, from one small query and
@@ -542,11 +543,21 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
 |---|---|---|
 | `POST /api/clips` | `broadcast`, `duration_ms` (1,000 to 60,000), and `recording` and `start_ms` (position in its playlist); or, for a live stream, no `recording`, `duration_ms` up to 60,000 and optionally `at_ms`; and optionally `title` (as for a rename: trimmed, at most 100 characters, no control characters; blank is no title) | 201 clip; 400 for a bad length or title, which makes no clip; 401 signed out; 409 when a live stream is not being recorded; 429 after 5 clips, then one every 20 s per user |
 | `GET /api/clips?channel=&category=&window=&sort=&limit=&offset=` | | `{"clips": [...]}`, each as below; see **Clip lists** |
-| `GET /api/clips/{id}` | | `id`, `broadcast`, `recording`, `by` (the viewer's display name), `started_at`, `duration_ms`, `created_at`, `playlist`, `page`, `views`, `category` (when known), `title` (once renamed), `can_rename` (true for the creator within 24 hours); 410 when its recording was deleted. Counts one view |
+| `GET /api/clips/{id}` | | `id`, `broadcast`, `recording`, `by` (the viewer's display name), `started_at`, `duration_ms`, `created_at`, `playlist`, `page`, `views`, `category` (when known), `title` (once renamed), `can_rename` (true for the creator within 24 hours), `can_delete` (true for the creator and the channel's streamer); 410 when its recording was deleted, or when it was deleted (`this clip was deleted`). Counts one view |
 | `PATCH /api/clips/{id}` | `title` (trimmed; 1 to 100 characters, no control characters) | the clip; 401 signed out; 403 for anyone but the creator, and for the creator more than 24 hours after making the clip; 400 for a bad title |
+| `DELETE /api/clips/{id}` | | 204 for the viewer who made the clip and for the streamer of its channel (the account named like its broadcast, `alice` for `alice.hang`), at any time; 401 signed out; 403 for anyone else, moderators and admins included; 404 for an unknown clip and for one that reports hid from this viewer; 410 for one already deleted or gone |
 | `GET /api/clips/{id}/index.m3u8` | | Multivariant playlist, as for a recording |
 | `GET /api/clips/{id}/{rendition}/index.m3u8` | | Media playlist of byte ranges of the recording's segments |
 
+- **Deleting a clip** sets its `deleted_at` and its `gone_at` (migration
+  `00006`). Setting `gone_at` is what leaves it out of every clip list, of
+  search and of new reports, because each of those already skips gone clips;
+  `deleted_at` only makes its page, playlists and API answer 410 `this clip was
+  deleted` instead of the answer for a clip whose recording is gone. The sweep
+  deletes the row 30 days later, as for any gone clip; after that the link
+  answers 404. A clip owns no stored media, so nothing in the bucket is deleted,
+  and the recording is never touched. Moderators have no delete: reports hide a
+  clip from lists and from everyone but its creator and staff (see Reports).
 - **No media is copied or encoded.** A clip is a row in `clips` (migrations
   in `vod/migrations`) holding, for each rendition, the segments it plays and,
   at each end, a byte range of one segment (`EXT-X-BYTERANGE`). Its playlists
