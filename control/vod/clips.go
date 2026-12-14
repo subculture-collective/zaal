@@ -123,6 +123,7 @@ func (c *Clips) Routes(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/clips/{id}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.rename)))
 	mux.Handle("DELETE /api/clips/{id}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.remove)))
 	mux.HandleFunc("GET /api/clips", c.list)
+	mux.HandleFunc("GET /api/following/videos", c.followingVideos)
 	mux.HandleFunc("GET /api/clips/{id}", c.get)
 	mux.HandleFunc("GET /api/clips/{id}/index.m3u8", c.multivariant)
 	mux.HandleFunc("GET /api/clips/{id}/{rendition}/index.m3u8", c.media)

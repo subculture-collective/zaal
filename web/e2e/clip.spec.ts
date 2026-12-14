@@ -229,6 +229,16 @@ test("Clip is in the player's control bar, on a live stream and on a recording, 
   await expect(page.locator("#clip-result")).toBeEmpty();
   await page.locator("#typing").evaluate((field) => field.remove());
 
+  // The Keyboard shortcuts dialog (#414) lists Alt+X for a signed-in viewer, and while it is open
+  // the key makes no clip.
+  await page.keyboard.press("?");
+  const keys = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(keys.getByRole("row", { name: /^Make a clip.* Alt\+X/ })).toBeVisible();
+  await page.keyboard.press("Alt+KeyX");
+  await expect(page.locator("#clip-result")).toBeEmpty();
+  await page.keyboard.press("Escape");
+  await expect(keys).toBeHidden();
+
   // Enough is recorded to clip, then Alt+X makes the clip.
   await page.waitForTimeout(12_000);
   await page.keyboard.press("Alt+KeyX");
