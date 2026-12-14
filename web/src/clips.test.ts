@@ -6,7 +6,6 @@ import {
   clipTitle,
   createClip,
   deleteClip,
-  isClipKey,
   missingClipText,
   renameClip,
 } from "./clips.ts";
@@ -82,24 +81,6 @@ test("clipRequest live is the last 30 s, up to the frame on screen", () => {
     clipRequest({ broadcast: "alice.hang", positionSeconds: 7, lengthSeconds: 10, atMs: 1234 }),
     { broadcast: "alice.hang", duration_ms: 30_000, at_ms: 1234 },
   );
-});
-
-test("Alt+X is the clip key, by physical key", () => {
-  const press = (over: Partial<Parameters<typeof isClipKey>[0]>) =>
-    isClipKey({
-      code: "KeyX",
-      altKey: true,
-      ctrlKey: false,
-      metaKey: false,
-      shiftKey: false,
-      ...over,
-    });
-  assert.equal(press({}), true);
-  assert.equal(press({ altKey: false }), false);
-  assert.equal(press({ code: "KeyZ" }), false);
-  assert.equal(press({ ctrlKey: true }), false);
-  assert.equal(press({ metaKey: true }), false);
-  assert.equal(press({ shiftKey: true }), false);
 });
 
 test("deleteClip sends DELETE and reports the server's refusal", async () => {

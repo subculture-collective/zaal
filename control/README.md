@@ -543,11 +543,39 @@ endpoints needs a session.
   entries. The list endpoint takes 30 requests from a client address at once,
   then one a second.
 
+### Player keyboard shortcuts
+
+The watch page's player takes single keys, so a viewer need not reach for the mouse. Pressing `?`
+or choosing **Keyboard shortcuts** in the player's settings menu opens a dialog that lists them.
+The keys are one table, [player-keys.ts](../web/src/player-keys.ts), which the key handler in
+`PlayerFrame.tsx` reads too, so the list shows what the keys do.
+
+| Key | Does | Where |
+|---|---|---|
+| `k` or Space | Plays or pauses | Always |
+| `m` | Mutes or unmutes | Always |
+| Up and down arrows | Volume up and down | Always |
+| `j` or left arrow | Back 10 seconds | Recordings, and live streams that were rewound |
+| `l` or right arrow | Forward 10 seconds | The same |
+| `f` | Full screen | Always |
+| `t` | Theater mode | Where the page has theater mode |
+| `i` | Picture in picture | Where the browser has it |
+| Alt+X | Makes a clip | When signed in (see Clips) |
+| `?` | Opens the list | Always |
+
+A key does nothing while the focus is in a text box, a select, a contenteditable element or a
+dialog, or with Ctrl or Meta held. Shift does not matter, so `?` works on any layout that types
+it. While the list is open the other keys wait. The dialog is inside the player's frame, so it
+shows in full screen and in theater mode. Closing it, with Escape, the Close button or a click
+outside it, puts the focus back where it was. In full screen the browser takes the first Escape to
+leave full screen, so closing takes a second one or the Close button. The chat column has its own keys
+([web/chat](../web/chat/README.md#keyboard-shortcuts)).
+
 ### Clips
 
 A signed-in viewer can clip the last 30 s of a live stream (the API takes up to 60 s) or up
 to 60 s of a recording from the position on screen. On the watch page the **Clip** button is in
-the player's control bar, and Alt+X does the same; signed out, the button reads **Sign in to
+the player's control bar, and Alt+X does the same (the list is under [Player keyboard shortcuts](#player-keyboard-shortcuts)); signed out, the button reads **Sign in to
 clip** and links to the account page. (`/vod.html` has its own **Clip from here**.) The link to
 the new clip shows under the video. Each clip gets its own page,
 `/clip.html?id=…`, which anyone with the link can open. It plays in hls.js, or
