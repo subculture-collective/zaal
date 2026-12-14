@@ -84,10 +84,17 @@ function fakeCamera() {
   };
 }
 
-export async function guest(browser: Browser, invite: string, name: string): Promise<Page> {
+/** Opens a guest's page on an invite and fills in the name, short of joining: the setup shows. */
+export async function setup(
+  browser: Browser,
+  invite: string,
+  name: string,
+  init?: () => void,
+): Promise<Page> {
   const context = await browser.newContext({ permissions: ["camera", "microphone"] });
   const page = await context.newPage();
   await page.addInitScript(fakeCamera);
+  if (init) await page.addInitScript(init);
   await page.goto(invite);
   await expect(page.getByRole("status")).toHaveText("you are invited on stage");
   // The invite leaves the address, which analytics records, and the page keeps it for a reload.
@@ -95,7 +102,13 @@ export async function guest(browser: Browser, invite: string, name: string): Pro
   await page.reload();
   await expect(page.getByRole("status")).toHaveText("you are invited on stage");
   await page.getByLabel("Your name").fill(name);
-  await page.getByRole("button", { name: "Join with camera and microphone" }).click();
+  return page;
+}
+
+/** A guest who has joined, with a canvas for a camera. */
+export async function guest(browser: Browser, invite: string, name: string): Promise<Page> {
+  const page = await setup(browser, invite, name);
+  await page.getByRole("button", { name: "Go on stage" }).click();
   await expect(page.getByRole("status")).toHaveText(/^on stage in /);
   return page;
 }

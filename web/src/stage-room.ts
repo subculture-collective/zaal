@@ -47,6 +47,22 @@ export interface StageTile {
   video?: Track;
   /** A remote participant's microphone. Your own is never played back. */
   audio?: Track;
+  /** They turned their camera off: the track stays published, but sends no picture. */
+  cameraOff: boolean;
+  /** They muted their microphone: the track stays published, but sends silence. */
+  micMuted: boolean;
+}
+
+/** Whether the tile has a picture to show; without one it shows the person's name. */
+export const hasPicture = (tile: StageTile): boolean => tile.video !== undefined && !tile.cameraOff;
+
+/** What the figure's caption adds to the name: ", camera off" and ", muted". */
+export function stateNote({ video, cameraOff, micMuted }: StageTile): string {
+  const parts = [];
+  // A camera that was off when the person joined has no track here yet, like none at all.
+  if (cameraOff || !video) parts.push("camera off");
+  if (micMuted) parts.push("microphone muted");
+  return parts.join(", ");
 }
 
 /** The words under a tile: the name, the role in brackets, and ", you" for your own. */
@@ -62,6 +78,8 @@ export function withTrack(tiles: StageTile[], track: Track, who: Who, local: boo
     name: who.name || who.identity,
     role: who.attributes.role ?? "",
     local,
+    cameraOff: false,
+    micMuted: false,
   };
   let next = tile;
   if (track.kind === "video") next = { ...tile, video: track };
@@ -76,4 +94,20 @@ export function withoutTrack(tiles: StageTile[], track: Track): StageTile[] {
     video: tile.video === track ? undefined : tile.video,
     audio: tile.audio === track ? undefined : tile.audio,
   }));
+}
+
+/** The tiles with this participant's camera or microphone marked muted or not; others are left. */
+export function withMuted(
+  tiles: StageTile[],
+  identity: string,
+  kind: "video" | "audio",
+  muted: boolean,
+): StageTile[] {
+  return tiles.map((tile) =>
+    tile.identity !== identity
+      ? tile
+      : kind === "video"
+        ? { ...tile, cameraOff: muted }
+        : { ...tile, micMuted: muted },
+  );
 }

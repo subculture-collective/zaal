@@ -131,6 +131,9 @@ type clipTest struct {
 	user string
 	// other is a second signed-in user, whose requests carry the cookie "other".
 	other string
+	// owner is the streamer of the channel alice.hang, whose requests carry the cookie "owner";
+	// only the tests that need them make it (ownerOf).
+	owner string
 	mux   *http.ServeMux
 	slept int
 }
@@ -184,6 +187,9 @@ func newClipTest(t *testing.T) *clipTest {
 		}
 		if strings.Contains(r.Header.Get("Cookie"), "other") {
 			return ct.other, nil
+		}
+		if strings.Contains(r.Header.Get("Cookie"), "owner") {
+			return ct.owner, nil
 		}
 		return signedIn, nil
 	})
@@ -296,7 +302,7 @@ func TestClipsARecording(t *testing.T) {
 		t.Errorf("category without channel info = %q", clip.Category)
 	}
 	if _, err := ct.pool.Exec(t.Context(), `WITH u AS (
-		INSERT INTO users (email, name, password_hash, role) VALUES ('a@example.com', 'Alice', 'x', 'streamer') RETURNING id)
+		INSERT INTO users (email, name, password_hash, role) VALUES ('streamer-alice@example.com', 'Alice', 'x', 'streamer') RETURNING id)
 		INSERT INTO channel_info (user_id, category) SELECT id, 'Chess' FROM u`); err != nil {
 		t.Fatal(err)
 	}

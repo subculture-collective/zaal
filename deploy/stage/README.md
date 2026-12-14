@@ -66,7 +66,9 @@ curl -s http://10.0.0.50:7880/              # OK, from Almaz
 curl -s https://stage.subcult.tv/           # OK, through the tunnel
 ```
 
-Then, as a streamer, open `/stage.html`, join, make an invite link and open it on two other LAN machines. Each should see and hear the others. A link with its last character changed should be refused.
+Then, as a streamer, open `/stage.html`, press Join my stage, check the picture and the level meter, press Go on stage, make an invite link and open it on two other LAN machines. Each guest checks their own camera and microphone, then joins. Each should see and hear the others. A link with its last character changed should be refused.
+
+Before joining, host and guest see their camera, choose a camera and a microphone, and watch a level meter. Two buttons join with the microphone muted or the camera off. If the browser blocks both devices, Go on stage stays off and the page says to allow them in the site settings; Try again asks again. With only a microphone a person can join with audio only. In the room, Mute microphone and Turn camera off keep the track published, so the tile stays and shows the person's name while the camera is off; the two selects switch devices without leaving. The chosen devices are kept in the browser (`zaal-stage-camera`, `zaal-stage-microphone`).
 
 ## Measure guest-to-guest delay on the LAN
 
