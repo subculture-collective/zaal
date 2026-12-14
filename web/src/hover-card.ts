@@ -9,6 +9,8 @@ export interface CardChannel {
   viewers: number;
   category: string;
   title: string;
+  /** The channel's avatar address; empty or missing for none. */
+  avatar_url?: string;
 }
 
 export interface CardView {

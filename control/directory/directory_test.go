@@ -27,7 +27,7 @@ type fake struct {
 	clock     time.Time
 }
 
-var bobStream = channel.Stream{Title: "Any% tonight", Category: "Speedrunning", Tags: []string{"en", "PB"}, Language: "en", Mature: true}
+var bobStream = channel.Stream{Title: "Any% tonight", Category: "Speedrunning", Tags: []string{"en", "PB"}, Language: "en", Mature: true, AvatarURL: "/api/avatars/bob/0123456789abcdef.jpg"}
 
 // newFake serves a directory whose relay and clock the test controls. alice and
 // bob are channels.
@@ -125,8 +125,8 @@ func TestListsAnnouncedChannelsWithViewers(t *testing.T) {
 	}
 	// A channel without info still has every field, so clients need not guess.
 	f.clock = f.clock.Add(refreshEvery)
-	if _, body := f.get(); !strings.Contains(body, `{"name":"Alice","broadcast":"alice.hang","viewers":1,"started_at":"`+started.Format(time.RFC3339Nano)+`","title":"","category":"","tags":[],"language":"","mature":false}`) ||
-		!strings.Contains(body, `"title":"Any% tonight","category":"Speedrunning","tags":["en","PB"],"language":"en","mature":true`) {
+	if _, body := f.get(); !strings.Contains(body, `{"name":"Alice","broadcast":"alice.hang","viewers":1,"started_at":"`+started.Format(time.RFC3339Nano)+`","title":"","category":"","tags":[],"language":"","mature":false,"avatar_url":""}`) ||
+		!strings.Contains(body, `"title":"Any% tonight","category":"Speedrunning","tags":["en","PB"],"language":"en","mature":true,"avatar_url":"/api/avatars/bob/0123456789abcdef.jpg"`) {
 		t.Fatalf("directory reply %s", body)
 	}
 	// The info cannot be read: the directory cannot answer either.

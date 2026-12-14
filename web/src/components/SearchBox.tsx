@@ -19,6 +19,7 @@ import {
   suggestions,
   viewerNote,
 } from "../suggest.ts";
+import { Avatar } from "./Avatar.tsx";
 
 const debounceMs = 200;
 
@@ -27,6 +28,27 @@ type Fetched =
   | { status: "loading" }
   | { status: "error" }
   | { status: "ready"; items: Suggestion[] };
+
+/** An option's words: its label, and what it is (with Live and viewers) or the Recent note. */
+function suggestionText(item: Suggestion) {
+  return (
+    <>
+      <span className="search-suggest-label">{item.label}</span>
+      {item.kind === "recent" && <span className="search-suggest-note">Recent</span>}
+      {(item.kind === "channel" || item.kind === "category") && (
+        <span className="search-suggest-meta">
+          <span className="search-suggest-kind">{kindLabels[item.kind]}</span>
+          {item.live && (
+            <span className="search-suggest-live">
+              <span aria-hidden="true" className="search-suggest-dot" />
+              Live, {viewerNote(item.live.viewers)}
+            </span>
+          )}
+        </span>
+      )}
+    </>
+  );
+}
 
 export function SearchBox() {
   const id = useId();
@@ -192,18 +214,17 @@ export function SearchBox() {
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(item)}
                 >
-                  <span className="search-suggest-label">{item.label}</span>
-                  {item.kind === "recent" && <span className="search-suggest-note">Recent</span>}
-                  {(item.kind === "channel" || item.kind === "category") && (
-                    <span className="search-suggest-meta">
-                      <span className="search-suggest-kind">{kindLabels[item.kind]}</span>
-                      {item.live && (
-                        <span className="search-suggest-live">
-                          <span aria-hidden="true" className="search-suggest-dot" />
-                          Live, {viewerNote(item.live.viewers)}
-                        </span>
-                      )}
-                    </span>
+                  {item.kind === "channel" && (
+                    <Avatar
+                      name={item.label}
+                      url={item.avatar_url}
+                      className="badge suggest-badge"
+                    />
+                  )}
+                  {item.kind === "channel" ? (
+                    <span className="search-suggest-text">{suggestionText(item)}</span>
+                  ) : (
+                    suggestionText(item)
                   )}
                 </div>
               ))}

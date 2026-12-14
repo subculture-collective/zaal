@@ -75,6 +75,14 @@
 .channel:hover {
   text-decoration: underline;
 }
+.card-meta .card-badge {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  vertical-align: middle;
+  font-size: 12px;
+}
 .card-tags {
   list-style: none;
   margin: 0;

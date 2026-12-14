@@ -16,6 +16,8 @@ export interface Followed {
   tags: string[];
   language: string;
   mature: boolean;
+  /** The avatar's address, empty for none; set for an offline channel too. */
+  avatar_url: string;
   /** Whether the bell announces this channel going live; the viewer's choice, on at first. */
   notify: boolean;
 }
@@ -36,6 +38,7 @@ export function followedOf(seed: Seed): Followed {
     tags: [],
     language: "",
     mature: false,
+    avatar_url: "",
     notify: true,
     ...known,
     name: seed.name,

@@ -117,7 +117,7 @@ test("the watch page shows what the streamer says about the stream", async ({
     "Retro",
   ]);
   // No avatar was set: the letter shows.
-  await expect(bar.locator("img.avatar")).toHaveCount(0);
+  await expect(bar.locator("img.badge")).toHaveCount(0);
 
   const about = page.getByRole("region", { name: `About ${name}` });
   await expect(about.getByText("I run platformers.")).toBeVisible();
@@ -226,7 +226,7 @@ test("a streamer uploads, replaces and removes an avatar that is served from the
     first,
   );
   await page.goto(`/?broadcast=${channel}.hang`);
-  const shown = page.getByRole("region", { name: "Channel" }).locator("img.avatar");
+  const shown = page.getByRole("region", { name: "Channel" }).locator("img.badge");
   await expect(shown).toHaveAttribute("src", first);
   await expect.poll(() => naturalSize(shown)).toEqual([300, 300]);
 
@@ -356,7 +356,7 @@ test("an avatar URL pasted before uploads shows until the streamer uploads one",
 
   // The watch page shows it, and an upload replaces it.
   await page.goto(`/?broadcast=${channel}.hang`);
-  await expect(page.getByRole("region", { name: "Channel" }).locator("img.avatar")).toHaveAttribute(
+  await expect(page.getByRole("region", { name: "Channel" }).locator("img.badge")).toHaveAttribute(
     "src",
     pasted,
   );

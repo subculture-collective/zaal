@@ -269,7 +269,7 @@ func TestStreamerUploadsReplacesAndRemovesTheAvatar(t *testing.T) {
 	}
 
 	// Saving the info leaves the avatar alone, and the answer shows it.
-	save := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", Info{Stream: Stream{Title: "Live"}, AvatarURL: "https://example.com/other.png"})
+	save := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", Info{Stream: Stream{Title: "Live", AvatarURL: "https://example.com/other.png"}})
 	var saved Info
 	_ = json.Unmarshal(save.Body.Bytes(), &saved)
 	if save.Code != http.StatusOK || saved.AvatarURL != url || ct.get("alice_1").AvatarURL != url {
@@ -325,7 +325,7 @@ func TestAPastedAvatarKeepsWorkingUntilAnUpload(t *testing.T) {
 	}
 	// Saving the info, whatever it sends, neither changes nor drops it.
 	for _, sent := range []string{pasted, "", "https://images.example/new.png", "not a url"} {
-		w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", Info{Stream: Stream{Title: "Old"}, AvatarURL: sent})
+		w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", Info{Stream: Stream{Title: "Old", AvatarURL: sent}})
 		var saved Info
 		_ = json.Unmarshal(w.Body.Bytes(), &saved)
 		if w.Code != http.StatusOK || saved.AvatarURL != pasted || ct.get("alice_1").AvatarURL != pasted {
@@ -441,5 +441,43 @@ func TestAvatarUploadsNeedTheStore(t *testing.T) {
 	// Someone else still gets 403, not a hint about the setup.
 	if w := ct.raw("PUT", "/api/channels/alice_1/avatar", "bob_2", png); w.Code != http.StatusForbidden {
 		t.Fatalf("other user: %d", w.Code)
+	}
+}
+
+func TestAvatarURLPrefersTheUploadedFile(t *testing.T) {
+	for _, c := range []struct{ file, pasted, want string }{
+		{"0123456789abcdef.jpg", "https://images.example/me.png", "/api/avatars/alice_1/0123456789abcdef.jpg"},
+		{"0123456789abcdef.png", "", "/api/avatars/alice_1/0123456789abcdef.png"},
+		{"", "https://images.example/me.png", "https://images.example/me.png"},
+		{"", "", ""},
+	} {
+		if got := AvatarURL("alice_1", c.file, c.pasted); got != c.want {
+			t.Errorf("AvatarURL(%q, %q) = %q, want %q", c.file, c.pasted, got, c.want)
+		}
+	}
+}
+
+// The directory's lists get the avatar from Streams, by the same rule as the channel's info.
+func TestStreamsCarryTheAvatar(t *testing.T) {
+	ct := newChannelTest(t)
+	url := ct.upload("Alice_1", encodePNG(t, filled(80, 80, color.NRGBA{9, 9, 9, 255})))
+	// bob_2 pasted a URL before uploads; admin_5 saved info with none.
+	if _, err := ct.pool.Exec(t.Context(),
+		"INSERT INTO channel_info (user_id, title, avatar_url) VALUES ($1, 'Old', 'https://images.example/bob.png'), ($2, 'New', '')",
+		ct.users["bob_2"], ct.users["admin_5"]); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Streams(t.Context(), ct.pool, []string{"alice_1.hang", "bob_2.hang", "admin_5.hang", "nobody.hang"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"alice_1.hang": url, "bob_2.hang": "https://images.example/bob.png", "admin_5.hang": ""}
+	if len(got) != len(want) {
+		t.Fatalf("Streams = %+v", got)
+	}
+	for broadcast, avatar := range want {
+		if got[broadcast].AvatarURL != avatar {
+			t.Errorf("%s: avatar %q, want %q", broadcast, got[broadcast].AvatarURL, avatar)
+		}
 	}
 }
