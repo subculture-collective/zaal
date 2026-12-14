@@ -14,6 +14,7 @@ import { type ChatConfig, chatConfig, watchConfig } from "../../config.ts";
 import { frontRowSeats } from "../../frontrow.ts";
 import { startHeartbeat } from "../../heartbeat.ts";
 import { allowsMature, confirmMature, matureConfirmed } from "../../mature.ts";
+import { showsOfflineCard } from "../../offline.ts";
 import { liveBroadcastRecording, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
 import { relaySession } from "../../session.ts";
 import "../../styles/watch.css";
@@ -36,10 +37,12 @@ import { ChannelBar } from "./ChannelBar.tsx";
 import { ChannelRail } from "./ChannelRail.tsx";
 import { ChatColumn } from "./ChatColumn.tsx";
 import { ClipStatus } from "./ClipStatus.tsx";
+import { OfflineCard } from "./OfflineCard.tsx";
 import { useStored } from "./stored.ts";
 import { useChannelInfoState } from "./useChannelInfo.ts";
 import { useClip } from "./useClip.ts";
 import { useLiveChannels } from "./useLiveChannels.ts";
+import { useLastBroadcast, useMisses } from "./useOffline.ts";
 
 export function Watch() {
   const config = useMemo(() => watchConfig(import.meta.env, location.search), []);
@@ -88,11 +91,33 @@ export function Watch() {
   const [confirmed, setConfirmed] = useState(() => matureConfirmed(stream));
   useEffect(() => setConfirmed(matureConfirmed(stream)), [stream]);
   const gated = !infoSettled || (info?.mature === true && !confirmed && !allowsMature());
+  const channels = useLiveChannels();
+  const listed = channels?.find(
+    (channel) => channel.broadcast === config.broadcast || channel.broadcast === stream,
+  );
+  const name = listed?.name ?? stream.replace(/\.hang$/, "");
+  // Live while listed or while the player shows it; a broadcast need not be a listed channel.
+  const live = listed !== undefined;
+  const [seenLive, setSeenLive] = useState(false);
+  useEffect(() => {
+    if (live) setSeenLive(true);
+  }, [live]);
+  // A channel the directory leaves out shows the offline card in the player's place (#409). Only
+  // a channel that exists has one: any other broadcast is not the directory's to call offline.
+  const misses = useMisses(channels, config.broadcast, stream);
+  const card = showsOfflineCard({
+    channelExists: info !== undefined,
+    recordingRequested: requestedRecording !== null,
+    recordingOpen: recording !== null,
+    seenLive,
+    misses,
+  });
+  const lastBroadcast = useLastBroadcast(stream, card);
   const player = usePlayer(
     container,
     options,
     { url: "/api/qoe", broadcast: config.broadcast },
-    !gated && (recordingLoading ? false : recording === null),
+    !gated && !card && (recordingLoading ? false : recording === null),
   );
   const playerRef = useRef<Player | null>(null);
   playerRef.current = player;
@@ -130,15 +155,6 @@ export function Watch() {
     [config.broadcast, gated],
   );
 
-  const channels = useLiveChannels();
-  const listed = channels?.find(
-    (channel) => channel.broadcast === config.broadcast || channel.broadcast === stream,
-  );
-  const name = listed?.name ?? stream.replace(/\.hang$/, "");
-  // Live while listed or while the player shows it; a broadcast need not be a listed channel.
-  const live = listed !== undefined;
-  // Before the directory first answers, the channel is neither live nor offline.
-  const offline = channels !== undefined && listed === undefined;
   useEffect(() => {
     if (!live || requestedRecording) return;
     let current = true;
@@ -156,22 +172,6 @@ export function Watch() {
       clearInterval(timer);
     };
   }, [live, requestedRecording, stream]);
-  const [seenLive, setSeenLive] = useState(false);
-  useEffect(() => {
-    if (live) setSeenLive(true);
-  }, [live]);
-  useEffect(() => {
-    // A channel that was live and went offline carries on in its recording, as on YouTube.
-    if (!seenLive || !offline || requestedRecording) return;
-    const poll = () => {
-      void pastBroadcasts(stream).then((found) => {
-        if (found?.[0]) setRecording(found[0]);
-      });
-    };
-    poll();
-    const timer = setInterval(poll, 5_000);
-    return () => clearInterval(timer);
-  }, [seenLive, offline, requestedRecording, stream]);
   useEffect(() => {
     if (recording?.live && liveRecording) setRecording(liveRecording);
   }, [liveRecording, recording?.live]);
@@ -218,6 +218,8 @@ export function Watch() {
                 setConfirmed(true);
               }}
             />
+          ) : card ? (
+            <OfflineCard name={name} stream={stream} info={info} last={lastBroadcast} />
           ) : (
             <PlayerFrame
               player={player}
@@ -262,17 +264,19 @@ export function Watch() {
                 : location.href
             }
             status={
-              stats
-                ? `Tier ${status.tier ?? "—"} · ${status.rung?.height ? `${status.rung.height}p` : "rung —"} · ${
-                    status.latency
-                      ? `${(status.latency.ms / 1000).toFixed(2)} s behind live`
-                      : "latency —"
-                  } · dropped frames 0`
-                : recording
-                  ? recording.live
-                    ? "rewound · LIVE returns to the live edge"
-                    : "past broadcast"
-                  : statusText(status)
+              card
+                ? "offline"
+                : stats
+                  ? `Tier ${status.tier ?? "—"} · ${status.rung?.height ? `${status.rung.height}p` : "rung —"} · ${
+                      status.latency
+                        ? `${(status.latency.ms / 1000).toFixed(2)} s behind live`
+                        : "latency —"
+                    } · dropped frames 0`
+                  : recording
+                    ? recording.live
+                      ? "rewound · LIVE returns to the live edge"
+                      : "past broadcast"
+                    : statusText(status)
             }
             actions={
               <>

@@ -611,3 +611,57 @@
 .mature-gate p {
   margin: 0;
 }
+
+/* Stands in for the player of a channel that is not live (#409), in the same 16:9 frame. */
+.offline-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  aspect-ratio: 16 / 9;
+  max-height: calc(100dvh - 190px);
+  padding: 16px;
+  text-align: center;
+  color: var(--ink);
+  background: var(--board);
+}
+.watch[data-theater] .offline-card {
+  width: 100%;
+  max-height: 100dvh;
+}
+.offline-card p {
+  margin: 0;
+}
+.offline-card .offline-avatar {
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+}
+.offline-card img.offline-avatar {
+  object-fit: cover;
+  background: var(--rule);
+}
+.offline-tag {
+  padding: 2px 8px;
+  font: 700 13px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+}
+.offline-name {
+  font-size: 22px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.offline-last {
+  max-width: 100%;
+  color: var(--mint-text);
+  overflow-wrap: anywhere;
+}
+.offline-card .follow-actions {
+  align-self: center;
+  margin-top: 4px;
+}
