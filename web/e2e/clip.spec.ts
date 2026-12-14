@@ -2,7 +2,7 @@
 // in, and after it ends a stretch of its recording; each clip has its own page, which plays it
 // in hls.js from byte ranges of the recorded segments, starting and ending where it should.
 import type { ChildProcess } from "node:child_process";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, request, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
 import { type burnedClock, sinceBurned } from "./burned.ts";
 import { expectPlaying } from "./player.ts";
@@ -237,6 +237,100 @@ test("a clip of the last minute of a live stream is made with a title", async ({
   await expect(page).toHaveTitle(/^The whole minute by /);
   await playThrough(page, clip);
   await stop(recorder.child);
+});
+
+test("a clip's maker or the channel's streamer deletes it, and nobody else can", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const run = unique();
+  const channel = `del${run}`;
+  const stream = `${channel}.hang`;
+  const recorder = record(stream, children);
+  const publisher = publishBarcode(stream, children);
+  await expect.poll(recorder.started, { timeout: 30_000, message: recorder.log() }).toBe(true);
+  // A few seconds are enough to cut clips of two seconds from.
+  await page.waitForTimeout(6_000);
+  publisher.kill("SIGINT");
+  const asked = async (): Promise<string | undefined> => {
+    const response = await page.request.get(`/api/vods?broadcast=${stream}`);
+    return response.ok() ? (await response.json()).recordings[0]?.id : undefined;
+  };
+  await expect
+    .poll(asked, { timeout: 60_000, intervals: [1_000], message: recorder.log() })
+    .toBeTruthy();
+  const recording = await asked();
+  await stop(recorder.child);
+
+  const maker = `maker_${run}`;
+  await signUp(page, maker);
+  const clips: Clip[] = [];
+  for (const title of ["mine", "theirs", "kept"]) {
+    const made = await page.request.post(`${control.webUrl}/api/clips`, {
+      data: { broadcast: stream, recording, start_ms: 0, duration_ms: 2_000, title },
+    });
+    expect(made.status(), await made.text()).toBe(201);
+    clips.push(await made.json());
+  }
+  const [mine, theirs, kept] = clips;
+  const tab = (id: string) => page.locator(`a[href="/clip.html?id=${id}"]`);
+
+  // Signed out, the API refuses the delete.
+  const signedOut = await (await request.newContext({ baseURL: control.webUrl })).delete(
+    `/api/clips/${mine.id}`,
+  );
+  expect(signedOut.status()).toBe(401);
+
+  // The channel's Clips tab lists all three.
+  await page.goto(`${control.webUrl}/channel.html?name=${channel}&tab=clips`);
+  for (const clip of clips) await expect(tab(clip.id)).toBeVisible();
+
+  // The maker is asked first; Cancel keeps the clip.
+  await page.goto(`${control.webUrl}${mine.page}`);
+  await expect(page.locator("#clip-title")).toHaveText("mine");
+  await page.locator("#clip-delete").click();
+  const dialog = page.getByRole("dialog", { name: "Delete this clip?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await page.request.get(`${control.webUrl}/api/clips/${mine.id}`)).status()).toBe(200);
+  // Confirming deletes it, and the page says so, also after a reload.
+  await page.locator("#clip-delete").click();
+  await dialog.getByRole("button", { name: "Delete clip" }).click();
+  await expect(page.locator("#clip-missing")).toHaveText("This clip was deleted.");
+  await expect(page.locator("#clip-delete")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#clip-missing")).toHaveText("This clip was deleted.");
+  expect((await page.request.get(`${control.webUrl}/api/clips/${mine.id}`)).status()).toBe(410);
+
+  // Another viewer is offered no delete, and the API refuses them.
+  const other = await (await browser.newContext()).newPage();
+  await signUp(other, `other_${run}`);
+  await other.goto(`${control.webUrl}${theirs.page}`);
+  await expect(other.locator("#clip-title")).toHaveText("theirs");
+  await expect(other.locator("#clip-delete")).toHaveCount(0);
+  expect((await other.request.delete(`${control.webUrl}/api/clips/${theirs.id}`)).status()).toBe(
+    403,
+  );
+  await other.close();
+
+  // The channel's streamer may delete a viewer's clip.
+  const owner = await (await browser.newContext()).newPage();
+  await signUp(owner, channel, "streamer");
+  await owner.goto(`${control.webUrl}${theirs.page}`);
+  await owner.locator("#clip-delete").click();
+  await owner.getByRole("button", { name: "Delete clip" }).last().click();
+  await expect(owner.locator("#clip-missing")).toHaveText("This clip was deleted.");
+  await owner.close();
+
+  // Deleted clips are gone from the Clips tab and from search; the other clip is not.
+  await page.goto(`${control.webUrl}/channel.html?name=${channel}&tab=clips`);
+  await expect(tab(kept.id)).toBeVisible();
+  await expect(tab(mine.id)).toHaveCount(0);
+  await expect(tab(theirs.id)).toHaveCount(0);
+  const found = await (await page.request.get(`${control.webUrl}/api/search?q=${channel}`)).json();
+  expect(found.clips.map((c: { id: string }) => c.id)).toEqual([kept.id]);
 });
 
 /** Follows the link the page shows to the clip it made, and reads the clip. */

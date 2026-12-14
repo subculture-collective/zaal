@@ -189,7 +189,8 @@ func (d *Directory) fill(ctx context.Context, result *SearchResult, needle strin
 }
 
 // clips returns the newest clips that are of a channel, or were made by a
-// viewer, whose name contains needle. Clips whose recording is gone are left out.
+// viewer, whose name contains needle. Clips whose recording is gone, or that were
+// deleted (which sets gone_at too), are left out.
 func (d *Directory) clips(ctx context.Context, needle string, limit int) ([]ClipMatch, error) {
 	rows, err := d.cfg.DB.Query(ctx, `SELECT c.id, c.broadcast, u.name, c.duration_ms, c.created_at
 		FROM clips c JOIN users u ON u.id = c.user_id

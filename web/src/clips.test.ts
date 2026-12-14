@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { clipTitle, createClip, renameClip } from "./clips.ts";
+import {
+  CLIP_DELETED,
+  clipTitle,
+  createClip,
+  deleteClip,
+  missingClipText,
+  renameClip,
+} from "./clips.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -53,4 +60,29 @@ test("renameClip patches the title and reports the server's refusal", async () =
 test("clipTitle falls back to who made the clip", () => {
   assert.equal(clipTitle({ by: "ann" }), "Clip by ann");
   assert.equal(clipTitle({ by: "ann", title: "The save" }), "The save");
+});
+
+test("deleteClip sends DELETE and reports the server's refusal", async () => {
+  let sent: { url: unknown; init?: RequestInit } | undefined;
+  globalThis.fetch = async (url, init) => {
+    sent = { url, init };
+    return new Response(null, { status: 204 });
+  };
+  await deleteClip("abcdefghijkl");
+  assert.equal(sent?.url, "/api/clips/abcdefghijkl");
+  assert.equal(sent?.init?.method, "DELETE");
+
+  globalThis.fetch = async () =>
+    Response.json({ error: "only the clip's creator can delete it" }, { status: 403 });
+  await assert.rejects(deleteClip("abcdefghijkl"), /only the clip's creator/);
+  globalThis.fetch = async () => new Response("", { status: 502 });
+  await assert.rejects(deleteClip("abcdefghijkl"), /cannot delete \(502\)/);
+});
+
+test("the page says in a sentence why a clip is missing", () => {
+  assert.equal(missingClipText(410, "this clip was deleted"), "This clip was deleted.");
+  assert.equal(missingClipText(404, "no such clip"), "No such clip.");
+  assert.equal(missingClipText(500, "Already a sentence."), "Already a sentence.");
+  assert.equal(missingClipText(502), "No such clip (502).");
+  assert.equal(CLIP_DELETED, missingClipText(410, "this clip was deleted"));
 });
