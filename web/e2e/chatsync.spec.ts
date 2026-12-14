@@ -101,6 +101,31 @@ test("rewound into the live recording, chat is a replay with no box to send from
   await expect(page.locator("#chat-status")).toHaveText(new RegExp(`messages in chat:${stream}$`));
   await expect(page.getByLabel("Message")).toHaveCount(0);
 
+  // The replay's times are times into the recording, as the seek bar writes them, and pressing
+  // one seeks there. The message sent above is in the recording, a little after its start.
+  const [recording] = (
+    await (await page.request.get(`/api/vods?broadcast=${stream}&live=1`)).json()
+  ).recordings;
+  await seek.fill(String(Math.max(0, Number(await seek.getAttribute("max")) - 3)));
+  const time = message(page, `live ${run}`).locator("button.chat-video-time");
+  await expect(time).toBeVisible({ timeout: 30_000 });
+  const at = Number(await message(page, `live ${run}`).getAttribute("data-received-at"));
+  const expected = (at - Date.parse(recording.started_at)) / 1000;
+  const shown = ((await time.textContent()) ?? "")
+    .split(":")
+    .reduce((n, part) => n * 60 + +part, 0);
+  expect(Math.abs(shown - expected)).toBeLessThan(1);
+  await time.click();
+  await expect
+    .poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeLessThan(expected + 2);
+  expect(
+    Math.abs(
+      (await page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime)) - expected,
+    ),
+  ).toBeLessThan(2);
+  await expect(page.getByLabel("Message")).toHaveCount(0);
+
   // Back on live, the box returns and messages show at once again.
   await page.getByRole("button", { name: "Return to live" }).click();
   await expect(page.locator("#chat-status")).toHaveText(`joined chat:${stream} as rewind_${run}`);
