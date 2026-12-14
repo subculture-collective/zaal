@@ -145,3 +145,149 @@ test("keys pressed in the chat's picker leave the player alone", async ({ page }
   await page.keyboard.press("m");
   await expect(volume).toHaveValue("1");
 });
+
+// The Keyboard shortcuts dialog (#414): the rows come from player-keys.ts, which the key handler
+// reads too.
+test("? opens the shortcuts dialog, Escape closes it, and the player's keys wait while it is open", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const status = page.locator("#status");
+  await expect(status).toHaveText(/behind live$/, { timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(dialog).toBeHidden();
+
+  await page.keyboard.press("Shift+Slash");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Keyboard shortcuts" })).toBeVisible();
+  // A live channel: the keys that work there, with Clip, which a signed-out viewer sees too.
+  const row = (name: RegExp) => dialog.getByRole("row", { name });
+  await expect(row(/^Play or pause k or Space/)).toBeVisible();
+  await expect(row(/^Mute or unmute m/)).toBeVisible();
+  await expect(row(/^Volume up ↑/)).toBeVisible();
+  await expect(row(/^Volume down ↓/)).toBeVisible();
+  await expect(row(/^Full screen f/)).toBeVisible();
+  await expect(row(/^Theater mode t/)).toBeVisible();
+  await expect(row(/^Make a clip.* Alt\+X/)).toBeVisible();
+  await expect(row(/^Show this list \?/)).toBeVisible();
+  await expect(dialog.locator("kbd", { hasText: "Alt+X" })).toHaveCount(1);
+
+  // The dialog has the keys: k neither pauses nor plays, and m does not mute.
+  await page.keyboard.press("k");
+  await page.keyboard.press("m");
+  await expect(status).toHaveText(/behind live$/);
+  await expect(page.getByRole("button", { name: "Unmute" })).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  // Focus is not left in the closed dialog, and the keys work again.
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest("dialog") ?? null))
+    .toBeNull();
+  await page.keyboard.press("k");
+  await expect(status).toHaveText(/· paused$/);
+
+  // The close button closes it too.
+  await page.keyboard.press("?");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("the settings menu's Keyboard shortcuts item opens the dialog, and focus goes back to the menu button", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
+  const bar = page.getByRole("toolbar", { name: "Player controls" });
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+
+  await bar.getByRole("button", { name: "Settings" }).click();
+  await page
+    .getByRole("menu", { name: "Player settings" })
+    .getByRole("button", {
+      name: /^Keyboard shortcuts/,
+    })
+    .click();
+  await expect(dialog).toBeVisible();
+  // The menu is out of the way.
+  await expect(page.getByRole("menu", { name: "Player settings" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(bar.getByRole("button", { name: "Settings" })).toBeFocused();
+});
+
+test("? with the focus on a button opens the dialog and the focus goes back to that button", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
+  const mute = page.getByRole("toolbar", { name: "Player controls" }).getByRole("button", {
+    name: "Mute",
+  });
+  await mute.focus();
+  await page.keyboard.press("?");
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(mute).toBeFocused();
+});
+
+test("? in the chat box types a question mark and opens nothing", async ({ page }) => {
+  await signUp(page, `viewer_${unique()}`);
+  await page.goto(`${control.webUrl}/`);
+  const status = page.locator("#status");
+  await expect(status).toHaveText(/behind live$/, { timeout: 30_000 });
+  const box = page.getByLabel("Message", { exact: true });
+  await box.focus();
+  await page.keyboard.type("what?");
+  await expect(box).toHaveValue("what?");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeHidden();
+  await expect(status).toHaveText(/behind live$/);
+});
+
+test("the dialog shows over the picture in full screen and in theater mode", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  // What the viewer sees at the dialog's centre: the dialog itself, not what is behind it.
+  const onTop = () =>
+    dialog.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return top !== null && element.contains(top);
+    });
+
+  await page.keyboard.press("t");
+  await expect(page.locator(".watch")).toHaveAttribute("data-theater", "true");
+  await page.keyboard.press("?");
+  await expect(dialog).toBeVisible();
+  expect(await onTop()).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("t");
+  await expect(page.locator(".watch")).not.toHaveAttribute("data-theater");
+
+  // The keys work at once after the dialog closes.
+  await page.keyboard.press("f");
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement?.className))
+    .toBe("player-frame");
+  await page.keyboard.press("?");
+  await expect(dialog).toBeVisible();
+  // It is inside the full-screen element, so full screen shows it.
+  expect(await dialog.evaluate((element) => document.fullscreenElement?.contains(element))).toBe(
+    true,
+  );
+  expect(await onTop()).toBe(true);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  // Full screen stays, and the keys work: f leaves it.
+  expect(await page.evaluate(() => document.fullscreenElement?.className)).toBe("player-frame");
+  await page.keyboard.press("f");
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+});
