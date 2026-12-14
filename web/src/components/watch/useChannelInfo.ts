@@ -32,7 +32,11 @@ export function useChannelInfoState(stream: string): {
           if (found) setInfo(found);
         })
         .catch(() => undefined)
-        .finally(() => setSettled(true));
+        // A request this effect gave up on (React's second mount in development) must not
+        // settle the page: with no info, a mature stream would start before its warning.
+        .finally(() => {
+          if (!controller.signal.aborted) setSettled(true);
+        });
     };
     load();
     const timer = setInterval(load, refreshMs);

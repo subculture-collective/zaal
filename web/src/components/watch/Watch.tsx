@@ -13,7 +13,14 @@ import { viewerName } from "../../chat-session.ts";
 import { type ChatConfig, chatConfig, watchConfig } from "../../config.ts";
 import { frontRowSeats } from "../../frontrow.ts";
 import { startHeartbeat } from "../../heartbeat.ts";
-import { allowsMature, confirmMature, matureConfirmed } from "../../mature.ts";
+import {
+  allowsMature,
+  confirmMature,
+  homeHref,
+  matureConfirmed,
+  matureWarning,
+  preferencesHref,
+} from "../../mature.ts";
 import { liveBroadcastRecording, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
 import { relaySession } from "../../session.ts";
 import "../../styles/watch.css";
@@ -213,6 +220,7 @@ export function Watch() {
         <div className="watch-main">
           {gated ? (
             <MatureGate
+              channel={name}
               waiting={!infoSettled}
               onConfirm={() => {
                 confirmMature(stream);
@@ -317,19 +325,49 @@ export function Watch() {
   );
 }
 
-/** Stands in for the picture of a mature stream until the viewer says they want to watch it. */
-function MatureGate({ waiting, onConfirm }: { waiting: boolean; onConfirm: () => void }) {
+/**
+ * Stands in for the picture of a mature stream until the viewer says they want to watch it. The
+ * viewer can also leave for the home page or change the mature-content preference; neither
+ * starts the player.
+ */
+function MatureGate({
+  channel,
+  waiting,
+  onConfirm,
+}: {
+  channel: string;
+  waiting: boolean;
+  onConfirm: () => void;
+}) {
+  const confirm = useRef<HTMLButtonElement>(null);
+  // Focus starts on Start watching, which is also the first choice in the tab order.
+  useEffect(() => {
+    if (!waiting) confirm.current?.focus();
+  }, [waiting]);
+  const { heading, text } = matureWarning(channel);
   return (
     <section className="mature-gate" aria-label="Mature stream">
       {!waiting && (
         <>
-          <h2>This stream is for adults</h2>
-          <p>
-            The streamer marked it mature. It may contain content that is not suitable for everyone.
-          </p>
-          <button id="mature-confirm" className="btn" type="button" onClick={onConfirm}>
-            Start watching
-          </button>
+          <h2>{heading}</h2>
+          <p>{text}</p>
+          <div className="mature-choices">
+            <button
+              id="mature-confirm"
+              ref={confirm}
+              className="btn fill"
+              type="button"
+              onClick={onConfirm}
+            >
+              Start watching
+            </button>
+            <a className="btn" href={homeHref}>
+              Go home
+            </a>
+          </div>
+          <a className="mature-settings" href={preferencesHref}>
+            Change mature content settings
+          </a>
         </>
       )}
     </section>
