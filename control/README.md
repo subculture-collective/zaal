@@ -723,7 +723,12 @@ asks the viewer to sign in. The sidebar lists the same channels under Followed c
 most watched first, then Show more adds 10 rows at a time, the offline channels last
 by name, dimmed and marked Offline, and Show less goes back. Collapsed, it keeps the
 avatars of up to 10 live channels. It shows the live channels from `GET /api/directory`
-when signed out.
+when signed out. Hovering or focusing a channel row, expanded or collapsed, shows a card
+beside it with the channel, its category, its title (two lines at most) and a live dot
+with the viewers, or Offline. The data is what the sidebar already loads: `title`,
+`category` and `viewers` from `/api/follows` or `/api/directory`, so a hover asks for
+nothing. The card shows after the pointer rests 300 ms, at once on keyboard focus, and
+closes on Escape with the focus kept on the row. The row has no `title` tooltip.
 The bell in the top bar lists the live sessions of the followed channels, one
 notification for each channel and `started_at`, and counts those the viewer has not
 opened. The server stores no notifications: the web app derives them from this list
