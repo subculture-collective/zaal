@@ -27,7 +27,7 @@ cd control && DATABASE_URL=postgres://postgres:postgres@127.0.0.1:4483/postgres 
 ```
 
 Use `streamer` instead of `admin` to try stream keys with `make ingest`. Live
-channels are listed on <http://localhost:5180/directory.html>.
+channels are listed on <http://localhost:5180/directory.html?tab=live>.
 
 ## Accounts
 
@@ -200,8 +200,13 @@ never route it through the public proxy.
 
 ## Directory and viewer counts
 
-`/directory.html` lists the channels that are live, with approximate viewer
-counts, and asks again every 2 s. Neither endpoint needs a session.
+`/directory.html` is Browse. It opens on a Categories tab: a tile for each category with a live
+channel, most watched first, with its viewers and live channels. The Live channels tab
+(`/directory.html?tab=live`) lists the channels that are live, with approximate viewer counts, and
+asks again every 2 s. The Categories tab adds up the same list in the browser, asking every 10 s, so it leaves out
+mature streams a viewer chose to hide; it does not call `GET /api/categories`. A link from before the
+tabs, with `sort`, `lang`, `tag` or `mature` and no `tab`, opens Live channels. Neither endpoint
+needs a session.
 
 A category's page is `/category.html?name=<slug>&tab=<tab>`, where the slug is the one
 `GET /api/categories` gives (`just-chatting` for "Just Chatting") and the tab is `live` (the
@@ -238,6 +243,12 @@ answers `suggestions` only, the channel names that start with it, from one small
 without reading the relay. Each list is cut to `limit` (default 10, at most 25), `suggestions`
 to 5, and `q` to 64 characters. If the relay cannot be asked, channels and clips still
 answer, with none live.
+
+The search field's suggestions label each row Channel or Category, show viewers for a live
+channel, and end with a row that searches for the typed text. The results page leads with a card
+for the channel whose name is the term, ignoring case and a leading `@`; the page asks the API
+for the term without that `@`. Category rows show their live channels and viewers from the
+`categories` list, so no other request is needed.
 
 **Live status** comes from the relay: `controld` reads its HTTP list of announced
 broadcasts (`GET /announced` under `DIRECTORY_RELAY_URL`), at most once a second however
@@ -511,9 +522,11 @@ endpoints needs a session.
 
 ### Clips
 
-A signed-in viewer can clip the last 30 s of a live stream (the watch page's
-**Clip the last 30 s**; the API takes up to 60 s) or up to 60 s of a finished recording from the position
-on screen (`/vod.html`'s **Clip from here**). Each clip gets its own page,
+A signed-in viewer can clip the last 30 s of a live stream (the API takes up to 60 s) or up
+to 60 s of a recording from the position on screen. On the watch page the **Clip** button is in
+the player's control bar, and Alt+X does the same; signed out, the button reads **Sign in to
+clip** and links to the account page. (`/vod.html` has its own **Clip from here**.) The link to
+the new clip shows under the video. Each clip gets its own page,
 `/clip.html?id=…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
 
@@ -716,7 +729,12 @@ asks the viewer to sign in. The sidebar lists the same channels under Followed c
 most watched first, then Show more adds 10 rows at a time, the offline channels last
 by name, dimmed and marked Offline, and Show less goes back. Collapsed, it keeps the
 avatars of up to 10 live channels. It shows the live channels from `GET /api/directory`
-when signed out.
+when signed out. Hovering or focusing a channel row, expanded or collapsed, shows a card
+beside it with the channel, its category, its title (two lines at most) and a live dot
+with the viewers, or Offline. The data is what the sidebar already loads: `title`,
+`category` and `viewers` from `/api/follows` or `/api/directory`, so a hover asks for
+nothing. The card shows after the pointer rests 300 ms, at once on keyboard focus, and
+closes on Escape with the focus kept on the row. The row has no `title` tooltip.
 The bell in the top bar lists the live sessions of the followed channels, one
 notification for each channel and `started_at`, and counts those the viewer has not
 opened. The server stores no notifications: the web app derives them from this list

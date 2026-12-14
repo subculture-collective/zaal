@@ -1,16 +1,16 @@
 // The column on the left of the directory and channel pages: Home, Browse, and the channels the
 // viewer follows (live first, offline behind Show more), or the live channels when signed out.
-// Icons alone when collapsed.
+// Icons alone when collapsed. A channel row shows a hover card (SideCard) instead of a tooltip.
 // The collapsed choice is kept in this browser. The watch page keeps its own channel rail
 // (ChannelRail), so it does not use this.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { channelPage } from "../channel.ts";
 import { followedView, railChannels } from "../followed-rows.ts";
 import type { Followed } from "../follows.ts";
 import { sideLinks } from "../sidebar.ts";
 import "../styles/sidebar.css";
+import { useSideCard } from "./SideCard.tsx";
 import { useFollows } from "./useFollows.ts";
-import { viewers } from "./watch/ChannelRail.tsx";
 import { useStored } from "./watch/stored.ts";
 import { initial, useLiveChannels } from "./watch/useLiveChannels.ts";
 
@@ -56,6 +56,11 @@ export function SideBar({ current }: { current?: "home" | "directory" }) {
 /** The channels live now, for a visitor who is not signed in. */
 function LiveList({ open }: { open: boolean }) {
   const channels = useLiveChannels();
+  const cards = useMemo(
+    () => channels?.map((channel) => ({ ...channel, live: true })) ?? [],
+    [channels],
+  );
+  const { rowProps, card } = useSideCard(cards);
   return (
     <>
       <h2 className="side-title">Live channels</h2>
@@ -64,7 +69,7 @@ function LiveList({ open }: { open: boolean }) {
           <li key={channel.broadcast}>
             <a
               href={`/?${new URLSearchParams({ broadcast: channel.broadcast })}`}
-              title={open ? undefined : `${channel.name}, ${viewers(channel.viewers)}`}
+              {...rowProps(channel.broadcast)}
             >
               <span className="side-badge" aria-hidden="true">
                 {initial(channel.name)}
@@ -76,6 +81,7 @@ function LiveList({ open }: { open: boolean }) {
         ))}
         {open && channels?.length === 0 && <li className="quiet side-empty">No one is live</li>}
       </ul>
+      {card}
     </>
   );
 }
@@ -90,6 +96,7 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
   const view = open
     ? followedView(channels, more)
     : { rows: railChannels(channels), live: 0, canMore: false, canLess: false };
+  const { rowProps, card } = useSideCard(view.rows);
   // A pressed control that goes away hands focus to the other one, so it is never lost.
   const moreButton = useRef<HTMLButtonElement>(null);
   const lessButton = useRef<HTMLButtonElement>(null);
@@ -112,11 +119,7 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
                   ? `/?${new URLSearchParams({ broadcast: channel.broadcast })}`
                   : channelPage(channel.broadcast)
               }
-              title={
-                open
-                  ? undefined
-                  : `${channel.name}, ${channel.live ? viewers(channel.viewers) : "offline"}`
-              }
+              {...rowProps(channel.broadcast)}
               data-live={channel.live || undefined}
               data-offline={channel.live ? undefined : true}
             >
@@ -179,6 +182,7 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
           </li>
         )}
       </ul>
+      {card}
     </>
   );
 }

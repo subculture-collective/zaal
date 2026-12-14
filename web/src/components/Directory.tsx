@@ -1,10 +1,11 @@
-// Browse: the channels that are live now as cards, with their approximate viewer counts, sorted
-// by viewers or by recency (kept in the URL). It asks the control plane again every 2 s; see
-// control/README.md. Scrolling to the end of the cards shows more, and so does "Load more".
+// Browse: two tabs, kept in the URL (browse-tabs.ts). Categories, the default, is a tile for each
+// category with a live channel. Live channels is the channels that are live now as cards, with
+// their approximate viewer counts, sorted by viewers or by recency (kept in the URL). It asks the
+// control plane again every 2 s; see control/README.md. Scrolling to the end of the cards shows
+// more, and so does "Load more".
 
 import { useEffect, useRef, useState } from "react";
 import {
-  browsePage,
   type Filters,
   filterChannels,
   pageSize,
@@ -13,13 +14,24 @@ import {
   type Sort,
   sortChannels,
 } from "../browse.ts";
+import {
+  type BrowseTab,
+  browseTabPage,
+  browseTabs,
+  categoryTiles,
+  livePage,
+  parseBrowseTab,
+} from "../browse-tabs.ts";
 import { categoryPage } from "../category.ts";
 import { channelPage } from "../channel.ts";
 import { getMature, listable } from "../preferences.ts";
+import "../styles/channel.css";
 import "../styles/directory.css";
 import { BrowseFilters } from "./BrowseFilters.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { Shell } from "./Shell.tsx";
+import { viewers as viewerCount } from "./watch/ChannelRail.tsx";
+import { useLiveChannels } from "./watch/useLiveChannels.ts";
 
 export interface Channel {
   name: string;
@@ -43,7 +55,81 @@ interface Listing {
   status: string;
 }
 
+const tabLabels: Record<BrowseTab, string> = { categories: "Categories", live: "Live channels" };
+
 export function Directory() {
+  const [tab, setTab] = useState(() => parseBrowseTab(window.location.search));
+  useEffect(() => {
+    const onPop = () => setTab(parseBrowseTab(window.location.search));
+    addEventListener("popstate", onPop);
+    return () => removeEventListener("popstate", onPop);
+  }, []);
+
+  return (
+    <Shell current="directory" sidebar>
+      <h1>Browse</h1>
+      <p>
+        <a href="/account.html">Sign in or sign up</a> to chat. Watching needs no account.
+      </p>
+      <nav className="channel-tabs" aria-label="Browse">
+        {browseTabs.map((id) => (
+          <a
+            key={id}
+            href={browseTabPage(id)}
+            aria-current={id === tab ? "page" : undefined}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+              event.preventDefault();
+              history.pushState(null, "", browseTabPage(id));
+              setTab(id);
+            }}
+          >
+            {tabLabels[id]}
+          </a>
+        ))}
+      </nav>
+      {tab === "categories" ? <Categories /> : <LiveChannels />}
+    </Shell>
+  );
+}
+
+/** A tile for each category with a live channel, most watched first. */
+function Categories() {
+  const channels = useLiveChannels();
+  // A viewer who chose to hide mature streams (#264) does not see them in the counts either.
+  const tiles = channels && categoryTiles(listable(channels, getMature()));
+  return (
+    <section className="browse-panel" aria-label="Categories">
+      {tiles === undefined ? (
+        <p role="status" className="quiet">
+          Loading…
+        </p>
+      ) : tiles.length === 0 ? (
+        <p role="status" className="quiet">
+          No category has a live channel right now. <a href={livePage()}>See live channels.</a>
+        </p>
+      ) : (
+        <ul className="tiles" aria-label="Categories">
+          {tiles.map((tile) => (
+            <li key={tile.slug}>
+              <a className="tile" href={categoryPage(tile.slug)}>
+                <span className="tile-name">{tile.name}</span>
+                <span className="tile-counts">
+                  <span className="mono">{viewerCount(tile.viewers)}</span>
+                  <span className="quiet">
+                    {tile.channels} live {tile.channels === 1 ? "channel" : "channels"}
+                  </span>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function LiveChannels() {
   const [listing, setListing] = useState<Listing>({ channels: [], status: "loading" });
   const [sort, setSort] = useState<Sort>(() => parseSort(window.location.search));
   const [filters, setFilters] = useState<Filters>(() => parseFilters(window.location.search));
@@ -84,15 +170,11 @@ export function Directory() {
     setSort(next);
     setFilters(nextFilters);
     setShown(pageSize);
-    history.replaceState(null, "", browsePage(next, nextFilters));
+    history.replaceState(null, "", livePage(next, nextFilters));
   }
 
   return (
-    <Shell current="directory" sidebar>
-      <h1>Live channels</h1>
-      <p>
-        <a href="/account.html">Sign in or sign up</a> to chat. Watching needs no account.
-      </p>
+    <>
       <div className="browse-bar">
         <p role="status" className="quiet">
           {listing.channels.length && !channels.length
@@ -118,7 +200,7 @@ export function Directory() {
         ))}
       </ul>
       {channels.length > shown && <LoadMore onMore={() => setShown((n) => n + pageSize)} />}
-    </Shell>
+    </>
   );
 }
 

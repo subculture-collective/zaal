@@ -1,19 +1,21 @@
 // The top bar's search field with suggestions (#250): channels and categories from GET /api/search
-// as the viewer types (debounced, a stale request cancelled), and recent searches while the field
-// is empty. A combobox: arrows move through the list, Enter opens the highlighted option, Escape
+// as the viewer types (debounced, a stale request cancelled), each saying which it is, then a last
+// option that searches for the typed text; and recent searches while the field is empty. A combobox: arrows move through the list, Enter opens the highlighted option, Escape
 // closes it. With nothing highlighted, Enter submits the form to the search page as before.
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { SearchResults } from "../search.ts";
+import { bareTerm, type SearchResults } from "../search.ts";
 import {
   addRecent,
   clearRecent,
+  kindLabels,
   loadRecent,
   maxSuggestions,
   minTerm,
   moveActive,
   recentSuggestions,
   type Suggestion,
+  suggestionName,
   suggestions,
   viewerNote,
 } from "../suggest.ts";
@@ -37,6 +39,7 @@ export function SearchBox() {
   const [fetched, setFetched] = useState<Fetched>({ status: "idle" });
   const [attempt, setAttempt] = useState(0);
   const term = text.trim();
+  const query = bareTerm(term);
   const searching = term.length >= minTerm;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Retry changes `attempt` to ask again.
@@ -50,12 +53,12 @@ export function SearchBox() {
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(
-          `/api/search?${new URLSearchParams({ q: term, limit: String(maxSuggestions) })}`,
+          `/api/search?${new URLSearchParams({ q: query, limit: String(maxSuggestions) })}`,
           { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) },
         );
         if (!response.ok) throw new Error(String(response.status));
         const results = (await response.json()) as SearchResults;
-        setFetched({ status: "ready", items: suggestions(results) });
+        setFetched({ status: "ready", items: suggestions(results, term) });
       } catch {
         if (!controller.signal.aborted) setFetched({ status: "error" });
       }
@@ -64,7 +67,7 @@ export function SearchBox() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [term, searching, attempt]);
+  }, [term, query, searching, attempt]);
 
   const items: Suggestion[] = searching
     ? fetched.status === "ready"
@@ -73,7 +76,6 @@ export function SearchBox() {
     : recentSuggestions(recent);
   const showList = open && items.length > 0;
   const showError = open && searching && fetched.status === "error";
-  const showEmpty = open && searching && fetched.status === "ready" && items.length === 0;
   const expanded = showList;
   const activeId = showList && active >= 0 ? `${id}-opt-${active}` : undefined;
 
@@ -87,7 +89,7 @@ export function SearchBox() {
   };
   const remember = (value: string) => setRecent(addRecent(localStorage, value));
   const choose = (item: Suggestion) => {
-    remember(item.recent ? item.label : term || item.label);
+    remember(item.kind === "recent" ? item.label : term || item.label);
     window.location.assign(item.href);
   };
 
@@ -152,7 +154,7 @@ export function SearchBox() {
       <div
         role="presentation"
         className="search-suggest"
-        hidden={!(showList || showError || showEmpty)}
+        hidden={!(showList || showError)}
         onMouseDown={(event) => event.preventDefault()}
       >
         {showList && (
@@ -185,18 +187,24 @@ export function SearchBox() {
                   key={item.key}
                   id={`${id}-opt-${i}`}
                   role="option"
+                  aria-label={suggestionName(item)}
                   aria-selected={i === active}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(item)}
                 >
                   <span className="search-suggest-label">{item.label}</span>
-                  {item.live && (
-                    <span className="search-suggest-live">
-                      <span aria-hidden="true" className="search-suggest-dot" />
-                      Live, {viewerNote(item.live.viewers)}
+                  {item.kind === "recent" && <span className="search-suggest-note">Recent</span>}
+                  {(item.kind === "channel" || item.kind === "category") && (
+                    <span className="search-suggest-meta">
+                      <span className="search-suggest-kind">{kindLabels[item.kind]}</span>
+                      {item.live && (
+                        <span className="search-suggest-live">
+                          <span aria-hidden="true" className="search-suggest-dot" />
+                          Live, {viewerNote(item.live.viewers)}
+                        </span>
+                      )}
                     </span>
                   )}
-                  {item.recent && <span className="search-suggest-note">Recent</span>}
                 </div>
               ))}
             </div>
@@ -210,9 +218,6 @@ export function SearchBox() {
               Retry
             </button>
           </div>
-        )}
-        {showEmpty && (
-          <div className="search-suggest-status">No suggestions. Press Enter to search.</div>
         )}
       </div>
     </search>
