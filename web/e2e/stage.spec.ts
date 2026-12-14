@@ -3,9 +3,9 @@
 // The guests' cameras are canvases with the wall clock burned in as a barcode (the
 // layout burned.ts reads), so each guest measures the other's video delay. Their
 // microphones are Chromium's fake device.
-import { expect, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
-import { guest, sees } from "./guests.ts";
+import { guest, sees, setup } from "./guests.ts";
 import { control } from "./stack.ts";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
@@ -32,7 +32,7 @@ test("a streamer invites two guests, who see each other within 300 ms", async ({
   const refused = await stranger.newPage();
   await refused.goto(invite.replace(/=.*/, `=${"A".repeat(43)}`));
   await refused.getByLabel("Your name").fill("stranger");
-  await refused.getByRole("button", { name: "Join with camera and microphone" }).click();
+  await refused.getByRole("button", { name: "Go on stage" }).click();
   await expect(refused.getByRole("status")).toHaveText(
     "this invite is unknown, revoked or expired",
   );
@@ -82,6 +82,7 @@ test("a streamer invites two guests, who see each other within 300 ms", async ({
 
   // The streamer joins with Chromium's fake camera; both guests see them.
   await page.getByRole("button", { name: "Join my stage" }).click();
+  await page.getByRole("button", { name: "Go on stage" }).click();
   await expect(page.getByRole("status")).toHaveText(`on stage in ${streamer.toLowerCase()}`);
   await sees(a, `${streamer} (streamer)`);
   await sees(b, `${streamer} (streamer)`);
@@ -184,8 +185,272 @@ test("a guest's page says what joining means above Join", async ({ page, browser
   const note = guestPage.locator(".note");
   await expect(note).toContainText("you appear in the streamer's broadcast and in its recording");
   await expect(note).toContainText("until it expires or the streamer revokes it");
-  const join = guestPage.getByRole("button", { name: "Join with camera and microphone" });
+  const join = guestPage.getByRole("button", { name: "Go on stage" });
   const [noteBox, joinBox] = [await note.boundingBox(), await join.boundingBox()];
   expect(noteBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(joinBox?.y ?? 0);
   await context.close();
+});
+
+/** A signed-up streamer's invite link, made through the API. */
+async function makeInvite(page: Page): Promise<string> {
+  await signUp(page, `st_${unique()}`, "streamer");
+  const made = (await page.request
+    .post(`${control.webUrl}/api/stage/invites`, { data: {} })
+    .then((r) => r.json())) as { invite_url: string };
+  return made.invite_url;
+}
+
+/** The tile of the person with this name, as another guest sees it. */
+const tileOf = (viewer: Page, name: string) =>
+  viewer.locator("figure:not(.local)", { hasText: `${name} (guest)` });
+
+const camera = (page: Page) => page.getByLabel("Camera", { exact: true });
+const microphone = (page: Page) => page.getByLabel("Microphone", { exact: true });
+
+/** A guest's page opened plainly, with Chromium's own fake camera and microphone. */
+async function plainGuest(browser: Browser, invite: string, init?: () => void): Promise<Page> {
+  const context = await browser.newContext({ permissions: ["camera", "microphone"] });
+  const page = await context.newPage();
+  if (init) await page.addInitScript(init);
+  await page.goto(invite);
+  await expect(page.getByRole("status")).toHaveText("you are invited on stage");
+  return page;
+}
+
+test("before joining, a guest sees their camera, a choice of devices and a level meter", async ({
+  page,
+  browser,
+}) => {
+  const invite = await makeInvite(page);
+  const guestPage = await plainGuest(browser, invite);
+
+  // The camera plays, both selects list a device, and the meter moves with the fake microphone.
+  const preview = guestPage.locator(".setup .preview video");
+  await expect
+    .poll(() => preview.evaluate((v: HTMLVideoElement) => v.videoWidth))
+    .toBeGreaterThan(0);
+  await expect(camera(guestPage).locator("option")).not.toHaveCount(0);
+  await expect(microphone(guestPage).locator("option")).not.toHaveCount(0);
+  const meter = guestPage.getByLabel("Microphone level");
+  // The fake microphone beeps now and then, so look at every frame until one shows.
+  await meter.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        const look = () =>
+          Number(el.getAttribute("data-level")) > 0 ? resolve() : requestAnimationFrame(look);
+        look();
+      }),
+    undefined,
+    { timeout: 20_000 },
+  );
+
+  // Nothing is joined yet: no tile, and Join waits for the name.
+  await expect(guestPage.locator("figure")).toHaveCount(0);
+  await expect(guestPage.getByRole("status")).toHaveText("you are invited on stage");
+
+  // A chosen device is remembered for the next visit.
+  const chosen = (await microphone(guestPage).locator("option").last().getAttribute("value")) ?? "";
+  await microphone(guestPage).selectOption(chosen);
+  await expect
+    .poll(() => guestPage.evaluate(() => localStorage.getItem("zaal-stage-microphone")))
+    .toBe(chosen);
+  // Chromium's fake devices get new ids on each load, so the remembered one is gone after a
+  // reload: the setup falls back to a device that exists and the picture still plays.
+  await guestPage.reload();
+  await expect
+    .poll(() => preview.evaluate((v: HTMLVideoElement) => v.videoWidth))
+    .toBeGreaterThan(0);
+  await expect(microphone(guestPage).locator("option")).not.toHaveCount(0);
+  await expect(microphone(guestPage)).not.toHaveValue("");
+
+  // A camera id that was never there falls back the same way.
+  await guestPage.evaluate(() => localStorage.setItem("zaal-stage-camera", "no-such-camera"));
+  await guestPage.reload();
+  await expect
+    .poll(() => preview.evaluate((v: HTMLVideoElement) => v.videoWidth))
+    .toBeGreaterThan(0);
+  await expect(camera(guestPage).locator("option")).not.toHaveCount(0);
+  await expect(camera(guestPage)).not.toHaveValue("no-such-camera");
+});
+
+test("a guest can join with the microphone muted and the camera off", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const invite = await makeInvite(page);
+  const a = await guest(browser, invite, "guest_a");
+  const b = await setup(browser, invite, "guest_b");
+
+  const mute = b.getByRole("button", { name: "Mute microphone" });
+  const off = b.getByRole("button", { name: "Turn camera off" });
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  await mute.click();
+  await off.click();
+  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  await expect(off).toHaveAttribute("aria-pressed", "true");
+  // The meter reads nothing while the microphone is muted.
+  await expect(b.getByLabel("Microphone level")).toHaveAttribute("data-level", "0");
+  await b.getByRole("button", { name: "Go on stage" }).click();
+  await expect(b.getByRole("status")).toHaveText(/^on stage in /);
+
+  // The other guest sees a muted microphone and a camera that is off, on a tile that is there.
+  const tile = tileOf(a, "guest_b");
+  await expect(tile).toHaveCount(1);
+  await expect(tile).toHaveAttribute("data-muted", "true");
+  await expect(tile).toHaveAttribute("data-camera", "off");
+  await expect(tile.locator(".away")).toHaveText("guest_b");
+  await expect(tile).toContainText("camera off, microphone muted");
+  await expect(tile.locator("audio")).toHaveCount(1);
+  await expect(tile.locator("video")).toHaveCount(1);
+
+  // In the room the same buttons are pressed, and they undo it.
+  await expect(b.getByRole("button", { name: "Mute microphone" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(b.getByRole("button", { name: "Turn camera off" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await b.getByRole("button", { name: "Mute microphone" }).click();
+  await b.getByRole("button", { name: "Turn camera off" }).click();
+  await expect(tile).not.toHaveAttribute("data-muted", "true");
+  await sees(a, "guest_b (guest)");
+  await expect(tile).toHaveAttribute("data-camera", "on");
+});
+
+test("in the room a guest mutes, turns the camera off and on, and the others see it", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const invite = await makeInvite(page);
+  const a = await guest(browser, invite, "guest_a");
+  const b = await guest(browser, invite, "guest_b");
+  await sees(a, "guest_b (guest)");
+  const tile = tileOf(a, "guest_b");
+
+  const mute = b.getByRole("button", { name: "Mute microphone" });
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  await mute.click();
+  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  await expect(tile).toHaveAttribute("data-muted", "true");
+  // Muting keeps the track published: the tile and its sound element stay.
+  await expect(tile.locator("audio")).toHaveCount(1);
+  await expect(b.locator("figure.local")).toHaveAttribute("data-muted", "true");
+  await mute.click();
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  await expect(tile).not.toHaveAttribute("data-muted", "true");
+
+  const off = b.getByRole("button", { name: "Turn camera off" });
+  await off.click();
+  await expect(off).toHaveAttribute("aria-pressed", "true");
+  await expect(tile).toHaveAttribute("data-camera", "off");
+  await expect(tile.locator(".away")).toHaveText("guest_b");
+  await expect(a.locator("figure:not(.local)")).toHaveCount(1);
+  await expect(b.locator("figure.local .away")).toHaveText("guest_b");
+  await off.click();
+  await expect(off).toHaveAttribute("aria-pressed", "false");
+  await expect(tile).toHaveAttribute("data-camera", "on");
+  await expect(tile.locator(".away")).toHaveCount(0);
+  await sees(a, "guest_b (guest)");
+});
+
+test("in the room a guest switches camera and microphone without leaving", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const invite = await makeInvite(page);
+  const a = await guest(browser, invite, "guest_a");
+  // Chromium's own fake devices, which a switch can reopen; the canvas camera of `guest` cannot.
+  const b = await plainGuest(browser, invite);
+  await b.getByLabel("Your name").fill("guest_b");
+  await b.getByRole("button", { name: "Go on stage" }).click();
+  await expect(b.getByRole("status")).toHaveText(/^on stage in /);
+  await sees(a, "guest_b (guest)");
+
+  for (const [select, key] of [
+    [microphone(b), "zaal-stage-microphone"],
+    [camera(b), "zaal-stage-camera"],
+  ] as const) {
+    await expect(select.locator("option")).not.toHaveCount(0);
+    const chosen = (await select.locator("option").last().getAttribute("value")) ?? "";
+    await select.selectOption(chosen);
+    // Chromium has one fake camera, so choosing it again changes nothing and stores nothing.
+    if ((await select.locator("option").count()) > 1) {
+      await expect.poll(() => b.evaluate((k) => localStorage.getItem(k), key)).toBe(chosen);
+    }
+    // Still on stage, still published, and the other guest still sees and hears them.
+    await expect(b.getByRole("status")).toHaveText(/^on stage in /);
+    await expect(b.getByRole("button", { name: "Leave" })).toBeVisible();
+    await expect(select).toHaveValue(chosen);
+    await sees(a, "guest_b (guest)");
+  }
+  // The controls still work after a switch.
+  await b.getByRole("button", { name: "Mute microphone" }).click();
+  await expect(tileOf(a, "guest_b")).toHaveAttribute("data-muted", "true");
+});
+
+/** Makes the browser answer a getUserMedia call for the listed kinds with this error. */
+const refuse = (errorName: string, kinds: ("audio" | "video")[]) => `
+  const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  window.refusing = true;
+  navigator.mediaDevices.getUserMedia = async (c) => {
+    if (window.refusing && ${JSON.stringify(kinds)}.some((k) => c?.[k])) {
+      throw new DOMException("refused", ${JSON.stringify(errorName)});
+    }
+    return real(c);
+  };`;
+
+test("when the browser refuses the devices, the setup says what to do and Try again works", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const invite = await makeInvite(page);
+  const b = await setup(
+    browser,
+    invite,
+    "guest_b",
+    new Function(refuse("NotAllowedError", ["audio", "video"])) as () => void,
+  );
+
+  const join = b.getByRole("button", { name: "Go on stage" });
+  await expect(b.locator(".setup-reason")).toContainText("blocked");
+  await expect(b.locator(".setup-reason")).toContainText("site settings");
+  await expect(join).toBeDisabled();
+  await expect(b.getByRole("button", { name: "Try again" })).toBeVisible();
+
+  await b.evaluate(() => {
+    (window as unknown as { refusing: boolean }).refusing = false;
+  });
+  await b.getByRole("button", { name: "Try again" }).click();
+  await expect(join).toBeEnabled();
+  await join.click();
+  await expect(b.getByRole("status")).toHaveText(/^on stage in /);
+});
+
+test("with a microphone and no camera a guest joins with audio only", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const invite = await makeInvite(page);
+  const a = await guest(browser, invite, "guest_a");
+  const b = await setup(
+    browser,
+    invite,
+    "guest_b",
+    new Function(refuse("NotFoundError", ["video"])) as () => void,
+  );
+
+  await expect(b.locator(".setup-reason")).toContainText("No camera was found");
+  await expect(b.locator(".setup-reason")).toContainText("audio only");
+  await expect(b.getByRole("button", { name: "Turn camera off" })).toHaveCount(0);
+  await b.getByRole("button", { name: "Go on stage" }).click();
+  await expect(b.getByRole("status")).toHaveText(/^on stage in /);
+
+  const tile = tileOf(a, "guest_b");
+  await expect(tile).toHaveCount(1);
+  await expect(tile.locator("audio")).toHaveCount(1);
+  await expect(tile).toHaveAttribute("data-camera", "off");
+  // There is no camera to turn off in the room either.
+  await expect(b.getByRole("button", { name: "Turn camera off" })).toHaveCount(0);
+  await expect(b.getByRole("button", { name: "Mute microphone" })).toBeVisible();
 });
