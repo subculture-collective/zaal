@@ -79,7 +79,10 @@ test("the watch and directory pages lead to sign-up", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Sign in or sign up" }).click();
   await expect(page.getByRole("form", { name: "Sign up" })).toBeVisible();
-  await page.getByRole("link", { name: "Live channels" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Browse" })
+    .click();
   await page.getByRole("link", { name: "Sign in or sign up" }).click();
   await expect(page.getByRole("form", { name: "Sign up" })).toBeVisible();
 });

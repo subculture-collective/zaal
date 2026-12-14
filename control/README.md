@@ -797,7 +797,8 @@ with the viewers, or Offline. The data is what the sidebar already loads: `title
 `category` and `viewers` from `/api/follows` or `/api/directory`, so a hover asks for
 nothing. The card shows after the pointer rests 300 ms, at once on keyboard focus, and
 closes on Escape with the focus kept on the row. The row has no `title` tooltip.
-The bell in the top bar lists the live sessions of the followed channels, one
+The top bar stays at the top of the window while a page scrolls, and its Following link opens
+`/following.html`. The bell in the top bar lists the live sessions of the followed channels, one
 notification for each channel and `started_at`, and counts those the viewer has not
 opened. The server stores no notifications: the web app derives them from this list
 and keeps which are read in the browser (`web/src/notifications.ts`), so read marks

@@ -1,6 +1,7 @@
 // Viewer preferences (#264): set on the account page, kept in the browser, applied on the next
 // page load. Browse and search answers are stubbed so no stream has to be live.
 import { expect, type Page, test } from "@playwright/test";
+import { openMore } from "./topbar.ts";
 
 const stream = (name: string, mature: boolean) => ({
   name,
@@ -45,12 +46,14 @@ test("preferences are kept and applied on the next load", async ({ page }) => {
   await panel.getByLabel(/theater mode/).check();
   await panel.getByLabel("Mature streams").selectOption("hide");
 
-  // The theme applies at once, and the header's picker follows.
+  // The theme applies at once, and the choice in the bar's More menu follows.
   await expect(page.locator("html")).toHaveAttribute("data-theme", "violet");
-  await expect(page.getByRole("button", { name: "Violet" })).toHaveAttribute(
-    "aria-pressed",
+  const { menu } = await openMore(page);
+  await expect(menu.getByRole("menuitemradio", { name: "Violet" })).toHaveAttribute(
+    "aria-checked",
     "true",
   );
+  await page.keyboard.press("Escape");
 
   // A reload shows the same choices.
   await page.reload();
