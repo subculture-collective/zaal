@@ -89,6 +89,10 @@
   white-space: nowrap;
   font-weight: 800;
 }
+.side-face {
+  display: flex;
+  flex: none;
+}
 .side-badge {
   display: grid;
   flex: none;
@@ -155,10 +159,10 @@
   color: var(--quiet);
 }
 /* Collapsed, the dot sits on the badge; open, the viewer count carries it. */
-.side:not([data-open]) .side-list a[data-live] .side-badge {
+.side:not([data-open]) .side-list a[data-live] .side-face {
   position: relative;
 }
-.side:not([data-open]) .side-list a[data-live] .side-badge::after {
+.side:not([data-open]) .side-list a[data-live] .side-face::after {
   content: "";
   position: absolute;
   right: -2px;
@@ -236,6 +240,11 @@
 .side-card p {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.side-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .side-card-name {
   font-weight: 800;

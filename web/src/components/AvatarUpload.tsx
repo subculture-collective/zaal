@@ -4,8 +4,13 @@
 
 import { useId, useRef, useState } from "react";
 import { api, upload } from "../account-api.ts";
-import { AVATAR_ACCEPT, AVATAR_MAX_SIDE, avatarFileProblem, avatarPath } from "../avatar.ts";
-import { initialOf } from "../viewer.ts";
+import {
+  AVATAR_ACCEPT,
+  AVATAR_MAX_SIDE,
+  avatarFileProblem,
+  avatarPath,
+  initialOf,
+} from "../avatar.ts";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 
 export function AvatarUpload({

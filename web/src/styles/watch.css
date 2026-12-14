@@ -371,11 +371,6 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.channel-badge img.badge {
-  display: block;
-  object-fit: cover;
-  background: var(--rule);
-}
 .stream-tags {
   display: flex;
   flex-wrap: wrap;

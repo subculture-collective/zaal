@@ -16,13 +16,13 @@ import { lastLiveText } from "../follows.ts";
 import "../styles/channel.css";
 import "../styles/directory.css";
 import "../styles/follow.css";
+import { Avatar } from "./Avatar.tsx";
 import { Card } from "./Directory.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { FollowingChannels } from "./FollowingChannels.tsx";
 import { FollowingVideos } from "./FollowingVideos.tsx";
 import { Shell } from "./Shell.tsx";
 import { useFollows } from "./useFollows.ts";
-import { initial } from "./watch/useLiveChannels.ts";
 
 export function Following() {
   const [{ status, channels }] = useFollows();
@@ -87,9 +87,7 @@ export function Following() {
           <ul className="follow-rows" aria-label="Followed channels that are offline">
             {offline.map((channel) => (
               <li key={channel.broadcast}>
-                <span className="badge" aria-hidden="true">
-                  {initial(channel.name)}
-                </span>
+                <Avatar name={channel.name} url={channel.avatar_url} />
                 <span className="follow-who">
                   <a className="channel" href={channelPage(channel.broadcast)}>
                     {channel.name}
