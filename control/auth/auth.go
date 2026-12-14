@@ -79,6 +79,8 @@ type Config struct {
 	// the database. Without it two-factor cannot be turned on, and accounts that
 	// already have it can sign in only with a backup code.
 	TwoFactorKey []byte
+	// Ingest says where streamers send their streams. Without a host nobody is shown addresses.
+	Ingest IngestConfig
 }
 
 // Service serves the account endpoints.
@@ -120,6 +122,9 @@ func New(db *pgxpool.Pool, cfg Config) (*Service, error) {
 		return nil, fmt.Errorf("two-factor key: %d bytes, need %d", n, TwoFactorKeyBytes)
 	}
 	if err := cfg.Stage.check(); err != nil {
+		return nil, err
+	}
+	if err := cfg.Ingest.check(); err != nil {
 		return nil, err
 	}
 	cfg.SessionTTL = cmp.Or(cfg.SessionTTL, DefaultSessionTTL)

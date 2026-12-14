@@ -59,7 +59,7 @@ async function makeKey(page: Page): Promise<string> {
   await signUpStreamer(page, listed.owner);
   const section = page.getByRole("region", { name: "Stream key" });
   await section.getByRole("button", { name: "Make a stream key" }).click();
-  const value = section.getByLabel(/New key/);
+  const value = section.getByRole("textbox", { name: /New key/ });
   await expect(value).not.toHaveValue("");
   return value.inputValue();
 }

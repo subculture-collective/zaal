@@ -5,7 +5,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { expectPlaying } from "./player.ts";
-import { keyed, subscribeUrl } from "./stack.ts";
+import { control, keyed, slot, subscribeUrl } from "./stack.ts";
 import { publishRtmp, publishSrt, signUpStreamer } from "./streamer.ts";
 
 const moq = process.env.MOQ_BIN ?? fileURLToPath(new URL("../../.tools/bin/moq", import.meta.url));
@@ -73,23 +73,135 @@ test("only the current stream key publishes, over SRT, RTMP and WHIP", async ({
   await streamer.close();
 });
 
+test("a new key and the server addresses of the streamer's slot have Copy buttons", async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signUpStreamer(page, slot.owner);
+  const section = page.getByRole("region", { name: "Stream key" });
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+
+  // The addresses are there before there is a key, hold no key, and say where they work.
+  const srt = section.getByRole("textbox", { name: "SRT server", exact: true });
+  const rtmp = section.getByRole("textbox", { name: "RTMP server", exact: true });
+  await expect(srt).toHaveValue(slot.srt);
+  await expect(rtmp).toHaveValue(slot.rtmp);
+  await expect(section).toContainText("work only from the local network");
+  await expect(srt).not.toHaveClass(/rr-block/);
+
+  await section.getByRole("button", { name: "Copy SRT server" }).click();
+  await expect(section.getByRole("button", { name: "Copied SRT server" })).toHaveText("Copied");
+  expect(await clipboard()).toBe(slot.srt);
+  await expect(section.getByRole("button", { name: "Copy SRT server" })).toHaveText("Copy");
+  await section.getByRole("button", { name: "Copy RTMP server" }).click();
+  expect(await clipboard()).toBe(slot.rtmp);
+
+  // A new key has its own Copy button, and the SRT address with the key; both stay out of
+  // analytics replays.
+  await section.getByRole("button", { name: "Make a stream key" }).click();
+  const key = section.getByRole("textbox", { name: "New key, shown only now" });
+  await expect(key).not.toHaveValue("");
+  const value = await key.inputValue();
+  await expect(key).toHaveClass(/rr-block/);
+  await section.getByRole("button", { name: "Copy New key, shown only now" }).click();
+  expect(await clipboard()).toBe(value);
+  const withKey = section.getByRole("textbox", { name: "SRT address with your new key" });
+  await expect(withKey).toHaveValue(`${slot.srt}?streamid=${value}`);
+  await expect(withKey).toHaveClass(/rr-block/);
+  await section.getByRole("button", { name: "Copy SRT address with your new key" }).click();
+  expect(await clipboard()).toBe(`${slot.srt}?streamid=${value}`);
+
+  // The key is not in what the server sends again, and the key's address goes with it.
+  await section.getByRole("button", { name: "Hide the key" }).click();
+  await expect(withKey).toBeHidden();
+  await expect(srt).toHaveValue(slot.srt);
+
+  // When the clipboard refuses, the text is selected so it can be copied by hand.
+  await page.evaluate(() => {
+    Clipboard.prototype.writeText = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+  });
+  await section.getByRole("button", { name: "Copy SRT server" }).click();
+  await expect(section).toContainText("Copying did not work");
+  await expect(srt).toBeFocused();
+  expect(
+    await srt.evaluate((input: HTMLInputElement) =>
+      input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0),
+    ),
+  ).toBe(slot.srt);
+});
+
+test("a streamer without a slot is told ingest is not set up for them", async ({ page }) => {
+  await signUpStreamer(page, "noslot_e2e");
+  const section = page.getByRole("region", { name: "Stream key" });
+  await expect(section).toContainText("Ingest is not set up for your channel yet");
+  await expect(section.getByRole("textbox", { name: "SRT server" })).toHaveCount(0);
+  await expect(section.getByRole("textbox", { name: "RTMP server" })).toHaveCount(0);
+});
+
+test("Replace asks first, and Cancel keeps the old key", async ({ page, request }) => {
+  await signUpStreamer(page, "replace_e2e");
+  const section = page.getByRole("region", { name: "Stream key" });
+  const dialog = page.getByRole("dialog", { name: "Replace your stream key?" });
+  const accepted = async (key: string) =>
+    (
+      await request.post(`${control.internalUrl}/internal/ingest/authorize`, {
+        data: { key },
+      })
+    ).status();
+
+  // The first key needs no question.
+  await section.getByRole("button", { name: "Make a stream key" }).click();
+  const value = section.getByRole("textbox", { name: "New key, shown only now" });
+  await expect(value).not.toHaveValue("");
+  const first = await value.inputValue();
+  await expect(dialog).toBeHidden();
+
+  await section.getByRole("button", { name: "Replace the stream key" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("The old key stops working at once");
+  await expect(dialog).toContainText("must be given the new key");
+  expect(await accepted(first)).toBe(200);
+
+  // Cancel and Escape keep the key.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(value).toHaveValue(first);
+  expect(await accepted(first)).toBe(200);
+  await section.getByRole("button", { name: "Replace the stream key" }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(value).toHaveValue(first);
+  expect(await accepted(first)).toBe(200);
+
+  // Confirming replaces it, and the old key stops at once.
+  await section.getByRole("button", { name: "Replace the stream key" }).click();
+  await dialog.getByRole("button", { name: "Replace the key", exact: true }).click();
+  await expect(value).not.toHaveValue(first);
+  await expect(dialog).toBeHidden();
+  expect(await accepted(first)).toBe(403);
+  expect(await accepted(await value.inputValue())).toBe(200);
+});
+
 /** Signs up the stream's owner, makes them a streamer, and makes and replaces a key. */
 async function makeKeys(page: Page): Promise<[string, string]> {
   await signUpStreamer(page, keyed.owner);
   const section = page.getByRole("region", { name: "Stream key" });
   await expect(section).toContainText(`no stream key for ${keyed.name}`);
-  const value = section.getByLabel(/New key/);
+  const value = section.getByRole("textbox", { name: /New key/ });
 
   await section.getByRole("button", { name: "Make a stream key" }).click();
   await expect(value).not.toHaveValue("");
   const first = await value.inputValue();
   await section.getByRole("button", { name: "Replace the stream key" }).click();
+  await section.getByRole("button", { name: "Replace the key", exact: true }).click();
   await expect(value).not.toHaveValue(first);
   const second = await value.inputValue();
   // Reloading shows when the key was made, never the key.
   await page.reload();
   await expect(section).toContainText(`Your key for ${keyed.name} was made`);
-  await expect(section.getByLabel(/New key/)).toBeHidden();
+  await expect(section.getByRole("textbox", { name: /New key/ })).toBeHidden();
   return [first, second];
 }
 
