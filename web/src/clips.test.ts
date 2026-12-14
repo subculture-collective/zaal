@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { clipTitle, createClip, renameClip } from "./clips.ts";
+import { clipRequest, clipTitle, createClip, isClipKey, renameClip } from "./clips.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -53,4 +53,42 @@ test("renameClip patches the title and reports the server's refusal", async () =
 test("clipTitle falls back to who made the clip", () => {
   assert.equal(clipTitle({ by: "ann" }), "Clip by ann");
   assert.equal(clipTitle({ by: "ann", title: "The save" }), "The save");
+});
+
+test("clipRequest on a recording starts at the position on screen", () => {
+  assert.deepEqual(
+    clipRequest({
+      broadcast: "alice.hang",
+      recording: "r1",
+      positionSeconds: 12.5,
+      lengthSeconds: 10,
+      atMs: 99,
+    }),
+    { broadcast: "alice.hang", recording: "r1", start_ms: 12_500, duration_ms: 10_000 },
+  );
+});
+
+test("clipRequest live is the last 30 s, up to the frame on screen", () => {
+  assert.deepEqual(
+    clipRequest({ broadcast: "alice.hang", positionSeconds: 7, lengthSeconds: 10, atMs: 1234 }),
+    { broadcast: "alice.hang", duration_ms: 30_000, at_ms: 1234 },
+  );
+});
+
+test("Alt+X is the clip key, by physical key", () => {
+  const press = (over: Partial<Parameters<typeof isClipKey>[0]>) =>
+    isClipKey({
+      code: "KeyX",
+      altKey: true,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      ...over,
+    });
+  assert.equal(press({}), true);
+  assert.equal(press({ altKey: false }), false);
+  assert.equal(press({ code: "KeyZ" }), false);
+  assert.equal(press({ ctrlKey: true }), false);
+  assert.equal(press({ metaKey: true }), false);
+  assert.equal(press({ shiftKey: true }), false);
 });
