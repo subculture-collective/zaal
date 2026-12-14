@@ -1,8 +1,11 @@
 // The column on the left of the directory and channel pages: Home, Browse, and the channels the
-// viewer follows, live first, or the live channels when signed out. Icons alone when collapsed.
+// viewer follows (live first, offline behind Show more), or the live channels when signed out.
+// Icons alone when collapsed.
 // The collapsed choice is kept in this browser. The watch page keeps its own channel rail
 // (ChannelRail), so it does not use this.
+import { useEffect, useRef, useState } from "react";
 import { channelPage } from "../channel.ts";
+import { followedView, railChannels } from "../followed-rows.ts";
 import type { Followed } from "../follows.ts";
 import { sideLinks } from "../sidebar.ts";
 import "../styles/sidebar.css";
@@ -77,13 +80,31 @@ function LiveList({ open }: { open: boolean }) {
   );
 }
 
-/** The followed channels, live first, each with its live dot, category and viewers. */
+/**
+ * The followed channels (#382): up to 10 live ones, each with its category and viewers, then
+ * Show more and Show less. Show more adds the next 10 rows, offline channels last, dimmed and
+ * marked Offline. The collapsed rail keeps the live channels' avatars and has no Show more.
+ */
 function FollowedList({ open, channels }: { open: boolean; channels: Followed[] }) {
+  const [more, setMore] = useState(0);
+  const view = open
+    ? followedView(channels, more)
+    : { rows: railChannels(channels), live: 0, canMore: false, canLess: false };
+  // A pressed control that goes away hands focus to the other one, so it is never lost.
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const lessButton = useRef<HTMLButtonElement>(null);
+  const handOver = useRef<"more" | "less" | null>(null);
+  useEffect(() => {
+    const target = handOver.current;
+    handOver.current = null;
+    if (target === "more" && !moreButton.current) lessButton.current?.focus();
+    if (target === "less" && !lessButton.current) moreButton.current?.focus();
+  });
   return (
     <>
-      <h2 className="side-title">Following</h2>
+      <h2 className="side-title">Followed channels</h2>
       <ul className="side-list" aria-label="Followed channels in the sidebar">
-        {channels.map((channel) => (
+        {view.rows.map((channel) => (
           <li key={channel.broadcast}>
             <a
               href={
@@ -97,6 +118,7 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
                   : `${channel.name}, ${channel.live ? viewers(channel.viewers) : "offline"}`
               }
               data-live={channel.live || undefined}
+              data-offline={channel.live ? undefined : true}
             >
               <span className="side-badge" aria-hidden="true">
                 {initial(channel.name)}
@@ -111,17 +133,50 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
               ) : (
                 <span className="sr">{channel.name}</span>
               )}
-              {channel.live && (
+              {channel.live ? (
                 <span className={open ? "side-viewers" : "sr"}>
                   <span className="sr">Live, </span>
                   {channel.viewers}
                 </span>
+              ) : (
+                <span className="side-offline">Offline</span>
               )}
             </a>
           </li>
         ))}
         {open && channels.length === 0 && (
           <li className="quiet side-empty">Follow a channel to see it here</li>
+        )}
+        {open && channels.length > 0 && view.live === 0 && more === 0 && (
+          <li className="quiet side-empty">No one you follow is live</li>
+        )}
+        {(view.canMore || view.canLess) && (
+          <li className="side-more">
+            {view.canMore && (
+              <button
+                type="button"
+                ref={moreButton}
+                onClick={() => {
+                  handOver.current = "more";
+                  setMore(more + 1);
+                }}
+              >
+                Show more
+              </button>
+            )}
+            {view.canLess && (
+              <button
+                type="button"
+                ref={lessButton}
+                onClick={() => {
+                  handOver.current = "less";
+                  setMore(0);
+                }}
+              >
+                Show less
+              </button>
+            )}
+          </li>
         )}
       </ul>
     </>

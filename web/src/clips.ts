@@ -42,14 +42,17 @@ export async function renameClip(id: string, title: string): Promise<Clip> {
   return body;
 }
 
-/** The longest clip of a recording, and of a live stream. */
+/**
+ * The longest clip of a recording, and the length the watch page clips of a live stream
+ * (controld accepts up to 60 s of one).
+ */
 export const MAX_CLIP_MS = 60_000;
 export const MAX_LIVE_CLIP_MS = 30_000;
 
 export type ClipRequest =
-  | { broadcast: string; recording: string; start_ms: number; duration_ms: number }
+  | { broadcast: string; recording: string; start_ms: number; duration_ms: number; title?: string }
   /** Live: the clip ends at the frame captured at `at_ms`, or at the newest stored one. */
-  | { broadcast: string; duration_ms: number; at_ms?: number };
+  | { broadcast: string; duration_ms: number; at_ms?: number; title?: string };
 
 /**
  * The request for a clip of what the viewer is watching. On a recording it starts at the

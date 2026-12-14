@@ -369,8 +369,8 @@ func TestClipsALiveStream(t *testing.T) {
 		t.Errorf("360p:\n%s", w.Body)
 	}
 
-	if w := ct.do(http.MethodPost, "/api/clips", `{"broadcast":"alice.hang","duration_ms":31000}`); w.Code != http.StatusBadRequest {
-		t.Errorf("31 s: %d", w.Code)
+	if w := ct.do(http.MethodPost, "/api/clips", `{"broadcast":"alice.hang","duration_ms":60001}`); w.Code != http.StatusBadRequest {
+		t.Errorf("60.001 s: %d", w.Code)
 	}
 	// The recorder stopped a minute ago.
 	ct.now = ct.now.Add(time.Minute)
