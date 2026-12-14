@@ -1,6 +1,7 @@
 // What the top bar's search field offers while the viewer types: channels (live ones marked,
-// with a viewer count) and categories from GET /api/search, and the viewer's recent searches,
-// which stay in this browser only.
+// with a viewer count) and categories from GET /api/search, each saying which it is, then a last
+// row that searches for the typed text; and the viewer's recent searches, which stay in this
+// browser only.
 
 import { categoryPage } from "./category.ts";
 import { channelPage } from "./channel.ts";
@@ -8,35 +9,62 @@ import { type SearchResults, searchPage } from "./search.ts";
 
 /** Fewest characters that ask the API; a single character only answers suggestions. */
 export const minTerm = 2;
-/** Suggestions listed, and recent searches kept. */
-export const maxSuggestions = 6;
+/** Channels and categories suggested, before the row that searches; and recent searches kept. */
+export const maxSuggestions = 5;
 export const maxRecent = 5;
 export const recentKey = "zaal.recent-searches";
+
+export type SuggestionKind = "channel" | "category" | "recent" | "search";
 
 export interface Suggestion {
   key: string;
   label: string;
   href: string;
+  kind: SuggestionKind;
   /** Set for a channel that is live now. */
   live?: { viewers: number };
-  /** A recent search rather than a result. */
-  recent?: boolean;
 }
 
-/** Channels, then categories, at most `maxSuggestions` in all. */
-export function suggestions(results: SearchResults): Suggestion[] {
+/** The word a suggestion shows for what it is; none for the row that searches. */
+export const kindLabels: Record<Exclude<SuggestionKind, "search">, string> = {
+  channel: "Channel",
+  category: "Category",
+  recent: "Recent",
+};
+
+/**
+ * Channels, then categories, at most `maxSuggestions` in all, then a last row that searches for
+ * the typed text. The row is always there, so an unmatched term can still be searched.
+ */
+export function suggestions(results: SearchResults, term: string): Suggestion[] {
   const channels: Suggestion[] = results.channels.map((c) => ({
     key: `channel:${c.broadcast}`,
     label: c.name,
     href: channelPage(c.broadcast),
+    kind: "channel",
     ...(c.live ? { live: { viewers: c.viewers } } : {}),
   }));
   const categories: Suggestion[] = results.categories.map((c) => ({
     key: `category:${c.slug}`,
     label: c.name,
     href: categoryPage(c.slug),
+    kind: "category",
   }));
-  return [...channels, ...categories].slice(0, maxSuggestions);
+  return [...channels, ...categories].slice(0, maxSuggestions).concat(searchRow(term));
+}
+
+function searchRow(term: string): Suggestion[] {
+  const text = term.trim();
+  if (!text) return [];
+  return [{ key: "search", label: `Search for ${text}`, href: searchPage(text), kind: "search" }];
+}
+
+/** What a screen reader says for an option: "alice, Channel, live, 12 viewers". */
+export function suggestionName(item: Suggestion): string {
+  if (item.kind === "search") return item.label;
+  const parts = [item.label, item.kind === "recent" ? "Recent search" : kindLabels[item.kind]];
+  if (item.live) parts.push("live", viewerNote(item.live.viewers));
+  return parts.join(", ");
 }
 
 export function viewerNote(viewers: number): string {
@@ -48,7 +76,7 @@ export function recentSuggestions(terms: string[]): Suggestion[] {
     key: `recent:${term}`,
     label: term,
     href: searchPage(term),
-    recent: true,
+    kind: "recent",
   }));
 }
 
