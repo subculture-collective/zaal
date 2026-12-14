@@ -345,7 +345,7 @@ test("a channel with no bio says so, and only its owner is offered the edit", as
   await page.reload();
   await expect(page.getByRole("link", { name: /Add one/ })).toHaveAttribute(
     "href",
-    "/account.html",
+    "/account.html#channel",
   );
 });
 
@@ -377,9 +377,10 @@ test("Follow signs a visitor in first and follows after, and the follow stays", 
   await expect(page.getByRole("button", { name: `Following ${channel}` })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: `Following ${channel}` })).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: channel }),
-  ).toBeVisible();
+  // The channel is offline, so the sidebar lists it behind Show more.
+  const side = page.getByRole("navigation", { name: "Sidebar" });
+  await side.getByRole("button", { name: "Show more" }).click();
+  await expect(side.getByRole("link", { name: channel })).toBeVisible();
 
   // The bell beside it chooses notifications for this channel, and the choice is kept.
   await page.getByRole("button", { name: `Notifications for ${channel}: all` }).click();
