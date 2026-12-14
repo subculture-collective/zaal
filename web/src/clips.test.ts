@@ -100,6 +100,7 @@ test("Alt+X is the clip key, by physical key", () => {
   assert.equal(press({ ctrlKey: true }), false);
   assert.equal(press({ metaKey: true }), false);
   assert.equal(press({ shiftKey: true }), false);
+});
 
 test("deleteClip sends DELETE and reports the server's refusal", async () => {
   let sent: { url: unknown; init?: RequestInit } | undefined;
