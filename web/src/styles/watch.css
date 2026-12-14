@@ -611,3 +611,8 @@
 .mature-gate p {
   margin: 0;
 }
+.channel-numbers .recording-age,
+.channel-numbers .recording-views {
+  color: var(--quiet);
+  font-weight: 600;
+}

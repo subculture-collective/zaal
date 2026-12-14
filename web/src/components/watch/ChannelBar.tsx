@@ -1,11 +1,14 @@
 // The channel's row under the video: its avatar with LIVE, its name, the stream's title, category
 // and tags, live viewers, how long it has been live and the player's status, then the front row,
-// the link to a new clip and sharing. The Clip control itself is in the player's bar.
+// the link to a new clip and sharing. The Clip control itself is in the player's bar. While a
+// finished recording plays, the row shows the recording's own title, category, age and views
+// instead of the channel's current title and tags, live viewers and uptime.
 import { type ReactNode, useEffect, useState } from "react";
 import { categoryPage } from "../../category.ts";
 import { channelPage } from "../../channel.ts";
 import { type ChannelInfo, languageName } from "../../channel-info.ts";
 import { formatDuration, type Recording } from "../../past.ts";
+import { type RecordingRow, recordingRow } from "../../watch-info.ts";
 import { FollowButton } from "../FollowButton.tsx";
 import { ShareControl } from "../ShareControl.tsx";
 import { viewers } from "./ChannelRail.tsx";
@@ -24,6 +27,10 @@ interface Props {
   actions: ReactNode;
   /** What the streamer says about the stream; undefined while unknown. */
   info?: ChannelInfo;
+  /** The finished recording that plays, if one does; the growing one of a live broadcast is not. */
+  recording?: Recording;
+  /** A recording was asked for and is still loading, so there is no title to show yet. */
+  recordingLoading?: boolean;
   /** The link Share copies, read at the click. */
   shareUrl: () => string;
 }
@@ -36,26 +43,39 @@ export function ChannelBar({
   status,
   actions,
   info,
+  recording,
+  recordingLoading = false,
   shareUrl,
 }: Props) {
-  const startedAt = useStartedAt(stream, live);
+  const startedAt = useStartedAt(stream, live && !recording);
   const uptime = useUptime(startedAt);
+  const now = useMinuteClock(recording !== undefined);
+  const past = recording ? recordingRow(recording, now) : undefined;
   return (
     <section className="channel-bar" aria-label="Channel">
       <div className="channel-badge" aria-hidden="true">
         <Avatar name={name} url={info?.avatar_url} />
-        {live && <span className="live-tag">LIVE</span>}
+        {live && !past && <span className="live-tag">LIVE</span>}
       </div>
       <div className="channel-who">
         <h1>
           <a href={channelPage(stream)}>{name}</a>
         </h1>
-        {info?.title ? (
-          <p className="channel-title">{info.title}</p>
-        ) : (
-          <p className="quiet channel-what">{live ? "Live on Zaal" : "Offline"}</p>
+        {past ? (
+          <>
+            <p className="channel-title">{past.title}</p>
+            {past.category && <RecordingCategory category={past.category} />}
+          </>
+        ) : recordingLoading ? null : (
+          <>
+            {info?.title ? (
+              <p className="channel-title">{info.title}</p>
+            ) : (
+              <p className="quiet channel-what">{live ? "Live on Zaal" : "Offline"}</p>
+            )}
+            {info && <StreamTags info={info} />}
+          </>
         )}
-        {info && <StreamTags info={info} />}
       </div>
       <div className="channel-side">
         <div className="channel-actions">
@@ -77,7 +97,8 @@ export function ChannelBar({
           <ReportMenu target={{ type: "channel", id: name }} subject={name} />
         </div>
         <p className="channel-numbers">
-          {viewerCount !== undefined && (
+          {past && <RecordingNumbers row={past} />}
+          {!past && viewerCount !== undefined && (
             <span className="viewers" title="Watching now">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8c0-4 4-6 8-6s8 2 8 6z" />
@@ -85,7 +106,7 @@ export function ChannelBar({
               {viewers(viewerCount)}
             </span>
           )}
-          {uptime && (
+          {!past && uptime && (
             <span className="uptime" title="Live for">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="12" r="8" className="stroke" />
@@ -117,6 +138,38 @@ function Avatar({ name, url }: { name: string; url: string | undefined }) {
       onError={() => setFailed(url)}
     />
   );
+}
+
+/** The category a finished recording was streamed under, linked to its page. */
+function RecordingCategory({ category }: { category: string }) {
+  return (
+    <ul className="stream-tags" aria-label="About the recording">
+      <li className="stream-category" title="Category">
+        <a href={categoryPage(category)}>{category}</a>
+      </li>
+    </ul>
+  );
+}
+
+/** When a recording was streamed, as how long ago with the full date on hover, and its views. */
+function RecordingNumbers({ row }: { row: RecordingRow }) {
+  return (
+    <>
+      {row.age &&
+        (row.startedAt ? (
+          <time className="recording-age" dateTime={row.startedAt} title={fullDate(row.startedAt)}>
+            {row.age}
+          </time>
+        ) : (
+          <span className="recording-age">{row.age}</span>
+        ))}
+      {row.views && <span className="recording-views">{row.views}</span>}
+    </>
+  );
+}
+
+function fullDate(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
 }
 
 /** The stream's category, mature flag, language and tags, when the streamer set any. */
@@ -170,6 +223,18 @@ function useStartedAt(stream: string, live: boolean): number | undefined {
     };
   }, [stream, live]);
   return startedAt;
+}
+
+/** The time, read again every minute while `running`, so that "5 minutes ago" keeps up. */
+function useMinuteClock(running: boolean): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!running) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [running]);
+  return now;
 }
 
 function useUptime(startedAt: number | undefined): string | undefined {

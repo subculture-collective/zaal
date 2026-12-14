@@ -16,6 +16,8 @@ import { startHeartbeat } from "../../heartbeat.ts";
 import { allowsMature, confirmMature, matureConfirmed } from "../../mature.ts";
 import { liveBroadcastRecording, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
 import { relaySession } from "../../session.ts";
+import { tabTitleOfPage } from "../../tab-title.ts";
+import { isFinished, watchTabTitle } from "../../watch-info.ts";
 import "../../styles/watch.css";
 import { useCard } from "../ChatCard.tsx";
 import { useEmotes } from "../ChatEmote.tsx";
@@ -185,6 +187,13 @@ export function Watch() {
     if (url !== `${location.pathname}${location.search}`) history.replaceState(null, "", url);
   }, [recording, config.broadcast]);
 
+  // The tab says what is playing: a finished recording's own title, otherwise the channel's.
+  // While a requested recording loads the tab keeps what it had, not the channel's title.
+  const tab = recordingLoading ? undefined : watchTabTitle(recording, info?.title, name);
+  useEffect(() => {
+    if (tab !== undefined) tabTitleOfPage.setBase(tab);
+  }, [tab]);
+
   const [railOpen, setRailOpen] = useStored("zaal-rail-open", false);
   const [chatOpen, setChatOpen] = useStored("zaal-chat-open", true);
   const [chatWidth, setChatWidth] = useStored("zaal-chat-width", 340);
@@ -253,6 +262,8 @@ export function Watch() {
             viewerCount={listed?.viewers}
             live={live}
             info={info}
+            recording={isFinished(recording) ? recording : undefined}
+            recordingLoading={recordingLoading}
             shareUrl={() =>
               // A past broadcast is shared from where it is playing; the live page as it is.
               recording && !recording.live
