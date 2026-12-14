@@ -209,6 +209,11 @@ default, left out of the address), `videos`, `clips` or `about`. Channel names i
 directory and on the watch page link to it. It uses `/api/directory`, `/api/vods` and
 `/api/clips`; follower counts are not served yet, so it shows a dash. The videos tab sorts `&sort=popular`;
 the clips tab sorts `&sort=top` and takes `&window=24h`, `7d` or `30d` (recent and all time are the defaults, left out).
+The home tab shows the offline banner, the four newest recordings, a Top clips row and a Recently
+streamed categories row. Top clips asks `/api/clips?sort=top&limit=4` for the channel and links to the
+clips tab sorted top. The categories come from the channel's recordings, newest first, each once, at most
+six, and link to their category pages; a recording with no category adds none. A row with nothing to show
+is hidden.
 
 | Method and path | Body | Result |
 |---|---|---|
