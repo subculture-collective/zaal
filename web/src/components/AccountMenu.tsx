@@ -81,7 +81,7 @@ export function AccountMenu() {
           <a role="menuitem" href={channelPage(broadcastOf(viewer.name))}>
             Your channel
           </a>
-          <a role="menuitem" href="/account.html">
+          <a role="menuitem" href="/account.html#profile">
             Settings
           </a>
           <button role="menuitem" type="button" onClick={() => void logOut()}>

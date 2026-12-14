@@ -1,5 +1,6 @@
 // A signed-in account's profile (#299): change the name, the password and the email address.
-// A new address takes effect only once the link sent to it is opened.
+// A new address takes effect only once the link sent to it is opened. The account page puts the
+// name on its Profile tab and the address and password on its Security tab (#391).
 
 import { api, fields, type User } from "../account-api.ts";
 import { FormError, useAttempt } from "./useAttempt.tsx";
@@ -10,10 +11,18 @@ interface Props {
   onStatus: (status: string) => void;
 }
 
-export function Profile({ user, onUser, onStatus }: Props) {
+export function Profile({ user, onUser }: Pick<Props, "user" | "onUser">) {
   return (
     <section className="profile" aria-label="Profile">
       <ChangeName user={user} onUser={onUser} />
+    </section>
+  );
+}
+
+/** The email address and the password: what signs the account in. */
+export function SignInDetails({ user, onStatus }: Pick<Props, "user" | "onStatus">) {
+  return (
+    <section className="profile" aria-label="Email and password">
       <ChangeEmail user={user} onStatus={onStatus} />
       <ChangePassword onStatus={onStatus} />
     </section>

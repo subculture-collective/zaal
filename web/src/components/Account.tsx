@@ -1,5 +1,7 @@
 // Sign up, sign in with a password or a passkey, reset a password, manage passkeys, and for
-// streamers make a stream key and manage their channel's info and emotes. It calls the control plane's /api on the same origin; see
+// streamers make a stream key and manage their channel's info and emotes. Signed in, the panels
+// sit on four tabs named by the address fragment (#391): Profile, Security, Preferences and,
+// for streamers, Channel. It calls the control plane's /api on the same origin; see
 // control/README.md.
 
 import { useEffect, useState } from "react";
@@ -13,16 +15,18 @@ import {
   type User,
 } from "../account-api.ts";
 import "../styles/account.css";
+import { tabsFor } from "../account-tabs.ts";
 import { channelOf } from "../emotes.ts";
 import { followStore } from "../follow-store.ts";
 import { sessionChanged } from "../viewer.ts";
 import { ResetForm, SecondFactorForm, SignedOutForms } from "./AccountForms.tsx";
+import { AccountTabs } from "./AccountTabs.tsx";
 import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { Passkeys } from "./Passkeys.tsx";
 import { Preferences } from "./Preferences.tsx";
-import { Profile } from "./Profile.tsx";
+import { Profile, SignInDetails } from "./Profile.tsx";
 import { Sessions } from "./Sessions.tsx";
 import { Shell } from "./Shell.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
@@ -137,7 +141,10 @@ export function Account() {
         <p role="status" className="status">
           {status}
         </p>
-        {session.kind !== "loading" && <Preferences />}
+        {(session.kind === "signedOut" ||
+          session.kind === "reset" ||
+          session.kind === "twoFactor" ||
+          session.kind === "failed") && <Preferences />}
         {session.kind === "signedOut" && (
           <SignedOutForms onSignedIn={signedIn} onChallenge={challenged} onStatus={setStatus} />
         )}
@@ -153,38 +160,63 @@ export function Account() {
           />
         )}
         {session.kind === "signedIn" && (
-          <>
-            {session.user.needs_birth_date && (
-              <BirthDatePrompt onUser={(user) => setSession({ kind: "signedIn", user })} />
-            )}
-            <Profile
-              user={session.user}
-              onUser={(user) => {
-                setSession({ kind: "signedIn", user });
-                setStatus(signedInAs(user));
-                window.dispatchEvent(new Event(sessionChanged));
-              }}
-              onStatus={setStatus}
-            />
-            {(session.user.role === "streamer" || session.user.role === "admin") && (
-              <>
-                <StreamKeySection onUser={(user) => setSession({ kind: "signedIn", user })} />
-                <ChannelInfoSection channel={channelOf(session.user.name)} />
-                <EmotesSection channel={channelOf(session.user.name)} />
-              </>
-            )}
-            <TwoFactor onStatus={setStatus} />
-            <Sessions />
-            <Passkeys
-              onSignedOut={() => {
-                setSession({ kind: "signedOut" });
-                setStatus("signed out");
-                window.dispatchEvent(new Event(sessionChanged));
-              }}
-            />
-          </>
+          <SignedIn
+            user={session.user}
+            onUser={(user) => setSession({ kind: "signedIn", user })}
+            onProfile={(user) => {
+              setSession({ kind: "signedIn", user });
+              setStatus(signedInAs(user));
+              window.dispatchEvent(new Event(sessionChanged));
+            }}
+            onStatus={setStatus}
+            onSignedOut={() => {
+              setSession({ kind: "signedOut" });
+              setStatus("signed out");
+              window.dispatchEvent(new Event(sessionChanged));
+            }}
+          />
         )}
       </div>
     </Shell>
+  );
+}
+
+interface SignedInProps {
+  user: User;
+  onUser: (user: User) => void;
+  onProfile: (user: User) => void;
+  onStatus: (status: string) => void;
+  onSignedOut: () => void;
+}
+
+/** The signed-in page: the date-of-birth prompt, then the tabs. */
+function SignedIn({ user, onUser, onProfile, onStatus, onSignedOut }: SignedInProps) {
+  const channel = channelOf(user.name);
+  return (
+    <>
+      {user.needs_birth_date && <BirthDatePrompt onUser={onUser} />}
+      <AccountTabs
+        tabs={tabsFor(user.role)}
+        panels={{
+          profile: <Profile user={user} onUser={onProfile} />,
+          security: (
+            <>
+              <SignInDetails user={user} onStatus={onStatus} />
+              <TwoFactor onStatus={onStatus} />
+              <Sessions />
+              <Passkeys onSignedOut={onSignedOut} />
+            </>
+          ),
+          preferences: <Preferences />,
+          channel: (
+            <>
+              <StreamKeySection onUser={onUser} />
+              <ChannelInfoSection channel={channel} />
+              <EmotesSection channel={channel} />
+            </>
+          ),
+        }}
+      />
+    </>
   );
 }

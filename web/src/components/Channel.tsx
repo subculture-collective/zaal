@@ -188,7 +188,7 @@ function AboutTab({ name, shownName }: { name: string; shownName: string }) {
         ) : (
           <p className="quiet" data-testid="about-empty">
             {shownName} has not written a bio yet.{" "}
-            {owner && <a href="/account.html">Add one on your account page.</a>}
+            {owner && <a href="/account.html#channel">Add one on your account page.</a>}
           </p>
         )
       }

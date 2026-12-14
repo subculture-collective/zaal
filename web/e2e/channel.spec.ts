@@ -456,7 +456,7 @@ test("a channel with no bio says so, and only its owner is offered the edit", as
   await page.reload();
   await expect(page.getByRole("link", { name: /Add one/ })).toHaveAttribute(
     "href",
-    "/account.html",
+    "/account.html#channel",
   );
 });
 

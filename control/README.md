@@ -49,7 +49,7 @@ channels are listed on <http://localhost:5180/directory.html>.
   address. Users can list and remove their passkeys. The relying party ID is the
   host name of `PUBLIC_URL`.
 - **Two-factor** (authenticator app, RFC 6238 TOTP: SHA-1, 6 digits, 30-second
-  steps) is turned on from the account page: the current password makes a new
+  steps) is turned on from the Security tab of the account page: the current password makes a new
   secret, shown as a QR code and an `otpauth://` URI, and a code from the app
   confirms it. Turning it on ends every other session and shows 10 single-use
   backup codes once. After that a correct password (or a password reset link)
@@ -72,6 +72,10 @@ channels are listed on <http://localhost:5180/directory.html>.
     with the user ID.
 - **Links** put their token in the URL fragment (`/account.html#verify=…`), which
   browsers do not send to servers, so the token stays out of proxy logs.
+- **Account page tabs** are the fragment too: `/account.html#profile`, `#security`,
+  `#preferences` and, for streamers and admins, `#channel`. With no fragment, or one
+  for a tab the account lacks, the page opens Profile. Signed out it shows the sign-in
+  forms and Preferences, with no tabs.
 
 ## Sessions and request safety
 
@@ -386,7 +390,10 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
   stored as its SHA-256. The link works for anyone who has it until it expires,
   after an hour by default (5 minutes to 24 hours with `expires_in`), or until
   the streamer revokes their links. A streamer who loses the role loses their
-  links too.
+  links too. The stage page offers 15 minutes, 1 hour, 8 hours or 24 hours, has a
+  Copy button, and says before the first invite and above a guest's Join that
+  guests appear in the broadcast and its recording. There is no way to revoke one
+  link: `DELETE /api/stage/invites` stops all of a streamer's links.
 - `POST /api/stage/join` turns a valid invite into a guest token. Guests need no
   account; they pick a name with the same rules as display names, and each join
   gets a new identity (`guest-…`). Refusals are 403, and the endpoint has the
@@ -584,7 +591,7 @@ fragmented MP4 HLS is unknown. No request has gone to R2: the tests use Garage.
 A channel's emotes are images its streamer uploads, each with a code; chat
 shows the image where the code is typed as a word in that channel. `control/emote`
 keeps the images in a bucket and their codes in Postgres (`emotes`, one row per
-emote). The account page lists, adds and removes them.
+emote). The Channel tab of the account page lists, adds and removes them.
 
 | Method and path | Body | Result |
 |---|---|---|
@@ -641,7 +648,7 @@ uses its Garage store.
 
 What a streamer says about their stream and channel, in `control/channel`
 (Postgres table `channel_info`, one row per channel, made on the first save).
-The account page edits it; the watch page shows it in the channel's row and an
+The Channel tab of the account page edits it; the watch page shows it in the channel's row and an
 About section under the video, offline too, and asks again every minute; the
 directory lists the stream's part while the channel is live.
 
