@@ -23,6 +23,7 @@ export function cardTags(tags: readonly string[] | undefined): CardTags {
 }
 
 /** The card's title: what the streamer wrote, or a line naming the channel when they wrote none. */
-export function cardTitle(title: string, name: string): string {
-  return title.trim() || `${name} is live`;
+export function cardTitle(title: string | undefined, name: string): string {
+  // An older control plane may send no title at all.
+  return (title ?? "").trim() || `${name} is live`;
 }

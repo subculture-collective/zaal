@@ -37,4 +37,5 @@ test("the title is the streamer's, or names the channel", () => {
   assert.equal(cardTitle("Any% tonight", "Ann"), "Any% tonight");
   assert.equal(cardTitle("", "Ann"), "Ann is live");
   assert.equal(cardTitle("   ", "Ann"), "Ann is live");
+  assert.equal(cardTitle(undefined, "Ann"), "Ann is live");
 });
