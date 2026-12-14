@@ -54,12 +54,34 @@ test("the live tab is the default, with the category's channels and their viewer
   );
   const names = page.locator(".cards .card .channel");
   await expect(names).toHaveText(["Alice", "Bob"]);
-  await page.getByRole("link", { name: "Recent" }).click();
+  await page.getByRole("link", { name: "Recently started" }).click();
   await expect(page).toHaveURL("/category.html?name=just-chatting&sort=recent");
   await expect(names).toHaveText(["Bob", "Alice"]);
   await page.reload();
   await expect(names).toHaveText(["Bob", "Alice"]);
-  await expect(page.getByRole("button", { name: "Follow", exact: true })).toBeDisabled();
+  await page.getByRole("link", { name: "Viewers (low to high)" }).click();
+  await expect(page).toHaveURL("/category.html?name=just-chatting&sort=viewers-low");
+  await expect(names).toHaveText(["Bob", "Alice"]);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Viewers (low to high)" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(names).toHaveText(["Bob", "Alice"]);
+  await page.getByRole("link", { name: "Viewers (high to low)" }).click();
+  await expect(page).toHaveURL("/category.html?name=just-chatting");
+  await expect(names).toHaveText(["Alice", "Bob"]);
+});
+
+test("a category page has no Follow button, since categories cannot be followed", async ({
+  page,
+}) => {
+  await answer(page);
+  await page.goto("/category.html?name=just-chatting");
+  await expect(page.getByRole("heading", { name: "Just Chatting" })).toBeVisible();
+  await expect(page.getByTestId("category-viewers")).toContainText("8 viewers");
+  // The channel cards below have their own Follow buttons; the header has none.
+  await expect(page.locator(".category-head").getByRole("button")).toHaveCount(0);
 });
 
 test("the videos tab lists past broadcasts of the category", async ({ page }) => {
@@ -222,8 +244,13 @@ test("the live tab filters by language and tag, kept in the URL with the sort", 
   await expect(page).toHaveURL("/category.html?name=chess&lang=de");
   await expect(names).toHaveText(["Ben"]);
   // The sort link keeps the filter.
-  await page.getByRole("link", { name: "Recent" }).click();
+  await page.getByRole("link", { name: "Recently started" }).click();
   await expect(page).toHaveURL("/category.html?name=chess&sort=recent&lang=de");
+  // Clear filters keeps the sort and puts focus on the first filter.
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL("/category.html?name=chess&sort=recent");
+  await expect(page.getByLabel("Language")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
   await page.goto("/category.html?name=chess&tag=pb");
   await expect(page.getByRole("combobox", { name: /^Tag/ })).toHaveValue("pb");
   await expect(names).toHaveText(["Ann"]);

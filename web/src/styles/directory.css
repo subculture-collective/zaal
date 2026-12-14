@@ -26,6 +26,17 @@
   border-radius: var(--radius);
   padding: 4px 8px;
 }
+/* Clear filters is a button that looks like a link, because the filters change in place. */
+.browse-clear {
+  font: inherit;
+  color: var(--mint-text);
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .cards {
   list-style: none;
   margin: 0;

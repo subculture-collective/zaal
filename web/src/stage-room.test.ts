@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { Track } from "livekit-client";
-import { api, caption, type StageTile, type Who, withoutTrack, withTrack } from "./stage-room.ts";
+import {
+  api,
+  caption,
+  hasPicture,
+  type StageTile,
+  stateNote,
+  type Who,
+  withMuted,
+  withoutTrack,
+  withTrack,
+} from "./stage-room.ts";
 
 const track = (kind: "video" | "audio") => ({ kind }) as unknown as Track;
 const who = (identity: string, role?: string, name?: string): Who => ({
@@ -16,6 +26,8 @@ test("a tile is named after the person, their role and whether it is you", () =>
     name: "ann",
     role: "",
     local: false,
+    cameraOff: false,
+    micMuted: false,
     ...extra,
   });
   assert.equal(caption(tile({})), "ann");
@@ -27,7 +39,17 @@ test("a tile is made on a participant's first track and takes the rest", () => {
   const video = track("video");
   const audio = track("audio");
   let tiles = withTrack([], video, who("a", "guest", "Ann"), false);
-  assert.deepEqual(tiles, [{ identity: "a", name: "Ann", role: "guest", local: false, video }]);
+  assert.deepEqual(tiles, [
+    {
+      identity: "a",
+      name: "Ann",
+      role: "guest",
+      local: false,
+      cameraOff: false,
+      micMuted: false,
+      video,
+    },
+  ]);
   tiles = withTrack(tiles, audio, who("a", "guest", "Ann"), false);
   assert.equal(tiles.length, 1);
   assert.equal(tiles[0]?.audio, audio);
@@ -54,6 +76,43 @@ test("a track taken away leaves its tile", () => {
   assert.equal(left.length, 1);
   assert.equal(left[0]?.audio, undefined);
   assert.equal(left[0]?.video, video);
+});
+
+test("a muted camera or microphone is marked on its person's tile only", () => {
+  const video = track("video");
+  let tiles = withTrack(withTrack([], video, who("a"), false), track("audio"), who("b"), false);
+  tiles = withMuted(tiles, "a", "video", true);
+  assert.equal(tiles[0]?.cameraOff, true);
+  assert.equal(tiles[0]?.micMuted, false);
+  assert.equal(tiles[1]?.cameraOff, false);
+  tiles = withMuted(withMuted(tiles, "b", "audio", true), "a", "video", false);
+  assert.equal(tiles[0]?.cameraOff, false);
+  assert.equal(tiles[1]?.micMuted, true);
+  // A mark for someone with no tile yet changes nothing.
+  assert.deepEqual(withMuted(tiles, "nobody", "video", true), tiles);
+});
+
+test("a tile shows a picture only with a camera that is on, and says what is off", () => {
+  const base: StageTile = {
+    identity: "a",
+    name: "Ann",
+    role: "guest",
+    local: false,
+    cameraOff: false,
+    micMuted: false,
+  };
+  const video = track("video");
+  assert.equal(hasPicture(base), false);
+  assert.equal(hasPicture({ ...base, video }), true);
+  assert.equal(hasPicture({ ...base, video, cameraOff: true }), false);
+  assert.equal(stateNote({ ...base, video }), "");
+  assert.equal(stateNote(base), "camera off");
+  assert.equal(stateNote({ ...base, video, cameraOff: true }), "camera off");
+  assert.equal(
+    stateNote({ ...base, video, cameraOff: true, micMuted: true }),
+    "camera off, microphone muted",
+  );
+  assert.equal(stateNote({ ...base, micMuted: true }), "camera off, microphone muted");
 });
 
 const realFetch = globalThis.fetch;

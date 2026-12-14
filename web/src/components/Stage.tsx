@@ -1,16 +1,19 @@
 // The Stage page: a LiveKit room where a streamer talks with the guests they invite.
 //
-// With #invite=… in the URL it is a guest's page: pick a name and join with camera and
-// microphone. Without one, a signed-in streamer joins their own room and makes invite
-// links. Join tokens come from the control plane (control/README.md#stage); LiveKit admits
-// no one without one.
+// With #invite=… in the URL it is a guest's page: pick a name, check the camera and microphone
+// (DeviceSetup.tsx) and join. Without one, a signed-in streamer checks them and joins their own
+// room, and makes invite links. In the room each person mutes, turns the camera off and switches
+// devices (DeviceControls.tsx). Join tokens come from the control plane (control/README.md#stage);
+// LiveKit admits no one without one.
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
-import { api, caption, type Join, type StageTile } from "../stage-room.ts";
+import { useEffect, useRef, useState } from "react";
+import { api, caption, hasPicture, type Join, type StageTile, stateNote } from "../stage-room.ts";
 import "../styles/stage.css";
+import { DeviceControls } from "./DeviceControls.tsx";
+import { DeviceSetup } from "./DeviceSetup.tsx";
 import { Shell } from "./Shell.tsx";
 import { GuestNote, InviteControls } from "./StageInvite.tsx";
-import { useStageRoom } from "./useStageRoom.ts";
+import { type StageMedia, useStageRoom } from "./useStageRoom.ts";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -40,14 +43,23 @@ export function Stage() {
         {status}
       </p>
       {invite ? (
-        <GuestForm invite={invite} join={room.join} setStatus={setStatus} />
+        <GuestForm invite={invite} room={room} setStatus={setStatus} />
       ) : (
-        <HostControls join={room.join} setStatus={setStatus} />
+        <HostControls room={room} setStatus={setStatus} />
       )}
       {room.inRoom && (
-        <button type="button" className="btn" onClick={room.leave}>
-          Leave
-        </button>
+        <>
+          <DeviceControls
+            me={room.tiles.find((tile) => tile.local)}
+            has={room.has}
+            active={room.active}
+            onToggle={(kind) => void room.toggle(kind)}
+            onSwitch={(kind, id) => void room.switchDevice(kind, id)}
+          />
+          <button type="button" className="btn" onClick={room.leave}>
+            Leave
+          </button>
+        </>
       )}
       <section className="tiles" aria-label="On stage">
         {room.tiles.map((tile) => (
@@ -59,26 +71,36 @@ export function Stage() {
 }
 
 interface Controls {
-  join: (get: () => Promise<Join>) => Promise<void>;
+  room: ReturnType<typeof useStageRoom>;
   setStatus: (status: string) => void;
 }
 
-function GuestForm({ invite, join, setStatus }: Controls & { invite: string }) {
-  const [shown, setShown] = useState(true);
-  const [name, setName] = useState("");
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setShown(false);
-    join(() => api<Join>("POST", "/api/stage/join", { invite, name })).catch((error) => {
-      setShown(true);
+/**
+ * Joins on a token and the setup's tracks. A failed join shows its message and opens the setup
+ * again (`retry`), so the person gets a camera and microphone that are live.
+ */
+function useJoin({ room, setStatus }: Controls, get: () => Promise<Join>, retry: () => void) {
+  return (take: () => StageMedia) => {
+    room.join(get, take).catch((error) => {
       setStatus(message(error));
+      retry();
     });
   };
+}
 
-  if (!shown) return null;
+function GuestForm({ invite, room, setStatus }: Controls & { invite: string }) {
+  const [name, setName] = useState("");
+  /** Changes after a failed join, which gives the setup a camera and microphone of its own. */
+  const [attempt, setAttempt] = useState(0);
+  const join = useJoin(
+    { room, setStatus },
+    () => api<Join>("POST", "/api/stage/join", { invite, name }),
+    () => setAttempt((n) => n + 1),
+  );
+
+  if (room.inRoom) return null;
   return (
-    <form className="row" onSubmit={submit}>
+    <DeviceSetup key={attempt} joinLabel="Go on stage" onJoin={join}>
       <GuestNote />
       <label>
         Your name{" "}
@@ -90,17 +112,15 @@ function GuestForm({ invite, join, setStatus }: Controls & { invite: string }) {
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <button type="submit" className="btn fill">
-        Join with camera and microphone
-      </button>
-    </form>
+    </DeviceSetup>
   );
 }
 
-function HostControls({ join, setStatus }: Controls) {
+function HostControls({ room, setStatus }: Controls) {
   /** Whether the signed-in account may have a stage. */
   const [host, setHost] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -125,24 +145,30 @@ function HostControls({ join, setStatus }: Controls) {
     return () => controller.abort();
   }, [setStatus]);
 
-  const open = () => {
-    setOpened(true);
-    join(() => api<Join>("POST", "/api/stage/room")).catch((error) => {
-      setOpened(false);
-      setStatus(message(error));
-    });
-  };
+  const join = useJoin(
+    { room, setStatus },
+    () => api<Join>("POST", "/api/stage/room"),
+    () => setAttempt((n) => n + 1),
+  );
 
   if (!host) return null;
   return (
     <>
-      <section className="row">
-        {!opened && (
-          <button type="button" className="btn fill" onClick={open}>
-            Join my stage
-          </button>
-        )}
-      </section>
+      {!room.inRoom &&
+        (opened ? (
+          <DeviceSetup
+            key={attempt}
+            joinLabel="Go on stage"
+            onJoin={join}
+            onCancel={() => setOpened(false)}
+          />
+        ) : (
+          <section className="row">
+            <button type="button" className="btn fill" onClick={() => setOpened(true)}>
+              Join my stage
+            </button>
+          </section>
+        ))}
       <InviteControls setStatus={setStatus} />
     </>
   );
@@ -173,19 +199,34 @@ function Tile({ tile }: { tile: StageTile }) {
     };
   }, [tile.audio]);
 
+  const note = stateNote(tile);
+  const picture = hasPicture(tile);
   return (
     <figure
       data-identity={tile.identity}
       data-role={tile.role}
+      data-camera={picture ? "on" : "off"}
+      data-muted={tile.micMuted ? "true" : undefined}
       className={tile.local ? "local" : undefined}
     >
-      {/* Your own microphone is never played back; a remote one plays from its own element. */}
-      <video ref={video} autoPlay playsInline muted />
+      <div className="frame">
+        {/* Your own microphone is never played back; a remote one plays from its own element. */}
+        <video ref={video} autoPlay playsInline muted />
+        {/* A camera that is off sends no picture, so the last frame would freeze: the name shows. */}
+        {!picture && (
+          <span className="away" aria-hidden="true">
+            {tile.name}
+          </span>
+        )}
+      </div>
       {tile.audio && (
         // biome-ignore lint/a11y/useMediaCaption: live speech from the room has no caption track.
         <audio ref={audio} hidden />
       )}
-      <figcaption>{caption(tile)}</figcaption>
+      <figcaption>
+        {caption(tile)}
+        {note && <span className="quiet"> · {note}</span>}
+      </figcaption>
     </figure>
   );
 }

@@ -3,10 +3,11 @@
 
 import type { ILogger } from "hls.js";
 import { useEffect, useRef, useState } from "react";
-import { type Clip, clipTitle } from "../clips.ts";
+import { CLIP_DELETED, type Clip, clipTitle, missingClipText } from "../clips.ts";
 import { endAtLastFragments } from "../ending.ts";
 import { formatDuration, pastBroadcasts, vodPage } from "../past.ts";
 import "../styles/clip.css";
+import { ClipDelete } from "./ClipDelete.tsx";
 import { ClipRename } from "./ClipRename.tsx";
 import { ShareControl } from "./ShareControl.tsx";
 import { Shell } from "./Shell.tsx";
@@ -34,7 +35,7 @@ export function ClipPage() {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setLoaded({ kind: "missing", message: body.error ?? `no such clip (${response.status})` });
+        setLoaded({ kind: "missing", message: missingClipText(response.status, body.error) });
         return;
       }
       setLoaded({ kind: "ready", clip: body });
@@ -115,7 +116,7 @@ export function ClipPage() {
       <div className="clip">
         <h1 id="clip-title">{clip ? clipTitle(clip) : "Clip"}</h1>
         {loaded.kind === "loading" && <p>loading</p>}
-        {loaded.kind === "missing" && <p>{loaded.message}</p>}
+        {loaded.kind === "missing" && <p id="clip-missing">{loaded.message}</p>}
         {loaded.kind !== "missing" && (
           <div className="clip-player">
             <video ref={video} controls muted playsInline />
@@ -128,6 +129,12 @@ export function ClipPage() {
           <ClipRename
             clip={clip}
             onRenamed={(renamed) => setLoaded({ kind: "ready", clip: renamed })}
+          />
+        )}
+        {clip?.can_delete && (
+          <ClipDelete
+            clip={clip}
+            onDeleted={() => setLoaded({ kind: "missing", message: CLIP_DELETED })}
           />
         )}
         {clip && (

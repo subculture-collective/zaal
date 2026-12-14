@@ -1,6 +1,6 @@
 // Browse: two tabs, kept in the URL (browse-tabs.ts). Categories, the default, is a tile for each
 // category with a live channel. Live channels is the channels that are live now as cards, with
-// their approximate viewer counts, sorted by viewers or by recency (kept in the URL). It asks the
+// their approximate viewer counts, sorted by viewers, high to low or low to high, or by when they started (kept in the URL). It asks the
 // control plane again every 2 s; see control/README.md. Scrolling to the end of the cards shows
 // more, and so does "Load more".
 
@@ -13,6 +13,8 @@ import {
   parseSort,
   type Sort,
   sortChannels,
+  sortLabels,
+  sorts,
 } from "../browse.ts";
 import {
   type BrowseTab,
@@ -187,8 +189,11 @@ function LiveChannels() {
         <label className="browse-sort">
           Sort by{" "}
           <select value={sort} onChange={(event) => choose(event.target.value as Sort)}>
-            <option value="viewers">Viewers</option>
-            <option value="recent">Recent</option>
+            {sorts.map((id) => (
+              <option key={id} value={id}>
+                {sortLabels[id]}
+              </option>
+            ))}
           </select>
         </label>
       </div>
