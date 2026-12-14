@@ -246,7 +246,7 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 
 func TestCheckLeavesTheAvatarToUploads(t *testing.T) {
 	for _, sent := range []string{"https://example.com/a.png", "http://example.com/a.png", "javascript:alert(1)", "/a.png"} {
-		got, err := Check(Info{Stream: Stream{Title: "t"}, AvatarURL: sent})
+		got, err := Check(Info{Stream: Stream{Title: "t", AvatarURL: sent}})
 		if err != nil || got.AvatarURL != "" || got.Title != "t" {
 			t.Errorf("Check with avatar_url %q = %+v, %v; want it dropped without an error", sent, got, err)
 		}

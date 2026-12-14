@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { type CardChannel, cardPlacement, cardView, createHoverCard } from "../hover-card.ts";
+import { Avatar } from "./Avatar.tsx";
 
 /** What a row spreads onto its link to open the card. */
 export interface RowProps {
@@ -104,7 +105,10 @@ export function useSideCard(channels: CardChannel[]) {
       onPointerEnter={() => hover.cardEnter()}
       onPointerLeave={() => hover.cardLeave()}
     >
-      <p className="side-card-name">{view.name}</p>
+      <div className="side-card-head">
+        <Avatar name={view.name} url={channel?.avatar_url} className="side-badge" />
+        <p className="side-card-name">{view.name}</p>
+      </div>
       {view.category && <p className="side-card-category">{view.category}</p>}
       {view.title && <p className="side-card-title">{view.title}</p>}
       <p className="side-card-status" data-live={view.live || undefined}>

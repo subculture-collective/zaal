@@ -13,8 +13,21 @@ export const previewSize = 3;
 export interface SearchResults {
   query: string;
   suggestions: string[];
-  channels: { name: string; broadcast: string; live: boolean; viewers: number }[];
-  live: { name: string; broadcast: string; viewers: number; mature?: boolean }[];
+  channels: {
+    name: string;
+    broadcast: string;
+    live: boolean;
+    viewers: number;
+    /** The avatar's address, or empty; absent from an older server. */
+    avatar_url?: string;
+  }[];
+  live: {
+    name: string;
+    broadcast: string;
+    viewers: number;
+    mature?: boolean;
+    avatar_url?: string;
+  }[];
   /** channels and viewers count what is live in the category now; absent from an older server. */
   categories: { name: string; slug: string; channels?: number; viewers?: number }[];
   clips: { id: string; broadcast: string; by: string; duration_ms: number; page: string }[];
@@ -25,6 +38,8 @@ export interface Hit {
   label: string;
   href: string;
   note: string;
+  /** A channel's avatar, for the hits that are channels. */
+  face?: { name: string; url: string };
 }
 
 export type Group = "channels" | "live" | "clips" | "categories";
@@ -106,12 +121,14 @@ export function hits(results: SearchResults): Record<Group, Hit[]> {
       label: c.name,
       href: channelPage(c.broadcast),
       note: c.live ? `live, ${viewers(c.viewers)}` : "",
+      face: { name: c.name, url: c.avatar_url ?? "" },
     })),
     live: results.live.map((c) => ({
       key: c.broadcast,
       label: c.name,
       href: `/?broadcast=${encodeURIComponent(c.broadcast)}`,
       note: viewers(c.viewers),
+      face: { name: c.name, url: c.avatar_url ?? "" },
     })),
     clips: results.clips.map((c) => ({
       key: c.id,

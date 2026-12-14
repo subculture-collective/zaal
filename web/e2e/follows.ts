@@ -13,6 +13,7 @@ export interface FollowedChannel {
   tags: string[];
   language: string;
   mature: boolean;
+  avatar_url: string;
   notify: boolean;
 }
 
@@ -30,6 +31,7 @@ export function followed(name: string, rest: Partial<FollowedChannel> = {}): Fol
     tags: [],
     language: "",
     mature: false,
+    avatar_url: "",
     notify: true,
     ...rest,
   };

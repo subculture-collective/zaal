@@ -65,8 +65,14 @@ test("a new entry has the fields the list needs", () => {
     tags: [],
     language: "",
     mature: false,
+    avatar_url: "",
     notify: true,
   });
+});
+
+test("a seed keeps the avatar it knows", () => {
+  const entry = followedOf({ name: "A", broadcast: "a.hang", avatar_url: "/api/avatars/a/x.png" });
+  assert.equal(entry.avatar_url, "/api/avatars/a/x.png");
 });
 
 test("a seed with unknown fields keeps the defaults", () => {

@@ -21,6 +21,8 @@ export interface Suggestion {
   label: string;
   href: string;
   kind: SuggestionKind;
+  /** A channel's avatar address, empty for none. */
+  avatar_url?: string;
   /** Set for a channel that is live now. */
   live?: { viewers: number };
 }
@@ -42,6 +44,7 @@ export function suggestions(results: SearchResults, term: string): Suggestion[] 
     label: c.name,
     href: channelPage(c.broadcast),
     kind: "channel",
+    avatar_url: c.avatar_url ?? "",
     ...(c.live ? { live: { viewers: c.viewers } } : {}),
   }));
   const categories: Suggestion[] = results.categories.map((c) => ({

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -54,8 +55,11 @@ func newFollowTest(t *testing.T) *followTest {
 	if err := auth.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	// The list reads recording_stats.
+	// The list reads recording_stats and the avatar columns of channel_info.
 	if err := vod.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := channel.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	// Twice: the second run finds nothing to do.
@@ -305,6 +309,33 @@ func TestListsLiveChannelsFirst(t *testing.T) {
 	ft.live, ft.liveErr = nil, errors.New("relay down")
 	if got := ft.list("viewer_5"); len(got) != 5 || got[0].Live {
 		t.Errorf("relay down: %+v", got)
+	}
+}
+
+func TestListCarriesEachChannelsAvatar(t *testing.T) {
+	ft := newFollowTest(t)
+	for _, name := range []string{"alice_1", "bob_2", "carol_3", "dave_4"} {
+		ft.change("PUT", "viewer_5", name, http.StatusNoContent)
+	}
+	// alice uploaded one and is offline, bob pasted a URL and is live, carol saved info with
+	// none, dave never saved info.
+	ft.exec(`INSERT INTO channel_info (user_id, title, avatar_url, avatar_file) VALUES
+		($1, '', '', '0123456789abcdef.png'), ($2, '', 'https://images.example/bob.png', ''), ($3, '', '', '')`,
+		ft.users["Alice_1"], ft.users["bob_2"], ft.users["carol_3"])
+	ft.live = []directory.Channel{{Name: "bob_2", Broadcast: "bob_2.hang", Viewers: 1, Stream: channel.Stream{Title: "Hi", Tags: []string{}}}}
+	got := map[string]string{}
+	for _, c := range ft.list("viewer_5") {
+		got[c.Name] = c.AvatarURL
+	}
+	want := map[string]string{
+		"Alice_1": "/api/avatars/alice_1/0123456789abcdef.png", "bob_2": "https://images.example/bob.png", "carol_3": "", "dave_4": "",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("avatars = %v, want %v", got, want)
+	}
+	// A live channel keeps its stream fields beside the avatar.
+	if c := ft.list("viewer_5")[0]; c.Name != "bob_2" || c.Title != "Hi" {
+		t.Errorf("live channel = %+v", c)
 	}
 }
 

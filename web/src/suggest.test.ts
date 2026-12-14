@@ -45,6 +45,27 @@ test("suggestions are channels then categories, each with its kind, and a search
   );
 });
 
+test("a channel suggestion carries its avatar, empty when the server sends none", () => {
+  const withAvatar = {
+    ...results,
+    channels: [
+      {
+        name: "alice",
+        broadcast: "alice.hang",
+        live: true,
+        viewers: 2,
+        avatar_url: "/api/avatars/alice/0123456789abcdef.jpg",
+      },
+      { name: "alan", broadcast: "alan.hang", live: false, viewers: 0 },
+    ],
+  };
+  const channels = suggestions(withAvatar, "al").filter((s) => s.kind === "channel");
+  assert.deepEqual(
+    channels.map((s) => s.avatar_url),
+    ["/api/avatars/alice/0123456789abcdef.jpg", ""],
+  );
+});
+
 test("the search row is there when nothing matches, and not for a blank term", () => {
   const nothing = { ...results, channels: [], categories: [] };
   assert.deepEqual(
