@@ -60,6 +60,7 @@ test("sign-in asks for a code after the password when two-factor is on", async (
     { challenge: "chal-1", code: "000000" },
     { challenge: "chal-1", code: "123456" },
   ]);
+  await page.getByRole("tab", { name: "Security" }).click();
   await expect(page.getByRole("region", { name: "Two-factor sign-in" })).toContainText(
     "Two-factor is on. 9 of 10 backup codes left.",
   );
@@ -121,7 +122,7 @@ test("turn on two-factor with a QR code, see the backup codes once, and turn it 
     return route.fulfill({ status: 404, json: { error: "unexpected" } });
   });
 
-  await page.goto(control.accountUrl);
+  await page.goto(`${control.accountUrl}#security`);
   const section = page.getByRole("region", { name: "Two-factor sign-in" });
   await section.getByLabel("Current password").fill("correct horse battery");
   await section.getByRole("button", { name: "Set up two-factor" }).click();

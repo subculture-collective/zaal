@@ -48,6 +48,8 @@ test("sign up by email, add a passkey, and sign in with it", async ({ page }) =>
   expect(session).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
   expect(session?.expires).toBeGreaterThan(Date.now() / 1000);
 
+  // Passkeys and Sign out are on the Security tab, which stays selected through the sign-ins below.
+  await page.getByRole("tab", { name: "Security" }).click();
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await expect(page.locator("#passkeys li")).toHaveCount(1);
   const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
@@ -114,7 +116,7 @@ test("the top bar offers Log in and Sign up, then an avatar menu once signed in"
   );
   await expect(menu.getByRole("menuitem", { name: "Settings" })).toHaveAttribute(
     "href",
-    "/account.html",
+    "/account.html#profile",
   );
 
   // Escape closes it, and so does a click outside.

@@ -18,6 +18,7 @@ import {
   tabs,
   type VideoSort,
 } from "../channel.ts";
+import { homeClips, recentCategories, topClips } from "../channel-home.ts";
 import { type ChannelInfo, hasAbout, infoPath } from "../channel-info.ts";
 import type { Clip } from "../clips.ts";
 import { channelOf } from "../emotes.ts";
@@ -188,7 +189,7 @@ function AboutTab({ name, shownName }: { name: string; shownName: string }) {
         ) : (
           <p className="quiet" data-testid="about-empty">
             {shownName} has not written a bio yet.{" "}
-            {owner && <a href="/account.html">Add one on your account page.</a>}
+            {owner && <a href="/account.html#channel">Add one on your account page.</a>}
           </p>
         )
       }
@@ -219,6 +220,8 @@ function Home({
       )}
       <h2>Recent videos</h2>
       <Videos broadcast={broadcast} limit={4} />
+      <TopClips broadcast={broadcast} />
+      <RecentCategories broadcast={broadcast} />
     </>
   );
 }
@@ -339,37 +342,39 @@ function Videos({
     <List state={state} empty="No past broadcasts yet.">
       {(recordings) => (
         <ul className="channel-list">
-          {recordings.map((recording) => {
-            const when = recording.started_at
-              ? new Date(recording.started_at).toLocaleString()
-              : "Past broadcast";
-            return (
-              <li key={recording.id} className="channel-video">
-                <a
-                  href={vodPage(broadcast, recording.id)}
-                  title={recording.title ? when : undefined}
-                >
-                  {recording.title || when}
-                </a>
-                <span className="mono quiet duration">{formatDuration(recording.duration_ms)}</span>
-                <span className="quiet category">
-                  {recording.category && (
-                    <a className="category-link" href={categoryPage(recording.category)}>
-                      {recording.category}
-                    </a>
-                  )}
-                </span>
-                <span className="quiet views">{formatViews(recording.views ?? 0)}</span>
-                <ReportMenu
-                  target={{ type: "broadcast", id: `${broadcast}/${recording.id}` }}
-                  subject={`the broadcast of ${when}`}
-                />
-              </li>
-            );
-          })}
+          {recordings.map((recording) => (
+            <VideoRow key={recording.id} broadcast={broadcast} recording={recording} />
+          ))}
         </ul>
       )}
     </List>
+  );
+}
+
+/** One past broadcast in a list: the videos tab and the home tab show it the same way. */
+function VideoRow({ broadcast, recording }: { broadcast: string; recording: Recording }) {
+  const when = recording.started_at
+    ? new Date(recording.started_at).toLocaleString()
+    : "Past broadcast";
+  return (
+    <li className="channel-video">
+      <a href={vodPage(broadcast, recording.id)} title={recording.title ? when : undefined}>
+        {recording.title || when}
+      </a>
+      <span className="mono quiet duration">{formatDuration(recording.duration_ms)}</span>
+      <span className="quiet category">
+        {recording.category && (
+          <a className="category-link" href={categoryPage(recording.category)}>
+            {recording.category}
+          </a>
+        )}
+      </span>
+      <span className="quiet views">{formatViews(recording.views ?? 0)}</span>
+      <ReportMenu
+        target={{ type: "broadcast", id: `${broadcast}/${recording.id}` }}
+        subject={`the broadcast of ${when}`}
+      />
+    </li>
   );
 }
 
@@ -447,17 +452,83 @@ function Clips({ filter, view }: { filter: Record<string, string>; view: ClipVie
       {(clips) => (
         <ul className="channel-list">
           {clips.map((clip) => (
-            <li key={clip.id}>
-              <a href={clip.page}>
-                {clip.title ? `${clip.title} by ${clip.by}` : `Clip by ${clip.by}`},{" "}
-                {new Date(clip.created_at).toLocaleDateString()}
-              </a>{" "}
-              <span className="mono quiet">{formatDuration(clip.duration_ms)}</span>
-            </li>
+            <ClipRow key={clip.id} clip={clip} />
           ))}
         </ul>
       )}
     </List>
+  );
+}
+
+/** One clip in a list: the clips tab and the home tab show it the same way. */
+function ClipRow({ clip }: { clip: Clip }) {
+  return (
+    <li>
+      <a href={clip.page}>
+        {clip.title ? `${clip.title} by ${clip.by}` : `Clip by ${clip.by}`},{" "}
+        {new Date(clip.created_at).toLocaleDateString()}
+      </a>{" "}
+      <span className="mono quiet">{formatDuration(clip.duration_ms)}</span>
+    </li>
+  );
+}
+
+/**
+ * The home tab's most viewed clips, linking to the clips tab sorted top. Hidden until it has a
+ * clip to show, and when the clips cannot be loaded.
+ */
+function TopClips({ broadcast }: { broadcast: string }) {
+  const state = useLoaded<Clip>(async (signal) => {
+    const query = new URLSearchParams({
+      channel: broadcast,
+      sort: "top",
+      window: "all",
+      limit: String(homeClips),
+    });
+    const response = await fetch(`/api/clips?${query}`, { signal });
+    if (!response.ok) throw new Error(`clips: ${response.status}`);
+    return topClips(((await response.json()) as { clips: Clip[] }).clips);
+  }, broadcast);
+  if (state.kind !== "ready" || state.items.length === 0) return null;
+  return (
+    <section className="channel-row" aria-labelledby="top-clips" data-testid="top-clips">
+      <h2 id="top-clips">Top clips</h2>
+      <ul className="channel-list">
+        {state.items.map((clip) => (
+          <ClipRow key={clip.id} clip={clip} />
+        ))}
+      </ul>
+      <a href={channelPage(broadcast, "clips", "recent", { sort: "top", window: "all" })}>
+        View all clips
+      </a>
+    </section>
+  );
+}
+
+/** The home tab's categories the channel streamed lately; hidden when its recordings name none. */
+function RecentCategories({ broadcast }: { broadcast: string }) {
+  const state = useLoaded<string>(
+    async () => recentCategories((await pastBroadcasts(broadcast)) ?? []),
+    broadcast,
+  );
+  if (state.kind !== "ready" || state.items.length === 0) return null;
+  return (
+    <section
+      className="channel-row"
+      aria-labelledby="recent-categories"
+      data-testid="recent-categories"
+    >
+      <h2 id="recent-categories">Recently streamed categories</h2>
+      <ul className="channel-categories">
+        {state.items.map((name) => (
+          <li key={name}>
+            <a className="category-link channel-category" href={categoryPage(name)}>
+              {name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

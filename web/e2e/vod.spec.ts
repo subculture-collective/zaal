@@ -2,7 +2,7 @@
 // services/recorder to a local Garage while a viewer chats, ends, appears on its watch page
 // with its duration, and plays and seeks as HLS VOD in hls.js with its chat replayed in step.
 import type { ChildProcess } from "node:child_process";
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
 import { sinceBurned } from "./burned.ts";
 import { expectPlaying } from "./player.ts";
@@ -20,6 +20,7 @@ test.afterEach(() => stopAll(children));
 
 test("a finished broadcast lists with its duration, and plays and seeks with its chat in step", async ({
   page,
+  browser,
 }) => {
   test.setTimeout(240_000);
   const run = unique();
@@ -141,6 +142,8 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   );
   expect(Math.abs(Number(shared.searchParams.get("t")) - shareAt)).toBeLessThan(1.5);
 
+  await checkSeekLabel(page, browser);
+
   // It ends on the recording's last picture, still dated.
   await video.evaluate((v: HTMLVideoElement) => {
     void v.play();
@@ -158,6 +161,84 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await expect(page.locator("#chat-log .chat-time").first()).toHaveText(/^\d{1,2}:\d{2}:\d{2}$/);
   await stop(recorder.child);
 });
+
+/** The seek bar's label reads "4:31" or "1:02:07" as seconds. */
+function labelSeconds(text: string): number {
+  return text.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+/**
+ * Hovering the seek bar shows the time under the pointer, inside the player at both ends of the
+ * bar; a finger shows none, and nor does a phone's mouse, whose primary input cannot hover.
+ */
+async function checkSeekLabel(page: Page, browser: Browser): Promise<void> {
+  const seek = page.getByRole("slider", { name: "Seek" });
+  const label = page.locator(".player-seek-label");
+  const frame = page.locator(".player-frame");
+  const duration = await page.locator("video").evaluate((v: HTMLVideoElement) => v.duration);
+  await expect(seek).toHaveAttribute("aria-valuetext", /^\d+:\d{2}$/);
+  await expect(label).toHaveCount(0);
+  const bar = await seek.boundingBox();
+  const area = await frame.boundingBox();
+  if (!bar || !area) throw new Error("the seek bar is not drawn");
+  const y = bar.y + bar.height / 2;
+  // The thumb's centre runs half its width in from each end of the input (16 px wide).
+  const at = (fraction: number) => bar.x + 8 + fraction * (bar.width - 16);
+
+  for (const fraction of [0.25, 0.5, 0.9]) {
+    await page.mouse.move(at(fraction), y);
+    await expect(label).toBeVisible();
+    expect(
+      Math.abs(labelSeconds((await label.textContent()) ?? "") - fraction * duration),
+    ).toBeLessThan(1.5);
+  }
+
+  // At each end of the bar it says the first and last second, and stays inside the player.
+  for (const [x, shows] of [
+    [bar.x + 1, "0:00"],
+    [bar.x + bar.width - 1, formatSeconds(duration)],
+  ] as const) {
+    await page.mouse.move(x, y);
+    await expect(label).toHaveText(shows);
+    const box = await label.boundingBox();
+    if (!box) throw new Error("the label is not drawn");
+    expect(box.x).toBeGreaterThanOrEqual(area.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
+    expect(box.y).toBeGreaterThanOrEqual(area.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(area.y + area.height);
+  }
+  await page.mouse.move(bar.x + bar.width / 2, area.y + 5);
+  await expect(label).toHaveCount(0);
+
+  // A touch pointer shows none; a phone's mouse cannot hover, so its label stays hidden.
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 412, height: 800 },
+  });
+  try {
+    const phone = await context.newPage();
+    await phone.goto(page.url());
+    const phoneSeek = phone.getByRole("slider", { name: "Seek" });
+    await expect(phoneSeek).toBeVisible({ timeout: 30_000 });
+    const phoneBar = await phoneSeek.boundingBox();
+    if (!phoneBar) throw new Error("the seek bar is not drawn on the phone");
+    await phone.touchscreen.tap(phoneBar.x + phoneBar.width / 2, phoneBar.y + phoneBar.height / 2);
+    await phone.waitForTimeout(300);
+    await expect(phone.locator(".player-seek-label")).toHaveCount(0);
+    // The first move shows the bar, if it had faded; the second is onto the seek bar.
+    await phone.mouse.move(phoneBar.x + phoneBar.width / 2, phoneBar.y - 100);
+    await phone.mouse.move(phoneBar.x + phoneBar.width / 3, phoneBar.y + phoneBar.height / 2);
+    await expect(phone.locator(".player-seek-label")).toHaveCount(1);
+    await expect(phone.locator(".player-seek-label")).toBeHidden();
+  } finally {
+    await context.close();
+  }
+}
+
+function formatSeconds(seconds: number): string {
+  return minutesSeconds(seconds * 1000);
+}
 
 function minutesSeconds(ms: number): string {
   const s = Math.round(ms / 1000);

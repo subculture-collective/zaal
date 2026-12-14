@@ -1,6 +1,7 @@
 // The picture with its control bar over it, as on a video site: the bar fades out while the
 // stream plays and the pointer rests, clicking the picture pauses or plays, and the keyboard
-// drives it (k or Space, m, f, i, and the up and down arrows).
+// drives it (k or Space, m, f, i, and the up and down arrows). Over the seek bar a mouse shows
+// the time under the pointer (SeekLabel.tsx).
 import {
   type CSSProperties,
   type ReactNode,
@@ -13,6 +14,8 @@ import {
 import type { Player } from "../../../player/index.ts";
 import { formatDuration, type Recording } from "../../past.ts";
 import { getCaptions, getQuality, rungFor } from "../../preferences.ts";
+import { seekTime } from "../../seek-label.ts";
+import { SeekLabel, useSeekLabel } from "./SeekLabel.tsx";
 import type { PlayerStatus } from "./usePlayerStatus.ts";
 
 /** How long the pointer rests before the bar fades out. */
@@ -66,6 +69,7 @@ export function PlayerFrame({
   const [stats, setStats] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [pinnedRung, setPinnedRung] = useState<string | undefined>();
+  const seekLabel = useSeekLabel(frame);
   const lastTouch = useRef<{ at: number; x: number } | undefined>(undefined);
   const touchShown = useRef(false);
   const recordingPlaylist = recording?.playlist;
@@ -289,6 +293,7 @@ export function PlayerFrame({
   const hidden = idle && !paused;
   const volume = status.muted ? 0 : status.volume;
   const live = !status.paused && status.tier !== undefined;
+  const seekEnd = recording ? mediaDuration : (liveRecording?.duration_ms ?? 0) / 1000;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only shows the bar; the bar's controls do the work
@@ -390,11 +395,9 @@ export function PlayerFrame({
                 : (liveRecording?.duration_ms ?? 0) / 1000
             }
             aria-label="Seek"
-            aria-valuetext={
-              recording
-                ? `${Math.round(mediaPosition)} seconds`
-                : `${Math.round((liveRecording?.duration_ms ?? 0) / 1000)} seconds`
-            }
+            aria-valuetext={seekTime(recording ? Math.min(mediaPosition, mediaDuration) : seekEnd)}
+            onPointerMove={(event) => seekLabel.move(event, seekEnd)}
+            onPointerLeave={seekLabel.leave}
             style={
               {
                 "--buffered": `${
@@ -466,6 +469,7 @@ export function PlayerFrame({
           </span>
         )}
         <span className="player-gap" />
+        <SeekLabel hover={seekLabel.hover} />
         <div className="player-settings">
           <BarButton
             label={settings ? "Close settings" : "Settings"}

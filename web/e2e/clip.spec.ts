@@ -1,4 +1,4 @@
-// Clips end to end: a viewer clips the last 30 s of a live stream with the wall clock burned
+// Clips end to end: a viewer clips the last 30 s (up to 60 s through the API) of a live stream with the wall clock burned
 // in, and after it ends a stretch of its recording; each clip has its own page, which plays it
 // in hls.js from byte ranges of the recorded segments, starting and ending where it should.
 import type { ChildProcess } from "node:child_process";
@@ -73,6 +73,7 @@ interface Clip {
   page: string;
   views: number;
   by: string;
+  title?: string;
 }
 
 test("a viewer clips a live stream and its recording, and each clip plays from its own link", async ({
@@ -192,6 +193,49 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   await expect
     .poll(() => watching.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 })
     .toBeGreaterThan(11);
+  await stop(recorder.child);
+});
+
+test("a clip of the last minute of a live stream is made with a title", async ({ page }) => {
+  test.setTimeout(240_000);
+  const run = unique();
+  const stream = `title${run}.hang`;
+  const recorder = record(stream, children);
+  publishBarcode(stream, children);
+  await expect.poll(recorder.started, { timeout: 30_000, message: recorder.log() }).toBe(true);
+  await signUp(page, `title_${run}`);
+  await page.goto(`${control.webUrl}/?broadcast=${stream}`);
+  await expectPlaying(page, 1280, 720);
+  // More than 60 s recorded.
+  await page.waitForTimeout(70_000);
+
+  // A title that a rename would refuse is refused here too, and makes no clip.
+  for (const title of ["x".repeat(101), "a\nb"]) {
+    const refused = await page.request.post(`${control.webUrl}/api/clips`, {
+      data: { broadcast: stream, duration_ms: 10_000, title },
+    });
+    expect(refused.status(), await refused.text()).toBe(400);
+  }
+  const tooLong = await page.request.post(`${control.webUrl}/api/clips`, {
+    data: { broadcast: stream, duration_ms: 60_001 },
+  });
+  expect(tooLong.status()).toBe(400);
+
+  const made = await page.request.post(`${control.webUrl}/api/clips`, {
+    data: { broadcast: stream, duration_ms: 60_000, title: "  The whole minute  " },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const clip: Clip = await made.json();
+  console.log(`clip: live clip of ${clip.duration_ms} ms from ${clip.started_at}`);
+  expect(clip.title).toBe("The whole minute");
+  // A minute, from the keyframe at or before its start, to the end of its last group.
+  expect(clip.duration_ms).toBeGreaterThanOrEqual(59_500);
+  expect(clip.duration_ms).toBeLessThan(62_500);
+
+  await page.goto(clip.page);
+  await expect(page.locator("#clip-title")).toHaveText("The whole minute");
+  await expect(page).toHaveTitle(/^The whole minute by /);
+  await playThrough(page, clip);
   await stop(recorder.child);
 });
 
