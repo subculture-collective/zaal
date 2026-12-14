@@ -262,10 +262,14 @@ test("the bar stays at the top while the page scrolls, with the sidebar just und
     }),
   );
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/directory.html?tab=live");
   const bar = page.locator(".shell-bar");
   const side = page.getByRole("navigation", { name: "Sidebar" });
-  await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+  // The list shows a page of cards at a time; wait until the page is long enough to scroll.
+  await expect(page.locator(".cards > li").first()).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+    .toBeGreaterThan(1000);
 
   const edges = async () => {
     const [b, s] = await Promise.all([bar.boundingBox(), side.boundingBox()]);
@@ -276,7 +280,7 @@ test("the bar stays at the top while the page scrolls, with the sidebar just und
   expect(before.barTop).toBe(0);
   expect(before.sideTop).toBeCloseTo(before.barBottom, 0);
 
-  for (const y of [400, 1500, 100_000]) {
+  for (const y of [400, 900, 100_000]) {
     await page.evaluate((to) => window.scrollTo(0, to), y);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
     const now = await edges();
