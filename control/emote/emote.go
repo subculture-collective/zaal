@@ -125,15 +125,6 @@ func New(db *pgxpool.Pool, store Store, user func(*http.Request) (*auth.User, er
 	}
 }
 
-// NewS3 is New with the bucket at endpoint.
-func NewS3(db *pgxpool.Pool, endpoint, bucket, region, keyID, secret string, user func(*http.Request) (*auth.User, error)) (*Handler, error) {
-	store, err := s3.New(endpoint, bucket, region, keyID, secret)
-	if err != nil {
-		return nil, err
-	}
-	return New(db, store, user), nil
-}
-
 // Routes adds the endpoints to mux.
 func (h *Handler) Routes(mux *http.ServeMux) {
 	// They change state, so they refuse requests from other sites, as control/auth does.

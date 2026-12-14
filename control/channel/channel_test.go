@@ -79,9 +79,6 @@ func TestCheckRefuses(t *testing.T) {
 		"control in about":  {About: "a\x00b"},
 		"long rules":        {Rules: strings.Repeat("r", MaxRules+1)},
 		"control in rules":  {Rules: "a\x00b"},
-		"http avatar":       {AvatarURL: "http://example.com/a.png"},
-		"script avatar":     {AvatarURL: "javascript:alert(1)"},
-		"relative avatar":   {AvatarURL: "/a.png"},
 		"javascript link":   {Links: []Link{{"x", "javascript:alert(1)"}}},
 		"link without url":  {Links: []Link{{"Shop", ""}}},
 		"link with user":    {Links: []Link{{"x", "https://me:pw@example.com/"}}},
@@ -107,6 +104,7 @@ func TestCheckRefuses(t *testing.T) {
 type channelTest struct {
 	t     *testing.T
 	pool  *pgxpool.Pool
+	store *memStore
 	h     *Handler
 	mux   *http.ServeMux
 	users map[string]string
@@ -140,7 +138,7 @@ func newChannelTest(t *testing.T) *channelTest {
 			t.Fatal(err)
 		}
 	}
-	ct := &channelTest{t: t, pool: pool, users: map[string]string{}}
+	ct := &channelTest{t: t, pool: pool, store: &memStore{objects: map[string][]byte{}}, users: map[string]string{}}
 	for name, role := range map[string]auth.Role{"Alice_1": auth.Streamer, "bob_2": auth.Streamer, "viewer_3": auth.Viewer, "admin_5": auth.Admin} {
 		var id string
 		if err := pool.QueryRow(ctx, "INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, 'x', $3) RETURNING id",
@@ -149,7 +147,7 @@ func newChannelTest(t *testing.T) *channelTest {
 		}
 		ct.users[name] = id
 	}
-	ct.h = New(pool, func(r *http.Request) (*auth.User, error) {
+	ct.h = New(pool, ct.store, func(r *http.Request) (*auth.User, error) {
 		id := r.Header.Get("X-Test-User")
 		if id == "" {
 			return nil, nil
@@ -209,12 +207,11 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 	}
 
 	saved := Info{
-		Stream:    Stream{Title: "Any% tonight", Category: "Speedrunning", Tags: []string{"PB", "Chill"}, Language: "en", Mature: true},
-		AvatarURL: "https://example.com/alice.png",
-		About:     "I speedrun.\nMostly platformers.",
-		Links:     []Link{{"Shop", "https://example.com/shop"}},
-		Panels:    []Panel{{Title: "Rules", Text: "Be kind.", ImageURL: "https://example.com/rules.png", LinkURL: "https://example.com/rules"}},
-		Rules:     "Be kind.\nNo spoilers.",
+		Stream: Stream{Title: "Any% tonight", Category: "Speedrunning", Tags: []string{"PB", "Chill"}, Language: "en", Mature: true},
+		About:  "I speedrun.\nMostly platformers.",
+		Links:  []Link{{"Shop", "https://example.com/shop"}},
+		Panels: []Panel{{Title: "Rules", Text: "Be kind.", ImageURL: "https://example.com/rules.png", LinkURL: "https://example.com/rules"}},
+		Rules:  "Be kind.\nNo spoilers.",
 	}
 	w = ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", saved)
 	if w.Code != http.StatusOK {
@@ -244,6 +241,15 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 	}
 	if want := map[string]Stream{"alice_1.hang": {Title: "Off today", Tags: []string{}}}; !reflect.DeepEqual(streams, want) {
 		t.Fatalf("streams = %+v", streams)
+	}
+}
+
+func TestCheckLeavesTheAvatarToUploads(t *testing.T) {
+	for _, sent := range []string{"https://example.com/a.png", "http://example.com/a.png", "javascript:alert(1)", "/a.png"} {
+		got, err := Check(Info{Stream: Stream{Title: "t"}, AvatarURL: sent})
+		if err != nil || got.AvatarURL != "" || got.Title != "t" {
+			t.Errorf("Check with avatar_url %q = %+v, %v; want it dropped without an error", sent, got, err)
+		}
 	}
 }
 
@@ -325,9 +331,9 @@ func TestOnlyTheStreamerOrAnAdminSaves(t *testing.T) {
 	}
 
 	// A broken rule names its field; other bodies are refused too.
-	w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", Info{AvatarURL: "http://example.com/a.png"})
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "avatar_url: an https:// URL") {
-		t.Fatalf("bad avatar: %d %s", w.Code, w.Body)
+	w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", Info{Stream: Stream{Language: "English"}})
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "language: a two- or three-letter") {
+		t.Fatalf("bad language: %d %s", w.Code, w.Body)
 	}
 	r := httptest.NewRequest("PUT", "/api/channels/alice_1/info", strings.NewReader(`{}`))
 	r.Header.Set("X-Test-User", ct.users["Alice_1"])

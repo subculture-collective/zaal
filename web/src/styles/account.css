@@ -200,6 +200,24 @@
   gap: 8px;
   background: var(--felt);
 }
+.avatar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.badge.avatar-preview {
+  width: 72px;
+  height: 72px;
+  font-size: 30px;
+  object-fit: cover;
+}
+.avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 /* A value with a Copy button, and the stream key panel's addresses. */
 .copy-field {
   display: grid;

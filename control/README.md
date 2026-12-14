@@ -109,6 +109,7 @@ Each user has one role: `viewer` (the default), `streamer`, `moderator` or
 | `/api/stream-key`, `/api/stage/room`, `/api/stage/invites` | streamer, admin |
 | `POST` and `DELETE /api/channels/{channel}/emotes…` | the channel's streamer, any admin; see [Emotes](#emotes) |
 | `PUT /api/channels/{channel}/info` | the channel's streamer, any admin; see [Channel info](#channel-info) |
+| `PUT` and `DELETE /api/channels/{channel}/avatar` | the channel's streamer, any admin; see [Channel avatar](#channel-avatar) |
 | `POST /api/reports` | any signed-in user; see [Reports](#reports) |
 | `GET /api/preview` | any signed-in user; see [Link previews](#link-previews) |
 | `GET /api/reports` | moderator, admin |
@@ -680,6 +681,9 @@ directory lists the stream's part while the channel is live.
 |---|---|---|
 | `GET /api/channels/{channel}/info` | | the info, every field present and empty when unset; 404 for a channel that does not exist; needs no session |
 | `PUT /api/channels/{channel}/info` | the info | 200 the info as stored; 400, 401, 403, 404, 415 or 429 |
+| `PUT /api/channels/{channel}/avatar` | the image file itself, as the raw body | 200 `{"avatar_url": …}`; 400, 401, 403, 404, 413, 415, 429 or 503 |
+| `DELETE /api/channels/{channel}/avatar` | | 204, also when there is no avatar; 401, 403, 404 or 429 |
+| `GET /api/avatars/{channel}/{file}` | | The avatar's image; needs no session. This is the `avatar_url` |
 
 `{channel}` is as for [emotes](#emotes). Saving replaces every field. The
 channel's own streamer and any admin may save, 10 times at once and then once
@@ -692,7 +696,7 @@ every 3 s per user. The server trims spaces and checks:
 | `tags` | up to 10, each 1 to 25 letters or digits with no spaces; repeats (in any case) are dropped |
 | `language` | an ISO 639 code in lower case (`en`), or empty |
 | `mature` | `true` when the streamer marks the stream for adults |
-| `avatar_url` | an `https://` URL, or empty |
+| `avatar_url` | not saved: a value sent is ignored; see [Channel avatar](#channel-avatar) |
 | `about` | up to 1,000 characters, line breaks allowed |
 | `rules` | the chat rules: up to 500 characters, line breaks allowed |
 | `links` | up to 5 of `label` (up to 40 characters; the URL when empty) and `url` (`https://` or `http://`) |
@@ -708,11 +712,64 @@ version is asked again when the version changes
 controld binary, which applies it at start.
 
 URLs are at most 500 characters and may not carry a user name or password.
-Images must be `https://` because the site is, and browsers block plain HTTP
-images on it. controld does not fetch or proxy them: the browser loads them
-from the streamer's host, without a referrer. Text is shown as plain text,
+Panel images must be `https://` because the site is, and browsers block plain
+HTTP images on it. controld does not fetch or proxy them: the browser loads
+them from the streamer's host, without a referrer. Text is shown as plain text,
 never as HTML, and links open in a new tab with `rel="noopener noreferrer
 nofollow ugc"`.
+
+### Channel avatar
+
+A streamer uploads a JPEG, PNG or WebP file of at most 2 MB, or removes it, on
+the Channel tab of the account page. The avatar is the `avatar_url` of the
+channel info. controld keeps it in the emote bucket and serves it from the
+site's own address, so a viewer's browser never asks a host the streamer chose.
+
+- **Who may change it:** the channel's own streamer and any admin, as for the
+  info; others get 403 and a request without a session 401. Uploads and removals
+  share a limit of 10 at once and then one every 6 s per user. A removal works
+  without the bucket; an upload answers 503 without it.
+- **The file** is the whole request body. controld reads at most 2 MB (413
+  beyond that, and the web app refuses such a file before sending it), then
+  decides the type from the bytes with `image.DecodeConfig`, never from the file
+  name or `Content-Type`: JPEG, PNG and WebP are taken, anything else (GIF and
+  SVG included) gets 415. It reads the size from the header before decoding and
+  refuses an image over 4,096 by 4,096 pixels with 400, so a small file cannot
+  turn into a huge bitmap. At most 4 images are decoded at a time. A file whose
+  header is fine but whose pixels cannot be read, such as an animated WebP,
+  which Go cannot decode, gets 400. An animated PNG keeps its first frame.
+- **The image** is the largest centred square of the picture, scaled down with
+  Catmull-Rom to at most 300 by 300 pixels; a smaller one is cropped and not
+  scaled up. An image with transparency is stored as PNG, which keeps it. Any
+  other is stored as JPEG at quality 88, which is much smaller for a photo. Go
+  cannot write WebP. Metadata such as EXIF, including the orientation tag, is
+  dropped: a phone photo that depends on that tag is stored as its pixels are,
+  and may come out sideways.
+- **Storage:** the object is `avatars/<channel>/<hash>.<jpg|png>`, where
+  `<hash>` is the first 16 hex digits of the SHA-256 of the stored image, and
+  its name is in `channel_info.avatar_file` (migration 00003). Every different
+  image has a new name, so a cached avatar is never stale. An upload takes
+  turns with other changes to the channel's avatar under a Postgres advisory
+  lock, writes the object, saves the name and then deletes the old object. The
+  same image uploaded again keeps its object. A failed object delete is logged;
+  the object is then unreachable, because avatars are served only while the
+  channel names them.
+- **Serving:** `GET /api/avatars/…` checks that the channel names the file,
+  then sends the object with the media type of its extension and `Cache-Control:
+  public, max-age=31536000, immutable`, `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: default-src 'none'; sandbox`.
+- **Pasted URLs:** before uploads, a streamer pasted an image URL, kept in the
+  `avatar_url` column. It is read as before, and `GET …/info` still returns it,
+  until an upload replaces it; the web app shows it with the same image. Nothing
+  writes the column now: a save of the info ignores an `avatar_url` it is sent
+  (it does not answer 400, because the web app sends back what it read), and the
+  answer carries the avatar the channel has. An upload or a removal clears the
+  pasted URL as well. Old URLs are not migrated or fetched.
+- Deleting an account deletes its channel row but leaves its avatar object in
+  the bucket.
+
+The bucket and its `EMOTE_S3_*` settings are the emotes' (see
+[Emotes](#emotes)).
 
 A clip keeps the category set when it was made ([Clips](#clips)). Not here yet
 (#230): a fixed list of categories, the category a recording was made in, and
@@ -908,7 +965,7 @@ Twitter tags, `<title>` and `<meta name="description">`.
 | `INGEST_STREAMS` | The streamers' ports, the list [ingest.sh](../services/ingest/README.md#several-streams) takes: `<name>.hang:<srt>:<whip>[:<rtmp>[:<mix>]]`, space-separated. controld refuses to start on a bad list | no slots |
 | `STAGE_FRONT_ROW_SEATS` | Front-row seats per stream; 0 turns the front row off | `5` |
 | `RECORD_S3_ENDPOINT`, `RECORD_S3_BUCKET`, `RECORD_S3_REGION`, `RECORD_PREFIX`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The bucket of [past broadcasts](#past-broadcasts), as the recorder's; the region defaults to `auto` | no past broadcasts |
-| `EMOTE_S3_ENDPOINT`, `EMOTE_S3_BUCKET`, `EMOTE_S3_REGION`, `EMOTE_S3_ACCESS_KEY_ID`, `EMOTE_S3_SECRET_ACCESS_KEY` | The bucket of [channel emotes](#emotes), which controld reads and writes; the region defaults to `auto` | no emote uploads or images |
+| `EMOTE_S3_ENDPOINT`, `EMOTE_S3_BUCKET`, `EMOTE_S3_REGION`, `EMOTE_S3_ACCESS_KEY_ID`, `EMOTE_S3_SECRET_ACCESS_KEY` | The bucket of [channel emotes](#emotes) and [avatars](#channel-avatar), which controld reads and writes; the region defaults to `auto` | no emote or avatar uploads or images |
 | `METRICS_ADDR` | Address that serves Prometheus metrics at `/metrics`, such as `127.0.0.1:9102` | none |
 
 `controld` refuses to start without `BREVO_API_KEY` or `MAIL_DIR`, so a deployment
