@@ -21,6 +21,7 @@ export interface ChannelInfo {
   /** An ISO 639 code, or empty. */
   language: string;
   mature: boolean;
+  /** The avatar, on the site's own address, or a URL pasted before uploads; the server sets it. */
   avatar_url: string;
   about: string;
   /** The chat rules, at most 500 characters; empty for none. */

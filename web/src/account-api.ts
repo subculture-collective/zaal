@@ -49,11 +49,24 @@ export class ApiError extends Error {
 
 /** Calls the API and returns the JSON reply, or throws the server's message. */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, {
+  return send(path, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+/** PUTs a file as the whole body, as it is, and returns the JSON reply or throws the server's message. */
+export async function upload<T>(path: string, file: Blob): Promise<T> {
+  return send(path, {
+    method: "PUT",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
   const reply = response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok)
     throw new ApiError(reply.error ?? `${response.status} ${response.statusText}`, response.status);
