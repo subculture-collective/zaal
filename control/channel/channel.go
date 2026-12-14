@@ -96,6 +96,11 @@ type Stream struct {
 	Language string `json:"language"`
 	// Mature is the streamer's own flag that the stream is for adults.
 	Mature bool `json:"mature"`
+	// AvatarURL is the uploaded avatar's address on Zaal's own origin, or the URL a streamer
+	// pasted before uploads existed, or empty; see AvatarURL. The server sets it: a value sent
+	// in a save is ignored, and an avatar is changed with PUT and DELETE on
+	// /api/channels/{channel}/avatar. Lists carry it for every channel, live or not.
+	AvatarURL string `json:"avatar_url"`
 }
 
 // CategorySlug is the key a category goes by: lower case, with each run of spaces or hyphens
@@ -123,13 +128,9 @@ type Panel struct {
 // Info is everything the streamer says about their stream and channel.
 type Info struct {
 	Stream
-	// AvatarURL is the uploaded avatar's address on Zaal's own origin, or the URL a streamer
-	// pasted before uploads existed, or empty. The server sets it: a value sent in a save is
-	// ignored, and an avatar is changed with PUT and DELETE on /api/channels/{channel}/avatar.
-	AvatarURL string  `json:"avatar_url"`
-	About     string  `json:"about"`
-	Links     []Link  `json:"links"`
-	Panels    []Panel `json:"panels"`
+	About  string  `json:"about"`
+	Links  []Link  `json:"links"`
+	Panels []Panel `json:"panels"`
 	// Rules is the channel's chat rules, shown to a viewer before their first message.
 	Rules string `json:"rules"`
 	// RulesVersion counts the saves that changed Rules, so a viewer who agreed to an earlier
@@ -225,13 +226,11 @@ const infoColumns = "title, category, tags, language, mature, avatar_url, avatar
 
 func scanInfo(row pgx.Row, channel string) (Info, error) {
 	var info Info
-	var file string
+	var pasted, file string
 	var links, panels []byte
 	err := row.Scan(&info.Title, &info.Category, &info.Tags, &info.Language, &info.Mature,
-		&info.AvatarURL, &file, &info.About, &links, &panels, &info.Rules, &info.RulesVersion)
-	if file != "" {
-		info.AvatarURL = avatarPath(channel, file)
-	}
+		&pasted, &file, &info.About, &links, &panels, &info.Rules, &info.RulesVersion)
+	info.AvatarURL = AvatarURL(channel, file, pasted)
 	if err == nil {
 		err = json.Unmarshal(links, &info.Links)
 	}
@@ -322,7 +321,7 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 	// The rules' version goes up when the text changes: a new row starts at 1 for text, and an
 	// update compares with the saved text (every SET expression reads the old row). The avatar
 	// is not in the save: it has its own routes, and the answer carries the one the channel has.
-	var avatarFile string
+	var pasted, avatarFile string
 	err = h.db.QueryRow(r.Context(), `
 		INSERT INTO channel_info (user_id, title, category, tags, language, mature, about,
 			links, panels, rules, rules_version, updated_at)
@@ -337,14 +336,12 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 			updated_at = now()
 		RETURNING rules_version, avatar_url, avatar_file`,
 		id, info.Title, info.Category, info.Tags, info.Language, info.Mature, info.About,
-		links, panels, info.Rules).Scan(&info.RulesVersion, &info.AvatarURL, &avatarFile)
+		links, panels, info.Rules).Scan(&info.RulesVersion, &pasted, &avatarFile)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	if avatarFile != "" {
-		info.AvatarURL = avatarPath(channel, avatarFile)
-	}
+	info.AvatarURL = AvatarURL(channel, avatarFile, pasted)
 	log.Printf("channel: user %s changed the info of channel %s", u.ID, channel)
 	writeJSON(w, http.StatusOK, info)
 }
@@ -487,7 +484,7 @@ func link(field, value string, image bool) (string, error) {
 }
 
 // Streams returns the stream info of each of broadcasts that is a channel with
-// info saved, keyed by broadcast (`<channel>.hang`). For the directory.
+// info saved, keyed by broadcast (`<channel>.hang`), with its avatar. For the directory.
 func Streams(ctx context.Context, db *pgxpool.Pool, broadcasts []string) (map[string]Stream, error) {
 	var names []string
 	for _, broadcast := range broadcasts {
@@ -500,7 +497,7 @@ func Streams(ctx context.Context, db *pgxpool.Pool, broadcasts []string) (map[st
 		return streams, nil
 	}
 	rows, err := db.Query(ctx, `
-		SELECT lower(u.name), c.title, c.category, c.tags, c.language, c.mature
+		SELECT lower(u.name), c.title, c.category, c.tags, c.language, c.mature, c.avatar_url, c.avatar_file
 		FROM channel_info c JOIN users u ON u.id = c.user_id
 		WHERE lower(u.name) = ANY($1)`, names)
 	if err != nil {
@@ -508,11 +505,12 @@ func Streams(ctx context.Context, db *pgxpool.Pool, broadcasts []string) (map[st
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var name string
+		var name, pasted, file string
 		var s Stream
-		if err := rows.Scan(&name, &s.Title, &s.Category, &s.Tags, &s.Language, &s.Mature); err != nil {
+		if err := rows.Scan(&name, &s.Title, &s.Category, &s.Tags, &s.Language, &s.Mature, &pasted, &file); err != nil {
 			return nil, err
 		}
+		s.AvatarURL = AvatarURL(name, file, pasted)
 		streams[auth.Broadcast(name)] = s
 	}
 	return streams, rows.Err()

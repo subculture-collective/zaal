@@ -6,11 +6,11 @@ import { categoryPage } from "../../category.ts";
 import { channelPage } from "../../channel.ts";
 import { type ChannelInfo, languageName } from "../../channel-info.ts";
 import { formatDuration, type Recording } from "../../past.ts";
+import { Avatar } from "../Avatar.tsx";
 import { FollowButton } from "../FollowButton.tsx";
 import { ShareControl } from "../ShareControl.tsx";
 import { viewers } from "./ChannelRail.tsx";
 import { ReportMenu } from "./ReportMenu.tsx";
-import { initial } from "./useLiveChannels.ts";
 
 interface Props {
   name: string;
@@ -101,21 +101,6 @@ export function ChannelBar({
         </output>
       </div>
     </section>
-  );
-}
-
-/** The streamer's image, or the first letter of the name when there is none or it fails. */
-function Avatar({ name, url }: { name: string; url: string | undefined }) {
-  const [failed, setFailed] = useState<string>();
-  if (!url || failed === url) return <span className="badge">{initial(name)}</span>;
-  return (
-    <img
-      className="badge avatar"
-      src={url}
-      alt=""
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(url)}
-    />
   );
 }
 

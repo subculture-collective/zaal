@@ -174,7 +174,8 @@ so that the emote setting shows whether or not the channel has emotes.
 - **Text size.** Small, Medium, Large or Extra large (13, 15, 18 and 22 px). `+` and `-` step
   through all four.
 - **Timestamps.** On or off. The time format is the browser's own hour cycle until the viewer
-  picks 12-hour or 24-hour ([clock.ts](clock.ts)).
+  picks 12-hour or 24-hour ([clock.ts](clock.ts)). Beside a recording the times are
+  [times into the video](#beside-a-recording), which the hour cycle does not change.
 - **Badges.** Role badges before names, shown by default.
 - **Emote animations.** Animated emotes move, or stand on their first frame. Until the viewer
   chooses, they follow the browser: on, unless it asks for reduced motion. The service keeps only
@@ -482,6 +483,17 @@ live, and a message sent into it would land in the channel long after what it an
 
 The watch page shows the same replay, in the same column, when a viewer rewinds into the
 live recording (`ReplayChat` in [Watch.tsx](../src/components/watch/Watch.tsx)).
+
+Each replayed message shows its time into the video in place of the time of day, written as
+the seek bar writes it: `0:57`, or `1:02:07` from an hour. It is the position at which the
+replay shows the message: `videoTimeMs` in [replay.ts](replay.ts) is the message's
+`received_at_ms` minus the recording's start, held between 0 and the recording's length, so a
+message from before the first frame reads `0:00`. The time is a button, named "Seek to 0:57",
+that moves the video to the message and leaves it playing or paused as it was; the log then
+follows the picture as for any seek. The seek goes through one function that `ReplayChat`
+gives every row, not a new one per row, so a busy log does not render again. The viewer's
+hour cycle does not apply to video time, and "Show timestamps" hides it with the other times.
+Live chat keeps the time of day.
 
 The two times come from different hosts: the recorder takes the frame's time from the
 stream's clock, and the chat service stamps messages with its own. Keep both on NTP; any

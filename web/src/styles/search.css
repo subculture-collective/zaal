@@ -43,6 +43,15 @@
   font-weight: 800;
   color: var(--ink);
 }
+/* A channel hit has its avatar before its name. */
+.search-hits .hit-badge {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  margin-right: 8px;
+  vertical-align: middle;
+  font-size: 13px;
+}
 .search-lead {
   display: flex;
   align-items: center;

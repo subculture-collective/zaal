@@ -63,7 +63,7 @@ type Config struct {
 	// ChannelNames returns the display name of each of the broadcasts that is a
 	// user's channel; see auth.Service.ChannelNames.
 	ChannelNames func(context.Context, []string) (map[string]string, error)
-	// Streams returns the title, category, tags, language and mature flag of
+	// Streams returns the title, category, tags, language, mature flag and avatar of
 	// each of the broadcasts that has them; see channel.Streams. Nil lists
 	// channels without them.
 	Streams func(context.Context, []string) (map[string]channel.Stream, error)
