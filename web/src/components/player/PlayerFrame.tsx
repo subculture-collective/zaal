@@ -265,7 +265,13 @@ export function PlayerFrame({
   const closedKeys = useCallback(() => {
     const opener = keysOpener.current;
     keysOpener.current = null;
-    if (opener?.isConnected) opener.focus();
+    if (opener?.isConnected) {
+      opener.focus();
+      return;
+    }
+    // A closed dialog keeps the focus until the browser next lays out; leave it now.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && keysDialog.current?.contains(active)) active.blur();
   }, []);
 
   const clipReady = clip?.signedIn === true;

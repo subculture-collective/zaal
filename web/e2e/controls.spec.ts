@@ -182,7 +182,9 @@ test("? opens the shortcuts dialog, Escape closes it, and the player's keys wait
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   // Focus is not left in the closed dialog, and the keys work again.
-  expect(await page.evaluate(() => document.activeElement?.closest("dialog") ?? null)).toBeNull();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest("dialog") ?? null))
+    .toBeNull();
   await page.keyboard.press("k");
   await expect(status).toHaveText(/· paused$/);
 
