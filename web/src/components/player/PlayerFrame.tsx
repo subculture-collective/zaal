@@ -1,6 +1,6 @@
 // The picture with its control bar over it, as on a video site: the bar fades out while the
 // stream plays and the pointer rests, clicking the picture pauses or plays, and the keyboard
-// drives it (k or Space, m, f, i, and the up and down arrows).
+// drives it (k or Space, m, f, i, Alt+X for Clip, and the up and down arrows).
 import {
   type CSSProperties,
   type ReactNode,
@@ -11,8 +11,10 @@ import {
   useState,
 } from "react";
 import type { Player } from "../../../player/index.ts";
+import { isClipKey } from "../../clips.ts";
 import { formatDuration, type Recording } from "../../past.ts";
 import { getCaptions, getQuality, rungFor } from "../../preferences.ts";
+import { type ClipBar, ClipControl } from "./ClipControl.tsx";
 import type { PlayerStatus } from "./usePlayerStatus.ts";
 
 /** How long the pointer rests before the bar fades out. */
@@ -29,6 +31,8 @@ interface Props {
   /** Theater mode: the button and the t key call `onTheater`, if given. */
   theater?: boolean;
   onTheater?: () => void;
+  /** The Clip control in the bar, and Alt+X; left out where the page cannot clip. */
+  clip?: ClipBar;
   recording?: Recording;
   liveRecording?: Recording;
   rewindPosition?: number;
@@ -45,6 +49,7 @@ export function PlayerFrame({
   changed,
   theater,
   onTheater,
+  clip,
   recording,
   liveRecording,
   rewindPosition,
@@ -228,10 +233,19 @@ export function PlayerFrame({
     return () => document.removeEventListener("fullscreenchange", change);
   }, []);
 
+  const clipReady = clip?.signedIn === true;
+  const onClip = clip?.onClip;
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       // A control has handled the key, such as an arrow in the chat's picker.
       if (event.defaultPrevented) return;
+      // Alt+X clips, when signed in; signed out it does nothing, as the key is not a way to sign in.
+      if (isClipKey(event)) {
+        if (typing(event.target)) return;
+        event.preventDefault();
+        if (clipReady && !event.repeat) onClip?.();
+        return;
+      }
       if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
       const action: Record<string, () => void> = {
         k: togglePlay,
@@ -283,6 +297,8 @@ export function PlayerFrame({
     onRewind,
     onLive,
     container,
+    clipReady,
+    onClip,
   ]);
 
   const paused = recording ? mediaPaused : status.paused;
@@ -466,6 +482,7 @@ export function PlayerFrame({
           </span>
         )}
         <span className="player-gap" />
+        {clip && <ClipControl {...clip} />}
         <div className="player-settings">
           <BarButton
             label={settings ? "Close settings" : "Settings"}

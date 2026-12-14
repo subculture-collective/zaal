@@ -86,10 +86,13 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   const publisher = publishBarcode(stream, children);
   await expect.poll(recorder.started, { timeout: 30_000, message: recorder.log() }).toBe(true);
 
-  // Signed out, the watch page offers no clip.
+  // Signed out, the player's bar says to sign in to clip, and Alt+X makes no clip.
   await page.goto(`${control.webUrl}/?broadcast=${stream}`);
   await expectPlaying(page, 1280, 720);
-  await expect(page.locator("#clip")).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Clip/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in to clip" })).toBeVisible();
+  await page.keyboard.press("Alt+KeyX");
+  await expect(page.locator("#clip-result")).toBeEmpty();
 
   await signUp(page, `clip_${run}`);
   await page.goto(`${control.webUrl}/?broadcast=${stream}`);
@@ -97,7 +100,7 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   // More than 30 s recorded.
   await page.waitForTimeout(36_000);
   const clickedAt = Date.now();
-  await page.getByRole("button", { name: "Clip the last 30 s" }).click();
+  await clipFromBar(page, "Clip the last 30 s");
   const live = await followClip(page);
   console.log(`clip: live clip of ${live.duration_ms} ms from ${live.started_at}`);
   // 30 s, from the keyframe at or before its start.
@@ -194,6 +197,80 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
     .toBeGreaterThan(11);
   await stop(recorder.child);
 });
+
+test("Clip is in the player's control bar, on a live stream and on a recording, and Alt+X clips", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const run = unique();
+  const stream = `clipbar${run}.hang`;
+  const recorder = record(stream, children);
+  const publisher = publishBarcode(stream, children);
+  await expect.poll(recorder.started, { timeout: 30_000, message: recorder.log() }).toBe(true);
+  await signUp(page, `clipbar_${run}`);
+  await page.goto(`${control.webUrl}/?broadcast=${stream}`);
+  await expectPlaying(page, 1280, 720);
+  const bar = page.getByRole("toolbar", { name: "Player controls" });
+  // It is in the bar, not in the row under the video, and its tooltip names the key.
+  const button = bar.getByRole("button", { name: "Clip the last 30 s" });
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("title", "Clip the last 30 s (Alt+X)");
+  await expect(page.locator(".channel-bar").getByRole("button", { name: /^Clip/ })).toHaveCount(0);
+
+  // Alt+X in a text field belongs to the field.
+  await page.evaluate(() => {
+    const field = document.createElement("input");
+    field.id = "typing";
+    document.body.append(field);
+  });
+  await page.locator("#typing").focus();
+  await page.keyboard.press("Alt+KeyX");
+  await expect(page.locator("#clip-result")).toBeEmpty();
+  await page.locator("#typing").evaluate((field) => field.remove());
+
+  // Enough is recorded to clip, then Alt+X makes the clip.
+  await page.waitForTimeout(12_000);
+  await page.keyboard.press("Alt+KeyX");
+  const live = await followClip(page);
+  expect(live.duration_ms).toBeGreaterThan(5_000);
+  expect(live.duration_ms).toBeLessThan(31_500);
+
+  // After the broadcast, the recording's watch page has the button too.
+  publisher.kill("SIGINT");
+  let recording: { id: string } | undefined;
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(`/api/vods?broadcast=${stream}`);
+        [recording] = response.ok() ? (await response.json()).recordings : [];
+        return recording !== undefined;
+      },
+      { timeout: 60_000, intervals: [1_000], message: recorder.log() },
+    )
+    .toBe(true);
+  await page.goto(`${control.webUrl}/?broadcast=${stream}&recording=${recording?.id ?? ""}`);
+  const video = page.locator("video");
+  await expect(video).toHaveJSProperty("videoWidth", 1280, { timeout: 30_000 });
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.currentTime = 2;
+  });
+  await page.getByLabel("Clip length (s)").fill("5");
+  await clipFromBar(page, "Clip from here");
+  const past = await followClip(page);
+  expect(past.duration_ms).toBeGreaterThanOrEqual(5_000);
+  expect(past.duration_ms).toBeLessThan(6_500);
+  await stop(recorder.child);
+});
+
+/** Presses Clip in the player's bar, which fades while the pointer rests, so wake it first. */
+async function clipFromBar(page: Page, name: string): Promise<void> {
+  await page.locator("#player").hover();
+  await page
+    .getByRole("toolbar", { name: "Player controls" })
+    .getByRole("button", { name })
+    .click();
+}
 
 /** Follows the link the page shows to the clip it made, and reads the clip. */
 async function followClip(page: Page): Promise<Clip> {

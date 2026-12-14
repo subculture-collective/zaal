@@ -1,6 +1,6 @@
 // The channel's row under the video: its avatar with LIVE, its name, the stream's title, category
 // and tags, live viewers, how long it has been live and the player's status, then the front row,
-// clipping and sharing.
+// the link to a new clip and sharing. The Clip control itself is in the player's bar.
 import { type ReactNode, useEffect, useState } from "react";
 import { categoryPage } from "../../category.ts";
 import { channelPage } from "../../channel.ts";
@@ -20,7 +20,7 @@ interface Props {
   live: boolean;
   /** The player's status line (#status). */
   status: string;
-  /** Front row and clip buttons. */
+  /** The front row button, and what goes with Clip: the length of a clip and its link. */
   actions: ReactNode;
   /** What the streamer says about the stream; undefined while unknown. */
   info?: ChannelInfo;

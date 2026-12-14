@@ -494,9 +494,11 @@ endpoints needs a session.
 
 ### Clips
 
-A signed-in viewer can clip the last 30 s of a live stream (the watch page's
-**Clip the last 30 s**) or up to 60 s of a finished recording from the position
-on screen (`/vod.html`'s **Clip from here**). Each clip gets its own page,
+A signed-in viewer can clip the last 30 s of a live stream or up to 60 s of a recording
+from the position on screen. On the watch page the **Clip** button is in the player's
+control bar, and Alt+X does the same; signed out, the button reads **Sign in to clip** and
+links to the account page. (`/vod.html` has its own **Clip from here**.) The link to the
+new clip shows under the video. Each clip gets its own page,
 `/clip.html?id=…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
 
