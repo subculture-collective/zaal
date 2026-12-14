@@ -6,6 +6,10 @@ import { unique } from "./accounts.ts";
 import { control } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
 
+// The channels here are never live, so what the page shows past the question is the player's
+// frame until the directory answers and then the offline card (#409): either is "not asking".
+const shown = ".player-frame, .offline-card";
+
 test("a mature stream asks before it plays", async ({ page }) => {
   const name = `mature_${unique()}`;
   const channel = name.toLowerCase();
@@ -13,7 +17,7 @@ test("a mature stream asks before it plays", async ({ page }) => {
 
   // Not marked mature: the player is there at once.
   await page.goto(`/?broadcast=${channel}.hang`);
-  await expect(page.locator(".player-frame")).toBeVisible();
+  await expect(page.locator(shown)).toBeVisible();
   await expect(page.getByRole("region", { name: "Mature stream" })).toBeHidden();
 
   // The streamer marks it mature.
@@ -29,16 +33,16 @@ test("a mature stream asks before it plays", async ({ page }) => {
   await page.goto(`/?broadcast=${channel}.hang`);
   const gate = page.getByRole("region", { name: "Mature stream" });
   await expect(gate.getByRole("heading", { name: "This stream is for adults" })).toBeVisible();
-  await expect(page.locator(".player-frame")).toHaveCount(0);
+  await expect(page.locator(shown)).toHaveCount(0);
   await expect(page.locator("video")).toHaveCount(0);
 
   await gate.getByRole("button", { name: "Start watching" }).click();
   await expect(gate).toBeHidden();
-  await expect(page.locator(".player-frame")).toBeVisible();
+  await expect(page.locator(shown)).toBeVisible();
 
   // The choice lasts for the session, across a reload.
   await page.reload();
-  await expect(page.locator(".player-frame")).toBeVisible();
+  await expect(page.locator(shown)).toBeVisible();
   await expect(gate).toBeHidden();
 
   // A new session asks again.
