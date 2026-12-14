@@ -293,6 +293,119 @@
   align-items: center;
   gap: 8px;
 }
+/* The menu's way into the Keyboard shortcuts dialog, with the key that does the same. */
+.player-settings-keys {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.player-settings-keys:hover {
+  background: var(--felt);
+}
+.player-settings-keys:focus-visible {
+  outline: 2px solid var(--mint-text);
+  outline-offset: 1px;
+}
+.player-settings-keys kbd,
+.player-keys kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  background: var(--felt);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+/* The Keyboard shortcuts dialog. It sits inside the player frame, so full screen shows it. */
+.player-keys {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.player-keys::backdrop {
+  background: color-mix(in srgb, var(--player) 60%, transparent);
+}
+.player-keys-panel {
+  padding: 16px 20px 20px;
+}
+.player-keys header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.player-keys h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.player-keys-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.player-keys-close:hover {
+  background: var(--felt);
+}
+.player-keys-close:focus-visible {
+  outline: 2px solid var(--mint-text);
+  outline-offset: 1px;
+}
+.player-keys-close svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.player-keys table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.player-keys th,
+.player-keys td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+}
+.player-keys th {
+  font-size: 13px;
+  color: var(--quiet);
+}
+.player-keys td:last-child,
+.player-keys th:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.player-keys small {
+  display: block;
+  font-size: 13px;
+  color: var(--quiet);
+}
 .player-button:focus-visible,
 .player-volume:focus-visible {
   outline: 2px solid #fff;
@@ -605,4 +718,17 @@
 .mature-gate h2,
 .mature-gate p {
   margin: 0;
+}
+.mature-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.mature-choices .btn {
+  text-decoration: none;
+}
+.mature-settings {
+  color: var(--quiet);
+  text-decoration: underline;
 }
