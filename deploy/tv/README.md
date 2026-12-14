@@ -47,7 +47,7 @@ A listener bridges one broadcast, so each streamer has their own ports. `install
 | 4712 + 10*i* | RTMP, TCP | LAN |
 | 4713 + 10*i* | Stage mix, loopback | the mixer |
 
-So the first streamer sends to `srt://10.0.0.50:4710?streamid=<key>` or `rtmp://10.0.0.50:4712/live` with their stream key, made on `https://zaal.subcult.tv/account.html` once they have the streamer role ([control](../../control/README.md#run-locally) shows `set-role`; on Kvant run it as below). Each is transcoded, packaged, recorded and mixed.
+So the first streamer sends to `srt://10.0.0.50:4710?streamid=<key>` or `rtmp://10.0.0.50:4712/live` with their stream key, made on the Channel tab, `https://zaal.subcult.tv/account.html#channel`, once they have the streamer role ([control](../../control/README.md#run-locally) shows `set-role`; on Kvant run it as below). Each is transcoded, packaged, recorded and mixed.
 
 ```sh
 sudo -u switchtv env DATABASE_URL='postgres://switchtv@/switchtv?host=/run/postgresql' \

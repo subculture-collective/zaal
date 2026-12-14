@@ -18,6 +18,8 @@ test("change the name, the password and the email address", async ({ page }) => 
   await nameForm.getByRole("button", { name: "Change name" }).click();
   await expect(status).toHaveText(`signed in as ${renamed} (viewer)`);
 
+  // The address and the password are on the Security tab.
+  await page.getByRole("tab", { name: "Security" }).click();
   const passwordForm = page.getByRole("form", { name: "Password" });
   await passwordForm.getByLabel("Current password").fill("wrong horse battery");
   await passwordForm.getByLabel("New password").fill(newPassword);
@@ -42,6 +44,7 @@ test("change the name, the password and the email address", async ({ page }) => 
   await page.goto(link as string);
   await expect(status).toHaveText(`email address changed to ${newEmail}`);
   await expect(page).toHaveURL(control.accountUrl);
+  await page.getByRole("tab", { name: "Security" }).click();
   await expect(
     page.getByRole("form", { name: "Email address" }).getByText(`Now ${newEmail}.`),
   ).toBeVisible();
