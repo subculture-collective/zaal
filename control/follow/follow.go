@@ -70,7 +70,8 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 // Channel is a followed channel. The stream's title, category, tags, language
-// and mature flag are set only while it is live, as in the directory.
+// and mature flag are set only while it is live, as in the directory. The avatar is set
+// whether it is live or not.
 type Channel struct {
 	Name      string `json:"name"`
 	Broadcast string `json:"broadcast"`
@@ -315,8 +316,9 @@ func (h *Handler) unfollow(w http.ResponseWriter, r *http.Request) {
 // the watch page does for a live stream. Reading the bucket instead would cost
 // a request per channel.
 const lastLive = `SELECT u.name, f.notify,
-		(SELECT max(s.recording) FROM recording_stats s WHERE s.broadcast = lower(u.name) || '.hang')
-	FROM follows f JOIN users u ON u.id = f.channel_id
+		(SELECT max(s.recording) FROM recording_stats s WHERE s.broadcast = lower(u.name) || '.hang'),
+		coalesce(i.avatar_url, ''), coalesce(i.avatar_file, '')
+	FROM follows f JOIN users u ON u.id = f.channel_id LEFT JOIN channel_info i ON i.user_id = u.id
 	WHERE f.follower_id = $1 AND u.role IN ('streamer', 'admin')`
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -342,10 +344,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	channels := []Channel{}
 	for rows.Next() {
-		var name string
+		var name, pasted, file string
 		var notify bool
 		var recording *string
-		if err := rows.Scan(&name, &notify, &recording); err != nil {
+		if err := rows.Scan(&name, &notify, &recording, &pasted, &file); err != nil {
 			h.fail(w, err)
 			return
 		}
@@ -358,6 +360,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 				c.LastLiveAt = &at
 			}
 		}
+		c.AvatarURL = channel.AvatarURL(strings.ToLower(name), file, pasted)
 		channels = append(channels, c)
 	}
 	if err := rows.Err(); err != nil {

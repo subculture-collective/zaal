@@ -29,8 +29,3 @@ export function useLiveChannels(): Channel[] | undefined {
   }, []);
   return channels;
 }
-
-/** The first letter of a channel's name, for its round badge. */
-export function initial(name: string): string {
-  return (name.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase();
-}
