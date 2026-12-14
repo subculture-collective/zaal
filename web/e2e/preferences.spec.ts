@@ -106,6 +106,11 @@ test("playing mature streams without asking skips the confirmation", async ({ pa
       },
     }),
   );
+  // List the channel as live, so the page shows the player and not the offline card (#409), which
+  // would replace the frame as soon as the directory answered.
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({ json: { channels: [{ name: "test", broadcast: "test.hang", viewers: 0 }] } }),
+  );
   await page.goto("/");
   const gate = page.getByRole("region", { name: "Mature stream" });
   await expect(gate).toBeVisible();
