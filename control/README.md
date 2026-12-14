@@ -225,6 +225,12 @@ without reading the relay. Each list is cut to `limit` (default 10, at most 25),
 to 5, and `q` to 64 characters. If the relay cannot be asked, channels and clips still
 answer, with none live.
 
+The search field's suggestions label each row Channel or Category, show viewers for a live
+channel, and end with a row that searches for the typed text. The results page leads with a card
+for the channel whose name is the term, ignoring case and a leading `@`; the page asks the API
+for the term without that `@`. Category rows show their live channels and viewers from the
+`categories` list, so no other request is needed.
+
 **Live status** comes from the relay: `controld` reads its HTTP list of announced
 broadcasts (`GET /announced` under `DIRECTORY_RELAY_URL`), at most once a second however
 many viewers ask. A channel is a user with the streamer or admin role whose

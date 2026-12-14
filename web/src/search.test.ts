@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  bareTerm,
+  categoryNote,
   firstHit,
   hits,
   isEmpty,
+  leadChannel,
   parseSearchQuery,
   relatedSearches,
   type SearchResults,
@@ -59,8 +62,8 @@ test("hits link to the channel, the player and the clip", () => {
   assert.equal(groups.live[0]?.note, "2 viewers");
   assert.equal(groups.clips[0]?.note, "1:05");
   assert.equal(groups.categories[0]?.href, "/category.html?name=chess");
-  assert.equal(groups.categories[0]?.note, "2 live, 5 viewers");
-  assert.equal(groups.categories[1]?.note, "");
+  assert.equal(groups.categories[0]?.note, "2 live channels, 5 viewers");
+  assert.equal(groups.categories[1]?.note, "No live channels");
   assert.equal(firstHit(results)?.href, "/channel.html?name=alice");
   assert.equal(firstHit(none), undefined);
 });
@@ -85,4 +88,32 @@ test("related searches skip the term and repeats, and stop at five", () => {
     "e",
   ]);
   assert.deepEqual(relatedSearches("Bob", [], ["bob"]), ["Bo"]);
+});
+
+test("a category row counts its live channels and viewers", () => {
+  assert.equal(categoryNote(1, 1), "1 live channel, 1 viewer");
+  assert.equal(categoryNote(3, 40), "3 live channels, 40 viewers");
+  assert.equal(categoryNote(0, 0), "No live channels");
+  assert.equal(categoryNote(undefined, undefined), "");
+});
+
+test("a leading @ and space are not part of the term", () => {
+  assert.equal(bareTerm("  @Alice "), "Alice");
+  assert.equal(bareTerm("@"), "@");
+  assert.equal(bareTerm("a@b"), "a@b");
+});
+
+test("an exact channel name leads, ignoring case and a leading @", () => {
+  const results: SearchResults = {
+    ...none,
+    channels: [
+      { name: "Alice", broadcast: "alice.hang", live: true, viewers: 12 },
+      { name: "alicia", broadcast: "alicia.hang", live: false, viewers: 0 },
+    ],
+  };
+  assert.equal(leadChannel(results, "alice")?.broadcast, "alice.hang");
+  assert.equal(leadChannel(results, "@ALICE")?.broadcast, "alice.hang");
+  assert.equal(leadChannel(results, "ali"), undefined);
+  assert.equal(leadChannel(results, "alic e"), undefined);
+  assert.equal(leadChannel(none, "alice"), undefined);
 });
