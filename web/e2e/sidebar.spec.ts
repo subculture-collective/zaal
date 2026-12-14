@@ -1,6 +1,7 @@
 // The left sidebar (#240) on the directory and channel pages: Home, Browse and the live channels,
 // icons alone when collapsed, the choice kept across a reload, and none on a phone. The watch
 // page keeps its own channel rail. The directory is answered by the test, so no stream is needed.
+// A channel row shows a hover card in place of a native tooltip (#402).
 import { expect, type Page, test } from "@playwright/test";
 import { followed, signedInFollows } from "./follows.ts";
 
@@ -237,4 +238,236 @@ test("the collapsed rail keeps the avatars of up to 10 live channels, with no Sh
   await expect(list.getByRole("link", { name: /Rest01/ })).toHaveCount(0);
   await expect(side.getByRole("button", { name: /Show (more|less)/ })).toHaveCount(0);
   expect((await side.boundingBox())?.width ?? 0).toBeLessThan(80);
+});
+
+// The hover card beside a channel row (#402).
+
+const endgames = "Endgames with a rook and a pawn against a lone king";
+const rows = (page: Page) =>
+  page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("list", { name: "Followed channels in the sidebar" });
+const collapse = (page: Page) =>
+  page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("button", { name: "Collapse the sidebar" })
+    .click();
+
+async function withCards(page: Page): Promise<void> {
+  await answer(page);
+  await signedInFollows(page, [
+    followed("Alice", { live: true, viewers: 3, category: "Chess", title: endgames }),
+    followed("Bob", { category: "Jazz", last_live_at: "2026-12-01T10:00:00Z" }),
+  ]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/directory.html");
+}
+
+for (const collapsed of [false, true]) {
+  test(`hovering a live row shows its card with the channel, category, title and viewers, ${collapsed ? "collapsed" : "expanded"}`, async ({
+    page,
+  }) => {
+    await withCards(page);
+    if (collapsed) await collapse(page);
+    const alice = rows(page).getByRole("link", { name: /Alice/ });
+    await alice.hover();
+    const card = page.getByRole("tooltip");
+    await expect(card).toBeVisible();
+    await expect(card.getByText("Alice", { exact: true })).toBeVisible();
+    await expect(card).toContainText("Chess");
+    await expect(card).toContainText(endgames);
+    await expect(card).toContainText("3 viewers");
+    // It sits to the right of the row, level with it.
+    const row = await alice.boundingBox();
+    const box = await card.boundingBox();
+    expect(box?.x ?? 0).toBeGreaterThanOrEqual((row?.x ?? 0) + (row?.width ?? 0));
+    expect(Math.abs((box?.y ?? 0) - (row?.y ?? 0))).toBeLessThan(2);
+    // The row is described by the card, and keeps the channel for its name.
+    await expect(alice).toHaveAttribute("aria-describedby", (await card.getAttribute("id")) ?? "");
+    await expect(alice).toHaveAccessibleName(/^Alice/);
+    // The card does not hold the focus or a place in the tab order.
+    await expect(card).not.toHaveAttribute("tabindex", /.*/);
+    await expect(alice).not.toBeFocused();
+    // Leaving closes it.
+    await page.mouse.move(700, 400);
+    await expect(card).toBeHidden();
+    await expect(alice).not.toHaveAttribute("aria-describedby", /.*/);
+  });
+}
+
+test("an offline row's card says Offline and keeps what is known", async ({ page }) => {
+  await withCards(page);
+  await page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("button", { name: "Show more" })
+    .click();
+  await rows(page).getByRole("link", { name: /Bob/ }).hover();
+  const card = page.getByRole("tooltip");
+  await expect(card).toBeVisible();
+  await expect(card.getByText("Bob", { exact: true })).toBeVisible();
+  await expect(card).toContainText("Jazz");
+  await expect(card).toContainText("Offline");
+  await expect(card).not.toContainText("viewer");
+});
+
+test("the card of a channel with no title or category shows just the channel and its state", async ({
+  page,
+}) => {
+  await answer(page);
+  await signedInFollows(page, [followed("Cy", { live: true, viewers: 1 })]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/directory.html");
+  await rows(page).getByRole("link", { name: /Cy/ }).hover();
+  const card = page.getByRole("tooltip");
+  await expect(card).toContainText("1 viewer");
+  await expect(card.locator(".side-card-title, .side-card-category")).toHaveCount(0);
+});
+
+test("a visitor who is not signed in gets the card from the directory's title and category", async ({
+  page,
+}) => {
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({
+      json: {
+        channels: [
+          {
+            name: "Alice",
+            broadcast: "alice.hang",
+            viewers: 3,
+            title: endgames,
+            category: "Chess",
+            tags: [],
+            language: "",
+            mature: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/directory.html");
+  await page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("link", { name: "Alice" })
+    .hover();
+  const card = page.getByRole("tooltip");
+  await expect(card).toContainText("Chess");
+  await expect(card).toContainText(endgames);
+  await expect(card).toContainText("3 viewers");
+});
+
+test("keyboard focus shows the card, Escape hides it and keeps the focus on the row", async ({
+  page,
+}) => {
+  await withCards(page);
+  const side = page.getByRole("navigation", { name: "Sidebar" });
+  const alice = rows(page).getByRole("link", { name: /Alice/ });
+  const card = page.getByRole("tooltip");
+  await side.getByRole("link", { name: "Browse" }).focus();
+  await page.keyboard.press("Tab");
+  // Home, Browse, then the sidebar's own heading is not a stop: the next stop is Alice.
+  await expect(alice).toBeFocused();
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Chess");
+  await expect(alice).toHaveAttribute("aria-describedby", (await card.getAttribute("id")) ?? "");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(alice).toBeFocused();
+  // Tabbing on and back shows it again; the card itself is never a stop.
+  await page.keyboard.press("Tab");
+  await expect(alice).not.toBeFocused();
+  await expect(card).toBeHidden();
+  await page.keyboard.press("Shift+Tab");
+  await expect(alice).toBeFocused();
+  await expect(card).toBeVisible();
+});
+
+test("keyboard focus shows the card on the collapsed rail too", async ({ page }) => {
+  await withCards(page);
+  await collapse(page);
+  const alice = rows(page).getByRole("link", { name: /Alice/ });
+  await alice.focus();
+  await expect(page.getByRole("tooltip")).toContainText("3 viewers");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toBeHidden();
+  await expect(alice).toBeFocused();
+});
+
+test("Escape closes a card opened by the pointer", async ({ page }) => {
+  await withCards(page);
+  await rows(page).getByRole("link", { name: /Alice/ }).hover();
+  await expect(page.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toBeHidden();
+});
+
+test("the pointer can move onto the card and the card stays", async ({ page }) => {
+  await withCards(page);
+  await rows(page).getByRole("link", { name: /Alice/ }).hover();
+  const card = page.getByRole("tooltip");
+  await expect(card).toBeVisible();
+  await card.hover();
+  await page.waitForTimeout(500);
+  await expect(card).toBeVisible();
+  await page.mouse.move(700, 600);
+  await expect(card).toBeHidden();
+});
+
+test("channel rows carry no native title tooltip, expanded or collapsed", async ({ page }) => {
+  await withCards(page);
+  await page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("button", { name: "Show more" })
+    .click();
+  await expect(rows(page).getByRole("link")).toHaveCount(2);
+  await expect(rows(page).locator("[title]")).toHaveCount(0);
+  await collapse(page);
+  await expect(rows(page).getByRole("link")).toHaveCount(1);
+  await expect(rows(page).locator("[title]")).toHaveCount(0);
+});
+
+test("a long title is cut at two lines", async ({ page }) => {
+  await answer(page);
+  await signedInFollows(page, [
+    followed("Alice", { live: true, viewers: 3, title: "A very long title ".repeat(30) }),
+  ]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/directory.html");
+  await rows(page).getByRole("link", { name: /Alice/ }).hover();
+  const title = page.getByRole("tooltip").locator(".side-card-title");
+  await expect(title).toBeVisible();
+  const { shown, lineHeight, full } = await title.evaluate((el) => ({
+    shown: el.clientHeight,
+    lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight),
+    full: el.scrollHeight,
+  }));
+  expect(full).toBeGreaterThan(shown);
+  expect(shown).toBeLessThanOrEqual(lineHeight * 2 + 1);
+});
+
+test("the card of the last row stays inside a short window", async ({ page }) => {
+  await answer(page);
+  await signedInFollows(
+    page,
+    Array.from({ length: 10 }, (_, i) =>
+      followed(`Live${String(i + 1).padStart(2, "0")}`, {
+        live: true,
+        viewers: 100 - i,
+        category: "Chess",
+        title: endgames,
+      }),
+    ),
+  );
+  const height = 420;
+  await page.setViewportSize({ width: 1280, height });
+  await page.goto("/directory.html");
+  const last = rows(page).getByRole("link", { name: /Live10/ });
+  await last.scrollIntoViewIfNeeded();
+  await last.hover();
+  const card = page.getByRole("tooltip");
+  await expect(card).toBeVisible();
+  const box = await card.boundingBox();
+  expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1280);
 });
