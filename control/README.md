@@ -386,7 +386,10 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
   stored as its SHA-256. The link works for anyone who has it until it expires,
   after an hour by default (5 minutes to 24 hours with `expires_in`), or until
   the streamer revokes their links. A streamer who loses the role loses their
-  links too.
+  links too. The stage page offers 15 minutes, 1 hour, 8 hours or 24 hours, has a
+  Copy button, and says before the first invite and above a guest's Join that
+  guests appear in the broadcast and its recording. There is no way to revoke one
+  link: `DELETE /api/stage/invites` stops all of a streamer's links.
 - `POST /api/stage/join` turns a valid invite into a guest token. Guests need no
   account; they pick a name with the same rules as display names, and each join
   gets a new identity (`guest-…`). Refusals are 403, and the endpoint has the
@@ -500,7 +503,7 @@ endpoints needs a session.
 ### Clips
 
 A signed-in viewer can clip the last 30 s of a live stream (the watch page's
-**Clip the last 30 s**) or up to 60 s of a finished recording from the position
+**Clip the last 30 s**; the API takes up to 60 s) or up to 60 s of a finished recording from the position
 on screen (`/vod.html`'s **Clip from here**). Each clip gets its own page,
 `/clip.html?id=…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
@@ -509,7 +512,7 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
 
 | Method and path | Body | Result |
 |---|---|---|
-| `POST /api/clips` | `broadcast`, `duration_ms` (1,000 to 60,000), and `recording` and `start_ms` (position in its playlist); or, for a live stream, no `recording`, `duration_ms` up to 30,000 and optionally `at_ms` | 201 clip; 401 signed out; 409 when a live stream is not being recorded; 429 after 5 clips, then one every 20 s per user |
+| `POST /api/clips` | `broadcast`, `duration_ms` (1,000 to 60,000), and `recording` and `start_ms` (position in its playlist); or, for a live stream, no `recording`, `duration_ms` up to 60,000 and optionally `at_ms`; and optionally `title` (as for a rename: trimmed, at most 100 characters, no control characters; blank is no title) | 201 clip; 400 for a bad length or title, which makes no clip; 401 signed out; 409 when a live stream is not being recorded; 429 after 5 clips, then one every 20 s per user |
 | `GET /api/clips?channel=&category=&window=&sort=&limit=&offset=` | | `{"clips": [...]}`, each as below; see **Clip lists** |
 | `GET /api/clips/{id}` | | `id`, `broadcast`, `recording`, `by` (the viewer's display name), `started_at`, `duration_ms`, `created_at`, `playlist`, `page`, `views`, `category` (when known), `title` (once renamed), `can_rename` (true for the creator within 24 hours); 410 when its recording was deleted. Counts one view |
 | `PATCH /api/clips/{id}` | `title` (trimmed; 1 to 100 characters, no control characters) | the clip; 401 signed out; 403 for anyone but the creator, and for the creator more than 24 hours after making the clip; 400 for a bad title |
@@ -531,7 +534,13 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
   asked end. Every other rendition is then cut to the source's stretch, so all
   tracks start at or before its first frame and end at or after its last. A
   clip can therefore run up to one group longer at each end than asked.
-- **Live clips** come from the recording in progress: the stream's newest
+- **Live clips** come from the recording in progress and may cover up to the
+  last 60 s, as a recording's clip may: the recorder stores every segment of
+  the stream and only the bucket's lifecycle rule deletes them, so the last
+  minute is always there. (The first version allowed 30 s, #131; nothing in the
+  code needed that.) A stream that has run for less than the asked length gives
+  a shorter clip, from its first frame, and one with under a second recorded is
+  refused with 409. The stream's newest
   recording, whose newest source segment must be under 30 s old. Its
   `index.json` is rewritten only once a minute, so controld reads the metadata
   of each segment written since, as the recorder does when it restarts. The
@@ -750,8 +759,11 @@ The channels a signed-in viewer follows, in `control/follow` (Postgres table
 once for all the Follow buttons on a page (`web/src/follow-store.ts`), never one
 request per card. `/following.html` lists the channels: the live ones with their
 category and viewers, then the offline ones with `last_live_at`; signed out, it
-asks the viewer to sign in. The sidebar lists the same channels, live first, and
-shows the live channels from `GET /api/directory` when signed out.
+asks the viewer to sign in. The sidebar lists the same channels under Followed channels: up to 10 live ones,
+most watched first, then Show more adds 10 rows at a time, the offline channels last
+by name, dimmed and marked Offline, and Show less goes back. Collapsed, it keeps the
+avatars of up to 10 live channels. It shows the live channels from `GET /api/directory`
+when signed out.
 The bell in the top bar lists the live sessions of the followed channels, one
 notification for each channel and `started_at`, and counts those the viewer has not
 opened. The server stores no notifications: the web app derives them from this list

@@ -14,6 +14,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,9 +31,10 @@ import (
 
 const (
 	// MaxClip is the longest clip of a recording, and MaxLiveClip of a stream
-	// that is live.
+	// that is live. A live clip is cut from the recording in progress, which
+	// keeps the whole stream, so both may be a minute.
 	MaxClip     = 60 * time.Second
-	MaxLiveClip = 30 * time.Second
+	MaxLiveClip = 60 * time.Second
 	minClip     = time.Second
 	// liveWait is how long a clip of a live stream waits for the recorder to
 	// store the moment the viewer clipped.
@@ -185,6 +187,9 @@ type clipRequest struct {
 	// AtMS is the capture time, in Unix milliseconds, of the live frame on the
 	// viewer's screen, where the clip ends; by default the newest stored frame.
 	AtMS *int64 `json:"at_ms"`
+	// Title names the clip; optional, with the limits of a rename. Blank is no
+	// title.
+	Title string `json:"title"`
 }
 
 func (c *Clips) create(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +217,7 @@ func (c *Clips) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := MaxClip
+	title := strings.TrimSpace(req.Title)
 	if req.Recording == "" {
 		limit = MaxLiveClip
 	}
@@ -225,6 +231,8 @@ func (c *Clips) create(w http.ResponseWriter, r *http.Request) {
 		err = &httpError{http.StatusBadRequest, fmt.Sprintf("duration_ms: need %d to %d", minClip.Milliseconds(), limit.Milliseconds())}
 	case req.StartMS < 0:
 		err = &httpError{http.StatusBadRequest, "start_ms: need 0 or more"}
+	case title != "":
+		err = checkTitle(title)
 	}
 	if err != nil {
 		h.fail(w, r, err)
@@ -245,7 +253,7 @@ func (c *Clips) create(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	clip, err := c.save(r.Context(), userID, cut)
+	clip, err := c.save(r.Context(), userID, cut, title)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -604,7 +612,7 @@ func (c *Clips) cutRendition(ctx context.Context, broadcast, recording, name str
 	return r, start, end, nil
 }
 
-func (c *Clips) save(ctx context.Context, userID string, cut *cutClip) (*Clip, error) {
+func (c *Clips) save(ctx context.Context, userID string, cut *cutClip, title string) (*Clip, error) {
 	id := make([]byte, 9)
 	_, _ = rand.Read(id)
 	renditions, err := json.Marshal(cut.renditions)
@@ -614,11 +622,11 @@ func (c *Clips) save(ctx context.Context, userID string, cut *cutClip) (*Clip, e
 	length, started := cut.duration()
 	_, err = c.db.Exec(ctx,
 		// The category is the one the channel's streamer has set now (control/channel), if any.
-		`INSERT INTO clips (id, user_id, broadcast, recording, started_at, duration_ms, renditions, created_at, checked_at, category)
+		`INSERT INTO clips (id, user_id, broadcast, recording, started_at, duration_ms, renditions, created_at, checked_at, category, title)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, (
 			SELECT nullif(ci.category, '') FROM channel_info ci JOIN users u ON u.id = ci.user_id
-			WHERE lower(u.name) || '.hang' = $3))`,
-		base64.RawURLEncoding.EncodeToString(id), userID, cut.broadcast, cut.recording, started, length.Milliseconds(), renditions, c.vod.now())
+			WHERE lower(u.name) || '.hang' = $3), $9)`,
+		base64.RawURLEncoding.EncodeToString(id), userID, cut.broadcast, cut.recording, started, length.Milliseconds(), renditions, c.vod.now(), title)
 	if err != nil {
 		return nil, err
 	}

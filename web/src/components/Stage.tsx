@@ -9,7 +9,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { api, caption, type Join, type StageTile } from "../stage-room.ts";
 import "../styles/stage.css";
 import { Shell } from "./Shell.tsx";
-import { secret } from "./secret.ts";
+import { GuestNote, InviteControls } from "./StageInvite.tsx";
 import { useStageRoom } from "./useStageRoom.ts";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -79,6 +79,7 @@ function GuestForm({ invite, join, setStatus }: Controls & { invite: string }) {
   if (!shown) return null;
   return (
     <form className="row" onSubmit={submit}>
+      <GuestNote />
       <label>
         Your name{" "}
         <input
@@ -100,7 +101,6 @@ function HostControls({ join, setStatus }: Controls) {
   /** Whether the signed-in account may have a stage. */
   const [host, setHost] = useState(false);
   const [opened, setOpened] = useState(false);
-  const [link, setLink] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,41 +132,19 @@ function HostControls({ join, setStatus }: Controls) {
       setStatus(message(error));
     });
   };
-  const makeInvite = () =>
-    api<{ invite_url: string; expires_at: string }>("POST", "/api/stage/invites", {})
-      .then((made) => {
-        setLink(made.invite_url);
-        setStatus(
-          `invite link made; it works until ${new Date(made.expires_at).toLocaleTimeString()}`,
-        );
-      })
-      .catch((error) => setStatus(message(error)));
-  const revoke = () =>
-    api("DELETE", "/api/stage/invites")
-      .then(() => {
-        setLink(null);
-        setStatus("invite links revoked");
-      })
-      .catch((error) => setStatus(message(error)));
 
   if (!host) return null;
   return (
-    <section className="row">
-      {!opened && (
-        <button type="button" className="btn fill" onClick={open}>
-          Join my stage
-        </button>
-      )}
-      <button type="button" className="btn" onClick={makeInvite}>
-        Make an invite link
-      </button>
-      <button type="button" className="btn" onClick={revoke}>
-        Revoke invite links
-      </button>
-      {link !== null && (
-        <input {...secret("invite-link")} aria-label="Invite link" readOnly value={link} />
-      )}
-    </section>
+    <>
+      <section className="row">
+        {!opened && (
+          <button type="button" className="btn fill" onClick={open}>
+            Join my stage
+          </button>
+        )}
+      </section>
+      <InviteControls setStatus={setStatus} />
+    </>
   );
 }
 
