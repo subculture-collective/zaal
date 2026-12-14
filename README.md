@@ -84,7 +84,7 @@ chat alone. Ports, the client protocol and moderation are in
 For accounts, run `make control` in another terminal and open
 <http://localhost:5180/account.html>. Emails are written to
 `.tools/control/mail-4484/` instead of sent. Live channels and their viewer
-counts are on <http://localhost:5180/directory.html>. See
+counts are on <http://localhost:5180/directory.html?tab=live>. See
 [control](control/README.md). Without `make control` the watch page still plays,
 but its viewer heartbeats fail and the web server logs a proxy error for each.
 

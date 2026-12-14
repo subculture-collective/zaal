@@ -4,6 +4,7 @@
 // the tab panel; the videos, about and clips tabs (#249, #250, #255) replace their panels.
 
 import { type ReactNode, useEffect, useState } from "react";
+import { livePage } from "../browse-tabs.ts";
 import { categoryPage } from "../category.ts";
 import {
   broadcastOf,
@@ -66,7 +67,7 @@ export function Channel() {
       <Shell>
         <h1>Channel</h1>
         <p>
-          No channel was named. <a href="/directory.html">See who is live.</a>
+          No channel was named. <a href={livePage()}>See who is live.</a>
         </p>
       </Shell>
     );

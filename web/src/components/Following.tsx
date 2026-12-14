@@ -1,5 +1,6 @@
 // The channels the viewer follows: the live ones as cards with their category and viewers, then
 // the offline ones with when they were last live. Signed out, a prompt to sign in.
+import { livePage } from "../browse-tabs.ts";
 import { channelPage } from "../channel.ts";
 import { lastLiveText } from "../follows.ts";
 import "../styles/directory.css";
@@ -29,7 +30,7 @@ export function Following() {
       )}
       {status === "ready" && channels.length === 0 && (
         <p>
-          You do not follow any channels yet. <a href="/directory.html">Browse live channels</a> and
+          You do not follow any channels yet. <a href={livePage()}>Browse live channels</a> and
           press Follow.
         </p>
       )}

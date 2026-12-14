@@ -56,7 +56,7 @@ test("a phone keeps the compact page with no sidebar", async ({ page }) => {
   await answer(page);
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/directory.html");
-  await expect(page.getByRole("heading", { name: "Live channels", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Browse", level: 1 })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeHidden();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
