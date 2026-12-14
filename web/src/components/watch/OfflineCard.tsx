@@ -2,12 +2,11 @@
 // its last broadcast with its age, and Follow with its notification bell. A channel with no
 // recording shows only Offline, the name and Follow. The page swaps it for the player when the
 // channel goes live.
-import { useState } from "react";
 import type { ChannelInfo } from "../../channel-info.ts";
 import { lastBroadcastText } from "../../offline.ts";
 import { type Recording, vodPage } from "../../past.ts";
+import { Avatar } from "../Avatar.tsx";
 import { FollowButton } from "../FollowButton.tsx";
-import { initial } from "./useLiveChannels.ts";
 
 interface Props {
   name: string;
@@ -20,7 +19,7 @@ interface Props {
 export function OfflineCard({ name, stream, info, last }: Props) {
   return (
     <section className="offline-card" aria-label="Offline">
-      <Avatar name={name} url={info?.avatar_url} />
+      <Avatar name={name} url={info?.avatar_url} className="badge offline-avatar" />
       <p className="offline-tag">Offline</p>
       <p className="offline-name">{name}</p>
       {last && (
@@ -40,26 +39,5 @@ export function OfflineCard({ name, stream, info, last }: Props) {
         }}
       />
     </section>
-  );
-}
-
-/** The streamer's image, or the first letter of the name when there is none or it fails. */
-function Avatar({ name, url }: { name: string; url: string | undefined }) {
-  const [failed, setFailed] = useState<string>();
-  if (!url || failed === url) {
-    return (
-      <span className="badge offline-avatar" aria-hidden="true">
-        {initial(name)}
-      </span>
-    );
-  }
-  return (
-    <img
-      className="badge offline-avatar"
-      src={url}
-      alt=""
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(url)}
-    />
   );
 }

@@ -633,10 +633,6 @@
   height: 56px;
   font-size: 24px;
 }
-.offline-card img.offline-avatar {
-  object-fit: cover;
-  background: var(--rule);
-}
 .offline-tag {
   padding: 2px 8px;
   font: 700 13px var(--mono);
