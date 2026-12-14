@@ -150,6 +150,17 @@ export const keyed = {
 };
 export const listed = keyedStream("listed_e2e", 1);
 
+// Streamers whose slots controld only shows on the account page (streamkey.spec.ts): nothing
+// listens on these ports. Streamers with another name have no slot.
+const slotBase = controlPort + 40;
+export const slot = {
+  owner: "slot_e2e",
+  spec: `slot_e2e.hang:${slotBase}:${slotBase + 1}:${slotBase + 2}`,
+  srt: `srt://127.0.0.1:${slotBase}`,
+  rtmp: `rtmp://127.0.0.1:${slotBase + 2}/live`,
+};
+export const ingestHost = "127.0.0.1";
+
 export const moq = process.env.MOQ_BIN ?? path.resolve(import.meta.dirname, "../../.tools/bin/moq");
 /** The environment for the moq CLI, which refuses to start with an unknown MOQ_* variable. */
 export const moqEnv = Object.fromEntries(

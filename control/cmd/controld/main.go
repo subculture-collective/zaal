@@ -28,6 +28,7 @@ import (
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
 	"github.com/subculture-collective/zaal/control/follow"
+	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
 	"github.com/subculture-collective/zaal/control/preview"
@@ -287,6 +288,12 @@ func config() (auth.Config, error) {
 			FrontRowSeats: auth.DefaultFrontRowSeats,
 		},
 	}
+	// INGEST_STREAMS is the list ingest.sh takes, which deploy/tv/install.sh writes to streams.env.
+	slots, err := ingest.ParseStreams(os.Getenv("INGEST_STREAMS"))
+	if err != nil {
+		return cfg, fmt.Errorf("INGEST_STREAMS: %w", err)
+	}
+	cfg.Ingest = auth.IngestConfig{Host: os.Getenv("INGEST_HOST"), Slots: slots}
 	if seats := os.Getenv("STAGE_FRONT_ROW_SEATS"); seats != "" {
 		n, err := strconv.Atoi(seats)
 		if err != nil || n < 0 {

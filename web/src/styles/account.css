@@ -218,3 +218,54 @@
   align-items: center;
   gap: 8px;
 }
+/* A value with a Copy button, and the stream key panel's addresses. */
+.copy-field {
+  display: grid;
+  gap: 4px;
+}
+.copy-field > label {
+  font-weight: 600;
+}
+.copy-row {
+  display: flex;
+  gap: 8px;
+}
+.panel .copy-input {
+  flex: 1;
+  min-width: 0;
+}
+.panel .copy-row .btn {
+  min-width: 5.5em;
+}
+.ingest {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.ingest h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.ingest .hint code {
+  font: 400 13px var(--mono);
+}
+/* The confirmation before a key is replaced. */
+dialog.confirm {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
+  color: var(--ink);
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+dialog.confirm::backdrop {
+  background: color-mix(in srgb, var(--player) 60%, transparent);
+}
+dialog.confirm h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+dialog.confirm p {
+  margin: 0 0 16px;
+}

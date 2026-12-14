@@ -30,6 +30,8 @@ export interface StreamKey {
   created_at: string | null;
   // Only in the reply that made the key.
   key?: string;
+  // Where to send the stream, or null when ingest is not set up for this streamer. No key in it.
+  ingest: { srt: string; rtmp?: string } | null;
 }
 
 export interface Challenge<T> {

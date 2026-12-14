@@ -3,14 +3,20 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/subculture-collective/zaal/control/health"
+	"github.com/subculture-collective/zaal/control/ingest"
 )
 
 // Stream keys let a streamer go live on their channel. A key is a random
@@ -24,17 +30,64 @@ func Broadcast(name string) string {
 	return strings.ToLower(name) + ".hang"
 }
 
+// IngestConfig says where the ingest gateway listens and which streamers have a slot on it.
+type IngestConfig struct {
+	// Host is the address streaming software connects to: a host name or an IP address, with no
+	// scheme or port. Empty shows no addresses.
+	Host string
+	// Slots are the streamers' ports, by broadcast (ingest.ParseStreams).
+	Slots map[string]ingest.Slot
+}
+
+var hostPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$`)
+
+func (c IngestConfig) check() error {
+	if c.Host == "" {
+		return nil
+	}
+	if _, err := netip.ParseAddr(c.Host); err != nil && !hostPattern.MatchString(c.Host) {
+		return fmt.Errorf("ingest host %q: need a host name or IP address, with no scheme or port", c.Host)
+	}
+	return nil
+}
+
+// ingestAddresses are the server addresses of a streamer's slot. They hold no key: the SRT
+// stream id and the RTMP stream key are added by the streamer (services/ingest/README.md#stream-keys).
+type ingestAddresses struct {
+	// SRT is srt://host:port. The key goes in its streamid parameter.
+	SRT string `json:"srt"`
+	// RTMP is rtmp://host:port/live, or empty when the slot takes no RTMP. The key is the stream key.
+	RTMP string `json:"rtmp,omitempty"`
+}
+
+// addresses returns the addresses for a broadcast, or nil when ingest has no host or the
+// broadcast has no slot.
+func (c IngestConfig) addresses(broadcast string) *ingestAddresses {
+	slot, ok := c.Slots[broadcast]
+	if c.Host == "" || !ok {
+		return nil
+	}
+	host := func(port int) string { return net.JoinHostPort(c.Host, strconv.Itoa(port)) }
+	out := &ingestAddresses{SRT: "srt://" + host(slot.SRT)}
+	if slot.RTMP != 0 {
+		out.RTMP = "rtmp://" + host(slot.RTMP) + "/live"
+	}
+	return out
+}
+
 type streamKeyInfo struct {
 	Broadcast string `json:"broadcast"`
 	// Nil until the user makes a key.
 	CreatedAt *time.Time `json:"created_at"`
 	// Only in the reply that made the key.
 	Key string `json:"key,omitempty"`
+	// Where to send the stream, or null when ingest is not set up for this streamer.
+	Ingest *ingestAddresses `json:"ingest"`
 }
 
 func (s *Service) getStreamKey(w http.ResponseWriter, r *http.Request) {
 	u := UserFrom(r.Context())
-	info := streamKeyInfo{Broadcast: Broadcast(u.Name)}
+	info := streamKeyInfo{Broadcast: Broadcast(u.Name), Ingest: s.cfg.Ingest.addresses(Broadcast(u.Name))}
 	var created time.Time
 	err := s.db.QueryRow(r.Context(), "SELECT created_at FROM stream_keys WHERE user_id = $1", u.ID).Scan(&created)
 	switch {
@@ -62,7 +115,10 @@ func (s *Service) newStreamKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("auth: user %s made a new stream key", u.ID)
-	writeJSON(w, http.StatusCreated, streamKeyInfo{Broadcast: Broadcast(u.Name), CreatedAt: &created, Key: key})
+	broadcast := Broadcast(u.Name)
+	writeJSON(w, http.StatusCreated, streamKeyInfo{
+		Broadcast: broadcast, CreatedAt: &created, Key: key, Ingest: s.cfg.Ingest.addresses(broadcast),
+	})
 }
 
 // IngestGrant is what the ingest gateway learns from a valid stream key.
