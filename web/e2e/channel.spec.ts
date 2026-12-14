@@ -188,6 +188,117 @@ test("the videos tab shows date, length, category and views, sorted recent or po
   await expect(sort.getByRole("link", { name: "Popular" })).toHaveAttribute("aria-current", "true");
 });
 
+const clipOf = (id: string, views: number) => ({
+  id,
+  broadcast: "alice.hang",
+  recording: "r1",
+  by: "Bob",
+  title: `Clip ${id}`,
+  started_at: null,
+  duration_ms: 20_000,
+  created_at: "2026-12-02T10:00:00Z",
+  playlist: "",
+  page: `/clip.html?id=${id}`,
+  views,
+});
+
+test("home shows the four most viewed clips, linking to the clips tab", async ({ page }) => {
+  await answer(page, false);
+  const asked: string[] = [];
+  await page.route("**/api/clips?*", (route) => {
+    asked.push(new URL(route.request().url()).search);
+    route.fulfill({
+      json: {
+        clips: [clipOf("a", 3), clipOf("b", 9), clipOf("c", 1), clipOf("d", 7), clipOf("e", 5)],
+      },
+    });
+  });
+  await page.goto(page0);
+  const row = page.getByTestId("top-clips");
+  await expect(row.getByRole("heading", { name: "Top clips" })).toBeVisible();
+  const clips = row.locator("li");
+  await expect(clips).toHaveCount(4);
+  await expect(clips.nth(0)).toContainText("Clip b");
+  await expect(clips.nth(1)).toContainText("Clip d");
+  await expect(clips.nth(2)).toContainText("Clip e");
+  await expect(clips.nth(3)).toContainText("Clip a");
+  await expect(clips.nth(0).getByRole("link")).toHaveAttribute("href", "/clip.html?id=b");
+  expect(asked[0]).toContain("sort=top");
+  expect(asked[0]).toContain("limit=4");
+
+  const all = row.getByRole("link", { name: "View all clips" });
+  await expect(all).toHaveAttribute("href", "/channel.html?name=alice&tab=clips&sort=top");
+  await all.click();
+  await expect(page).toHaveURL("/channel.html?name=alice&tab=clips&sort=top");
+  await expect(
+    page.getByRole("navigation", { name: "Sort clips" }).getByRole("link", { name: "Top" }),
+  ).toHaveAttribute("aria-current", "true");
+});
+
+test("home lists the categories of recent recordings once each, linking to their pages", async ({
+  page,
+}) => {
+  await answer(page, false);
+  await page.route("**/api/vods?*", (route) =>
+    route.fulfill({
+      json: {
+        recordings: [
+          {
+            id: "a",
+            started_at: "2026-12-01T10:00:00Z",
+            duration_ms: 1000,
+            playlist: "",
+            category: "Chess",
+          },
+          {
+            id: "b",
+            started_at: "2026-12-03T10:00:00Z",
+            duration_ms: 1000,
+            playlist: "",
+            category: "Just Chatting",
+          },
+          {
+            id: "c",
+            started_at: "2026-12-02T10:00:00Z",
+            duration_ms: 1000,
+            playlist: "",
+            category: "Chess",
+          },
+          { id: "d", started_at: "2026-12-04T10:00:00Z", duration_ms: 1000, playlist: "" },
+        ],
+      },
+    }),
+  );
+  await page.goto(page0);
+  const row = page.getByTestId("recent-categories");
+  await expect(row.getByRole("heading", { name: "Recently streamed categories" })).toBeVisible();
+  const links = row.getByRole("link");
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveText("Just Chatting");
+  await expect(links.nth(0)).toHaveAttribute("href", "/category.html?name=just-chatting");
+  await expect(links.nth(1)).toHaveText("Chess");
+  await expect(links.nth(1)).toHaveAttribute("href", "/category.html?name=chess");
+});
+
+test("home hides the clips and categories rows for a channel with none", async ({ page }) => {
+  await answer(page, false);
+  await page.route("**/api/clips?*", (route) => route.fulfill({ json: { clips: [] } }));
+  // A recording with no category gives no categories row either.
+  await page.goto(page0);
+  await expect(page.getByTestId("channel-offline")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Watch the last broadcast" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent videos" })).toBeVisible();
+  await expect(page.getByTestId("top-clips")).toHaveCount(0);
+  await expect(page.getByTestId("recent-categories")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Top clips" })).toHaveCount(0);
+
+  await page.route("**/api/vods?*", (route) => route.fulfill({ json: { recordings: [] } }));
+  await page.reload();
+  await expect(page.getByText("has not streamed yet")).toBeVisible();
+  await expect(page.getByTestId("top-clips")).toHaveCount(0);
+  await expect(page.getByTestId("recent-categories")).toHaveCount(0);
+});
+
 test("the clips tab sorts top or recent within a time window, and each clip opens its page", async ({
   page,
 }) => {
