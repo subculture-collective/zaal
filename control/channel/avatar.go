@@ -32,6 +32,16 @@ type Store interface {
 }
 
 // avatarPath is where an uploaded avatar is served from, on Zaal's own address.
+// AvatarURL is the avatar a channel shows: the uploaded file's address when it has one, else the
+// URL the streamer pasted before uploads existed, else empty. Every reply that carries a
+// channel's avatar_url uses it. The channel is its name in lower case, as in the address.
+func AvatarURL(channel, file, pasted string) string {
+	if file != "" {
+		return avatarPath(channel, file)
+	}
+	return pasted
+}
+
 func avatarPath(channel, file string) string { return "/api/avatars/" + channel + "/" + file }
 
 func avatarKey(channel, file string) string { return AvatarPrefix + channel + "/" + file }

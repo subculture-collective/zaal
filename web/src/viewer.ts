@@ -12,8 +12,3 @@ export async function loadViewer(): Promise<User | null> {
     return null;
   }
 }
-
-/** The first letter of the name, upper case, for the avatar. */
-export function initialOf(name: string): string {
-  return (name.trim()[0] ?? "?").toUpperCase();
-}

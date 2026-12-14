@@ -65,8 +65,34 @@ export function reached(messages: readonly ReplayMessage[], frameTime: number | 
   return low;
 }
 
-/** A replayed message as a line of the chat log. */
-export function replayLine(message: ReplayMessage, ordinal: number): ChatLine {
+/** Where a recording starts, and how long it runs, as the chat service's clock sees it. */
+export interface RecordingSpan {
+  /** Capture time of the first stored frame, in Unix milliseconds. */
+  startedMs: number;
+  durationMs: number;
+}
+
+/**
+ * A message's place in the recording, in milliseconds from its start: the inverse of the
+ * frame time `reached` is given (the recording's start plus the playback position). A message
+ * from before the first frame is at 0 and one from after the last is at the end.
+ */
+export function videoTimeMs(
+  receivedAtMs: number,
+  { startedMs, durationMs }: RecordingSpan,
+): number {
+  return Math.round(Math.min(Math.max(receivedAtMs - startedMs, 0), Math.max(durationMs, 0)));
+}
+
+/**
+ * A replayed message as a line of the chat log. With the recording it is in, the line also
+ * says where in the video the message falls.
+ */
+export function replayLine(
+  message: ReplayMessage,
+  ordinal: number,
+  recording?: RecordingSpan,
+): ChatLine {
   return {
     id: message.id,
     userId: message.user_id,
@@ -78,5 +104,6 @@ export function replayLine(message: ReplayMessage, ordinal: number): ChatLine {
     ordinal,
     pending: false,
     reply: message.reply,
+    ...(recording && { videoMs: videoTimeMs(message.received_at_ms, recording) }),
   };
 }

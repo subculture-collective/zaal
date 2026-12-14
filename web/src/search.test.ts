@@ -39,7 +39,15 @@ test("the page address keeps the tab, and All needs none", () => {
 test("hits link to the channel, the player and the clip", () => {
   const results: SearchResults = {
     ...none,
-    channels: [{ name: "Alice", broadcast: "alice.hang", live: true, viewers: 1 }],
+    channels: [
+      {
+        name: "Alice",
+        broadcast: "alice.hang",
+        live: true,
+        viewers: 1,
+        avatar_url: "/api/avatars/alice/0123456789abcdef.jpg",
+      },
+    ],
     live: [{ name: "Alice", broadcast: "alice.hang", viewers: 2 }],
     categories: [
       { name: "Chess", slug: "chess", channels: 2, viewers: 5 },
@@ -58,6 +66,11 @@ test("hits link to the channel, the player and the clip", () => {
   const groups = hits(results);
   assert.equal(groups.channels[0]?.href, "/channel.html?name=alice");
   assert.equal(groups.channels[0]?.note, "live, 1 viewer");
+  assert.deepEqual(groups.channels[0]?.face, {
+    name: "Alice",
+    url: "/api/avatars/alice/0123456789abcdef.jpg",
+  });
+  assert.deepEqual(groups.live[0]?.face, { name: "Alice", url: "" });
   assert.equal(groups.live[0]?.href, "/?broadcast=alice.hang");
   assert.equal(groups.live[0]?.note, "2 viewers");
   assert.equal(groups.clips[0]?.note, "1:05");

@@ -1,7 +1,8 @@
 // The column of live channels on the left of the watch page: round badges when collapsed, names
 // and viewer counts when open.
+
+import { Avatar } from "../Avatar.tsx";
 import type { Channel } from "../Directory.tsx";
-import { initial } from "./useLiveChannels.ts";
 
 interface Props {
   channels: Channel[] | undefined;
@@ -35,9 +36,7 @@ export function ChannelRail({ channels, open, toggle, current }: Props) {
               aria-current={channel.broadcast === current ? "page" : undefined}
               title={open ? undefined : `${channel.name}, ${viewers(channel.viewers)}`}
             >
-              <span className="badge" aria-hidden="true">
-                {initial(channel.name)}
-              </span>
+              <Avatar name={channel.name} url={channel.avatar_url} />
               <span className={open ? "rail-name" : "sr"}>{channel.name}</span>
               {open && <span className="rail-viewers">{channel.viewers}</span>}
             </a>

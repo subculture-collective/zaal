@@ -9,10 +9,11 @@ import { followedView, railChannels } from "../followed-rows.ts";
 import type { Followed } from "../follows.ts";
 import { sideLinks } from "../sidebar.ts";
 import "../styles/sidebar.css";
+import { Avatar } from "./Avatar.tsx";
 import { useSideCard } from "./SideCard.tsx";
 import { useFollows } from "./useFollows.ts";
 import { useStored } from "./watch/stored.ts";
-import { initial, useLiveChannels } from "./watch/useLiveChannels.ts";
+import { useLiveChannels } from "./watch/useLiveChannels.ts";
 
 export function SideBar({ current }: { current?: "home" | "directory" }) {
   const [open, setOpen] = useStored("zaal-sidebar-open", true);
@@ -71,8 +72,8 @@ function LiveList({ open }: { open: boolean }) {
               href={`/?${new URLSearchParams({ broadcast: channel.broadcast })}`}
               {...rowProps(channel.broadcast)}
             >
-              <span className="side-badge" aria-hidden="true">
-                {initial(channel.name)}
+              <span className="side-face">
+                <Avatar name={channel.name} url={channel.avatar_url} className="side-badge" />
               </span>
               <span className={open ? "side-name" : "sr"}>{channel.name}</span>
               {open && <span className="side-viewers">{channel.viewers}</span>}
@@ -123,8 +124,8 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
               data-live={channel.live || undefined}
               data-offline={channel.live ? undefined : true}
             >
-              <span className="side-badge" aria-hidden="true">
-                {initial(channel.name)}
+              <span className="side-face">
+                <Avatar name={channel.name} url={channel.avatar_url} className="side-badge" />
               </span>
               {open ? (
                 <span className="side-who">

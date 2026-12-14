@@ -29,6 +29,7 @@ import { channelPage } from "../channel.ts";
 import { getMature, listable } from "../preferences.ts";
 import "../styles/channel.css";
 import "../styles/directory.css";
+import { Avatar } from "./Avatar.tsx";
 import { BrowseFilters } from "./BrowseFilters.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { Shell } from "./Shell.tsx";
@@ -48,6 +49,8 @@ export interface Channel {
   /** An ISO 639 code, or empty. */
   language: string;
   mature: boolean;
+  /** The avatar's address, empty for none; missing from an older control plane. */
+  avatar_url?: string;
 }
 
 const refreshMs = 2000;
@@ -232,7 +235,7 @@ function LoadMore({ onMore }: { onMore: () => void }) {
 
 export function Card({
   // The tags are missing from an older control plane.
-  channel: { name, broadcast, viewers, title, category, started_at, tags = [] },
+  channel: { name, broadcast, viewers, title, category, started_at, avatar_url, tags = [] },
 }: {
   channel: Channel;
 }) {
@@ -242,6 +245,7 @@ export function Card({
         {title || `${name} is live`}
       </a>
       <p className="card-meta">
+        <Avatar name={name} url={avatar_url} className="badge card-badge" />
         <a className="channel" href={channelPage(broadcast)}>
           {name}
         </a>
@@ -268,7 +272,7 @@ export function Card({
         </span>
       </p>
       <FollowButton
-        channel={{ name, broadcast, viewers, title, category, started_at, tags }}
+        channel={{ name, broadcast, viewers, title, category, started_at, avatar_url, tags }}
         live
       />
     </li>

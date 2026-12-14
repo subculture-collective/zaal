@@ -243,6 +243,31 @@ func TestSearchGroupsAndLiveFlag(t *testing.T) {
 	}
 }
 
+func TestSearchChannelsCarryTheAvatar(t *testing.T) {
+	e := newSearchEnv(t)
+	// Alice uploaded one, bob pasted a URL before uploads, Carol_Live saved info without one.
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO channel_info (user_id, title, avatar_url, avatar_file)
+		SELECT id, 'x', CASE name WHEN 'bob' THEN 'https://images.example/bob.png' ELSE '' END,
+			CASE name WHEN 'Alice' THEN '0123456789abcdef.jpg' ELSE '' END
+		FROM users WHERE name IN ('Alice', 'bob', 'Carol_Live')`); err != nil {
+		t.Fatal(err)
+	}
+	e.announced = []string{"alice.hang"}
+	res := e.search("al")
+	if len(res.Channels) != 1 || res.Channels[0].AvatarURL != "/api/avatars/alice/0123456789abcdef.jpg" {
+		t.Errorf("alice = %+v", res.Channels)
+	}
+	if len(res.Live) != 1 || res.Live[0].AvatarURL != "/api/avatars/alice/0123456789abcdef.jpg" {
+		t.Errorf("live alice = %+v", res.Live)
+	}
+	if res := e.search("carol"); len(res.Channels) != 1 || res.Channels[0].AvatarURL != "" {
+		t.Errorf("carol = %+v", res.Channels)
+	}
+	if got := e.search("bo").Channels[0].AvatarURL; got != "https://images.example/bob.png" {
+		t.Errorf("bob = %q", got)
+	}
+}
+
 func TestSearchMatching(t *testing.T) {
 	e := newSearchEnv(t)
 	// Case does not matter, and the query matches inside a name.

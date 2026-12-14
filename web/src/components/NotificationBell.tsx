@@ -3,10 +3,10 @@
 // read. Shown only to a signed-in viewer.
 import "../styles/follow.css";
 import { notificationsOf, unreadOf } from "../notifications.ts";
+import { Avatar } from "./Avatar.tsx";
 import { useFollows } from "./useFollows.ts";
 import { useMenu } from "./useMenu.ts";
 import { viewers } from "./watch/ChannelRail.tsx";
-import { initial } from "./watch/useLiveChannels.ts";
 
 export function NotificationBell() {
   const [{ status, channels, read }, store] = useFollows();
@@ -50,9 +50,7 @@ export function NotificationBell() {
               href={`/?${new URLSearchParams({ broadcast: channel.broadcast })}`}
               onClick={() => store.markRead([key])}
             >
-              <span className="badge" aria-hidden="true">
-                {initial(channel.name)}
-              </span>
+              <Avatar name={channel.name} url={channel.avatar_url} />
               <span className="bell-text">
                 <span className="bell-title">{channel.name} is live</span>
                 <span className="quiet">

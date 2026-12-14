@@ -32,12 +32,13 @@ import {
 } from "../past.ts";
 import "../styles/channel.css";
 import { loadViewer } from "../viewer.ts";
+import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { Shell } from "./Shell.tsx";
 import { About } from "./watch/About.tsx";
 import { viewers } from "./watch/ChannelRail.tsx";
 import { ReportMenu } from "./watch/ReportMenu.tsx";
-import { initial, useLiveChannels } from "./watch/useLiveChannels.ts";
+import { useLiveChannels } from "./watch/useLiveChannels.ts";
 
 const tabLabels: Record<Tab, string> = {
   home: "Home",
@@ -58,6 +59,14 @@ export function Channel() {
   const channels = useLiveChannels();
   const listed = channels?.find((channel) => channel.broadcast === broadcast);
   const shownName = listed?.name ?? name;
+  // The header's avatar, live or not; the directory has it only while the channel is live.
+  const head = useLoaded<ChannelInfo>(async (signal) => {
+    if (!name) return [];
+    const response = await fetch(infoPath(name), { signal });
+    if (!response.ok) throw new Error(`info: ${response.status}`);
+    return [(await response.json()) as ChannelInfo];
+  }, name);
+  const avatar = head.kind === "ready" ? head.items[0]?.avatar_url : listed?.avatar_url;
 
   useEffect(() => {
     document.title = name ? `${shownName} · Zaal` : "Channel · Zaal";
@@ -85,7 +94,7 @@ export function Channel() {
         <div className="channel-banner" aria-hidden="true" />
         <header className="channel-head">
           <div className="channel-avatar" aria-hidden="true">
-            <span className="badge">{initial(shownName)}</span>
+            <Avatar name={shownName} url={avatar} />
             {listed && <span className="live-tag">LIVE</span>}
           </div>
           <div className="channel-title">

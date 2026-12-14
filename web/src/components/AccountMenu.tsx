@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type User } from "../account-api.ts";
 import { openFromClick } from "../auth-dialog.ts";
+import { initialOf } from "../avatar.ts";
 import { broadcastOf, channelPage } from "../channel.ts";
-import { initialOf, loadViewer, sessionChanged } from "../viewer.ts";
+import { loadViewer, sessionChanged } from "../viewer.ts";
 
 export function AccountMenu() {
   const [viewer, setViewer] = useState<User | null | undefined>(undefined);

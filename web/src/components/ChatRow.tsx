@@ -1,4 +1,5 @@
-// One chat message as a row of the log: the local time, the sender and the text (ChatText.tsx).
+// One chat message as a row of the log: the time, the sender and the text (ChatText.tsx). The time
+// is the local time it came in; beside a recording, a button with its time into the video.
 import { memo } from "react";
 import { isHighlighted } from "../../chat/attention.ts";
 import type { CardTarget } from "../../chat/card.ts";
@@ -7,6 +8,7 @@ import { type ChatReportTarget, isSelf } from "../../chat/report.ts";
 import type { ChatLine } from "../../chat/room.ts";
 import type { Clock } from "../../chat/settings.ts";
 import type { Emote } from "../emotes.ts";
+import { seekTime } from "../seek-label.ts";
 import { DeleteButton } from "./ChatModerate.tsx";
 import { ChatName } from "./ChatName.tsx";
 import { ReplyButton, ReplyQuote } from "./ChatReply.tsx";
@@ -22,6 +24,11 @@ export interface Props {
   words: readonly string[];
   /** The hour cycle of the time, from the viewer's settings. */
   clock: Clock;
+  /**
+   * Beside a recording, seeks the video to a time in milliseconds from its start. Rows of a line
+   * with a video time show it as a button that calls this. One stable function for every row.
+   */
+  onSeek?: (ms: number) => void;
   /** Gives the row a reply button. */
   onReply?: (line: ChatLine) => void;
   /** Finds the message a reply quotes, by its ID. */
@@ -43,12 +50,29 @@ export function ChatTime({ ms, clock }: { ms: number; clock: Clock }) {
   );
 }
 
+/** A message's time into the recording, as on the seek bar; pressing it seeks the video there. */
+function VideoTime({ ms, onSeek }: { ms: number; onSeek: (ms: number) => void }) {
+  const text = seekTime(ms / 1000);
+  return (
+    <button
+      type="button"
+      className="chat-time chat-video-time"
+      aria-label={`Seek to ${text}`}
+      title={`Seek to ${text}`}
+      onClick={() => onSeek(ms)}
+    >
+      {text}
+    </button>
+  );
+}
+
 export const ChatRow = memo(function ChatRow({
   line,
   viewer,
   emotes,
   words,
   clock,
+  onSeek,
   onReply,
   onQuote,
   onUser,
@@ -63,7 +87,11 @@ export const ChatRow = memo(function ChatRow({
   return (
     <li data-id={line.id} data-received-at={line.receivedAtMs} className={classes.join(" ")}>
       {line.reply && <ReplyQuote reply={line.reply} onQuote={onQuote} />}
-      <ChatTime ms={line.receivedAtMs} clock={clock} />{" "}
+      {line.videoMs !== undefined && onSeek ? (
+        <VideoTime ms={line.videoMs} onSeek={onSeek} />
+      ) : (
+        <ChatTime ms={line.receivedAtMs} clock={clock} />
+      )}{" "}
       <ChatName
         user={line.user}
         color={line.color}
