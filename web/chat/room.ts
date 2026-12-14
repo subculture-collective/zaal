@@ -32,6 +32,11 @@ export interface ChatLine extends Identity {
   text: string;
   /** The server's receive time, in Unix milliseconds; lines are in this order. */
   receivedAtMs: number;
+  /**
+   * Beside a recording: where in the video the message falls, in milliseconds from its start,
+   * which the row shows in place of the clock time. Absent from live chat.
+   */
+  videoMs?: number;
   /** Where the line came in the order shown, for alternating backgrounds. */
   ordinal: number;
   /** The sender's own message, waiting for a moderator. */
