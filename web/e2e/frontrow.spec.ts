@@ -7,6 +7,13 @@ import { control, frontRowSeats, webUrl } from "./stack.ts";
 
 async function viewer(browser: Browser, broadcast: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
+  // The stage here sends nothing to the relay, so the directory would not list the channel and
+  // the page would show its offline card (#409). A stage that is mixed to the relay is listed.
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({
+      json: { channels: [{ name: broadcast.replace(".hang", ""), broadcast, viewers: 0 }] },
+    }),
+  );
   await page.goto(`${webUrl}/?broadcast=${broadcast}`);
   await expect(page.locator("#status")).toHaveText(/^live/);
   return page;
