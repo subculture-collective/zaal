@@ -88,6 +88,18 @@
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
 }
+/* Beside a recording the time is a button that seeks the video to the message. */
+button.chat-video-time {
+  padding: 0;
+  font-family: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+button.chat-video-time:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
 .chat-user {
   font-weight: 700;
   /* ChatName gives --name the sender's colour. */

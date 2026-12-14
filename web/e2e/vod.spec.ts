@@ -50,6 +50,9 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
     await page.getByLabel("Message").press("Enter");
     const item = page.locator("#chat-log li", { hasText: `${text} ${run}` });
     await expect(item).toBeVisible({ timeout: 10_000 });
+    // Live chat keeps the time of day; the video time is for a replay.
+    await expect(item.locator("time.chat-time")).toBeVisible();
+    await expect(item.locator(".chat-video-time")).toHaveCount(0);
     sent.push({ text, at: Number(await item.getAttribute("data-received-at")) });
   }
   await page.waitForTimeout(4_000);
@@ -152,13 +155,19 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await expect(video).toHaveJSProperty("ended", true, { timeout: 15_000 });
   await expect(page.locator("#chat-log li")).toHaveCount(3);
 
-  // The chat settings apply to the replay too: its size and the hour cycle of its times.
+  await checkVideoTimes(page, sent, started);
+
+  // The chat settings apply to the replay too: its size, and its times, which are times into the
+  // video, so the hour cycle leaves them as they are and the timestamps setting hides them.
   const menu = await openSettings(page);
   await openGroup(menu, "Appearance");
   await menu.getByLabel("Text size").selectOption("xlarge");
   await menu.getByLabel("Time format").selectOption("24");
   await expect(page.locator("#chat-log")).toHaveClass(/size-xlarge/);
-  await expect(page.locator("#chat-log .chat-time").first()).toHaveText(/^\d{1,2}:\d{2}:\d{2}$/);
+  const times = page.locator("#chat-log .chat-video-time");
+  await expect(times.first()).toHaveText(minutesSeconds(sent[0].at - started));
+  await menu.getByLabel("Show timestamps").uncheck();
+  await expect(times.first()).toBeHidden();
 
   // Not live, the channel's watch page offers the recording in its offline card (#409) and the
   // link plays it. This comes last because playing it counts a view. The broadcast ended, but its
@@ -185,6 +194,51 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await visitor.close();
   await stop(recorder.child);
 });
+
+/**
+ * Each replayed message shows its place in the video, as the seek bar would write it, and its
+ * time is a button that seeks there: a paused video stays paused and a playing one plays on,
+ * with the chat following the picture either way.
+ */
+async function checkVideoTimes(
+  page: Page,
+  sent: { text: string; at: number }[],
+  started: number,
+): Promise<void> {
+  const video = page.locator("video");
+  const row = (i: number) => page.locator("#chat-log li", { hasText: sent[i].text });
+  for (const [i, { at }] of sent.entries()) {
+    const time = row(i).locator("button.chat-video-time");
+    await expect(time).toHaveText(minutesSeconds(at - started));
+    await expect(time).toHaveAccessibleName(`Seek to ${minutesSeconds(at - started)}`);
+  }
+
+  // Paused, a seek lands on the message and shows the chat up to it and no further.
+  await video.evaluate((v: HTMLVideoElement) => v.pause());
+  await row(1)
+    .getByRole("button", { name: /^Seek to / })
+    .click();
+  const second = (sent[1].at - started) / 1000;
+  await expect.poll(() => position(page)).toBeGreaterThan(second - 0.05);
+  expect(Math.abs((await position(page)) - second)).toBeLessThan(1);
+  await expect(video).toHaveJSProperty("paused", true);
+  await expect(page.locator("#chat-log li")).toHaveCount(2);
+  await expect(row(1)).toBeVisible();
+  await expect(row(2)).toHaveCount(0);
+
+  // Playing, it plays on from there and the next message arrives with the picture.
+  await video.evaluate((v: HTMLVideoElement) => void v.play());
+  await expect(page.locator("#chat-log li")).toHaveCount(3, { timeout: 15_000 });
+  const first = (sent[0].at - started) / 1000;
+  await row(0)
+    .getByRole("button", { name: /^Seek to / })
+    .click();
+  await expect.poll(() => position(page)).toBeLessThan(first + 2);
+  await expect(video).toHaveJSProperty("paused", false);
+  expect(Math.abs((await position(page)) - first)).toBeLessThan(2);
+  await expect(page.locator("#chat-log li")).toHaveCount(1);
+  await expect(page.locator("#chat-log li")).toHaveCount(3, { timeout: 15_000 });
+}
 
 /** The seek bar's label reads "4:31" or "1:02:07" as seconds. */
 function labelSeconds(text: string): number {
