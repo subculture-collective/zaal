@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 
@@ -67,7 +68,7 @@ func TestFrontRow(t *testing.T) {
 			t.Fatalf("url = %v", got.body["url"])
 		}
 		got.body["url"] = stageURL // what joinClaims expects
-		claims := joinClaims(t, got, "alice")
+		claims := joinClaims(t, got, "alice", 10*time.Minute)
 		video := claims["video"].(map[string]any)
 		if video["canPublish"] != false || video["canPublishData"] != false || video["hidden"] != true || role(claims) != "front_row" {
 			t.Fatalf("front row grant = %v, role %v", video, role(claims))

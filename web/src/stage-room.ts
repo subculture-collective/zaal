@@ -111,3 +111,39 @@ export function withMuted(
         : { ...tile, micMuted: muted },
   );
 }
+
+/** What the page says when the host muted your microphone; you can unmute yourself. */
+export const hostMutedNote = "The host muted your microphone";
+
+/** What the page says after the room ended your visit: the host removed you, or you left. */
+export function leftNote(removedByHost: boolean): string {
+  return removedByHost ? "The host removed you from the stage" : "left the stage";
+}
+
+/** Whether `me` may mute or remove `tile`: the streamer, on a guest who is not themselves. */
+export function canModerate(me: StageTile | undefined, tile: StageTile): boolean {
+  return me?.local === true && me.role === "streamer" && !tile.local && tile.role === "guest";
+}
+
+/** The question of the confirmation before a guest is removed. */
+export const removeQuestion = (name: string): string => `Remove ${name} from the stage?`;
+
+/**
+ * What removing a guest also does. The invite goes with them, so it stops admitting anyone, and
+ * other guests who came in on the same link stay on stage until they are removed too.
+ */
+export const removeConsequence =
+  "They are disconnected, and the invite link they used stops working for everyone who has it. Other guests on stage stay.";
+
+/** The control plane's address for one guest of a room, which the host mutes or removes. */
+export function guestPath(room: string, identity: string): string {
+  return `/api/stage/rooms/${encodeURIComponent(room)}/guests/${encodeURIComponent(identity)}`;
+}
+
+/** Mutes a guest's microphone. They are told, and may unmute themselves. */
+export const muteGuest = (room: string, identity: string): Promise<unknown> =>
+  api("POST", `${guestPath(room, identity)}/mute`);
+
+/** Disconnects a guest and revokes the invite they joined with. */
+export const removeGuest = (room: string, identity: string): Promise<unknown> =>
+  api("DELETE", guestPath(room, identity));

@@ -79,6 +79,8 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("POST /api/stage/room", streamer(s.openStage))
 	mux.Handle("POST /api/stage/invites", streamer(s.newStageInvite))
 	mux.Handle("DELETE /api/stage/invites", streamer(s.revokeStageInvites))
+	mux.Handle("POST /api/stage/rooms/{room}/guests/{identity}/mute", streamer(s.muteStageGuest))
+	mux.Handle("DELETE /api/stage/rooms/{room}/guests/{identity}", streamer(s.removeStageGuest))
 	mux.HandleFunc("POST /api/stage/join", s.joinStage)
 	mux.HandleFunc("GET /api/stage/front-row", s.frontRowState)
 	mux.HandleFunc("POST /api/stage/front-row", s.takeFrontRowSeat)

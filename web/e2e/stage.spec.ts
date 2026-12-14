@@ -454,3 +454,195 @@ test("with a microphone and no camera a guest joins with audio only", async ({ p
   await expect(b.getByRole("button", { name: "Turn camera off" })).toHaveCount(0);
   await expect(b.getByRole("button", { name: "Mute microphone" })).toBeVisible();
 });
+
+/** A signed-up streamer with an invite, whose own page is in their room. */
+async function hostOnStage(page: Page) {
+  const name = `st_${unique()}`;
+  await signUp(page, name, "streamer");
+  const made = (await page.request
+    .post(`${control.webUrl}/api/stage/invites`, { data: {} })
+    .then((r) => r.json())) as { invite_url: string };
+  await page.goto(`${control.webUrl}/stage.html`);
+  await expect(page.getByRole("status")).toHaveText(`signed in as ${name}`);
+  await page.getByRole("button", { name: "Join my stage" }).click();
+  await page.getByRole("button", { name: "Go on stage" }).click();
+  await expect(page.getByRole("status")).toHaveText(`on stage in ${name.toLowerCase()}`);
+  return { name, room: name.toLowerCase(), invite: made.invite_url };
+}
+
+/** The identity LiveKit knows a guest by, from the tile the host sees. */
+const identityOf = async (host: Page, name: string) =>
+  (await tileOf(host, name).getAttribute("data-identity")) ?? "";
+
+test("the host mutes a guest, who is told, can unmute, and the others are unaffected", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { invite } = await hostOnStage(page);
+  const a = await guest(browser, invite, "guest_a");
+  const b = await guest(browser, invite, "guest_b");
+  await expect(tileOf(page, "guest_a")).toHaveCount(1);
+  await expect(tileOf(page, "guest_b")).toHaveCount(1);
+
+  // Each guest's tile has Mute and Remove, named for the guest; nothing else has any.
+  const tile = tileOf(page, "guest_b");
+  const mute = page.getByRole("button", { name: "Mute guest_b" });
+  await expect(page.getByRole("button", { name: "Remove guest_b" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mute guest_a" })).toBeVisible();
+  await expect(page.locator("figure.local .host-actions")).toHaveCount(0);
+  await expect(page.locator(".host-actions")).toHaveCount(2);
+  // Guests have none, on anyone's tile.
+  await expect(a.locator(".host-actions")).toHaveCount(0);
+  await expect(b.locator(".host-actions")).toHaveCount(0);
+  await expect(b.getByRole("button", { name: /^(Mute|Remove) guest_/ })).toHaveCount(0);
+
+  // Reached and pressed from the keyboard.
+  await mute.focus();
+  await expect(mute).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("muted guest_b's microphone");
+
+  // The guest is told why, and their own button shows it; the host, the other guest and
+  // the muted guest's own page all show the tile muted.
+  await expect(b.getByRole("status")).toHaveText("The host muted your microphone");
+  await expect(b.getByRole("button", { name: "Mute microphone" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(tile).toHaveAttribute("data-muted", "true");
+  await expect(tileOf(a, "guest_b")).toHaveAttribute("data-muted", "true");
+  await expect(b.locator("figure.local")).toHaveAttribute("data-muted", "true");
+  await expect(mute).toBeDisabled();
+  // The track stays published, and the other guest, and the guests' view of the host, are as before.
+  await expect(tile.locator("audio")).toHaveCount(1);
+  await expect(tileOf(page, "guest_a")).not.toHaveAttribute("data-muted", "true");
+  await expect(tileOf(b, "guest_a")).not.toHaveAttribute("data-muted", "true");
+  await expect(tileOf(a, "guest_b")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Mute guest_a" })).toBeEnabled();
+
+  // As on a call, the guest can unmute themselves, and the host sees it.
+  await b.getByRole("button", { name: "Mute microphone" }).click();
+  await expect(tile).not.toHaveAttribute("data-muted", "true");
+  await expect(mute).toBeEnabled();
+  // A guest muting themselves is not the host's doing, so nothing says so.
+  await a.getByRole("button", { name: "Mute microphone" }).click();
+  await expect(tileOf(page, "guest_a")).toHaveAttribute("data-muted", "true");
+  await expect(a.getByRole("status")).toHaveText(/^on stage in /);
+});
+
+test("the host removes a guest after confirming: they are told why and the invite stops working", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { room, invite } = await hostOnStage(page);
+  const a = await guest(browser, invite, "guest_a");
+  const b = await guest(browser, invite, "guest_b");
+  await expect(tileOf(page, "guest_a")).toHaveCount(1);
+  await expect(tileOf(page, "guest_b")).toHaveCount(1);
+  await expect(tileOf(a, "guest_b")).toHaveCount(1);
+
+  // Remove asks first, and says what else it does. Cancel changes nothing.
+  const remove = page.getByRole("button", { name: "Remove guest_b" });
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: "Remove guest_b from the stage?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("the invite link they used stops working for everyone");
+  await expect(dialog).toContainText("Other guests on stage stay");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await expect(tileOf(page, "guest_b")).toHaveCount(1);
+  await expect(b.getByRole("status")).toHaveText(/^on stage in /);
+  // Escape cancels as well.
+  await remove.click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(tileOf(page, "guest_b")).toHaveCount(1);
+
+  const gone = await identityOf(page, "guest_b");
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove guest_b" }).click();
+  await expect(page.getByRole("status")).toHaveText("removed guest_b from the stage");
+  await expect(tileOf(page, "guest_b")).toHaveCount(0);
+
+  // The guest sees why, not the plain "left the stage", and has no setup to go through again.
+  await expect(b.getByRole("status")).toHaveText("The host removed you from the stage");
+  await expect(b.locator("figure")).toHaveCount(0);
+  await expect(b.getByLabel("Your name")).toHaveCount(0);
+  await expect(b.getByText("Ask the host for a new invite link")).toBeVisible();
+  // The other guest and the host are still on stage and see each other.
+  await expect(tileOf(page, "guest_a")).toHaveCount(1);
+  await expect(a.locator("figure:not(.local)")).toHaveCount(1);
+  await expect(a.getByRole("status")).toHaveText(/^on stage in /);
+  await expect(a.locator("figure:not(.local)", { hasText: `${room} (streamer)` })).toHaveCount(1);
+
+  // The same link no longer admits anyone, the removed guest or a new one.
+  const hash = new URL(invite).hash.slice("#invite=".length);
+  const late = await b.request.post(`${control.webUrl}/api/stage/join`, {
+    data: { invite: hash, name: "guest_b" },
+  });
+  expect(late.status()).toBe(403);
+  await b.reload();
+  await expect(b.getByRole("status")).toHaveText("you are invited on stage");
+  await b.getByLabel("Your name").fill("guest_b");
+  await b.getByRole("button", { name: "Go on stage" }).click();
+  await expect(b.getByRole("status")).toHaveText("this invite is unknown, revoked or expired");
+  await expect(b.locator("figure")).toHaveCount(0);
+
+  // The removed identity is not in the room, so the host is told so, and nothing else changes.
+  const again = await page.request.delete(
+    `${control.webUrl}/api/stage/rooms/${room}/guests/${gone}`,
+  );
+  expect(again.status()).toBe(404);
+  await expect(tileOf(page, "guest_a")).toHaveCount(1);
+});
+
+test("only the host of a room can mute or remove its guests", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const { room, invite } = await hostOnStage(page);
+  const a = await guest(browser, invite, "guest_a");
+  const b = await guest(browser, invite, "guest_b");
+  await expect(tileOf(page, "guest_a")).toHaveCount(1);
+  await expect(tileOf(page, "guest_b")).toHaveCount(1);
+  const target = await identityOf(page, "guest_b");
+  const path = `${control.webUrl}/api/stage/rooms/${room}/guests/${target}`;
+  const attempts = async (request: Page["request"]) => [
+    (await request.post(`${path}/mute`)).status(),
+    (await request.delete(path)).status(),
+  ];
+
+  // A guest has no account, and so no session.
+  expect(await attempts(a.request)).toEqual([401, 401]);
+  // A signed-in viewer, another streamer and an admin are refused: it is not their room.
+  for (const role of ["viewer", "streamer", "admin"]) {
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    await signUp(other, `${role.slice(0, 2)}_${unique()}`, role);
+    expect(await attempts(other.request), role).toEqual([403, 403]);
+    await context.close();
+  }
+  // The host cannot target themselves or the mixer, whatever the route is given.
+  const host = (await page.locator("figure.local").getAttribute("data-identity")) ?? "";
+  expect(host).toMatch(/^user-/);
+  for (const identity of ["compositor", host]) {
+    const other = `${control.webUrl}/api/stage/rooms/${room}/guests/${identity}`;
+    expect((await page.request.delete(other)).status(), identity).toBe(400);
+    expect((await page.request.post(`${other}/mute`)).status(), identity).toBe(400);
+  }
+  // A request from another site is refused too.
+  const cross = await page.request.delete(path, { headers: { Origin: "https://evil.example" } });
+  expect(cross.status()).toBe(403);
+
+  // Nothing changed: both guests are on stage, unmuted, and the invite still works.
+  await expect(tileOf(page, "guest_b")).toHaveCount(1);
+  await expect(tileOf(page, "guest_b")).not.toHaveAttribute("data-muted", "true");
+  await expect(tileOf(page, "guest_a")).not.toHaveAttribute("data-muted", "true");
+  await expect(b.getByRole("status")).toHaveText(/^on stage in /);
+  const hash = new URL(invite).hash.slice("#invite=".length);
+  const join = await page.request.post(`${control.webUrl}/api/stage/join`, {
+    data: { invite: hash, name: "guest_c" },
+  });
+  expect(join.status()).toBe(200);
+});

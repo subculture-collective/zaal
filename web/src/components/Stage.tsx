@@ -3,11 +3,24 @@
 // With #invite=… in the URL it is a guest's page: pick a name, check the camera and microphone
 // (DeviceSetup.tsx) and join. Without one, a signed-in streamer checks them and joins their own
 // room, and makes invite links. In the room each person mutes, turns the camera off and switches
-// devices (DeviceControls.tsx). Join tokens come from the control plane (control/README.md#stage);
-// LiveKit admits no one without one.
+// devices (DeviceControls.tsx). The streamer can mute a guest's microphone or remove a guest from
+// the tile, and a removed guest is told so. Join tokens come from the control plane
+// (control/README.md#stage); LiveKit admits no one without one.
 
-import { useEffect, useRef, useState } from "react";
-import { api, caption, hasPicture, type Join, type StageTile, stateNote } from "../stage-room.ts";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  api,
+  canModerate,
+  caption,
+  hasPicture,
+  type Join,
+  muteGuest,
+  removeConsequence,
+  removeGuest,
+  removeQuestion,
+  type StageTile,
+  stateNote,
+} from "../stage-room.ts";
 import "../styles/stage.css";
 import { DeviceControls } from "./DeviceControls.tsx";
 import { DeviceSetup } from "./DeviceSetup.tsx";
@@ -35,6 +48,14 @@ export function Stage() {
   const [invite] = useState(guestInvite);
   const [status, setStatus] = useState(invite ? "you are invited on stage" : "loading");
   const room = useStageRoom(setStatus);
+  const me = room.tiles.find((tile) => tile.local);
+  /** The guest the streamer is being asked to remove. */
+  const [removing, setRemoving] = useState<StageTile | null>(null);
+
+  const act = (run: () => Promise<unknown>, done: string) =>
+    run()
+      .then(() => setStatus(done))
+      .catch((error) => setStatus(message(error)));
 
   return (
     <Shell>
@@ -46,6 +67,9 @@ export function Stage() {
         <GuestForm invite={invite} room={room} setStatus={setStatus} />
       ) : (
         <HostControls room={room} setStatus={setStatus} />
+      )}
+      {invite && room.removed && (
+        <p className="note quiet">Ask the host for a new invite link to come back.</p>
       )}
       {room.inRoom && (
         <>
@@ -63,9 +87,39 @@ export function Stage() {
       )}
       <section className="tiles" aria-label="On stage">
         {room.tiles.map((tile) => (
-          <Tile key={tile.identity} tile={tile} />
+          <Tile
+            key={tile.identity}
+            tile={tile}
+            host={
+              canModerate(me, tile)
+                ? {
+                    mute: () =>
+                      act(
+                        () => muteGuest(room.roomName, tile.identity),
+                        `muted ${tile.name}'s microphone`,
+                      ),
+                    remove: () => setRemoving(tile),
+                  }
+                : undefined
+            }
+          />
         ))}
       </section>
+      {removing && (
+        <ConfirmRemove
+          name={removing.name}
+          done={(confirmed) => {
+            const who = removing;
+            setRemoving(null);
+            if (confirmed) {
+              act(
+                () => removeGuest(room.roomName, who.identity),
+                `removed ${who.name} from the stage`,
+              );
+            }
+          }}
+        />
+      )}
     </Shell>
   );
 }
@@ -98,7 +152,8 @@ function GuestForm({ invite, room, setStatus }: Controls & { invite: string }) {
     () => setAttempt((n) => n + 1),
   );
 
-  if (room.inRoom) return null;
+  // A guest the host removed has no setup to go through again: the link they used is revoked.
+  if (room.inRoom || room.removed) return null;
   return (
     <DeviceSetup key={attempt} joinLabel="Go on stage" onJoin={join}>
       <GuestNote />
@@ -174,8 +229,17 @@ function HostControls({ room, setStatus }: Controls) {
   );
 }
 
-/** One person on stage: their video, and their sound when they are not you. */
-function Tile({ tile }: { tile: StageTile }) {
+/** What the streamer can do to a guest's tile. */
+interface HostActions {
+  mute: () => void;
+  remove: () => void;
+}
+
+/**
+ * One person on stage: their video, and their sound when they are not you. The streamer's page
+ * also gives each guest's tile Mute and Remove.
+ */
+function Tile({ tile, host }: { tile: StageTile; host?: HostActions }) {
   const video = useRef<HTMLVideoElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
 
@@ -227,6 +291,74 @@ function Tile({ tile }: { tile: StageTile }) {
         {caption(tile)}
         {note && <span className="quiet"> · {note}</span>}
       </figcaption>
+      {host && (
+        <div className="host-actions">
+          {/* A guest who is already muted has nothing to mute; the tile says so. */}
+          <button
+            type="button"
+            className="btn"
+            aria-label={`Mute ${tile.name}`}
+            disabled={tile.micMuted}
+            onClick={host.mute}
+          >
+            Mute
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label={`Remove ${tile.name}`}
+            onClick={host.remove}
+          >
+            Remove
+          </button>
+        </div>
+      )}
     </figure>
+  );
+}
+
+/**
+ * Asks before a guest is removed. Cancel, Escape and a click outside leave them on stage. The
+ * browser gives the focus back to Remove when it closes.
+ */
+function ConfirmRemove({ name, done }: { name: string; done: (confirmed: boolean) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useId();
+  const confirmed = useRef(false);
+
+  useEffect(() => {
+    const element = dialog.current;
+    const opener = document.activeElement;
+    if (element && !element.open) element.showModal();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      className="stage-confirm"
+      aria-labelledby={heading}
+      onClose={() => done(confirmed.current)}
+    >
+      <h3 id={heading}>{removeQuestion(name)}</h3>
+      <p>{removeConsequence}</p>
+      <div className="actions">
+        <button className="btn" type="button" onClick={() => dialog.current?.close()}>
+          Cancel
+        </button>
+        <button
+          className="btn fill"
+          type="button"
+          onClick={() => {
+            confirmed.current = true;
+            dialog.current?.close();
+          }}
+        >
+          Remove {name}
+        </button>
+      </div>
+    </dialog>
   );
 }

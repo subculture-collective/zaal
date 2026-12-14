@@ -419,12 +419,15 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
   link: `DELETE /api/stage/invites` stops all of a streamer's links.
 - `POST /api/stage/join` turns a valid invite into a guest token. Guests need no
   account; they pick a name with the same rules as display names, and each join
-  gets a new identity (`guest-…`). Refusals are 403, and the endpoint has the
-  same per-address limit as sign-in.
-- Join tokens last 10 minutes, which is how long they may wait before they are
-  used. LiveKit renews them while the participant stays, so an invite that
-  expires or is revoked stops new guests only; the room's own limit (10
-  participants in [deploy/stage](../deploy/stage/README.md)) bounds a leaked link.
+  gets a new identity, `guest-<invite>-<random>`, where `<invite>` is the first 8
+  bytes of the invite's SHA-256 in hex, so that [removing](#muting-and-removing-guests)
+  the guest can revoke it. Refusals are 403, and the endpoint has the same
+  per-address limit as sign-in.
+- A guest's join token lasts 1 minute, and the others' 10 minutes: that is how
+  long a token may wait before it is used, and the page uses it at once. LiveKit
+  renews tokens while the participant stays, so an invite that expires or is
+  revoked stops new guests only; the room's own limit (10 participants in
+  [deploy/stage](../deploy/stage/README.md)) bounds a leaked link.
 - What a token allows depends on its role:
 
   | Role | Publishes | Seen by others | Issued |
@@ -437,6 +440,44 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
   The role is also the participant attribute `role`, which the stage page shows.
 - Without `LIVEKIT_API_KEY` the stage endpoints answer 503. Invites and tokens
   are not logged; making and revoking invites are logged with the user ID.
+
+### Muting and removing guests
+
+The host can mute a guest's microphone or remove a guest, from buttons on the
+guest's tile (`auth/stageguests.go`). controld does it through LiveKit's
+RoomService, on the same host as `LIVEKIT_URL` (ws to http, wss to https), with
+a token signed for the call that grants room admin for that one room and
+nothing else, and lasts a minute (`livekit.AdminToken`). The routes are signed-in
+and cross-origin protected like the rest:
+
+- `POST /api/stage/rooms/{room}/guests/{identity}/mute` mutes the guest's
+  microphone. They are told ("The host muted your microphone") and can unmute
+  themselves, as on a call. A guest who is already muted stays muted (204), and
+  one with no microphone track gets 409.
+- `DELETE /api/stage/rooms/{room}/guests/{identity}` disconnects the guest and
+  deletes the invite they joined with, so the link admits no one. It answers
+  `{"invite_revoked": true}`; a guest from before identities named their
+  invite, or whose invite expired and was pruned, has none to revoke. Other
+  guests who came in on the same link stay until they are removed too. The
+  invite goes first, so a guest cannot return while a failed removal is tried
+  again. The guest's page says "The host removed you from the stage".
+
+Who may do it:
+
+1. The caller is signed in as a streamer or an admin (401 signed out, 403
+   otherwise).
+2. `{room}` is their own room, their name in lower case. Anyone else gets 403,
+   admins and other streamers included: an admin has no say in another
+   streamer's room.
+3. `{identity}` is a guest's: `guest-…` as above (400 otherwise), listed in the
+   room by LiveKit with the role `guest` (404 when not there). The host, the
+   Stage mixer and front-row viewers are never targets.
+
+LiveKit has no ban. A removed guest's join token has expired by the time they
+could use it (1 minute), and their invite is revoked, so they cannot come back
+on the link. LiveKit hands a participant fresh tokens while they stay; a guest
+who copied one of those out of their browser might rejoin with it until it
+expires, which is at most 10 minutes. Nothing here can recall it.
 
 ### Front row
 
