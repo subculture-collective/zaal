@@ -33,3 +33,20 @@ export function confirmMature(
     // Kept for this page only.
   }
 }
+
+/** Go home: the app's home page, the one the brand link and the sidebar's Home open. A link, not
+ * a step back, so a viewer who came from another site stays on this one. Not `/`, which is the
+ * product site on the live host and a watch page in development. */
+export const homeHref = "/home.html";
+
+/** The account page's Preferences tab, where the viewer can choose to play mature streams
+ * without asking. The preference is kept in the browser, so it works signed out too. */
+export const preferencesHref = "/account.html#preferences";
+
+/** What the warning says. The streamer's name leads the heading so it is the first thing read. */
+export function matureWarning(channel: string): { heading: string; text: string } {
+  return {
+    heading: `${channel} marked this stream as for adults`,
+    text: "It may contain content that is not suitable for everyone.",
+  };
+}
