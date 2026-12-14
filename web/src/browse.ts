@@ -1,9 +1,16 @@
-// What the browse page shows: live channels sorted by viewers or recency, in pages of cards that
-// grow as the viewer scrolls. The sort and the filters are kept in the URL as ?sort=, ?lang=,
+// What the browse page shows: live channels sorted by viewers (high to low or low to high) or by
+// when they started, in pages of cards that grow as the viewer scrolls. The sort and the filters are kept in the URL as ?sort=, ?lang=,
 // ?tag= and ?mature=, so a view can be shared.
 
-export const sorts = ["viewers", "recent"] as const;
+/** viewers is the default, high to low; recent is the newest stream first. */
+export const sorts = ["viewers", "viewers-low", "recent"] as const;
 export type Sort = (typeof sorts)[number];
+
+export const sortLabels: Record<Sort, string> = {
+  viewers: "Viewers (high to low)",
+  "viewers-low": "Viewers (low to high)",
+  recent: "Recently started",
+};
 
 /** Cards shown at first, and added by each scroll to the end or press of "Load more". */
 export const pageSize = 24;
@@ -15,10 +22,14 @@ interface Sortable {
   started_at?: string;
 }
 
+/** A sort by name; viewers is the default, and an unknown sort is viewers. */
+export function asSort(sort: string | null | undefined): Sort {
+  return (sorts as readonly string[]).includes(sort ?? "") ? (sort as Sort) : "viewers";
+}
+
 /** Reads the sort from a query string; viewers is the default, and an unknown sort is viewers. */
 export function parseSort(search: string): Sort {
-  const sort = new URLSearchParams(search).get("sort");
-  return (sorts as readonly string[]).includes(sort ?? "") ? (sort as Sort) : "viewers";
+  return asSort(new URLSearchParams(search).get("sort"));
 }
 
 /** What narrows the list: a language code, a tag, and mature streams left out or the only ones. */
@@ -31,6 +42,11 @@ export interface Filters {
 }
 
 export const noFilters: Filters = { lang: "", tag: "", mature: "any" };
+
+/** Whether a language, tag or mature filter is set. */
+export function hasFilters(filters: Filters): boolean {
+  return !!filters.lang || !!filters.tag || filters.mature !== "any";
+}
 
 /** Reads the filters from a query string; an unknown mature value is any. */
 export function parseFilters(search: string): Filters {
@@ -89,15 +105,47 @@ export function filterOptions(
   return { languages: [...languages].sort(), tags: [...tags].sort() };
 }
 
+/** What `Intl.DisplayNames` offers; passed in so a test can stand in for it. */
+export interface LanguageNames {
+  of(code: string): string | undefined;
+}
+
+/** A language's name as the reader's language spells it; the code when it has no name. */
+export function languageName(code: string, names?: LanguageNames): string {
+  try {
+    return names?.of(code) || code;
+  } catch {
+    // Intl.DisplayNames throws on a code that is not a well-formed language tag.
+    return code;
+  }
+}
+
+/** The language codes with their names, listed by name; ties by code. */
+export function languageOptions(
+  codes: string[],
+  names?: LanguageNames,
+): { code: string; name: string }[] {
+  return codes
+    .map((code) => ({ code, name: languageName(code, names) }))
+    .sort(
+      (a, b) => a.name.localeCompare(b.name) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+    );
+}
+
 function startedAt(channel: Sortable): number {
   const time = Date.parse(channel.started_at ?? "");
   return Number.isNaN(time) ? 0 : time;
 }
 
-/** The channels most watched first, or newest stream first; ties go by broadcast. */
+/** The channels most watched first, least watched first, or newest stream first; ties go by broadcast. */
 export function sortChannels<T extends Sortable>(channels: T[], sort: Sort): T[] {
   return channels.toSorted((a, b) => {
-    const order = sort === "recent" ? startedAt(b) - startedAt(a) : b.viewers - a.viewers;
+    const order =
+      sort === "recent"
+        ? startedAt(b) - startedAt(a)
+        : sort === "viewers-low"
+          ? a.viewers - b.viewers
+          : b.viewers - a.viewers;
     return order || (a.broadcast < b.broadcast ? -1 : a.broadcast > b.broadcast ? 1 : 0);
   });
 }

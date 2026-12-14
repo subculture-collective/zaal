@@ -240,6 +240,69 @@ test("the collapsed rail keeps the avatars of up to 10 live channels, with no Sh
   expect((await side.boundingBox())?.width ?? 0).toBeLessThan(80);
 });
 
+// The header stays at the top (#381), and the sidebar sits under it however far the page scrolls.
+test("the bar stays at the top while the page scrolls, with the sidebar just under it", async ({
+  page,
+}) => {
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({
+      json: {
+        channels: Array.from({ length: 60 }, (_, i) => ({
+          name: `Chan${i}`,
+          broadcast: `chan${i}.hang`,
+          viewers: 60 - i,
+          title: `Stream ${i}`,
+          category: "Chess",
+          tags: [],
+          language: "",
+          mature: false,
+          started_at: "2026-12-08T10:00:00Z",
+        })),
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/directory.html?tab=live");
+  const bar = page.locator(".shell-bar");
+  const side = page.getByRole("navigation", { name: "Sidebar" });
+  // The list shows a page of cards at a time; wait until the page is long enough to scroll.
+  await expect(page.locator(".cards > li").first()).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+    .toBeGreaterThan(1000);
+
+  const edges = async () => {
+    const [b, s] = await Promise.all([bar.boundingBox(), side.boundingBox()]);
+    expect(b && s).toBeTruthy();
+    return { barTop: b?.y ?? NaN, barBottom: (b?.y ?? 0) + (b?.height ?? 0), sideTop: s?.y ?? NaN };
+  };
+  const before = await edges();
+  expect(before.barTop).toBe(0);
+  expect(before.sideTop).toBeCloseTo(before.barBottom, 0);
+
+  for (const y of [400, 900, 100_000]) {
+    await page.evaluate((to) => window.scrollTo(0, to), y);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    const now = await edges();
+    expect(now.barTop).toBe(0);
+    expect(now.sideTop).toBeCloseTo(now.barBottom, 0);
+  }
+  // The sidebar's own list scrolls inside the space under the bar.
+  const room = await side.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight);
+  expect(room).toBe(true);
+
+  // A menu opened from the bar covers the page that scrolled under it.
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "More" });
+  const point = await menu.getByRole("menuitem").first().boundingBox();
+  expect(point).toBeTruthy();
+  const top = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.closest("[role=menu]") !== null,
+    [(point?.x ?? 0) + 5, (point?.y ?? 0) + 5],
+  );
+  expect(top).toBe(true);
+});
+
 // The hover card beside a channel row (#402).
 
 const endgames = "Endgames with a rook and a pawn against a lone king";

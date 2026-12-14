@@ -1,7 +1,16 @@
 // The filters above browse cards, shared by the browse page and a category's live tab: language,
-// tag and mature streams. The options are those of the channels on offer.
+// tag and mature streams. The options are those of the channels on offer, and languages are listed
+// by name. Clear filters appears once one is set.
 
-import { type Filters, filterOptions } from "../browse.ts";
+import { useMemo, useRef } from "react";
+import {
+  type Filters,
+  filterOptions,
+  hasFilters,
+  type LanguageNames,
+  languageOptions,
+  noFilters,
+} from "../browse.ts";
 import { getMature } from "../preferences.ts";
 
 interface Props {
@@ -11,8 +20,20 @@ interface Props {
   onChange: (next: Filters) => void;
 }
 
+/** Language names in the reader's languages; none where the browser cannot name them. */
+function readerLanguages(): LanguageNames | undefined {
+  try {
+    return new Intl.DisplayNames([...navigator.languages], { type: "language" });
+  } catch {
+    return undefined;
+  }
+}
+
 export function BrowseFilters({ channels, filters, onChange }: Props) {
-  const { languages, tags } = filterOptions(channels, filters);
+  const names = useMemo(readerLanguages, []);
+  const first = useRef<HTMLSelectElement>(null);
+  const { languages: codes, tags } = filterOptions(channels, filters);
+  const languages = languageOptions(codes, names);
   // A viewer who chose to hide mature streams has none to filter, so the preference wins.
   const hidesMature = getMature() === "hide";
   return (
@@ -20,13 +41,14 @@ export function BrowseFilters({ channels, filters, onChange }: Props) {
       <label className="browse-sort">
         Language{" "}
         <select
+          ref={first}
           value={filters.lang}
           onChange={(event) => onChange({ ...filters, lang: event.target.value })}
         >
           <option value="">Any</option>
-          {languages.map((code) => (
+          {languages.map(({ code, name }) => (
             <option key={code} value={code}>
-              {code}
+              {name}
             </option>
           ))}
         </select>
@@ -59,6 +81,19 @@ export function BrowseFilters({ channels, filters, onChange }: Props) {
             <option value="only">Only mature</option>
           </select>
         </label>
+      )}
+      {hasFilters(filters) && (
+        <button
+          type="button"
+          className="browse-clear"
+          onClick={() => {
+            // The button goes away, so keyboard focus moves to the first control first.
+            first.current?.focus();
+            onChange(noFilters);
+          }}
+        >
+          Clear filters
+        </button>
       )}
     </fieldset>
   );

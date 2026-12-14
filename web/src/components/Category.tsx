@@ -1,6 +1,5 @@
-// The page of one category: its name, how many people watch it live, a Follow button (coming) and
-// tabs for the live channels in it, its past broadcasts and its clips. The category, tab and live
-// sort live in the URL (category.html?name=<slug>&tab=&sort=), so a reload or shared link keeps them.
+// The page of one category: its name, how many people watch it live and tabs for the live channels
+// in it, its past broadcasts and its clips. The category, tab and live sort live in the URL (category.html?name=<slug>&tab=&sort=), so a reload or shared link keeps them.
 // The clips tab is the channel page's (Top or Recent, within a time window, kept in the URL).
 
 import { useEffect, useState } from "react";
@@ -11,6 +10,8 @@ import {
   parseSort,
   type Sort,
   sortChannels,
+  sortLabels,
+  sorts,
 } from "../browse.ts";
 import { livePage } from "../browse-tabs.ts";
 import {
@@ -35,7 +36,6 @@ import { viewers } from "./watch/ChannelRail.tsx";
 import { useLiveChannels } from "./watch/useLiveChannels.ts";
 
 const tabLabels: Record<Tab, string> = { live: "Live", videos: "Videos", clips: "Clips" };
-const sortLabels: Record<Sort, string> = { viewers: "Viewers", recent: "Recent" };
 
 interface Past extends Recording {
   broadcast: string;
@@ -93,7 +93,7 @@ export function Category() {
     !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0);
 
   return (
-    <Shell sidebar>
+    <Shell current="category" sidebar>
       <div className="channel-page">
         <header className="category-head">
           <div>
@@ -111,9 +111,6 @@ export function Category() {
               )}
             </p>
           </div>
-          <button type="button" className="btn" disabled title="Following is coming">
-            Follow
-          </button>
         </header>
         <nav className="channel-tabs" aria-label="Category">
           {tabs.map((id) => (
@@ -135,7 +132,7 @@ export function Category() {
           {tab === "live" && (
             <>
               <nav className="channel-sort" aria-label="Sort channels">
-                {(Object.keys(sortLabels) as Sort[]).map((id) => (
+                {sorts.map((id) => (
                   <a
                     key={id}
                     href={categoryPage(slug, "live", id, filters)}
