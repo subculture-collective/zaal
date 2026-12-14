@@ -533,6 +533,11 @@
   width: 18px;
   height: 18px;
 }
+.channel-numbers .recording-age,
+.channel-numbers .recording-views {
+  color: var(--quiet);
+  font-weight: 600;
+}
 .viewers {
   color: var(--live);
 }

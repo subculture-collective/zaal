@@ -1,12 +1,13 @@
-// Mentions of the viewer: a count in the tab title, and a sound if they chose one, while the
+// Mentions of the viewer: a count in front of the tab title, and a sound if they chose one, while the
 // page is hidden, and a list in the chat column to jump from. Only the live chat uses it; a
 // replay shows old messages, so it counts nothing and makes no sound.
 import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { playChime } from "../../chat/chime.ts";
 import { withoutHidden } from "../../chat/hidden.ts";
-import { mentionsOf, newMentions, titleWithCount } from "../../chat/mentions.ts";
+import { mentionsOf, newMentions } from "../../chat/mentions.ts";
 import { type ChatLine, initialChat } from "../../chat/room.ts";
 import { getSettings, subscribeSettings } from "../../chat/settings.ts";
+import { tabTitleOfPage } from "../tab-title.ts";
 
 /** Counts the mentions that arrive while the page is hidden, in the tab title; zero once seen. */
 export function useMentionAlerts(
@@ -44,10 +45,9 @@ export function useMentionAlerts(
   }, []);
 
   useEffect(() => {
-    document.title = titleWithCount(document.title, unread);
-    return () => {
-      document.title = titleWithCount(document.title, 0);
-    };
+    // The page sets the rest of the title; this sets only the count in front of it.
+    tabTitleOfPage.setUnread(unread);
+    return () => tabTitleOfPage.setUnread(0);
   }, [unread]);
 }
 
