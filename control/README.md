@@ -154,8 +154,8 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `GET /api/moderation/users/{name}` | | ID, name, role and creation time; no email |
 | `GET /api/admin/users?offset=N` | | `users`, 100 at a time |
 | `PUT /api/admin/users/{id}/role` | `role` | 200 user |
-| `GET /api/stream-key` | | `broadcast`, and `created_at` or null if there is no key |
-| `POST /api/stream-key` | | 201 `broadcast`, `created_at` and `key`; replaces any old key |
+| `GET /api/stream-key` | | `broadcast`, `created_at` or null if there is no key, and `ingest` (below) |
+| `POST /api/stream-key` | | 201 `broadcast`, `created_at`, `key` and `ingest`; replaces any old key |
 | `POST /api/stage/room` | | 200 `room`, `url`, `token`, `identity`, `expires_at`: the streamer joins their own room; see [Stage](#stage) |
 | `POST /api/stage/invites` | `expires_in` (seconds, optional) | 201 `room`, `invite_url`, `expires_at` |
 | `DELETE /api/stage/invites` | | 204; every invite link of the streamer stops working |
@@ -179,6 +179,11 @@ All bodies are JSON. Errors are `{"error": "…"}`.
   next check. The key check also reads the role, so a streamer who loses the
   role loses the key at once.
 - Keys are not logged; making one is logged with the user ID.
+- `ingest` holds the server addresses of the caller's own slot on the ingest gateway, `srt`
+  (`srt://host:port`) and, if the slot takes RTMP, `rtmp` (`rtmp://host:port/live`). Neither
+  holds a key: the streamer adds it as the SRT `streamid` or the RTMP stream key. It is null when
+  `INGEST_HOST` is not set or the streamer has no slot in `INGEST_STREAMS`. Nobody sees another
+  streamer's slot.
 
 The ingest gateway checks keys, the Stage mixer gets its join tokens, and the
 chat service asks who follows a channel and which emotes it has, through the internal API, which `controld` serves on `INTERNAL_ADDR`. It has no
@@ -864,6 +869,8 @@ Twitter tags, `<title>` and `<meta name="description">`.
 | `QOE_RETENTION` | How long player QoE events are kept, a Go duration of 1h or more | `336h` |
 | `LIVEKIT_URL` | The LiveKit signalling URL handed to browsers, `ws://` or `wss://` | |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | LiveKit's API key and secret (at least 32 bytes), for Stage join tokens | no Stage (`make control` uses the local ones) |
+| `INGEST_HOST` | The address streaming software connects to, a host name or IP address with no scheme or port; the account page shows it with each streamer's ports | no addresses |
+| `INGEST_STREAMS` | The streamers' ports, the list [ingest.sh](../services/ingest/README.md#several-streams) takes: `<name>.hang:<srt>:<whip>[:<rtmp>[:<mix>]]`, space-separated. controld refuses to start on a bad list | no slots |
 | `STAGE_FRONT_ROW_SEATS` | Front-row seats per stream; 0 turns the front row off | `5` |
 | `RECORD_S3_ENDPOINT`, `RECORD_S3_BUCKET`, `RECORD_S3_REGION`, `RECORD_PREFIX`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The bucket of [past broadcasts](#past-broadcasts), as the recorder's; the region defaults to `auto` | no past broadcasts |
 | `EMOTE_S3_ENDPOINT`, `EMOTE_S3_BUCKET`, `EMOTE_S3_REGION`, `EMOTE_S3_ACCESS_KEY_ID`, `EMOTE_S3_SECRET_ACCESS_KEY` | The bucket of [channel emotes](#emotes), which controld reads and writes; the region defaults to `auto` | no emote uploads or images |
