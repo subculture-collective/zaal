@@ -48,7 +48,7 @@ test("the account page lists sessions, marks this one and signs out the others",
     return route.fulfill({ status: 204 });
   });
 
-  await page.goto(control.accountUrl);
+  await page.goto(`${control.accountUrl}#security`);
   const list = page.locator("#sessions li");
   await expect(list).toHaveCount(3);
   const here = list.filter({ hasText: "Firefox on Linux" });

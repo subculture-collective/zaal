@@ -74,13 +74,14 @@
 
     <h2 id="chat">Chat</h2>
     <p>Chat sits beside the video. Sign up on <a href="../account.html">the account page</a> with an email address, a display name and a password, then sign in with the password or a passkey to send messages.</p>
+    <p>The account page has tabs: Profile (your name), Security (email address, password, two-factor sign-in, sessions and passkeys), Preferences, and, for streamers, Channel (stream key, channel info and emotes). Choose Settings in the account menu to open it.</p>
     <p>Messages show as soon as people send them. If you rewind, or watch a past broadcast, chat replays beside the picture: each message shows when the video reaches the moment it was sent. The message box closes while you're behind live and comes back when you return to live.</p>
     <p>Moderators can delete messages, time people out, ban them from a channel and turn on slow mode.</p>
 
     <h2 id="go-live">Go live</h2>
     <p>On SUBCULT's instance, a channel is set up by hand: each streamer gets their own ingest ports. <a href="https://github.com/subculture-collective/zaal/issues">Open an issue</a> to ask for one. Once your account has the streamer role:</p>
     <ol class="steps">
-      <li>Open the account page and make a stream key. Keep it private: anyone with it can stream on your channel.</li>
+      <li>Open the Channel tab of the account page and make a stream key. Keep it private: anyone with it can stream on your channel.</li>
       <li>Set up your encoder with the address SUBCULT gave you and your key, as below.</li>
       <li>Start streaming. Your channel shows up in the directory, and your stream plays at your channel's watch page.</li>
     </ol>
@@ -134,7 +135,7 @@ make dev</code></pre>
 
     <h2 id="trouble">When something goes wrong</h2>
     <ul>
-      <li><b>Your key leaked:</b> make a new key on the account page. The old one stops working for new connections.</li>
+      <li><b>Your key leaked:</b> make a new key on the Channel tab of the account page. The old one stops working for new connections.</li>
       <li><b>OBS has no WHIP service:</b> some Linux builds ship without the WHIP plugin. Use SRT instead.</li>
       <li><b>Viewers wait a long time for the picture:</b> check that the keyframe interval is 1 s and B-frames are off.</li>
       <li><b>Encoder refused:</b> a missing or wrong key is refused (SRT reports 1401, WHIP 401, RTMP "publish denied"). Another channel's key is refused on your ports too.</li>

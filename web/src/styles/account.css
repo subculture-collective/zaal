@@ -6,6 +6,36 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+/* The tabs of a signed-in account (#391): a row that scrolls sideways on a narrow screen. */
+.account-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 20px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--rule);
+}
+.account-tabs [role="tab"] {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  font: 600 16px var(--display);
+  color: var(--quiet);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+}
+.account-tabs [role="tab"]:hover {
+  color: var(--ink);
+}
+.account-tabs [role="tab"][aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--mint);
+}
+.account-tabs [role="tab"]:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: -3px;
+}
 .panel {
   display: grid;
   gap: 12px;
