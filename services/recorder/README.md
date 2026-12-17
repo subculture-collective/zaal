@@ -80,6 +80,12 @@ For each stream, recording and rendition:
   restart then starts a new recording.
 - Renditions are `source` and `audio` from the stream's catalog, and each rung
   of `<stream>/transcode.hang` by name, such as `480p`. Each is one track.
+  Go accepts only `^[A-Za-z0-9_-]{1,32}$` for the whole folder name, including
+  any source or audio prefix. The recorder replaces invalid names with
+  `track-` and the first 24 hex digits of the name’s SHA-256 digest.
+  If a ladder folder is taken, it hashes `ladder/<track>/<folder>`
+  with the full track path and retries until the folder is unique.
+  Both implementations test [the same examples](../../control/vod/testdata/renditions.json).
 - `init-<hash>.mp4` is the initialization segment, named by its content. If it
   changes mid-stream, the new segments name the new one.
 - Each `.m4s` is the `moof` and `mdat` pairs of about `RECORD_SEGMENT` of media.

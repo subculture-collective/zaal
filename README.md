@@ -13,7 +13,10 @@ packager serves it as LL-HLS too. Users can sign up, sign in with a password or 
 passkey, and hold a role. Streamers go live with a stream key, and a directory
 page lists the live channels with their viewer counts. Home links to the six most watched live
 categories and to the full list on Browse. The row disappears when no visible live
-channel has a category. A streamer can invite guests
+channel has a category. Signed-in viewers can expand the sidebar to see followed
+channels, other live channels and the five busiest categories by total viewers.
+Each list has its own Show more control when more rows are available.
+A streamer can invite guests
 into a LiveKit room to talk with them on camera, and the room's mix replaces the
 stream's picture while guests are on.
 
