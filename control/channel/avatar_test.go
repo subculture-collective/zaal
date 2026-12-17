@@ -2,7 +2,6 @@ package channel
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
@@ -10,13 +9,10 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/subculture-collective/zaal/control/internal/s3"
 )
 
 // A 1x1 lossless WebP.
@@ -172,27 +168,6 @@ func TestAvatarChecksTheBytesNotTheName(t *testing.T) {
 	}
 }
 
-// memStore is a bucket in memory.
-type memStore struct{ objects map[string][]byte }
-
-func (m *memStore) Get(_ context.Context, key string, _ http.Header) (*http.Response, error) {
-	data, ok := m.objects[key]
-	if !ok {
-		return nil, s3.ErrNotFound
-	}
-	return &http.Response{StatusCode: http.StatusOK, ContentLength: int64(len(data)), Body: io.NopCloser(bytes.NewReader(data))}, nil
-}
-
-func (m *memStore) Put(_ context.Context, key string, body []byte, _ string) error {
-	m.objects[key] = bytes.Clone(body)
-	return nil
-}
-
-func (m *memStore) Delete(_ context.Context, key string) error {
-	delete(m.objects, key)
-	return nil
-}
-
 func (ct *channelTest) raw(method, path, user string, body []byte) *httptest.ResponseRecorder {
 	ct.t.Helper()
 	r := httptest.NewRequest(method, path, bytes.NewReader(body))
@@ -222,7 +197,7 @@ func (ct *channelTest) upload(user string, data []byte) string {
 
 func (ct *channelTest) keys() []string {
 	var keys []string
-	for k := range ct.store.objects {
+	for k := range ct.store {
 		keys = append(keys, k)
 	}
 	return keys
@@ -244,13 +219,13 @@ func TestStreamerUploadsReplacesAndRemovesTheAvatar(t *testing.T) {
 	if len(keys) != 1 || keys[0] != "avatars/alice_1/"+strings.TrimPrefix(url, "/api/avatars/alice_1/") {
 		t.Fatalf("objects %v", keys)
 	}
-	if stored := ct.store.objects[keys[0]]; bytes.Equal(stored, first) {
+	if stored := ct.store[keys[0]]; bytes.Equal(stored, first) {
 		t.Fatal("stored the upload as it came")
 	}
 
 	// Anyone gets it, with the headers an image from a user needs.
 	w := ct.raw("GET", url, "", nil)
-	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), ct.store.objects[keys[0]]) {
+	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), ct.store[keys[0]]) {
 		t.Fatalf("serve: %d, %d bytes", w.Code, w.Body.Len())
 	}
 	for header, want := range map[string]string{
