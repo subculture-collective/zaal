@@ -8,6 +8,7 @@ import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
+import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { Goals } from "./Goals.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
@@ -59,6 +60,7 @@ function Desk({ channel }: { channel: string }) {
         <Goals channel={channel} />
         <PresentationSettings />
         <Activity />
+        <BroadcastSummaries broadcast={broadcast} />
       </div>
     </>
   );
