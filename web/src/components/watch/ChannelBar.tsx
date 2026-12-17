@@ -10,6 +10,7 @@ import { type ChannelInfo, languageName } from "../../channel-info.ts";
 import { formatDuration, type Recording } from "../../past.ts";
 import { type RecordingRow, recordingRow } from "../../watch-info.ts";
 import { Avatar } from "../Avatar.tsx";
+import { SummaryLink } from "../BroadcastSummaries.tsx";
 import { FollowButton } from "../FollowButton.tsx";
 import { ShareControl } from "../ShareControl.tsx";
 import { viewers } from "./ChannelRail.tsx";
@@ -65,6 +66,7 @@ export function ChannelBar({
           <>
             <p className="channel-title">{past.title}</p>
             {past.category && <RecordingCategory category={past.category} />}
+            {recording && <SummaryLink broadcast={stream} id={recording.id} />}
           </>
         ) : recordingLoading ? null : (
           <>

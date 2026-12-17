@@ -1260,3 +1260,27 @@ successful directory snapshots. The first snapshot reports active streams.
 Delivery is live only. Reconnects retain the client's timestamp watermark
 and never request history. Clients that need current state after a gap
 should fetch a fresh snapshot.
+
+## Private broadcast summaries
+
+The producer desk and the link under a finished recording open the same summary.
+Only the channel's streamer or an administrator can read
+`GET /api/vods/{broadcast}/{recording}/summary`. Responses are private and uncached.
+The source index supplies the first frame's capture time and the playable duration.
+The window includes the start and excludes the end. Without a capture clock only
+the count of remaining clips for this recording is available.
+
+Peak and average estimate concurrent viewers from distinct player sessions with
+latency samples in each five-second interval. The average includes empty intervals
+and the final partial interval. Like the QoE report, the query selects events by
+receive time. It groups samples by player time when that falls inside the window,
+otherwise by receive time. Missing samples, delayed batches and retention can
+lower the estimates. No latency samples means both estimates are unavailable.
+The existing QoE report is unavailable if there are no retained events or the
+report fails.
+
+Follows count relationships created during the broadcast that still exist.
+Chat counts retained replay messages, excluding deletions. Storage limits can
+shorten replay history. Chat is unavailable outside the replay retention period,
+when the broker is unavailable or when the read exceeds three seconds.
+Unavailable counts are JSON null. An empty QoE string means unavailable.

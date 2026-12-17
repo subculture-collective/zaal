@@ -633,3 +633,52 @@ func cleanText(text string) (string, error) {
 func roundUp(wait time.Duration) string {
 	return ((wait + time.Second - 1).Truncate(time.Second)).String()
 }
+
+// ReplayCount counts retained messages without disclosing message bodies to the desk.
+func ReplayCount(nc *nats.Conn) func(context.Context, string, time.Time, time.Time) (int, error) {
+	return func(ctx context.Context, broadcast string, from, to time.Time) (int, error) {
+		if time.Since(from) > ReplayAge {
+			return 0, fmt.Errorf("outside chat retention")
+		}
+		stream, err := streamFor(channelPrefix + broadcast)
+		if err != nil {
+			return 0, err
+		}
+		js, err := jetstream.New(nc)
+		if err != nil {
+			return 0, err
+		}
+		log, err := js.Stream(ctx, replayStream)
+		if err != nil {
+			return 0, err
+		}
+		config := jetstream.ConsumerConfig{FilterSubject: replaySubject + stream + ".*", DeliverPolicy: jetstream.DeliverByStartTimePolicy, OptStartTime: &from}
+		count := 0
+		for {
+			rows, err := consume(ctx, log, config, ReplayPage)
+			if err != nil {
+				return 0, err
+			}
+			for _, row := range rows {
+				meta, err := row.Metadata()
+				if err != nil {
+					return 0, err
+				}
+				if meta.Timestamp.After(to.Add(replayLate)) {
+					return count, nil
+				}
+				var msg Message
+				if err := json.Unmarshal(row.Data(), &msg); err != nil {
+					return 0, err
+				}
+				if msg.ReceivedAtMS >= from.UnixMilli() && msg.ReceivedAtMS < to.UnixMilli() {
+					count++
+				}
+				config.DeliverPolicy, config.OptStartTime, config.OptStartSeq = jetstream.DeliverByStartSequencePolicy, nil, meta.Sequence.Stream+1
+			}
+			if len(rows) < ReplayPage {
+				return count, nil
+			}
+		}
+	}
+}
