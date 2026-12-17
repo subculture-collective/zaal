@@ -792,7 +792,7 @@ directory lists the stream's part while the channel is live.
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/channels/{channel}/info` | | the info, every field present and empty when unset; 404 for a channel that does not exist; needs no session |
+| `GET /api/channels/{channel}/info` | | the info plus `followers`, the number of accounts following this channel, including zero. Every field is present and empty when unset; 404 for a channel that does not exist; needs no session |
 | `PUT /api/channels/{channel}/info` | the info | 200 the info as stored; 400, 401, 403, 404, 415 or 429 |
 | `PUT /api/channels/{channel}/avatar` | the image file itself, as the raw body | 200 `{"avatar_url": …}`; 400, 401, 403, 404, 413, 415, 429 or 503 |
 | `DELETE /api/channels/{channel}/avatar` | | 204, also when there is no avatar; 401, 403, 404 or 429 |
