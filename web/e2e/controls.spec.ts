@@ -2,6 +2,7 @@
 // keyboard, the bar fading while the pointer rests, picture in picture and full screen.
 import { expect, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
+import { checkPhoneControls } from "./player.ts";
 import { control } from "./stack.ts";
 
 test("the bar's controls, the picture and the keyboard drive the player", async ({ page }) => {
@@ -107,6 +108,7 @@ test("touch taps show controls and double taps seek", async ({ browser }) => {
   await page.waitForTimeout(150);
   await page.locator("#player").tap({ position: { x: 40, y: 60 } });
   await expect(page.getByRole("toolbar", { name: "Player controls" })).toBeVisible();
+  await checkPhoneControls(page);
   await context.close();
 });
 

@@ -5,7 +5,7 @@ import type { ChildProcess } from "node:child_process";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
 import { sinceBurned } from "./burned.ts";
-import { expectPlaying } from "./player.ts";
+import { checkPhoneControls, expectPlaying } from "./player.ts";
 import { publishBarcode, record, stop, stopAll } from "./recording.ts";
 import { openGroup, openSettings } from "./settings-menu.ts";
 import { control } from "./stack.ts";
@@ -307,6 +307,7 @@ async function checkSeekLabel(page: Page, browser: Browser): Promise<void> {
     await phone.goto(page.url());
     const phoneSeek = phone.getByRole("slider", { name: "Seek" });
     await expect(phoneSeek).toBeVisible({ timeout: 30_000 });
+    await checkPhoneControls(phone);
     const phoneBar = await phoneSeek.boundingBox();
     if (!phoneBar) throw new Error("the seek bar is not drawn on the phone");
     await phone.touchscreen.tap(phoneBar.x + phoneBar.width / 2, phoneBar.y + phoneBar.height / 2);
