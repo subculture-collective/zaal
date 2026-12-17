@@ -407,12 +407,17 @@ func TestLimitsEmotesPerChannel(t *testing.T) {
 func TestRateLimitsChanges(t *testing.T) {
 	et := newEmoteTest(t)
 	data := pngOf(t, 28, 28)
-	var last int
+	now := time.Now()
+	et.h.now = func() time.Time { return now }
+	var w *httptest.ResponseRecorder
 	for i := range 11 {
-		last = et.upload("Alice_1", "alice_1", fmt.Sprintf("e%d", i), data).Code
+		w = et.upload("Alice_1", "alice_1", fmt.Sprintf("e%d", i), data)
 	}
-	if last != http.StatusTooManyRequests {
-		t.Errorf("11th change: %d", last)
+	if got := w.Header().Get("Retry-After"); got != "6" {
+		t.Errorf("Retry-After = %q, want 6", got)
+	}
+	if w.Code != http.StatusTooManyRequests {
+		t.Errorf("11th change: %d", w.Code)
 	}
 }
 

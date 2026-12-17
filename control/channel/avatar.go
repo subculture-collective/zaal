@@ -49,7 +49,7 @@ func avatarKey(channel, file string) string { return AvatarPrefix + channel + "/
 
 // putAvatar makes the avatar from the request's body, which is the image file itself.
 func (h *Handler) putAvatar(w http.ResponseWriter, r *http.Request) {
-	u, id, err := h.editor(r, h.avatarLimit)
+	u, id, err := h.editor(w, r, h.avatarLimit)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -130,7 +130,7 @@ func (h *Handler) setAvatar(ctx context.Context, id, channel string, img avatarI
 
 // deleteAvatar removes the channel's avatar, uploaded or pasted. A channel without one answers 204 too.
 func (h *Handler) deleteAvatar(w http.ResponseWriter, r *http.Request) {
-	u, id, err := h.editor(r, h.avatarLimit)
+	u, id, err := h.editor(w, r, h.avatarLimit)
 	if err != nil {
 		h.fail(w, err)
 		return

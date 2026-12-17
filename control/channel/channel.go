@@ -281,7 +281,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 
 // editor checks that the signed-in user may change the channel: its streamer, or an admin, and
 // counts the change against limit. It returns the user and the channel's account ID.
-func (h *Handler) editor(r *http.Request, limit *ratelimit.Limiter) (*auth.User, string, error) {
+func (h *Handler) editor(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) (*auth.User, string, error) {
 	u, err := h.user(r)
 	if err != nil {
 		return nil, "", err
@@ -297,13 +297,15 @@ func (h *Handler) editor(r *http.Request, limit *ratelimit.Limiter) (*auth.User,
 		return nil, "", &httpError{http.StatusForbidden, "only the channel's streamer or an admin may change it"}
 	}
 	if ok, wait := limit.Allow(u.ID, h.now()); !ok {
-		return nil, "", &httpError{http.StatusTooManyRequests, fmt.Sprintf("too many changes; wait %d s", int(math.Ceil(wait.Seconds())))}
+		seconds := int(math.Ceil(wait.Seconds()))
+		w.Header().Set("Retry-After", fmt.Sprint(seconds))
+		return nil, "", &httpError{http.StatusTooManyRequests, fmt.Sprintf("too many changes; wait %d s", seconds)}
 	}
 	return u, id, nil
 }
 
 func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
-	u, id, err := h.editor(r, h.limit)
+	u, id, err := h.editor(w, r, h.limit)
 	if err != nil {
 		h.fail(w, err)
 		return

@@ -368,11 +368,15 @@ func TestOnlyTheStreamerOrAnAdminSaves(t *testing.T) {
 
 	// Saves are limited per user.
 	ct.h.limit = ratelimit.New(time.Hour, 1)
+	now := time.Now()
+	ct.h.now = func() time.Time { return now }
 	if w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", info); w.Code != http.StatusOK {
 		t.Fatalf("first save: %d", w.Code)
 	}
 	if w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", info); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("second save: %d", w.Code)
+	} else if got := w.Header().Get("Retry-After"); got != "3600" {
+		t.Errorf("Retry-After = %q, want 3600", got)
 	}
 }
 
