@@ -435,6 +435,13 @@ test("Clip follows dialog sign-in without a reload and returns to sign-in on log
     stub.signedIn = false;
     return route.fulfill({ status: 204 });
   });
+  await page.route("**/api/vods?*", (route) =>
+    route.fulfill({
+      json: {
+        recordings: [{ id: "live", live: true, duration_ms: 30000, playlist: "/preview.m3u8" }],
+      },
+    }),
+  );
   await page.route("**/api/clips", (route) => route.fulfill({ status: 503 }));
   await page.goto("/");
   const prompt = page.getByRole("link", { name: "Sign in to clip" });
@@ -447,7 +454,21 @@ test("Clip follows dialog sign-in without a reload and returns to sign-in on log
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
   const request = page.waitForRequest("**/api/clips");
   await clip.click();
-  expect((await request).method()).toBe("POST");
+  const title = page.getByLabel("Clip title");
+  await title.fill("   ");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await title.fill("First clip");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.keyboard.press("Escape");
+  await expect(title).toHaveValue("First clip");
+  await page.getByRole("slider", { name: "Start" }).press("ArrowRight");
+  await page.getByRole("slider", { name: "End" }).press("ArrowLeft");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const submitted = await request;
+  expect(submitted.method()).toBe("POST");
+  expect(submitted.postDataJSON()).toMatchObject({ title: "First clip", duration_ms: 28000 });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Log out" }).click();

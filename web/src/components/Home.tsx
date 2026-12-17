@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { broadcastOf } from "../channel.ts";
 import { recommended } from "../follows.ts";
-import { loadViewer } from "../viewer.ts";
+import { watchViewer } from "../viewer.ts";
 import "../styles/directory.css";
 import "../styles/home.css";
 import { FollowedClipsRow, FollowedRow } from "./home/FollowedRows.tsx";
@@ -41,13 +41,7 @@ function useOwnBroadcast(signedIn: boolean): string | undefined {
   const [own, setOwn] = useState<string>();
   useEffect(() => {
     if (!signedIn) return;
-    let current = true;
-    void loadViewer().then((user) => {
-      if (current) setOwn(user ? broadcastOf(user.name) : undefined);
-    });
-    return () => {
-      current = false;
-    };
+    return watchViewer((user) => setOwn(user ? broadcastOf(user.name) : undefined));
   }, [signedIn]);
   return own;
 }

@@ -1,0 +1,24 @@
+package chat
+
+// validateSend runs before a send consumes any rate limit.
+func validateSend(channel, text string, from caller) (string, string, error) {
+	stream, err := streamFor(channel)
+	if err != nil {
+		return "", "", err
+	}
+	if text, err = cleanText(text); err != nil {
+		return "", "", err
+	}
+	if from.id == "" {
+		return "", "", &refusal{codeSignIn, "sign in to send messages"}
+	}
+	return stream, text, nil
+}
+
+// checkSend runs after channel restrictions so their refusals take precedence.
+func (b blocklist) checkSend(text string) error {
+	if b.matches(text) {
+		return &refusal{codeBlocked, "your message contains a blocked term"}
+	}
+	return nil
+}

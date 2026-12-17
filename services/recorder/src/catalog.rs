@@ -1,43 +1,7 @@
 //! What the recorder reads from a stream's hang catalogs.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
 use serde_json::Value;
-
-/// The moq epoch, 2020-01-01T00:00:00Z, in Unix seconds.
-const MOQ_EPOCH: u64 = 1_577_836_800;
-
-/// How far a capture time may be from now and still be believed, as the packager
-/// and web/player/clock.ts draw the line.
-const PLAUSIBLE: Duration = Duration::from_secs(60 * 60);
-
-/// The wall-clock time of presentation time zero: `sync.clock`, or the root
-/// `clock` of older publishers. The same reading as services/packager.
-pub fn clock(catalog: &Value) -> Option<SystemTime> {
-    [&catalog["sync"]["clock"], &catalog["clock"]]
-        .into_iter()
-        .find_map(|clock| {
-            let wall = clock["wall"].as_u64()?;
-            let timescale = match &clock["timescale"] {
-                Value::Null => 1_000_000,
-                scale => scale.as_u64().filter(|&scale| scale > 0)?,
-            };
-            let micros = u128::from(wall) * 1_000_000 / u128::from(timescale);
-            let since = Duration::from_micros(micros.try_into().ok()?);
-            UNIX_EPOCH
-                .checked_add(Duration::from_secs(MOQ_EPOCH))?
-                .checked_add(since)
-        })
-}
-
-/// Whether a capture time is near enough to now to be believed. WHIP from OBS 33
-/// comes out decades off (services/ingest/README.md).
-pub fn plausible(capture: SystemTime, now: SystemTime) -> bool {
-    let off = capture
-        .duration_since(now)
-        .unwrap_or_else(|early| early.duration());
-    off <= PLAUSIBLE
-}
+pub(crate) use switch_tv_media::catalog::{clock, plausible};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -129,6 +93,8 @@ fn hashed_folder(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, SystemTime};
+
     use super::*;
     use serde_json::json;
 
@@ -160,24 +126,11 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_clock_where_either_publisher_writes_it() {
-        let capture = at("2026-12-05T05:45:27.793536Z");
-        let current =
-            json!({"sync": {"clock": {"wall": 218612727793536u64, "timescale": 1000000}}});
-        assert_eq!(clock(&current), Some(capture));
-        assert_eq!(
-            clock(&json!({"clock": {"wall": 218612727793536u64}})),
-            Some(capture)
-        );
-        assert_eq!(clock(&json!({})), None);
-    }
-
-    #[test]
-    fn believes_a_capture_time_within_an_hour() {
-        let now = at("2026-12-05T00:00:00Z");
-        assert!(plausible(at("2026-12-04T23:59:57Z"), now));
-        assert!(plausible(at("2026-12-05T00:00:03Z"), now));
-        assert!(!plausible(at("2020-01-01T00:00:00Z"), now));
+    fn segment_offset_can_bring_an_old_clock_into_range() {
+        let now = at("2026-12-05T02:00:00Z");
+        let zero = clock(&json!({"clock": {"wall": 218592000000000u64}})).unwrap();
+        assert!(!plausible(zero, now));
+        assert!(plausible(zero + Duration::from_secs(7200), now));
     }
 
     #[test]

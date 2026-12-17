@@ -1,0 +1,70 @@
+package chat
+
+import (
+	"testing"
+	"time"
+)
+
+func checkAdmissionResult(t *testing.T, err error, want *refusal) {
+	t.Helper()
+	if want == nil {
+		if err != nil {
+			t.Fatalf("unexpected refusal: %v", err)
+		}
+		return
+	}
+	if got, ok := err.(*refusal); !ok || *got != *want {
+		t.Fatalf("got %#v, want %#v", err, want)
+	}
+}
+
+func TestValidateSend(t *testing.T) {
+	for _, tt := range []struct {
+		name, channel, text, id string
+		want                    *refusal
+	}{
+		{"channel before text", "bad", "", "", &refusal{codeBadRequest, "invalid channel"}},
+		{"text before sign-in", "chat:a", " ", "", &refusal{codeBadRequest, "invalid text: need 1 to 500 characters on one line"}},
+		{"anonymous", "chat:a", "hello", "", &refusal{codeSignIn, "sign in to send messages"}},
+		{"trimmed", "chat:a", " hello ", "u", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stream, text, err := validateSend(tt.channel, tt.text, caller{id: tt.id})
+			checkAdmissionResult(t, err, tt.want)
+			if err == nil && (stream != "a" || text != "hello") {
+				t.Fatalf("got stream %q, text %q", stream, text)
+			}
+		})
+	}
+}
+
+func TestFollowerAdmission(t *testing.T) {
+	now := time.Unix(100, 0)
+	for _, tt := range []struct {
+		name          string
+		on, following bool
+		at            time.Time
+		want          string
+	}{
+		{"off", false, false, now, ""},
+		{"follow first", true, false, now, "followers-only chat: follow the channel to chat"},
+		{"unknown age", true, true, time.Time{}, ""},
+		{"just short", true, true, now.Add(-time.Second + time.Millisecond), "followers-only chat: you can chat in 1s"},
+		{"at threshold", true, true, now.Add(-time.Second), ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := followerAdmission(tt.on, 1, tt.following, tt.at, now)
+			if tt.want == "" {
+				checkAdmissionResult(t, err, nil)
+			} else if got, ok := err.(*refusal); !ok || got.reason != tt.want {
+				t.Fatalf("got %v, want refusal %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestBlocklistAdmission(t *testing.T) {
+	b := blocklist{fold("spam")}
+	checkAdmissionResult(t, b.checkSend("SPAM!"), &refusal{codeBlocked, "your message contains a blocked term"})
+	checkAdmissionResult(t, b.checkSend("spammer"), nil)
+}

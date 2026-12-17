@@ -31,7 +31,7 @@ import {
   vodPage,
 } from "../past.ts";
 import "../styles/channel.css";
-import { loadViewer, sessionChanged } from "../viewer.ts";
+import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { Shell } from "./Shell.tsx";
@@ -67,19 +67,10 @@ export function Channel() {
     return [(await response.json()) as ChannelInfo];
   }, name);
   const [owner, setOwner] = useState(false);
-  useEffect(() => {
-    let current = true;
-    const refresh = () =>
-      void loadViewer().then((user) => {
-        if (current) setOwner(user !== null && channelOf(user.name) === name);
-      });
-    refresh();
-    window.addEventListener(sessionChanged, refresh);
-    return () => {
-      window.removeEventListener(sessionChanged, refresh);
-      current = false;
-    };
-  }, [name]);
+  useEffect(
+    () => watchViewer((user) => setOwner(user !== null && channelOf(user.name) === name)),
+    [name],
+  );
   const followers = head.kind === "ready" ? head.items[0]?.followers : undefined;
   const avatar = head.kind === "ready" ? head.items[0]?.avatar_url : listed?.avatar_url;
 
