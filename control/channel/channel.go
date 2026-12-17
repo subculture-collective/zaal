@@ -269,7 +269,15 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, info)
+	var followers int64
+	if err := h.db.QueryRow(r.Context(), "SELECT count(*) FROM follows WHERE channel_id = $1", id).Scan(&followers); err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Info
+		Followers int64 `json:"followers"`
+	}{info, followers})
 }
 
 // editor checks that the signed-in user may change the channel: its streamer, or an admin, and

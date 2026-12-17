@@ -104,8 +104,12 @@ test("phone: one column with chat under the video and no sideways scroll", async
   const row = await page.getByRole("region", { name: "Channel" }).boundingBox();
   expect(row && Math.abs(chat.y - (row.y + row.height))).toBeLessThan(2);
   expect((await page.locator(".shell-bar").boundingBox())?.height ?? 0).toBeLessThan(70);
-  const { menu } = await openMore(page);
-  await menu.getByRole("menuitemradio", { name: "Dark" }).click();
+  const tabs = page.getByRole("navigation", { name: "Pages" });
+  await expect(tabs).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const end = await page.getByRole("complementary", { name: "Stream chat" }).boundingBox();
+  expect(end && end.y + end.height).toBeLessThanOrEqual((await tabs.boundingBox())?.y ?? 0);
+  await bar(page).getByLabel("Theme").selectOption("dark");
   await expect(page.locator(":root")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
@@ -212,7 +216,7 @@ test("More lists About Zaal, Docs, Source, Support and the theme, and closes on 
   await expect(page).toHaveURL("/docs/");
 });
 
-test("at 390 px the bar fits on one row, and More is reachable", async ({ page }) => {
+test("at 390 px the bar fits on one row, without More", async ({ page }) => {
   await quiet(page);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const path of ["/directory.html", "/following.html", "/account.html"]) {
@@ -235,14 +239,8 @@ test("at 390 px the bar fits on one row, and More is reachable", async ({ page }
     });
     expect(outside, path).toBe(0);
   }
-  const { menu } = await openMore(page);
-  const [inside, viewport] = [await menu.boundingBox(), page.viewportSize()];
-  expect(inside && viewport).toBeTruthy();
-  if (!inside || !viewport) return;
-  expect(inside.x).toBeGreaterThanOrEqual(0);
-  expect(inside.x + inside.width).toBeLessThanOrEqual(viewport.width);
-  // The links the bar has no room for are in the menu.
-  await expect(menu.getByRole("menuitem").first()).toHaveText("Following");
+  await expect(bar(page).getByRole("button", { name: "More", exact: true })).toBeHidden();
+  await expect(page.locator('.phone-tabs [aria-current="page"]')).toHaveText("Account");
 });
 
 test("screenshots in each theme", async ({ page }) => {

@@ -2,6 +2,8 @@
 
 Zaal (formerly switch-tv) is SUBCULT's live streaming platform, at <https://zaal.subcult.tv>. Internal names (services, units, paths, the database) still say switch-tv.
 
+At widths up to 640 px, Home, Browse, Following and Account stay at the bottom of the screen. Use the half-circle beside the Zaal logo to change the theme.
+
 It is built on Media over QUIC (MoQ). The design and delivery
 plan are in [docs/architecture-plan.md](docs/architecture-plan.md). So far a local
 relay plays a test pattern, or a WHIP, SRT or RTMP stream, into a watch page, with the
@@ -9,7 +11,9 @@ stream's chat beside it. Signed-in users chat, with
 moderation. A transcoder publishes a rendition ladder for each stream, and a
 packager serves it as LL-HLS too. Users can sign up, sign in with a password or a
 passkey, and hold a role. Streamers go live with a stream key, and a directory
-page lists the live channels with their viewer counts. A streamer can invite guests
+page lists the live channels with their viewer counts. Home links to the six most watched live
+categories and to the full list on Browse. The row disappears when no visible live
+channel has a category. A streamer can invite guests
 into a LiveKit room to talk with them on camera, and the room's mix replaces the
 stream's picture while guests are on.
 

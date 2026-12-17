@@ -4,6 +4,7 @@ import { type RefObject, useCallback, useEffect, useState } from "react";
 import type { Player } from "../../../player/index.ts";
 import { type Clip, clipRequest, createClip, signedIn } from "../../clips.ts";
 import type { Recording } from "../../past.ts";
+import { sessionChanged } from "../../viewer.ts";
 
 export type ClipResult =
   | { state: "idle" }
@@ -32,12 +33,18 @@ export function useClip(
   const [result, setResult] = useState<ClipResult>({ state: "idle" });
   const [length, setLength] = useState(30);
   useEffect(() => {
-    let current = true;
-    void signedIn().then((yes) => {
-      if (current) setSignedIn(yes);
-    });
+    let revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      void signedIn().then((yes) => {
+        if (request === revision) setSignedIn(yes);
+      });
+    };
+    refresh();
+    window.addEventListener(sessionChanged, refresh);
     return () => {
-      current = false;
+      revision++;
+      window.removeEventListener(sessionChanged, refresh);
     };
   }, []);
 

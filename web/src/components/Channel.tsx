@@ -30,7 +30,7 @@ import {
   vodPage,
 } from "../past.ts";
 import "../styles/channel.css";
-import { loadViewer } from "../viewer.ts";
+import { loadViewer, sessionChanged } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
@@ -66,6 +66,21 @@ export function Channel() {
     if (!response.ok) throw new Error(`info: ${response.status}`);
     return [(await response.json()) as ChannelInfo];
   }, name);
+  const [owner, setOwner] = useState(false);
+  useEffect(() => {
+    let current = true;
+    const refresh = () =>
+      void loadViewer().then((user) => {
+        if (current) setOwner(user !== null && channelOf(user.name) === name);
+      });
+    refresh();
+    window.addEventListener(sessionChanged, refresh);
+    return () => {
+      window.removeEventListener(sessionChanged, refresh);
+      current = false;
+    };
+  }, [name]);
+  const followers = head.kind === "ready" ? head.items[0]?.followers : undefined;
   const avatar = head.kind === "ready" ? head.items[0]?.avatar_url : listed?.avatar_url;
 
   useEffect(() => {
@@ -107,9 +122,11 @@ export function Channel() {
               ) : (
                 channels !== undefined && <span className="quiet">Offline</span>
               )}
-              <span className="quiet" data-testid="channel-followers">
-                — followers
-              </span>
+              {followers !== undefined && (
+                <span className="quiet" data-testid="channel-followers">
+                  {followers} {followers === 1 ? "follower" : "followers"}
+                </span>
+              )}
             </p>
           </div>
           <div className="channel-actions">
@@ -117,6 +134,7 @@ export function Channel() {
               channel={{ ...listed, name: shownName, broadcast }}
               live={listed !== undefined}
             />
+            {owner && <a href="/account.html#channel">Edit channel</a>}
             <ShareButton />
           </div>
         </header>
@@ -166,7 +184,7 @@ export function Channel() {
               }}
             />
           )}
-          {tab === "about" && <AboutTab name={name} shownName={shownName} />}
+          {tab === "about" && <AboutTab owner={owner} name={name} shownName={shownName} />}
         </section>
       </div>
     </Shell>
@@ -174,22 +192,12 @@ export function Channel() {
 }
 
 /** The about tab: the streamer's bio, links and panels, or a line saying there are none. */
-function AboutTab({ name, shownName }: { name: string; shownName: string }) {
+function AboutTab({ owner, name, shownName }: { owner: boolean; name: string; shownName: string }) {
   const state = useLoaded<ChannelInfo>(async (signal) => {
     const response = await fetch(infoPath(name), { signal });
     if (!response.ok) throw new Error(`info: ${response.status}`);
     return [(await response.json()) as ChannelInfo];
   }, name);
-  const [owner, setOwner] = useState(false);
-  useEffect(() => {
-    let current = true;
-    loadViewer().then((user) => {
-      if (current) setOwner(user !== null && channelOf(user.name) === name);
-    });
-    return () => {
-      current = false;
-    };
-  }, [name]);
   return (
     <List state={state} empty="">
       {([info]) =>

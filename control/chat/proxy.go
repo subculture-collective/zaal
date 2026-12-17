@@ -14,6 +14,40 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/chattoken"
 )
 
+type chatMethod uint8
+
+const (
+	methodSend chatMethod = iota + 1 // Zero means unknown.
+	methodHistory
+	methodReplay
+	methodModerate
+	methodCard
+	methodUser
+	methodPending
+	methodAudit
+)
+
+var methods = map[string]chatMethod{
+	"chat:send":      methodSend,
+	"chat:history":   methodHistory,
+	"chat:replay":    methodReplay,
+	"chat:delete":    methodModerate,
+	"chat:timeout":   methodModerate,
+	"chat:ban":       methodModerate,
+	"chat:unban":     methodModerate,
+	"chat:slow":      methodModerate,
+	"chat:approve":   methodModerate,
+	"chat:reject":    methodModerate,
+	"chat:links":     methodModerate,
+	"chat:followers": methodModerate,
+	"chat:emoteonly": methodModerate,
+	"chat:clear":     methodModerate,
+	"chat:card":      methodCard,
+	"chat:user":      methodUser,
+	"chat:pending":   methodPending,
+	"chat:audit":     methodAudit,
+}
+
 // Centrifugo's proxy protocol: https://centrifugal.dev/docs/server/proxy
 type proxyReply struct {
 	Result any         `json:"result,omitempty"`
@@ -108,25 +142,24 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 
 	var data any
 	var err error
-	switch req.Method {
-	case "chat:send":
+	switch methods[req.Method] {
+	case methodSend:
 		data, err = s.send(r.Context(), req.Data.Channel, from, req.Data.Text, req.Data.ReplyTo, receivedAt)
-	case "chat:history":
+	case methodHistory:
 		data, err = s.recent(r.Context(), req.Data.Channel, from)
-	case "chat:replay":
+	case methodReplay:
 		data, err = s.replay(r.Context(), req.Data.Channel, req.Data.FromMS, req.Data.ToMS, req.Data.After)
-	case "chat:delete", "chat:timeout", "chat:ban", "chat:unban", "chat:slow",
-		"chat:approve", "chat:reject", "chat:links", "chat:followers", "chat:emoteonly", "chat:clear":
+	case methodModerate:
 		data, err = s.moderate(r.Context(), strings.TrimPrefix(req.Method, channelPrefix), from, req.Data.moderation, receivedAt)
-	case "chat:card":
+	case methodCard:
 		// A guest has no account, so their connection stands in.
 		key := cmp.Or(req.User, "client "+req.Client)
 		data, err = s.card(r.Context(), req.Data.Channel, key, req.Data.UserID, req.Data.Name, receivedAt)
-	case "chat:user":
+	case methodUser:
 		data, err = s.userHistory(r.Context(), from, req.Data.UserID)
-	case "chat:pending":
+	case methodPending:
 		data, err = s.review(r.Context(), req.Data.Channel, from)
-	case "chat:audit":
+	case methodAudit:
 		data, err = s.auditLog(r.Context(), from, req.Data.Before)
 	default:
 		err = &refusal{codeBadRequest, "unknown method"}

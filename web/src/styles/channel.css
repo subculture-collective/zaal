@@ -50,6 +50,10 @@
   align-self: end;
 }
 .channel-tabs {
+  position: sticky;
+  top: var(--bar-h);
+  z-index: 1;
+  background: var(--felt);
   display: flex;
   gap: 4px;
   margin-top: 12px;

@@ -88,6 +88,9 @@ channels are listed on <http://localhost:5180/directory.html?tab=live>.
   Closing the dialog without signing in drops the follow. Password resets, email
   changes and the emailed links stay on `/account.html`, and so do the prompts that
   link to it, such as "Sign in or sign up to chat".
+- **Account menu** shows your avatar or initial and your name. Start streaming
+  opens the stream key settings on the Channel tab for streamers and admins.
+  Other viewers see how to request the streamer role.
 - **Account page tabs** are the fragment too: `/account.html#profile`, `#security`,
   `#preferences` and, for streamers and admins, `#channel`. With no fragment, or one
   for a tab the account lacks, the page opens Profile. Signed out it shows the sign-in
@@ -818,7 +821,7 @@ directory lists the stream's part while the channel is live.
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /api/channels/{channel}/info` | | the info, every field present and empty when unset; 404 for a channel that does not exist; needs no session |
+| `GET /api/channels/{channel}/info` | | the info plus `followers`, the number of accounts following this channel, including zero. Every field is present and empty when unset; 404 for a channel that does not exist; needs no session |
 | `PUT /api/channels/{channel}/info` | the info | 200 the info as stored; 400, 401, 403, 404, 415 or 429 |
 | `PUT /api/channels/{channel}/avatar` | the image file itself, as the raw body | 200 `{"avatar_url": …}`; 400, 401, 403, 404, 413, 415, 429 or 503 |
 | `DELETE /api/channels/{channel}/avatar` | | 204, also when there is no avatar; 401, 403, 404 or 429 |

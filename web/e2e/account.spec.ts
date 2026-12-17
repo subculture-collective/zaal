@@ -113,6 +113,10 @@ test("the top bar offers Log in and Sign up, then an avatar menu once signed in"
   const avatar = bar.getByRole("button", { name: "Account menu" });
   await avatar.click();
   const menu = page.getByRole("menu", { name: "Account" });
+  await expect(menu.getByText("Alice_1", { exact: true })).toBeVisible();
+  await expect(menu.locator(".badge")).toHaveText("A");
+  await menu.getByRole("menuitem", { name: "Start streaming" }).click();
+  await expect(menu.getByText(/Ask an admin/)).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Your channel" })).toHaveAttribute(
     "href",
     "/channel.html?name=alice_1",
@@ -226,4 +230,27 @@ test("sign-up checks the name while typing and still handles a taken name on sub
   await signUp.getByLabel("Date of birth").fill("1990-05-05");
   await signUp.getByRole("button", { name: "Sign up" }).click();
   await expect(signUp.getByRole("alert")).toHaveText("that name is taken");
+});
+
+test("the account menu shows the streamer avatar and links to stream keys", async ({ page }) => {
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ json: { name: "Alice_1", role: "streamer" } }),
+  );
+  await page.route("**/api/channels/alice_1/info", (route) =>
+    route.fulfill({ json: { avatar_url: "/portrait.png" } }),
+  );
+  await page.route("**/portrait.png", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    }),
+  );
+  await page.goto("/directory.html");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  const menu = page.getByRole("menu", { name: "Account" });
+  await expect(menu.locator("img.badge")).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Start streaming" })).toHaveAttribute(
+    "href",
+    "/account.html#channel",
+  );
 });

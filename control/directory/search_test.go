@@ -269,6 +269,19 @@ func TestSearchChannelsCarryTheAvatar(t *testing.T) {
 	}
 }
 
+func TestSearchOmitsHiddenClips(t *testing.T) {
+	e := newSearchEnv(t)
+	if _, err := e.pool.Exec(t.Context(), "UPDATE clips SET hidden_at = now() WHERE id = 'clip-alice-1'"); err != nil {
+		t.Fatal(err)
+	}
+	if got := clipIDs(e.search("alice")); !slices.Equal(got, []string{"clip-alice-3", "clip-bob-01"}) {
+		t.Errorf("clips by channel = %v", got)
+	}
+	if got := clipIDs(e.search("dave")); len(got) != 0 {
+		t.Errorf("clips by creator = %v", got)
+	}
+}
+
 func TestSearchMatching(t *testing.T) {
 	e := newSearchEnv(t)
 	// Case does not matter, and the query matches inside a name.
