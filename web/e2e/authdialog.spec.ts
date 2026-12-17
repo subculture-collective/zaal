@@ -426,3 +426,30 @@ test("chat on the watch page joins with the new session, without a reload", asyn
   await expect(page.locator(".chat-log")).toContainText("hello from the dialog");
   expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
 });
+
+test("Clip follows dialog sign-in without a reload and returns to sign-in on logout", async ({
+  page,
+}) => {
+  const stub = await stubControl(page);
+  await page.route("**/api/auth/sign-out", (route) => {
+    stub.signedIn = false;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/clips", (route) => route.fulfill({ status: 503 }));
+  await page.goto("/");
+  const prompt = page.getByRole("link", { name: "Sign in to clip" });
+  await expect(prompt).toBeVisible();
+  const opened = await page.evaluate(() => performance.timeOrigin);
+  await page.locator(".shell-bar").getByRole("link", { name: "Log in" }).click();
+  await signIn(page);
+  const clip = page.getByRole("button", { name: "Clip the last 30 s" });
+  await expect(clip).toBeEnabled();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+  const request = page.waitForRequest("**/api/clips");
+  await clip.click();
+  expect((await request).method()).toBe("POST");
+
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
+  await expect(prompt).toBeVisible();
+});

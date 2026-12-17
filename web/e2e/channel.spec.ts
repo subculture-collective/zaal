@@ -467,6 +467,10 @@ test("Follow signs a visitor in first, in a dialog, and follows after, and the f
   const channel = `fch_${unique()}`;
   const viewer = `fvw_${unique()}`;
   await signUp(page, channel, "streamer");
+  await page.goto(`${control.webUrl}/channel.html?name=${channel}`);
+  const edit = page.getByRole("link", { name: "Edit channel" });
+  await expect(edit).toHaveAttribute("href", "/account.html#channel");
+  await expect(page.getByTestId("channel-followers")).toHaveText("0 followers");
   // Each link signs the browser in, so it starts again from nothing before the next account;
   // a link that differs only in its fragment would not reload the page.
   await page.context().clearCookies();
@@ -491,6 +495,8 @@ test("Follow signs a visitor in first, in a dialog, and follows after, and the f
   await expect(page.getByRole("button", { name: `Following ${channel}` })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: `Following ${channel}` })).toBeVisible();
+  await expect(page.getByTestId("channel-followers")).toHaveText("1 follower");
+  await expect(edit).toHaveCount(0);
   // The channel is offline, so the sidebar lists it behind Show more.
   const side = page.getByRole("navigation", { name: "Sidebar" });
   await side.getByRole("button", { name: "Show more" }).click();
@@ -522,4 +528,22 @@ test("the channel header has Follow, and it shows Following for a followed chann
   await signedInFollows(page, [followed("Alice", { live: true, viewers: 3 })]);
   await page.goto(page0);
   await expect(page.getByRole("button", { name: "Following Alice" })).toBeVisible();
+});
+
+test("channel tabs stay below the top bar while scrolling", async ({ page }) => {
+  await answer(page, false);
+  await page.goto(page0);
+  await page.locator(".channel-page").evaluate((el) => {
+    el.style.minHeight = "300vh";
+    window.scrollTo(0, 800);
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelector(".channel-tabs")!.getBoundingClientRect().top -
+          document.querySelector(".shell-bar")!.getBoundingClientRect().bottom,
+      ),
+    )
+    .toBe(0);
 });

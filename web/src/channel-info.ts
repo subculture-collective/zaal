@@ -15,6 +15,8 @@ export interface Panel {
 }
 
 export interface ChannelInfo {
+  /** Public follower count returned by GET only. */
+  followers?: number;
   title: string;
   category: string;
   tags: string[];
