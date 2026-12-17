@@ -76,6 +76,8 @@ func (s *Service) Handler() http.Handler {
 
 	streamer := s.require(Streamer, Admin)
 	mux.Handle("POST /api/channel/events/token", streamer(s.eventToken))
+	mux.Handle("POST /api/channel/events/pair", streamer(s.eventPair))
+	mux.HandleFunc("POST /api/channel/events/source", s.eventSource)
 	mux.Handle("GET /api/stream-key", streamer(s.getStreamKey))
 	mux.Handle("POST /api/stream-key", streamer(s.newStreamKey))
 	mux.Handle("POST /api/stage/room", streamer(s.openStage))

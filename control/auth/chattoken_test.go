@@ -76,3 +76,37 @@ func TestEventToken(t *testing.T) {
 		t.Fatal("invalid source grant")
 	}
 }
+
+func TestEventSourcePairing(t *testing.T) {
+	secret := []byte("a chat secret of at least 32 bytes")
+	e := newEnv(t, func(cfg *auth.Config) { cfg.ChatTokenSecret = secret })
+	owner, user := e.as(t, "alice", auth.Streamer)
+
+	pair := owner.do("POST", "/api/channel/events/pair", nil)
+	expect(t, "pair", pair, 200)
+	code, _ := pair.body["code"].(string)
+	if len(code) != 26 || pair.header.Get("Cache-Control") != "no-store" {
+		t.Fatal("unsafe pair reply")
+	}
+	request := func(credential string) reply {
+		return e.client(t).do("POST", "/api/channel/events/source", nil, "Authorization", "Bearer "+credential)
+	}
+	grant := request(code)
+	expect(t, "pair exchange", grant, 200)
+	credential, _ := grant.body["credential"].(string)
+	if credential == "" || grant.body["channel"] != "events:"+user["id"].(string) {
+		t.Fatal("source grant was incomplete")
+	}
+	if _, err := chattoken.SourceOwner(secret, credential); err != nil {
+		t.Fatalf("source credential: %v", err)
+	}
+	if _, err := jwt.Parse(credential, func(*jwt.Token) (any, error) { return secret, nil }); err == nil {
+		t.Fatal("Centrifugo key accepted source credential")
+	}
+	expect(t, "one-use pair", request(code), 401)
+	renewed := request(credential)
+	expect(t, "renew source", renewed, 200)
+	if next, _ := renewed.body["credential"].(string); next == "" {
+		t.Fatal("renewal did not include a credential")
+	}
+}
