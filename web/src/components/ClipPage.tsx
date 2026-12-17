@@ -3,8 +3,8 @@
 
 import type { ILogger } from "hls.js";
 import { useEffect, useRef, useState } from "react";
+import { endAtLastFragments } from "../../player/ending.ts";
 import { CLIP_DELETED, type Clip, clipTitle, missingClipText } from "../clips.ts";
-import { endAtLastFragments } from "../ending.ts";
 import { formatDuration, pastBroadcasts, vodPage } from "../past.ts";
 import "../styles/clip.css";
 import { ClipDelete } from "./ClipDelete.tsx";
