@@ -182,6 +182,10 @@ export function describeRefusal(code: number, message: string): SendError {
     case 415:
     case 423:
     case 424:
+    case 425: // banned
+    case 426: // timed out
+    case 427: // follow required
+    case 428: // followed too recently
     case 429:
       return { code, text: `${sentence}.` };
     default:
@@ -334,21 +338,7 @@ export class ChatRoom {
       this.#set({ sendError: null, room: { ...room, nextSendAt } });
     } catch (error) {
       const refusal = error as { code?: number; message?: string };
-      let sendError: SendError | null = describeRefusal(
-        refusal.code ?? 0,
-        refusal.message ?? String(error),
-      );
-      let { room } = this.#state;
-      if (refusal.code === 423 && /banned/.test(refusal.message ?? "")) {
-        room = { ...room, banned: true };
-      }
-      // Followers-only chat came on after this viewer joined, and they do not follow. The send
-      // box says so, with a Follow button, so the refusal is not repeated beside it.
-      if (refusal.code === 424 && /follow the channel/.test(refusal.message ?? "")) {
-        room = { ...room, followersOnly: true, following: false };
-        sendError = null;
-      }
-      this.#set({ sendError, room });
+      this.#set(refusedSend(this.#state.room, refusal.code ?? 0, refusal.message ?? String(error)));
       throw error;
     }
   }
@@ -628,4 +618,16 @@ export class ChatRoom {
     if (lines.length > MAX_LINES) lines.shift();
     this.#set({ lines });
   }
+}
+
+export function refusedSend(room: RoomRules, code: number, message: string) {
+  // Only legacy servers share a code between two reasons.
+  if (code === 425 || (code === 423 && /banned/.test(message))) {
+    room = { ...room, banned: true };
+  }
+  if (code === 427 || (code === 424 && /follow the channel/.test(message))) {
+    // The composer shows the Follow button and explains the refusal.
+    return { room: { ...room, followersOnly: true, following: false }, sendError: null };
+  }
+  return { room, sendError: describeRefusal(code, message) };
 }
