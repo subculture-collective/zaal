@@ -193,18 +193,6 @@ export function describeRefusal(code: number, message: string): SendError {
   }
 }
 
-export function refusedSend(room: RoomRules, code: number, message: string) {
-  // Only legacy servers share a code between two reasons.
-  if (code === 425 || (code === 423 && /banned/.test(message))) {
-    room = { ...room, banned: true };
-  }
-  if (code === 427 || (code === 424 && /follow the channel/.test(message))) {
-    // The composer shows the Follow button and explains the refusal.
-    return { room: { ...room, followersOnly: true, following: false }, sendError: null };
-  }
-  return { room, sendError: describeRefusal(code, message) };
-}
-
 /** How many lines are kept; older ones are dropped. */
 const MAX_LINES = 5000;
 
@@ -630,4 +618,16 @@ export class ChatRoom {
     if (lines.length > MAX_LINES) lines.shift();
     this.#set({ lines });
   }
+}
+
+export function refusedSend(room: RoomRules, code: number, message: string) {
+  // Only legacy servers share a code between two reasons.
+  if (code === 425 || (code === 423 && /banned/.test(message))) {
+    room = { ...room, banned: true };
+  }
+  if (code === 427 || (code === 424 && /follow the channel/.test(message))) {
+    // The composer shows the Follow button and explains the refusal.
+    return { room: { ...room, followersOnly: true, following: false }, sendError: null };
+  }
+  return { room, sendError: describeRefusal(code, message) };
 }
