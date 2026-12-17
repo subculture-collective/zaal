@@ -175,6 +175,10 @@ export class ChatRoom {
   }
 
   getState = (): ChatState => this.#state;
+  async tools(tool: Record<string, string | number>) {
+    if (!this.#client) throw new Error("Chat disconnected");
+    return (await this.#client.rpc("chat:tools", { channel: this.config.channel, tool })).data;
+  }
 
   /** Reads a user's card: their latest messages in this channel. */
   lookup = (target: CardTarget): Promise<Card> => {

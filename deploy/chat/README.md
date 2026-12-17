@@ -192,6 +192,7 @@ A refused call gets an error that only the caller sees, with a reason to show:
 | 427 | The caller must follow the channel |
 | 428 | The caller followed too recently. The message gives the remaining wait |
 | 429 | Rate limit or slow mode; the reason says how long to wait |
+| 430 | Channel screening deleted the message or timed out its sender |
 
 Use the Centrifugo RPC error `code` to update the composer. The `message` is for display.
 Roll out the web client first. It also recognizes older servers that used 423 for both
@@ -297,7 +298,9 @@ Limits, in the order a message meets them:
    punctuation, full-width and other compatibility letters, and invisible
    characters. Look-alike letters from other alphabets get past it.
 6. **Slow mode**, which moderators skip.
-7. **Review**: the link rule, then the classifier. Moderators skip both. See
+7. **Channel screening** checks blocked terms, links, then capitals. The first
+   enabled match wins. Moderators and admins skip this step and the next.
+8. **Review** checks the moderator link rule, then the classifier. See
    [Held for review](#held-for-review).
 
 Bans, time-outs, slow mode, followers-only chat and emote-only chat are kept in NATS and survive
@@ -340,10 +343,30 @@ the channel's codes and trusts the answer for a minute, so a new emote counts
 within a minute. If controld cannot be reached it uses the codes it last had,
 or none, so emoji still pass.
 
+### Channel screening
+
+Streamers open **Manage chat screening rules** under Stream and channel.
+Only the streamer whose name owns the channel can read or replace its rules.
+Call `chat:screening` with `channel` to read them. Include `rules` to replace
+them in the channel's NATS state. The response is the saved rules object.
+
+```json
+{"channel":"chat:alice.hang","rules":{"terms":["free coins"],"blocked":"hold","links":"delete","capitals":"timeout"}}
+```
+
+Each action defaults to off (`""`). Terms use the global blocklist's word
+matching, with up to 50 phrases of 128 bytes each. Links use the detector
+below. Capitals requires at least ten uppercase or lowercase letters, of
+which at least 80% are uppercase. Hold sends the message to review. Delete
+and timeout refuse it with 430 before fan-out and publish the usual moderation
+event. A timeout lasts ten minutes. The audit log attributes these actions
+to Channel rules and records settings changes under the owner's name.
+
 ### Held for review
 
 A message is held instead of sent when:
 
+- a channel screening rule chooses hold, or
 - the channel holds links (`chat:links`) and the message has one: a URL, a
   `www.` address, a host name that ends in a common top-level domain, such as
   `example.com`, or one spaced out as `example . com` or `example dot com`.
@@ -388,12 +411,12 @@ The chat column on the watch page and the pop-out chat gives moderators the same
 (delete on each message; time out, ban and unban in a user's card), see
 [web/chat](../../web/chat/README.md#moderating-from-the-chat-column).
 
-The page asks controld for the signed-in user's role and shows nothing to other
-roles. The chat service checks the role again on every call:
+The page asks controld for the signed-in user's role. Streamers see only their
+own screening form. The chat service checks the role again on every call.
 
 | Call | Arguments | Who | Reply |
 |---|---|---|---|
-| `chat:pending` | none | moderators and admins | `messages`: the channel's held messages, oldest first, each with `reason` (`link` or `classifier`) and `score` if the classifier held it; `hold_links`: whether the link rule is on |
+| `chat:pending` | none | moderators and admins | `messages`: the channel's held messages, oldest first, each with `reason` (`blocked term`, `link`, `capitals` or `classifier`) and `score` if the classifier held it; `hold_links`: whether the link rule is on |
 | `chat:user` | `user_id` | moderators and admins | `user_id`; `messages`: the user's last 50 in any channel from the past 24 hours, newest first; `actions`: the last 50 actions against them, newest first |
 | `chat:audit` | `before`, optional | admins | `actions`: 100 entries of the audit log, newest first, all older than `before` if given; `before`: the value for the next older page, missing on the last |
 

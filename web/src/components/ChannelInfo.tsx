@@ -84,6 +84,9 @@ export function ChannelInfoSection({ channel }: { channel: string }) {
     <section className="panel" aria-labelledby="channel-info-title">
       <h2 id="channel-info-title">Stream and channel</h2>
       <p>
+        <a href="/moderate.html">Manage chat screening rules</a>
+      </p>
+      <p>
         Viewers see these under the video on your watch page, and the directory lists the title,
         category and tags while you are live.
       </p>

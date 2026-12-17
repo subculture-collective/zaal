@@ -25,6 +25,7 @@ const (
 // when (AtMS).
 type Action struct {
 	Event
+	RuleID      string `json:"rule_id,omitempty"`
 	ModeratorID string `json:"moderator_id"`
 	// Moderator is the moderator's display name at the time.
 	Moderator string `json:"moderator"`

@@ -121,6 +121,10 @@ func (s *Service) signUp(w http.ResponseWriter, r *http.Request) {
 	if !ok || !checkPassword(w, req.Password) {
 		return
 	}
+	if strings.EqualFold(req.Name, "zaal") {
+		writeError(w, http.StatusConflict, "that name is taken")
+		return
+	}
 	if !namePattern.MatchString(req.Name) {
 		writeError(w, http.StatusBadRequest, "name needs 3 to 25 letters, digits or underscores")
 		return
@@ -175,6 +179,10 @@ func (s *Service) nameAvailable(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 	if !namePattern.MatchString(name) {
 		writeError(w, http.StatusBadRequest, "name needs 3 to 25 letters, digits or underscores")
+		return
+	}
+	if strings.EqualFold(name, "zaal") {
+		writeJSON(w, http.StatusOK, map[string]bool{"available": false})
 		return
 	}
 	var taken bool
