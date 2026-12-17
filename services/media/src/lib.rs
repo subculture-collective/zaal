@@ -7,6 +7,8 @@ pub fn is_hang_broadcast(name: &str) -> bool {
         .is_some_and(|stem| !stem.is_empty() && !stem.ends_with('/'))
 }
 
+pub mod mp4;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,7 +1,7 @@
 //! Reads the fragmented MP4 that `moq export fmp4` writes for one track: an
 //! initialization segment, then one `moof` and `mdat` per fragment.
 
-use std::ops::Range;
+use switch_tv_media::mp4::{boxes, find};
 
 use tokio::io::{AsyncRead, AsyncReadExt};
 
@@ -149,36 +149,6 @@ pub fn timing(moof: &[u8], track: Track) -> Option<Timing> {
     })
 }
 
-/// The boxes laid end to end in `range` of `data`: type and body range.
-fn boxes(data: &[u8], range: Range<usize>) -> impl Iterator<Item = ([u8; 4], Range<usize>)> {
-    let mut at = range.start;
-    std::iter::from_fn(move || {
-        let size = u32_at(data, at)? as usize;
-        let kind = data.get(at + 4..at + 8)?.try_into().ok()?;
-        if size < 8 || at.checked_add(size)? > range.end {
-            return None;
-        }
-        let body = at + 8..at + size;
-        at += size;
-        Some((kind, body))
-    })
-}
-
-/// The bodies of every box at `path`, outermost first.
-fn find(data: &[u8], path: &[&[u8; 4]]) -> Vec<Range<usize>> {
-    let whole = 0..data.len();
-    let mut found = vec![whole];
-    for want in path {
-        found = found
-            .into_iter()
-            .flat_map(|range| boxes(data, range))
-            .filter(|(kind, _)| kind == *want)
-            .map(|(_, body)| body)
-            .collect();
-    }
-    found
-}
-
 fn u32_at(data: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(
         data.get(at..at.checked_add(4)?)?.try_into().ok()?,
@@ -288,6 +258,16 @@ pub(crate) mod tests {
                 sync: false
             })
         );
+    }
+
+    #[tokio::test]
+    async fn stream_reader_accepts_extended_size_boxes() {
+        let data = b"\0\0\0\x01mdat\0\0\0\0\0\0\0\x11x";
+        let mut input = &data[..];
+        let (kind, bytes) = next_box(&mut input).await.unwrap().unwrap();
+        assert_eq!(kind, *b"mdat");
+        assert_eq!(bytes, data);
+        assert!(input.is_empty());
     }
 
     #[tokio::test]
