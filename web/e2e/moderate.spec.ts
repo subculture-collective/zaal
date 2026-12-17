@@ -631,7 +631,7 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   await owner.goto(`${control.webUrl}/moderate.html`);
   await owner.getByLabel(/Words or phrases/).fill("spam here");
   await owner.getByLabel("Blocked terms").selectOption("hold");
-  await owner.getByLabel("Links", { exact: true }).selectOption("delete");
+  await owner.getByRole("combobox", { name: "Links" }).selectOption("delete");
   await owner.getByLabel("Capitals").selectOption("timeout");
   await owner.getByRole("button", { name: "Save screening rules" }).click();
   await expect(owner.getByRole("status")).toHaveText("Screening rules saved");

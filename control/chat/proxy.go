@@ -110,6 +110,7 @@ const (
 	codeFollowRequired = 427
 	codeFollowWait     = 428
 	codeTooFast        = 429 // rate limit or slow mode
+	codeScreened       = 430
 )
 
 // refusal is why the service will not carry out a call. The gateway passes it

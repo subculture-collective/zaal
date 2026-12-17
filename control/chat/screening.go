@@ -124,5 +124,5 @@ func (s *Service) enforce(ctx context.Context, stream string, msg Message, actio
 	if err := s.record(ctx, done); err != nil {
 		return err
 	}
-	return &refusal{codeBlocked, "message blocked by channel rules"}
+	return &refusal{codeScreened, "message blocked by channel rules"}
 }

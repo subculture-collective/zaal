@@ -192,6 +192,7 @@ A refused call gets an error that only the caller sees, with a reason to show:
 | 427 | The caller must follow the channel |
 | 428 | The caller followed too recently. The message gives the remaining wait |
 | 429 | Rate limit or slow mode; the reason says how long to wait |
+| 430 | Channel screening deleted the message or timed out its sender |
 
 Use the Centrifugo RPC error `code` to update the composer. The `message` is for display.
 Roll out the web client first. It also recognizes older servers that used 423 for both
@@ -357,7 +358,7 @@ Each action defaults to off (`""`). Terms use the global blocklist's word
 matching, with up to 50 phrases of 128 bytes each. Links use the detector
 below. Capitals requires at least ten uppercase or lowercase letters, of
 which at least 80% are uppercase. Hold sends the message to review. Delete
-and timeout refuse it with 422 before fan-out and publish the usual moderation
+and timeout refuse it with 430 before fan-out and publish the usual moderation
 event. A timeout lasts ten minutes. The audit log attributes these actions
 to Channel rules and records settings changes under the owner's name.
 

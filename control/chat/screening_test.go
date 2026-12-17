@@ -28,7 +28,7 @@ func TestChannelScreening(t *testing.T) {
 		t.Fatalf("queue %+v", queue)
 	}
 	for _, tc := range []struct{ text, action string }{{"HTTPS://EXAMPLE.ORG", "delete"}, {"ABCDEFGHij", "timeout"}} {
-		viewer1.refused(ctx, t, "chat:send", map[string]any{"text": tc.text}, 422, "channel rules")
+		viewer1.refused(ctx, t, "chat:send", map[string]any{"text": tc.text}, 430, "channel rules")
 		event := mod.nextEvent(ctx, t)
 		if event.Type != tc.action || event.UserID != viewer1.id || (tc.action == "delete" && event.ID == "") {
 			t.Fatalf("event %+v", event)
