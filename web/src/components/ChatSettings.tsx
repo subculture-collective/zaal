@@ -313,7 +313,7 @@ function Preview({ settings }: { settings: Settings }) {
   return (
     <figure aria-label="Preview" className={`chat-settings-preview ${logClasses(settings)}`}>
       <ChatTime ms={SAMPLE_TIME} clock={settings.clock} />{" "}
-      <ChatName user="Zaal" color="teal" badges={["moderator"]} />:{" "}
+      <ChatName user="Sam" color="teal" badges={["moderator"]} />:{" "}
       <ChatText text={`Hi there! ${sampleEmote.code}`} emotes={SAMPLE_EMOTES} />
     </figure>
   );

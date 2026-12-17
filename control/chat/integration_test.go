@@ -352,6 +352,7 @@ func (m *member) nextEvent(ctx context.Context, t *testing.T) chat.Event {
 }
 
 type stack struct {
+	service *chat.Service
 	// gateways are the gateways' WebSocket URLs.
 	gateways []string
 	nc       *nats.Conn
@@ -413,7 +414,7 @@ func startStack(ctx context.Context, t *testing.T, config chat.Config) stack {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Close() })
 
-	s := stack{nc: nc, restart: restart}
+	s := stack{service: service, nc: nc, restart: restart}
 	for _, addr := range ports[2:] {
 		start(t, centrifugoBin, []string{
 			"CENTRIFUGO_HTTP_SERVER_PORT=" + port(addr),
@@ -518,5 +519,48 @@ func waitFor(ctx context.Context, t *testing.T, name string, ready func() error)
 			t.Fatalf("%s did not become ready: %v", name, err)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestAutomationIdentity(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	s := startStack(ctx, t, chat.Config{})
+	const ch = "chat:alice.hang"
+	for _, a := range []account{viewer("ZaAl"), {"ZAAL", "streamer"}, admin("zaal")} {
+		m := join(ctx, t, s.gateways[0], a, ch)
+		m.refused(ctx, t, "chat:send", map[string]any{"text": "fake"}, 403, "reserved")
+	}
+	alice := join(ctx, t, s.gateways[0], account{"alice", "streamer"}, ch)
+	var human chat.Message
+	alice.rpc(ctx, t, "chat:send", map[string]any{"text": "fake", "rule_id": "r1", "user": "zaal", "badges": []string{"bot"}}, &human)
+	if human.RuleID != "" || human.User != "alice" || !reflect.DeepEqual(human.Badges, []string{"streamer"}) {
+		t.Fatalf("spoof: %+v", human)
+	}
+	if _, err := s.service.SendAutomation(ctx, ch, "", "hello"); err == nil {
+		t.Fatal("missing rule accepted")
+	}
+	msg, err := s.service.SendAutomation(ctx, ch, "r1", "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.User != "zaal" || msg.UserID != "bot-zaal" || msg.RuleID != "r1" || !reflect.DeepEqual(msg.Badges, []string{"bot"}) {
+		t.Fatalf("bot: %+v", msg)
+	}
+	alice.next(ctx, t) // The streamer message.
+	if live := alice.next(ctx, t).msg; !reflect.DeepEqual(live, msg) {
+		t.Fatalf("live: %+v", live)
+	}
+	replay, _ := alice.replayAll(ctx, t, msg.ReceivedAtMS, msg.ReceivedAtMS+1000)
+	for _, rows := range [][]chat.Message{alice.history(ctx, t).Messages, replay} {
+		if len(rows) == 0 || !reflect.DeepEqual(rows[len(rows)-1], msg) {
+			t.Fatalf("missing bot: %+v", rows)
+		}
+	}
+	boss := join(ctx, t, s.gateways[1], admin("boss"), ch)
+	var audit chat.AuditLog
+	boss.rpc(ctx, t, "chat:audit", nil, &audit)
+	if len(audit.Actions) != 1 || audit.Actions[0].RuleID != "r1" || audit.Actions[0].Channel != ch || audit.Actions[0].ID != msg.ID {
+		t.Fatalf("audit: %+v", audit)
 	}
 }

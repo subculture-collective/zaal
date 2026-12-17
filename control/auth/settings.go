@@ -41,6 +41,10 @@ func (s *Service) changeName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := UserFrom(r.Context())
+	if strings.EqualFold(req.Name, "zaal") {
+		writeError(w, http.StatusConflict, "that name is taken")
+		return
+	}
 	if !namePattern.MatchString(req.Name) {
 		writeError(w, http.StatusBadRequest, "name needs 3 to 25 letters, digits or underscores")
 		return

@@ -20,6 +20,7 @@ export interface Held extends Message {
 
 export interface Action {
   type:
+    | "automation"
     | "delete"
     | "timeout"
     | "ban"
@@ -32,6 +33,7 @@ export interface Action {
     | "emoteonly"
     | "clear";
   channel: string;
+  rule_id?: string;
   id?: string;
   user_id?: string;
   user?: string;
@@ -62,6 +64,7 @@ export const time = (ms: number) => new Date(ms).toLocaleTimeString();
 export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
+    automation: `posted a message for rule ${action.rule_id}`,
     delete: `deleted a message from ${who || "someone"}`,
     timeout: `timed out ${who} until ${time(action.until_ms ?? 0)}`,
     ban: `banned ${who}`,

@@ -55,6 +55,7 @@ test("an action reads as who did what, and where", () => {
   const base = { channel: "chat:a.hang", at_ms: 0, moderator: "mod", seq: 1 };
   const line = (action: Partial<Action> & Pick<Action, "type">) =>
     describeAction({ ...base, ...action });
+  assert.match(line({ type: "automation", rule_id: "r1" }), /posted a message for rule r1 in/);
   assert.match(line({ type: "ban", user: "bob" }), /mod banned bob in chat:a\.hang$/);
   assert.match(line({ type: "delete" }), /deleted a message from someone in/);
   assert.match(line({ type: "slow", slow_seconds: 30 }), /set slow mode to 30 s in/);

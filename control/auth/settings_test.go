@@ -17,6 +17,7 @@ func TestChangeName(t *testing.T) {
 		return c.do(http.MethodPut, "/api/me/name", map[string]string{"name": name})
 	}
 
+	expect(t, "reserved", put(alice, "Zaal"), http.StatusConflict)
 	expect(t, "signed out", put(anon, "newname"), http.StatusUnauthorized)
 	expect(t, "bad characters", put(alice, "no spaces"), http.StatusBadRequest)
 	expect(t, "too short", put(alice, "ab"), http.StatusBadRequest)
