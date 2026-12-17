@@ -282,7 +282,17 @@ func TestClipsARecording(t *testing.T) {
 		INSERT INTO channel_info (user_id, category) SELECT id, 'Chess' FROM u`); err != nil {
 		t.Fatal(err)
 	}
-	if got := ct.create(t, `{"broadcast":"alice.hang","recording":"`+rec+`","start_ms":5500,"duration_ms":5000}`); got.Category != "Chess" {
+	var owner, published string
+	if err := ct.pool.QueryRow(t.Context(), "SELECT id FROM users WHERE name='Alice'").Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	ct.c.Publish = func(id, kind, value string) {
+		if id != owner || kind != "clip" {
+			t.Fatal("wrong clip channel")
+		}
+		published = value
+	}
+	if got := ct.create(t, `{"broadcast":"alice.hang","recording":"`+rec+`","start_ms":5500,"duration_ms":5000}`); got.Category != "Chess" || published != got.ID {
 		t.Errorf("category = %q, want Chess", got.Category)
 	}
 

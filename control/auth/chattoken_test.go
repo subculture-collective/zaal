@@ -55,3 +55,24 @@ func TestChatToken(t *testing.T) {
 		t.Error("a short chat secret was accepted")
 	}
 }
+
+func TestEventToken(t *testing.T) {
+	secret := []byte("a chat secret of at least 32 bytes")
+	e := newEnv(t, func(cfg *auth.Config) { cfg.ChatTokenSecret = secret })
+	const path = "/api/channel/events/token"
+	expect(t, "anonymous", e.client(t).do("POST", path, nil), 401)
+	viewer, _ := e.as(t, "bob", auth.Viewer)
+	expect(t, "viewer", viewer.do("POST", path, nil), 403)
+	owner, user := e.as(t, "alice", auth.Streamer)
+	got := owner.do("POST", path+"?channel=bob", nil)
+	expect(t, "owner", got, 200)
+	var claims struct {
+		jwt.RegisteredClaims
+		Channels []string `json:"channels"`
+		Meta     any      `json:"meta"`
+	}
+	_, err := jwt.ParseWithClaims(got.body["token"].(string), &claims, func(*jwt.Token) (any, error) { return secret, nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
+	if err != nil || claims.Subject != "" || claims.Meta != nil || len(claims.Channels) != 1 || claims.Channels[0] != "events:"+user["id"].(string) || time.Until(claims.ExpiresAt.Time) > chattoken.TTL {
+		t.Fatal("invalid source grant")
+	}
+}
