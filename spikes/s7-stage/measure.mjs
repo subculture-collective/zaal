@@ -225,6 +225,11 @@ for (const key of ["a", "b"]) {
     audioOnsetMs: stats((st.audio[other] ?? []).slice(-windowS)),
     jitterBufferMs:
       inbound && Math.round((inbound.jitterBufferDelay / inbound.jitterBufferEmittedCount) * 1000),
+    // WebRTC counters cover the track lifetime, including warmup.
+    receiver: inbound && {
+      framesReceived: inbound.framesReceived,
+      framesDecoded: inbound.framesDecoded,
+    },
     decoder: inbound?.decoderImplementation,
     resolution: inbound && `${inbound.frameWidth}x${inbound.frameHeight}`,
     errors: st.errors,
