@@ -88,6 +88,7 @@ type rpcRequest struct {
 // caller is who made a call. A guest has no ID.
 type caller struct {
 	id, name, role string
+	ruleID         string // Set only by SendAutomation, never from gateway metadata.
 }
 
 func (c caller) moderator() bool {

@@ -1,5 +1,9 @@
 package chat
 
+import "strings"
+
+const botID = "bot-zaal"
+
 // validateSend runs before a send consumes any rate limit.
 func validateSend(channel, text string, from caller) (string, string, error) {
 	stream, err := streamFor(channel)
@@ -11,6 +15,9 @@ func validateSend(channel, text string, from caller) (string, string, error) {
 	}
 	if from.id == "" {
 		return "", "", &refusal{codeSignIn, "sign in to send messages"}
+	}
+	if from.ruleID == "" && (strings.EqualFold(from.name, "zaal") || from.id == botID || from.role == "bot") {
+		return "", "", &refusal{codeForbidden, "reserved bot identity"}
 	}
 	return stream, text, nil
 }

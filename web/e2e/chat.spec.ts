@@ -1479,7 +1479,7 @@ test("the preview line shows the appearance settings as they are chosen", async 
   // A time, a badge, a name, an emote and text, in the look the log has now.
   await expect(preview.locator(".chat-time")).toHaveText(/^6:53:20\s?PM$/);
   await expect(preview.getByRole("img", { name: "Moderator" })).toBeVisible();
-  await expect(preview.locator(".chat-user")).toHaveText("Zaal");
+  await expect(preview.locator(".chat-user")).toHaveText("Sam");
   await expect(preview.getByRole("img", { name: "Sparkle" })).toBeVisible();
   await expect(preview).toContainText("Hi there!");
   await expect(preview).toHaveCSS("font-size", "15px");
