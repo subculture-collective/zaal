@@ -45,6 +45,9 @@ type ChannelMatch struct {
 
 // ClipMatch is a clip of a matching channel, or made by a matching viewer.
 type ClipMatch struct {
+	Title      string    `json:"title,omitempty"`
+	Category   string    `json:"category,omitempty"`
+	Views      int       `json:"views"`
 	Poster     string    `json:"poster"`
 	ID         string    `json:"id"`
 	Broadcast  string    `json:"broadcast"`
@@ -200,7 +203,7 @@ func (d *Directory) fill(ctx context.Context, result *SearchResult, needle strin
 // viewer, whose name contains needle. Exclude hidden clips and those marked
 // gone because the recording expired or the clip was deleted.
 func (d *Directory) clips(ctx context.Context, needle string, limit int) ([]ClipMatch, error) {
-	rows, err := d.cfg.DB.Query(ctx, `SELECT c.id, c.broadcast, u.name, c.duration_ms, c.created_at
+	rows, err := d.cfg.DB.Query(ctx, `SELECT c.id, c.broadcast, u.name, c.duration_ms, c.created_at, c.title, coalesce(c.category, ''), c.views
 		FROM clips c JOIN users u ON u.id = c.user_id
 		WHERE c.gone_at IS NULL AND c.hidden_at IS NULL
 		AND (strpos(lower(regexp_replace(c.broadcast, '\.hang$', '')), $1) > 0 OR strpos(lower(u.name), $1) > 0)
@@ -212,7 +215,7 @@ func (d *Directory) clips(ctx context.Context, needle string, limit int) ([]Clip
 	clips := []ClipMatch{}
 	for rows.Next() {
 		var c ClipMatch
-		if err := rows.Scan(&c.ID, &c.Broadcast, &c.By, &c.DurationMS, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Broadcast, &c.By, &c.DurationMS, &c.CreatedAt, &c.Title, &c.Category, &c.Views); err != nil {
 			return nil, err
 		}
 		c.Page = "/clip.html?id=" + c.ID

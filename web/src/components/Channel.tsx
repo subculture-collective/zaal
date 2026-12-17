@@ -24,7 +24,6 @@ import type { Clip } from "../clips.ts";
 import { channelOf } from "../emotes.ts";
 import {
   formatDuration,
-  formatViews,
   pastBroadcasts,
   type Recording,
   sortRecordings,
@@ -34,6 +33,7 @@ import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { ClipCard, PastCard } from "./PastCard.tsx";
 import { Shell } from "./Shell.tsx";
 import { About } from "./watch/About.tsx";
 import { viewers } from "./watch/ChannelRail.tsx";
@@ -349,7 +349,7 @@ function Videos({
   return (
     <List state={state} empty="No past broadcasts yet.">
       {(recordings) => (
-        <ul className="channel-list">
+        <ul className="channel-list cards">
           {recordings.map((recording) => (
             <VideoRow key={recording.id} broadcast={broadcast} recording={recording} />
           ))}
@@ -365,24 +365,12 @@ function VideoRow({ broadcast, recording }: { broadcast: string; recording: Reco
     ? new Date(recording.started_at).toLocaleString()
     : "Past broadcast";
   return (
-    <li className="channel-video">
-      <a href={vodPage(broadcast, recording.id)} title={recording.title ? when : undefined}>
-        {recording.title || when}
-      </a>
-      <span className="mono quiet duration">{formatDuration(recording.duration_ms)}</span>
-      <span className="quiet category">
-        {recording.category && (
-          <a className="category-link" href={categoryPage(recording.category)}>
-            {recording.category}
-          </a>
-        )}
-      </span>
-      <span className="quiet views">{formatViews(recording.views ?? 0)}</span>
+    <PastCard broadcast={broadcast} item={recording} onChannel>
       <ReportMenu
         target={{ type: "broadcast", id: `${broadcast}/${recording.id}` }}
         subject={`the broadcast of ${when}`}
       />
-    </li>
+    </PastCard>
   );
 }
 
@@ -458,9 +446,9 @@ function Clips({ filter, view }: { filter: Record<string, string>; view: ClipVie
   return (
     <List state={state} empty="No clips yet.">
       {(clips) => (
-        <ul className="channel-list">
+        <ul className="channel-list cards">
           {clips.map((clip) => (
-            <ClipRow key={clip.id} clip={clip} />
+            <ClipCard onChannel key={clip.id} clip={clip} />
           ))}
         </ul>
       )}
@@ -469,18 +457,6 @@ function Clips({ filter, view }: { filter: Record<string, string>; view: ClipVie
 }
 
 /** One clip in a list: the clips tab and the home tab show it the same way. */
-function ClipRow({ clip }: { clip: Clip }) {
-  return (
-    <li>
-      <a href={clip.page}>
-        {clip.title ? `${clip.title} by ${clip.by}` : `Clip by ${clip.by}`},{" "}
-        {new Date(clip.created_at).toLocaleDateString()}
-      </a>{" "}
-      <span className="mono quiet">{formatDuration(clip.duration_ms)}</span>
-    </li>
-  );
-}
-
 /**
  * The home tab's most viewed clips, linking to the clips tab sorted top. Hidden until it has a
  * clip to show, and when the clips cannot be loaded.
@@ -501,9 +477,9 @@ function TopClips({ broadcast }: { broadcast: string }) {
   return (
     <section className="channel-row" aria-labelledby="top-clips" data-testid="top-clips">
       <h2 id="top-clips">Top clips</h2>
-      <ul className="channel-list">
+      <ul className="channel-list cards">
         {state.items.map((clip) => (
-          <ClipRow key={clip.id} clip={clip} />
+          <ClipCard onChannel key={clip.id} clip={clip} />
         ))}
       </ul>
       <a href={channelPage(broadcast, "clips", "recent", { sort: "top", window: "all" })}>

@@ -5,6 +5,7 @@ export interface Recording {
   id: string;
   /** Capture time of the first stored frame; null without a clock. */
   started_at: string | null;
+  poster?: string;
   duration_ms: number;
   playlist: string;
   live?: boolean;

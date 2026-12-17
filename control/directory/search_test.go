@@ -61,13 +61,14 @@ func newSearchEnv(t *testing.T) *searchEnv {
 		{"clip-bob-01", "bob.hang", "Alice", false},
 		{"clip-alice-2", "alice.hang", "dave", true},
 		{"clip-alice-3", "alice.hang", "bob", false},
+		{"clip-hidden", "alice.hang", "bob", false},
 	} {
 		var gone *time.Time
 		if c.gone {
 			gone = &base
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO clips (id, user_id, broadcast, recording, duration_ms, renditions, created_at, gone_at)
-			VALUES ($1, $2, $3, 'rec', 15000, '[]', $4, $5)`, c.id, ids[c.by], c.broadcast, base.Add(time.Duration(i)*time.Hour), gone); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO clips (id, user_id, broadcast, recording, duration_ms, renditions, created_at, gone_at, title, category, views, hidden_at)
+			VALUES ($1, $2, $3, 'rec', 15000, '[]', $4, $5, 'Final', 'Chess', 17, CASE WHEN $1 = 'clip-hidden' THEN now() END)`, c.id, ids[c.by], c.broadcast, base.Add(time.Duration(i)*time.Hour), gone); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -204,7 +205,7 @@ func TestSearchGroupsAndLiveFlag(t *testing.T) {
 	if !slices.Equal(clipIDs(res), []string{"clip-alice-3", "clip-bob-01", "clip-alice-1"}) {
 		t.Errorf("clips = %v", clipIDs(res))
 	}
-	if c := res.Clips[0]; c.Poster != "/api/clips/clip-alice-3/poster.jpg" || c.Page != "/clip.html?id=clip-alice-3" || c.By != "bob" || c.DurationMS != 15000 || c.Broadcast != "alice.hang" {
+	if c := res.Clips[0]; c.Title != "Final" || c.Category != "Chess" || c.Views != 17 || c.Poster != "/api/clips/clip-alice-3/poster.jpg" || c.Page != "/clip.html?id=clip-alice-3" || c.By != "bob" || c.DurationMS != 15000 || c.Broadcast != "alice.hang" {
 		t.Errorf("clip = %+v", c)
 	}
 	if res.Categories == nil || len(res.Categories) != 0 {

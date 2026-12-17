@@ -9,6 +9,7 @@ export interface Clip {
   by: string;
   /** Capture time of its first frame; null without a clock. */
   started_at: string | null;
+  poster?: string;
   duration_ms: number;
   created_at: string;
   playlist: string;

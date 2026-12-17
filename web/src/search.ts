@@ -2,7 +2,8 @@
 // and the related searches offered when a term finds nothing.
 
 import { categoryPage } from "./category.ts";
-import { channelPage } from "./channel.ts";
+import { channelOf, channelPage } from "./channel.ts";
+import type { Clip } from "./clips.ts";
 
 export const tabs = ["all", "channels", "live", "videos", "clips", "categories"] as const;
 export type Tab = (typeof tabs)[number];
@@ -30,7 +31,19 @@ export interface SearchResults {
   }[];
   /** channels and viewers count what is live in the category now; absent from an older server. */
   categories: { name: string; slug: string; channels?: number; viewers?: number }[];
-  clips: { id: string; broadcast: string; by: string; duration_ms: number; page: string }[];
+  clips: Pick<
+    Clip,
+    | "id"
+    | "broadcast"
+    | "by"
+    | "duration_ms"
+    | "page"
+    | "poster"
+    | "created_at"
+    | "title"
+    | "category"
+    | "views"
+  >[];
 }
 
 export interface Hit {
@@ -132,7 +145,7 @@ export function hits(results: SearchResults): Record<Group, Hit[]> {
     })),
     clips: results.clips.map((c) => ({
       key: c.id,
-      label: `Clip of ${c.broadcast.replace(/\.hang$/, "")} by ${c.by}`,
+      label: `Clip of ${channelOf(c.broadcast)} by ${c.by}`,
       href: c.page,
       note: minutes(c.duration_ms),
     })),

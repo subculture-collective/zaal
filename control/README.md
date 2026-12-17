@@ -262,9 +262,10 @@ is hidden.
 every list always present. Matching ignores case and finds `q` anywhere in a name, with names
 that start with it first. `channels` are users with the streamer or admin role
 (`name`, `broadcast`, `live`, `viewers`, `avatar_url`); `live` is the live streams that match, in the
-directory's shape; `clips` are the newest clips, whose recording still exists and which were not deleted, of a matching
+directory's shape; `clips` are the newest clips, whose recording still exists and which are neither hidden nor deleted, of a matching
 channel or made by a matching viewer (`id`, `broadcast`, `by`, `duration_ms`, `created_at`,
-`page`). `categories` are the categories a channel has set or a recording was made under, once each however case, spaces or hyphens differ (`name`, `slug`, and `channels` and `viewers` live in it now, 0 when none). A one-character `q`
+`page`, `poster`, `views`, and optional `title` and `category`).
+`categories` are the categories a channel has set or a recording was made under, once each however case, spaces or hyphens differ (`name`, `slug`, and `channels` and `viewers` live in it now, 0 when none). A one-character `q`
 answers `suggestions` only, the channel names that start with it, from one small query and
 without reading the relay. Each list is cut to `limit` (default 10, at most 25), `suggestions`
 to 5, and `q` to 64 characters. If the relay cannot be asked, channels and clips still
@@ -631,6 +632,8 @@ leave full screen, so closing takes a second one or the Close button. The chat c
 
 Both recording lists include `poster` for finished recordings, including old
 recordings. Clip lists, clip details and clip search results include it too.
+On Home, channel and category pages and in search results, cards show the duration over the
+poster. If the poster is absent or fails to load, the duration stays on a 16:9 placeholder.
 The URL ends in `/poster.jpg` under `/api/vods/{broadcast}/{recording}` or
 `/api/clips/{id}`. Fetching it never adds a view.
 

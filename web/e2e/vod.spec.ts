@@ -100,8 +100,8 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await page.goto(`${control.webUrl}/channel.html?name=${stream.replace(".hang", "")}&tab=videos`);
   const entry = page.locator(".channel-video");
   await expect(entry).toHaveCount(1);
-  await expect(entry.locator(".duration")).toHaveText(minutesSeconds(recording.duration_ms));
-  await expect(entry.locator(".views")).toHaveText("1 view");
+  await expect(entry.locator(".past-duration")).toHaveText(minutesSeconds(recording.duration_ms));
+  await expect(entry.getByText(/^1 view( · |$)/)).toBeVisible();
 
   await entry.getByRole("link").first().click();
   await expect(page).toHaveURL(/\?broadcast=.*&recording=/);
