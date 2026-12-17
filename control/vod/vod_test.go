@@ -176,6 +176,7 @@ func newTest(t *testing.T) (*memStore, *Handler) {
 	t.Helper()
 	m := &memStore{objects: map[string][]byte{}, modified: map[string]time.Time{}, meta: map[string]http.Header{}}
 	h := New(m, "rec/", func(*http.Request) string { return "192.0.2.1" })
+	h.posters.dir = t.TempDir()
 	return m, h
 }
 
@@ -205,7 +206,7 @@ func TestListsFinishedRecordings(t *testing.T) {
 	}
 	first := got.Recordings[0]
 	// 4 + 6 (to the next segment's start) + 3 s.
-	if first.ID != rec || first.DurationMS != 13_000 || !first.StartedAt.Equal(*at("2026-12-05T21:11:35.5Z")) ||
+	if first.Poster != recordingPosterURL("alice.hang", rec) || first.ID != rec || first.DurationMS != 13_000 || !first.StartedAt.Equal(*at("2026-12-05T21:11:35.5Z")) ||
 		first.Playlist != "/api/vods/alice.hang/"+rec+"/index.m3u8" {
 		t.Errorf("newest = %+v", first)
 	}

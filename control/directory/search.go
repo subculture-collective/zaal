@@ -45,6 +45,7 @@ type ChannelMatch struct {
 
 // ClipMatch is a clip of a matching channel, or made by a matching viewer.
 type ClipMatch struct {
+	Poster     string    `json:"poster"`
 	ID         string    `json:"id"`
 	Broadcast  string    `json:"broadcast"`
 	By         string    `json:"by"`
@@ -215,6 +216,7 @@ func (d *Directory) clips(ctx context.Context, needle string, limit int) ([]Clip
 			return nil, err
 		}
 		c.Page = "/clip.html?id=" + c.ID
+		c.Poster = "/api/clips/" + c.ID + "/poster.jpg"
 		clips = append(clips, c)
 	}
 	return clips, rows.Err()

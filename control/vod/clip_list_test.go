@@ -61,6 +61,9 @@ func TestListsClips(t *testing.T) {
 		}
 		ids := []string{}
 		for _, c := range got.Clips {
+			if c.Poster != "/api/clips/"+c.ID+"/poster.jpg" {
+				t.Errorf("poster = %q", c.Poster)
+			}
 			ids = append(ids, c.ID[:1])
 		}
 		return ids

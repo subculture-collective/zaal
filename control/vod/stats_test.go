@@ -97,7 +97,7 @@ func TestRecordingsListByCategory(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
 			t.Fatalf("category %q: %d %s", category, w.Code, w.Body)
 		}
-		if len(got.Recordings) != 1 || got.Recordings[0].Broadcast != "alice.hang" || got.Recordings[0].ID != rec || got.Recordings[0].Views != 3 {
+		if len(got.Recordings) != 1 || got.Recordings[0].Broadcast != "alice.hang" || got.Recordings[0].ID != rec || got.Recordings[0].Poster != recordingPosterURL("alice.hang", rec) || got.Recordings[0].Views != 3 {
 			t.Errorf("category %q = %+v", category, got.Recordings)
 		}
 	}
