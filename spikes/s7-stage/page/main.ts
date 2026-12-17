@@ -102,7 +102,19 @@ function hue(text: string) {
 async function join(setup: (room: Room) => void): Promise<Room> {
   const room = new Room({ adaptiveStream: false, dynacast: false });
   setup(room);
-  await room.connect(q.get("lk") ?? "", q.get("token") ?? "", { autoSubscribe: true });
+  const { takeStageToken } = window as Window & { takeStageToken?: () => Promise<string> };
+  let token: string;
+  if (takeStageToken) {
+    token = await takeStageToken();
+  } else if (role === "compositor" && !q.get("whip") && window === window.top) {
+    // LiveKit Egress controls its own browser, outside Playwright.
+    const response = await fetch("/egress-token", { method: "POST", redirect: "error" });
+    if (!response.ok) throw new Error("Egress token unavailable");
+    token = await response.text();
+  } else {
+    throw new Error("Stage token unavailable");
+  }
+  await room.connect(q.get("lk") ?? "", token, { autoSubscribe: true });
   state.joined = true;
   return room;
 }

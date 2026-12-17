@@ -14,7 +14,9 @@
 # it failed to connect when run first, and loopback is covered by run.sh mesh)
 # Environment: S7_WINDOW seconds to sample (60), S7_CODEC (vp8).
 # Results: .tools/s7/result-netem-<cell>.json
+set +x
 set -euo pipefail
+umask 077
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -25,7 +27,7 @@ export PATH="$PATH:/usr/sbin:/sbin"
 export LK_NO_SKILLS_PROMPT=1
 
 if [[ -z "${S7_INSIDE:-}" ]]; then
-  mkdir -p "$out"
+  mkdir -p "$out" && chmod 700 "$out"
   (cd "$here" && node "$root/web/node_modules/vite/bin/vite.js" build page --outDir "$out/page-dist" \
     --emptyOutDir --logLevel error)
   S7_NODE="$(node -p process.execPath)" S7_INSIDE=1 exec unshare --user --map-root-user --net --pid --fork \
@@ -47,10 +49,8 @@ in_client ip link set lo up
 in_client ip addr add "$client_ip/24" dev veth-cli
 in_client ip link set veth-cli gso_max_segs 1 up
 
-umask 077
 secret="$(openssl rand -hex 24)"
 printf 's7dev: %s\n' "$secret" >"$out/keys"
-umask 022
 sed -e "s/127\.0\.0\.1\/32/$server_ip\/32/" -e "s/127\.0\.0\.1/$server_ip/g" -e "s/\[lo\]/[veth-srv]/" \
   -e '/enable_loopback_candidate/d' "$here/livekit.yaml" >"$out/livekit-netem.yaml"
 LIVEKIT_KEYS="$(cat "$out/keys")" "$root/.tools/livekit/server/livekit-server" --config "$out/livekit-netem.yaml" \
@@ -63,7 +63,7 @@ for _ in $(seq 100); do
 done
 
 token() {
-  "$root/.tools/livekit/lk/lk" token create --api-key s7dev --api-secret "$secret" --join --room "s7-$2" \
+  LIVEKIT_API_SECRET="$secret" "$root/.tools/livekit/lk/lk" token create --api-key s7dev --join --room "s7-$2" \
     --identity "$1" --valid-for 1h --json 2>/dev/null |
     "$S7_NODE" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).access_token))'
 }
@@ -85,7 +85,7 @@ for cell in "$@"; do
     in_client tc qdisc add dev veth-cli root netem $netem limit 10000
   fi
   in_client "$S7_NODE" "$here/measure.mjs" --page "http://$server_ip:4511/" --lk "ws://$server_ip:4550" \
-    --tokens "$(token guest-a "$cell"),$(token guest-b "$cell")" --label "netem-$cell${netem:+ ($netem)}" \
+    <<<"$(token guest-a "$cell"),$(token guest-b "$cell")" --label "netem-$cell${netem:+ ($netem)}" \
     --window "${S7_WINDOW:-60}" --codec "${S7_CODEC:-vp8}" >"$out/result-netem-$cell.json"
   echo "netem: $cell done"
 done

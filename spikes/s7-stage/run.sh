@@ -21,7 +21,9 @@
 # Needs: scripts/install-moq.sh, `npm ci` in web/ and here, the LiveKit binaries in
 # .tools/livekit (see README.md), Docker images for egress and gst.
 # Run it in batch.slice: systemd-run --user --scope --slice=batch.slice spikes/s7-stage/run.sh mesh
+set +x
 set -euo pipefail
+umask 077
 
 mode="${1:?usage: run.sh mesh|whip|egress|gst|gst-srt [label]}"
 label="${2:-$mode}"
@@ -35,20 +37,20 @@ out="$root/.tools/s7"
 lk="$root/.tools/livekit/lk/lk"
 server="$root/.tools/livekit/server/livekit-server"
 vite="$root/web/node_modules/vite/bin/vite.js"
-mkdir -p "$out"
+mkdir -p "$out" && chmod 700 "$out"
 export LK_NO_SKILLS_PROMPT=1
 
 # A throwaway API secret per run. It stays in files under .tools/s7, never on a command line.
-umask 077
 secret="$(openssl rand -hex 24)"
 printf 's7dev: %s\n' "$secret" >"$out/keys"
-umask 022
 
 set -m
 pids=()
+egress_token=""
 containers=()
 cleanup() {
   trap - EXIT INT TERM HUP
+  if [[ -n $egress_token ]]; then rm -f "$egress_token"; fi
   for c in "${containers[@]}"; do docker rm -f "$c" >/dev/null 2>&1 || true; done
   for pid in "${pids[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || true; done
   wait 2>/dev/null || true
@@ -65,7 +67,7 @@ wait_for() { # name, command...
 }
 
 token() { # identity [extra grant JSON]
-  "$lk" token create --api-key s7dev --api-secret "$secret" --join --room s7 --identity "$1" \
+  LIVEKIT_API_SECRET="$secret" "$lk" token create --api-key s7dev --join --room s7 --identity "$1" \
     --valid-for 1h ${2:+--grant "$2"} --json 2>/dev/null |
     node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).access_token))'
 }
@@ -84,7 +86,12 @@ wait_for livekit curl -fs "http://127.0.0.1:$lk_port/"
 
 # The S7 page.
 (cd "$here" && node "$vite" build page --outDir "$out/page-dist" --emptyOutDir --logLevel error)
-(cd "$here" && exec node "$vite" preview page --outDir "$out/page-dist" --host 127.0.0.1 --port "$page_port" --strictPort) >"$out/page.log" 2>&1 &
+preview_args=()
+if [[ $mode == egress ]]; then
+  egress_token="$(mktemp "$out/egress-token.XXXXXX")"
+  preview_args=(--config "$here/egress.config.mjs")
+fi
+(cd "$here" && S7_EGRESS_FILE="$egress_token" exec node "$vite" preview page "${preview_args[@]}" --outDir "$out/page-dist" --host 127.0.0.1 --port "$page_port" --strictPort) >"$out/page.log" 2>&1 &
 pids+=("$!")
 wait_for page curl -fs "http://127.0.0.1:$page_port/"
 
@@ -136,16 +143,19 @@ redis:
   address: 127.0.0.1:$redis_port
 log_level: info
 EOF
+  # The non-root container reads this bind mount. Its parent stays mode 0700.
+  chmod 644 "$out/egress.yaml"
   docker run -d --name s7-egress --network host --cap-add SYS_ADMIN --cpus 6 \
     -e EGRESS_CONFIG_FILE=/cfg/egress.yaml -v "$out/egress.yaml:/cfg/egress.yaml:ro" \
     livekit/egress:v1.15.0 >/dev/null
   containers+=(s7-egress)
   sleep 8
-  page="http://127.0.0.1:$page_port/?role=compositor&lk=ws://127.0.0.1:$lk_port&token=$(token egress-compositor "$hidden")"
+  page="http://127.0.0.1:$page_port/?role=compositor&lk=ws://127.0.0.1:$lk_port"
+  token egress-compositor "$hidden" >"$egress_token"
   node -e 'const [url, srt] = process.argv.slice(1); console.log(JSON.stringify({url, stream_outputs: [{protocol: "SRT", urls: [srt]}],
     advanced: {width: 1280, height: 720, framerate: 30, video_codec: "H264_MAIN", video_bitrate: 4000, key_frame_interval: 1}}))' \
     "$page" "srt://127.0.0.1:$srt_port?streamid=stage.hang" >"$out/egress-request.json"
-  "$lk" egress start --url "http://127.0.0.1:$lk_port" --api-key s7dev --api-secret "$secret" \
+  LIVEKIT_API_SECRET="$secret" "$lk" egress start --url "http://127.0.0.1:$lk_port" --api-key s7dev \
     --type web "$out/egress-request.json" >"$out/egress-start.log" 2>&1 &
   ;;
 gst | gst-srt)
@@ -175,6 +185,7 @@ gst | gst-srt)
     src. ! queue ! audioconvert ! audioresample ! mix.
     $sink"
   printf '%s\n' "$pipeline" >"$out/gst-pipeline.txt"
+  chmod 644 "$out/gst-pipeline.txt"
   docker run -d --name s7-gst --network host --cpus 6 -e GST_DEBUG=2 \
     -v "$out/gst-pipeline.txt:/pipeline.txt:ro" s7-gst-livekit:0.14.5 \
     sh -c 'set -f; exec gst-launch-1.0 -e $(cat /pipeline.txt)' >/dev/null
@@ -191,5 +202,5 @@ for c in s7-egress s7-gst; do
     args+=(--cgroup "/sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' "$c").scope")
   fi
 done
-node "$here/measure.mjs" "${args[@]}" --tokens "$guest_tokens" | tee "$out/result-$label.json"
+node "$here/measure.mjs" "${args[@]}" <<<"$guest_tokens" | tee "$out/result-$label.json"
 for c in "${containers[@]}"; do docker logs "$c" >"$out/$c.log" 2>&1 || true; done

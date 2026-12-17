@@ -4,7 +4,7 @@
 //
 //   --page      URL of the built S7 page
 //   --lk        LiveKit URL (ws://...)
-//   --tokens    comma-separated join tokens: guest a, guest b[, compositor]
+//   stdin       comma-separated join tokens: guest a, guest b[, compositor]
 //   --whip      WHIP URL for the browser compositor (omit for no compositor page)
 //   --watch     URL of our watch page playing the program feed (omit for no viewer)
 //   --codec     vp8 or h264 for the guests          default vp8
@@ -32,7 +32,6 @@ const { values: opt } = parseArgs({
     [
       "page",
       "lk",
-      "tokens",
       "whip",
       "watch",
       "codec",
@@ -49,7 +48,9 @@ const { values: opt } = parseArgs({
 });
 const windowS = Number(opt.window ?? 60);
 const settleS = Number(opt.settle ?? 10);
-const [tokA, tokB, tokC] = opt.tokens.split(",");
+const [tokA, tokB, tokC] = readFileSync(0, "utf8").trim().split(",");
+
+if (!tokA || !tokB || (opt.whip && !tokC)) throw new Error("Missing Stage tokens on stdin");
 
 const launchArgs = [
   "--autoplay-policy=no-user-gesture-required",
@@ -94,20 +95,26 @@ function cgroupUsage(dir) {
   return { cpu: usec / 1e6, rss: Number(readFileSync(`${dir}/memory.current`, "utf8")) };
 }
 
-async function open(url, label, on = browser) {
+async function open(url, label, token, on = browser) {
   const context = await on.newContext({ viewport: { width: 1312, height: 820 } });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`${label}: ${e}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`${label}: ${m.text()}`));
+  // Only the original top-level document may redeem this page's token once.
+  await page.exposeBinding("takeStageToken", ({ frame }) => {
+    if (frame !== page.mainFrame() || frame.url() !== url || !token) throw new Error("Stage token unavailable");
+    const value = token;
+    token = undefined;
+    return value;
+  });
   await page.goto(url);
   return page;
 }
-const stagePage = (role, name, token) => {
+const stagePage = (role, name) => {
   const u = new URL(opt.page);
   for (const [k, v] of Object.entries({
     role,
     name,
-    token,
     lk: opt.lk,
     codec: opt.codec ?? "vp8",
     simulcast: opt.simulcast ?? "1",
@@ -168,13 +175,13 @@ function viewerSampler() {
 }
 
 const pages = {};
-pages.a = await open(stagePage("guest", "guest-a", tokA), "guest-a");
-pages.b = await open(stagePage("guest", "guest-b", tokB), "guest-b");
+pages.a = await open(stagePage("guest", "guest-a"), "guest-a", tokA);
+pages.b = await open(stagePage("guest", "guest-b"), "guest-b", tokB);
 let compServer;
 if (opt.whip) {
   compServer = await chromium.launchServer({ args: launchArgs });
   const compBrowser = await chromium.connect(compServer.wsEndpoint());
-  pages.comp = await open(stagePage("compositor", "compositor", tokC), "compositor", compBrowser);
+  pages.comp = await open(stagePage("compositor", "compositor"), "compositor", tokC, compBrowser);
 }
 const usage = () =>
   compServer ? processTree(compServer.process().pid) : opt.cgroup ? cgroupUsage(opt.cgroup) : null;
@@ -297,8 +304,12 @@ if (opt.watch && Number(opt.joins) > 0) {
     failed: times.filter((t) => t === null).length,
   };
 }
-// Page URLs carry join tokens.
+
 result.errors = errors.slice(0, 20).map((e) => e.replace(/eyJ[\w.-]+/g, "<token>"));
-console.log(JSON.stringify(result, null, 2));
+let output = JSON.stringify(result, null, 2);
+for (const token of [tokA, tokB, tokC]) {
+  if (token) output = output.replaceAll(token, "<token>");
+}
+console.log(output);
 await browser.close();
 await compServer?.close();
