@@ -350,3 +350,24 @@ test("Undo brings back a silenced channel silenced, and an ordinary one without 
   await second.store.undo();
   assert.equal(second.calls.filter((c) => c.method === "PUT").at(-1)?.body, undefined);
 });
+
+test("a deferred anonymous follow stops if the opt-out cannot be saved", async (t) => {
+  const { store, calls, signInNow } = setup({ signedIn: false, signIn: () => true });
+  const save = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ error: "unavailable" }, { status: 503 }),
+  );
+  const stop = store.subscribe(() => undefined);
+  t.after(stop);
+  await store.refresh();
+  await store.follow({ ...bob, hideName: true });
+  signInNow();
+  store.restart();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(save.mock.calls.length, 1);
+  assert.equal(save.mock.calls[0].arguments[0], "/api/me/follow-alerts");
+  assert.equal(
+    calls.some((c) => c.method === "PUT"),
+    false,
+  );
+  assert.equal(store.getState().channels.length, 0);
+});

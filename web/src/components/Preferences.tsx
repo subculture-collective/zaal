@@ -2,7 +2,8 @@
 // streams. They are kept in this browser, so the panel shows for everyone, signed in or not, and
 // each applies on the next page load (the theme at once).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getFollowAlerts, setFollowAlerts } from "../follow-alerts.ts";
 import {
   getCaptions,
   getMature,
@@ -37,6 +38,21 @@ export function Preferences() {
   const [captions, setCaptionsState] = useState(getCaptions);
   const [theater, setTheaterState] = useState(getTheater);
   const [mature, setMatureState] = useState(getMature);
+  const [showName, setShowName] = useState<boolean>();
+  const [saving, setSaving] = useState(false);
+  const [alertError, setAlertError] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    void getFollowAlerts()
+      .then(({ show_name }) => {
+        if (current) setShowName(show_name);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
 
   return (
     <section className="panel" aria-labelledby="preferences-title">
@@ -115,6 +131,33 @@ export function Preferences() {
           ))}
         </select>
       </label>
+      {showName !== undefined && (
+        <>
+          <h3>Account privacy</h3>
+          <p>This choice applies to future follows on all devices.</p>
+          <label className="check">
+            <input
+              type="checkbox"
+              disabled={saving}
+              checked={showName}
+              onChange={(event) => {
+                const next = event.currentTarget.checked;
+                setSaving(true);
+                setShowName(next);
+                setAlertError("");
+                void setFollowAlerts(next)
+                  .catch(() => {
+                    setShowName(!next);
+                    setAlertError("Could not save your alert-name choice.");
+                  })
+                  .finally(() => setSaving(false));
+              }}
+            />
+            Show my name in stream alerts when I follow a channel
+          </label>
+          {alertError && <p role="alert">{alertError}</p>}
+        </>
+      )}
     </section>
   );
 }

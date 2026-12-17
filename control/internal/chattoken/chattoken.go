@@ -4,6 +4,8 @@
 package chattoken
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -40,4 +42,33 @@ func Events(secret []byte, owner string, expires time.Time) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"sub": "", "exp": expires.Unix(), "channels": []string{"events:" + owner},
 	}).SignedString(secret)
+}
+
+// Source is an opaque renewal credential for one events-only browser source.
+func Source(secret []byte, owner string, expires time.Time) (string, error) {
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"sub": owner, "exp": expires.Unix(), "aud": []string{"events-source"},
+	}).SignedString(sourceKey(secret))
+}
+
+// SourceOwner verifies a source credential and returns its channel owner.
+func SourceOwner(secret []byte, token string) (string, error) {
+	claims := jwt.MapClaims{}
+	parsed, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (any, error) { return sourceKey(secret), nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(), jwt.WithAudience("events-source"))
+	if err != nil || !parsed.Valid {
+		return "", jwt.ErrTokenInvalidClaims
+	}
+	owner, err := claims.GetSubject()
+	if err != nil || owner == "" {
+		return "", jwt.ErrTokenInvalidSubject
+	}
+	return owner, nil
+}
+
+// sourceKey keeps source credentials out of the key space accepted by
+// Centrifugo, which verifies the unmodified chat secret.
+func sourceKey(secret []byte) []byte {
+	mac := hmac.New(sha256.New, secret)
+	_, _ = mac.Write([]byte("zaal/events-source/v1"))
+	return mac.Sum(nil)
 }

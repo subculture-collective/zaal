@@ -100,6 +100,8 @@ export interface Pending {
   path: string;
   /** Milliseconds since the epoch. */
   at: number;
+  /** An anonymous viewer's explicit request to omit their name from the follow alert. */
+  hideName?: true;
 }
 
 /** How long a click waits; the email link lasts a day, but a follow should not surprise anyone. */
@@ -133,7 +135,13 @@ export function parsePending(raw: string | null, now: number, origin: string): P
     ) {
       return undefined;
     }
-    return { broadcast: value.broadcast, name: value.name, path, at: value.at };
+    return {
+      broadcast: value.broadcast,
+      name: value.name,
+      path,
+      at: value.at,
+      ...(value.hideName === true ? { hideName: true } : {}),
+    };
   } catch {
     return undefined;
   }
