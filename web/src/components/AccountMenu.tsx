@@ -2,10 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, type User } from "../account-api.ts";
+import { tabsFor } from "../account-tabs.ts";
 import { openFromClick } from "../auth-dialog.ts";
 import { initialOf } from "../avatar.ts";
 import { broadcastOf, channelPage } from "../channel.ts";
+import { type ChannelInfo, infoPath } from "../channel-info.ts";
+import { channelOf } from "../emotes.ts";
 import { loadViewer, sessionChanged } from "../viewer.ts";
+import { Avatar } from "./Avatar.tsx";
 
 export function AccountMenu() {
   const [viewer, setViewer] = useState<User | null | undefined>(undefined);
@@ -90,9 +94,17 @@ export function AccountMenu() {
       </button>
       {open && (
         <div className="account-menu" role="menu" aria-label="Account">
+          <MenuHeader key={viewer.name} name={viewer.name} />
           <a role="menuitem" href={channelPage(broadcastOf(viewer.name))}>
             Your channel
           </a>
+          {tabsFor(viewer.role).includes("channel") ? (
+            <a role="menuitem" href="/account.html#channel">
+              Start streaming
+            </a>
+          ) : (
+            <StreamingHelp />
+          )}
           <a role="menuitem" href="/account.html#profile">
             Settings
           </a>
@@ -102,5 +114,42 @@ export function AccountMenu() {
         </div>
       )}
     </div>
+  );
+}
+
+function MenuHeader({ name }: { name: string }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    void api<ChannelInfo>("GET", infoPath(channelOf(name)))
+      .then((info) => setUrl(info.avatar_url))
+      .catch(() => undefined);
+  }, [name]);
+  return (
+    <div className="account-menu-header">
+      <Avatar name={name} url={url} />
+      <strong>{name}</strong>
+    </div>
+  );
+}
+
+function StreamingHelp() {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        Start streaming
+      </button>
+      {expanded && (
+        <div className="streaming-help" role="status">
+          Ask an admin to give you the streamer role. Then you can make a stream key in Channel
+          settings.
+        </div>
+      )}
+    </>
   );
 }
