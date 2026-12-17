@@ -138,6 +138,10 @@ func newChannelTest(t *testing.T) *channelTest {
 			t.Fatal(err)
 		}
 	}
+	// follow imports channel, so stub the columns read by the public header here.
+	if _, err := pool.Exec(ctx, "CREATE TABLE follows (follower_id uuid, channel_id uuid)"); err != nil {
+		t.Fatal(err)
+	}
 	ct := &channelTest{t: t, pool: pool, store: &memStore{objects: map[string][]byte{}}, users: map[string]string{}}
 	for name, role := range map[string]auth.Role{"Alice_1": auth.Streamer, "bob_2": auth.Streamer, "viewer_3": auth.Viewer, "admin_5": auth.Admin} {
 		var id string
@@ -202,7 +206,7 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 	// Nothing saved yet: every field, empty.
 	w := ct.do("GET", "/api/channels/alice_1/info", "", nil)
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) !=
-		`{"title":"","category":"","tags":[],"language":"","mature":false,"avatar_url":"","about":"","links":[],"panels":[],"rules":"","rules_version":0}` {
+		`{"title":"","category":"","tags":[],"language":"","mature":false,"avatar_url":"","about":"","links":[],"panels":[],"rules":"","rules_version":0,"followers":0}` {
 		t.Fatalf("empty info: %d %s", w.Code, w.Body)
 	}
 
@@ -369,5 +373,18 @@ func TestOnlyTheStreamerOrAnAdminSaves(t *testing.T) {
 	}
 	if w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", info); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("second save: %d", w.Code)
+	}
+}
+
+func TestFollowersWithoutChannelInfo(t *testing.T) {
+	ct := newChannelTest(t)
+	if _, err := ct.pool.Exec(t.Context(), "INSERT INTO follows VALUES ($1, $2), ($3, $2), ($1, $3)",
+		ct.users["viewer_3"], ct.users["Alice_1"], ct.users["bob_2"]); err != nil {
+		t.Fatal(err)
+	}
+	w := ct.do("GET", "/api/channels/alice_1/info", "", nil)
+	var reply struct{ Followers int }
+	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || reply.Followers != 2 {
+		t.Fatalf("expected two followers, got %d %s", w.Code, w.Body)
 	}
 }
