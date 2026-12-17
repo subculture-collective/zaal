@@ -176,6 +176,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	// Saving changes state, so it refuses requests from other sites, as control/auth does.
 	protect := http.NewCrossOriginProtection()
 	mux.HandleFunc("GET /api/channels/{channel}/info", h.get)
+	mux.HandleFunc("GET /api/channels/{channel}/goals", h.getGoals)
+	mux.HandleFunc("GET /api/goals/{owner}", h.getGoals)
+	mux.Handle("PUT /api/channels/{channel}/goals", protect.Handler(http.HandlerFunc(h.putGoals)))
 	mux.Handle("PUT /api/channels/{channel}/info", protect.Handler(http.HandlerFunc(h.put)))
 	mux.Handle("PUT /api/channels/{channel}/avatar", protect.Handler(http.HandlerFunc(h.putAvatar)))
 	mux.Handle("DELETE /api/channels/{channel}/avatar", protect.Handler(http.HandlerFunc(h.deleteAvatar)))

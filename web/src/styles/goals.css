@@ -1,0 +1,35 @@
+.goals {
+  color: white;
+  font: 600 clamp(16px, 4vw, 36px) / 1.4 system-ui;
+}
+.goals :is(section, aside, form, p) {
+  padding: 0.5em 0.8em;
+  background: #18142eee;
+  overflow-wrap: anywhere;
+}
+.goals section {
+  border-radius: 0.5em;
+  width: fit-content;
+  min-width: 40%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.goals progress {
+  display: block;
+  width: 100%;
+  height: 0.65em;
+  accent-color: #61e7bb;
+}
+.goals aside {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  padding-inline: 0;
+}
+.goals span {
+  display: block;
+  width: max-content;
+  white-space: pre;
+}
