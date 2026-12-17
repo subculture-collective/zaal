@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { broadcastOf, channelOf, channelPage, parseChannelQuery } from "./channel.ts";
+import { broadcastOf, channelOf, channelPage, parseChannelQuery, watchPage } from "./channel.ts";
 
 test("channel names drop the .hang ending", () => {
   assert.equal(channelOf("alice.hang"), "alice");
   assert.equal(channelOf("alice"), "alice");
+  assert.equal(channelOf("Alice.hang.hang"), "Alice.hang");
+  assert.equal(channelOf("Alice.HANG"), "Alice.HANG");
+  assert.equal(channelOf("Alice.hang/main.hang"), "Alice.hang/main");
+  assert.equal(channelOf(""), "");
   assert.equal(broadcastOf("Alice"), "alice.hang");
 });
 
@@ -71,4 +75,8 @@ test("the clips sort and window are kept in the address, and the defaults need n
     sort: "recent",
     window: "all",
   });
+});
+
+test("watch links keep the full broadcast and encode query characters", () => {
+  assert.equal(watchPage("Alice.hang/a +&"), "/?broadcast=Alice.hang%2Fa+%2B%26");
 });

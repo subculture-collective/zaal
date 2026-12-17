@@ -1,6 +1,7 @@
 // The bell in the top bar: the followed channels that are live now, one entry for each live
 // session, with a count of those not yet opened. Opening one goes to the watch page and marks it
 // read. Shown only to a signed-in viewer.
+import { watchPage } from "../channel.ts";
 import "../styles/follow.css";
 import { notificationsOf, unreadOf } from "../notifications.ts";
 import { Avatar } from "./Avatar.tsx";
@@ -47,7 +48,7 @@ export function NotificationBell() {
               role="menuitem"
               className="bell-item"
               data-unread={!seen.has(key) || undefined}
-              href={`/?${new URLSearchParams({ broadcast: channel.broadcast })}`}
+              href={watchPage(channel.broadcast)}
               onClick={() => store.markRead([key])}
             >
               <Avatar name={channel.name} url={channel.avatar_url} />

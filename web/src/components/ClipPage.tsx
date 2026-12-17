@@ -3,6 +3,7 @@
 
 import type { ILogger } from "hls.js";
 import { useEffect, useRef, useState } from "react";
+import { channelOf, watchPage } from "../channel.ts";
 import { CLIP_DELETED, type Clip, clipTitle, missingClipText } from "../clips.ts";
 import { endAtLastFragments } from "../ending.ts";
 import { formatDuration, pastBroadcasts, vodPage } from "../past.ts";
@@ -108,8 +109,8 @@ export function ClipPage() {
     };
   }, [clip]);
 
-  const channel = clip?.broadcast.split("/")[0]?.replace(/\.hang$/, "");
-  const channelPage = clip && `/?${new URLSearchParams({ broadcast: clip.broadcast })}`;
+  const channel = clip ? channelOf(clip.broadcast.split("/")[0] ?? "") : undefined;
+  const channelPage = clip && watchPage(clip.broadcast);
 
   return (
     <Shell>
