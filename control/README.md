@@ -1228,3 +1228,35 @@ image request fails.
 To roll out this change on Kvant, replace only `bin/controld` and
 `switch-tv-control.service`, run `systemctl daemon-reload`, then restart
 `switch-tv-control`. A full install restarts media units and interrupts streams.
+
+### Channel events for the desk and browser sources
+
+With `CHAT_TOKEN_SECRET` configured, controld publishes to the same `NATS_URL`
+as chatd (default `nats://127.0.0.1:4486`). Use the gateway configuration in
+`deploy/chat/centrifugo.json`. Keep NATS private. The gateway verifies the signed
+connection grant and subscribes the connection to one channel on the server.
+Clients cannot select an events channel themselves.
+
+A signed-in streamer or admin sends `POST /api/channel/events/token` for their
+own channel. The reply contains `token`, `channel` (`events:<owner UUID>`) and
+`expires_at` (UTC). The five-minute bearer grant has no chat identity. Keep it
+in memory and out of URLs, logs and browser storage.
+
+For #523, call `await channelEvents(gatewayUrl, receive)` from
+`web/src/channel-events.ts`, then call `connect()` on the returned client.
+Keep that client across reconnects and call `disconnect()` on teardown.
+The SDK renews through the same POST using the owner session. A separate
+source without that session needs a trusted owner to supply a fresh grant
+through the third argument, an async grant provider called initially and
+on renewal. A grant alone cannot mint another. Renewal stops on sign-out,
+loss of access or a change of channel.
+
+NATS subject `events.<owner UUID>` carries JSON with a random hex `id`, `at`
+(Unix microseconds ordered by the running publisher), `type` and optional
+`value`. Live and offline carry the broadcast, clip carries the clip ID,
+and title and category carry the new text (missing means cleared).
+Follow contains no viewer identity pending #527. Stream transitions follow
+successful directory snapshots. The first snapshot reports active streams.
+Delivery is live only. Reconnects retain the client's timestamp watermark
+and never request history. Clients that need current state after a gap
+should fetch a fresh snapshot.

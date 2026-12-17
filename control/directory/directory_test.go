@@ -317,3 +317,18 @@ func TestStillExpiresWithinCachedReading(t *testing.T) {
 		t.Fatal(status, body, f.reads)
 	}
 }
+
+func TestStreamEvents(t *testing.T) {
+	f := newFake(t)
+	f.d.cfg.Owner = func(_ context.Context, name string) (string, error) { return "id-" + name, nil }
+	var got []string
+	f.d.Publish = func(owner, kind, value string) { got = append(got, owner+" "+kind+" "+value) }
+	for _, list := range [][]string{{"alice.hang"}, {"alice.hang"}, nil, nil} {
+		f.clock = f.clock.Add(time.Minute)
+		f.announced = list
+		f.channels()
+	}
+	if !slices.Equal(got, []string{"id-Alice live alice.hang", "id-Alice offline alice.hang"}) {
+		t.Fatal(got)
+	}
+}
