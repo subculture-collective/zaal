@@ -28,6 +28,7 @@ const pages = [
   "following",
   "moderate",
   "overlay",
+  "presentation",
   "search",
   "stage",
   "vod",

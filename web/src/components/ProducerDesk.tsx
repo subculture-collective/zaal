@@ -8,6 +8,7 @@ import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
+import { PresentationSettings } from "./PresentationSettings.tsx";
 import { Shell } from "./Shell.tsx";
 import "../styles/desk.css";
 
@@ -52,6 +53,7 @@ function Desk({ channel }: { channel: string }) {
       <div className="producer">
         <Metadata channel={channel} />
         <Overlays broadcast={broadcast} />
+        <PresentationSettings />
         <Activity />
       </div>
     </>
