@@ -1,0 +1,36 @@
+#overlay {
+  display: grid;
+  place-items: center;
+  color: white;
+  font:
+    500 3vmin / 1.25 system-ui,
+    sans-serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#overlay > * {
+  box-sizing: border-box;
+  max-width: 92vw;
+  padding: 4vmin 6vmin;
+  border-radius: 3vmin;
+  background: #171328ef;
+}
+#overlay section > * {
+  display: block;
+  margin: 1vmin 0;
+}
+#overlay h1 {
+  font-size: 5vmin;
+}
+#overlay p:first-child {
+  color: #c2ffae;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+#overlay time {
+  font-size: 10vmin;
+  font-variant-numeric: tabular-nums;
+}
+#overlay small {
+  font-size: 1.8vmin;
+}

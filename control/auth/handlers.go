@@ -75,6 +75,9 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("DELETE /api/passkeys/{id}", signedIn(s.deletePasskey))
 
 	streamer := s.require(Streamer, Admin)
+	mux.Handle("GET /api/channel/presentation", streamer(s.presentation))
+	mux.Handle("PUT /api/channel/presentation", streamer(s.presentation))
+	mux.HandleFunc("GET /api/channel/presentation/source", s.presentationSource)
 	mux.Handle("POST /api/channel/events/token", streamer(s.eventToken))
 	mux.Handle("POST /api/channel/events/pair", streamer(s.eventPair))
 	mux.HandleFunc("POST /api/channel/events/source", s.eventSource)
