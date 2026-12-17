@@ -471,7 +471,12 @@ test("home lists live channels, then recordings and clips, and no featured strea
   await page.goto("/home.html");
   const main = page.getByRole("main");
   const headings = main.getByRole("heading", { level: 2 });
-  await expect(headings).toHaveText(["Live channels", "Recent recordings", "Top clips"]);
+  await expect(headings).toHaveText([
+    "Live channels",
+    "Categories",
+    "Recent recordings",
+    "Top clips",
+  ]);
   await expect(main.locator("video")).toHaveCount(0);
 
   const live = main.getByRole("region", { name: "Live channels" });
@@ -500,12 +505,35 @@ test("home lists live channels, then recordings and clips, and no featured strea
   );
 });
 
+test("home links to the six most watched categories and the full Browse list", async ({ page }) => {
+  await answerHome(page);
+  const live = channels(7).map((channel, i) => ({ ...channel, category: `Game ${i}` }));
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({ json: { channels: live.toReversed() } }),
+  );
+  await page.goto("/home.html");
+  const row = page.getByRole("region", { name: "Categories" });
+  await expect(row.locator(".tile-name")).toHaveText([
+    "Game 0",
+    "Game 1",
+    "Game 2",
+    "Game 3",
+    "Game 4",
+    "Game 5",
+  ]);
+  await expect(row.getByRole("link", { name: "Browse all categories" })).toHaveAttribute(
+    "href",
+    "/directory.html",
+  );
+});
+
 test("with no one live, home says so in one line and the other rows move up", async ({ page }) => {
   await answerHome(page, { live: 0 });
   await page.goto("/home.html");
   const live = page.getByRole("region", { name: "Live channels" });
   await expect(live.getByText("No one is live right now.")).toBeVisible();
   await expect(live.locator(".cards > li")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Categories" })).toHaveCount(0);
   const [liveBox, recordingsBox] = await Promise.all([
     live.boundingBox(),
     page.getByRole("region", { name: "Recent recordings" }).boundingBox(),
@@ -564,6 +592,7 @@ test("signed in, home starts with followed live channels, then recommends the re
   await expect(main.getByRole("heading", { level: 2 })).toHaveText([
     "Followed channels",
     "Recommended",
+    "Categories",
     "Clips from channels you follow",
     "Recent recordings",
     "Top clips",

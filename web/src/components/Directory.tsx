@@ -115,23 +115,29 @@ function Categories() {
           No category has a live channel right now. <a href={livePage()}>See live channels.</a>
         </p>
       ) : (
-        <ul className="tiles" aria-label="Categories">
-          {tiles.map((tile) => (
-            <li key={tile.slug}>
-              <a className="tile" href={categoryPage(tile.slug)}>
-                <span className="tile-name">{tile.name}</span>
-                <span className="tile-counts">
-                  <span className="mono">{viewerLabel(tile.viewers)}</span>
-                  <span className="quiet">
-                    {tile.channels} live {tile.channels === 1 ? "channel" : "channels"}
-                  </span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <CategoryTiles tiles={tiles} />
       )}
     </section>
+  );
+}
+
+export function CategoryTiles({ tiles }: { tiles: ReturnType<typeof categoryTiles> }) {
+  return (
+    <ul className="tiles" aria-label="Categories">
+      {tiles.map((tile) => (
+        <li key={tile.slug}>
+          <a className="tile" href={categoryPage(tile.slug)}>
+            <span className="tile-name">{tile.name}</span>
+            <span className="tile-counts">
+              <span className="mono">{viewerLabel(tile.viewers)}</span>
+              <span className="quiet">
+                {tile.channels} live {tile.channels === 1 ? "channel" : "channels"}
+              </span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

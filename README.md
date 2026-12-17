@@ -9,7 +9,9 @@ stream's chat beside it. Signed-in users chat, with
 moderation. A transcoder publishes a rendition ladder for each stream, and a
 packager serves it as LL-HLS too. Users can sign up, sign in with a password or a
 passkey, and hold a role. Streamers go live with a stream key, and a directory
-page lists the live channels with their viewer counts. A streamer can invite guests
+page lists the live channels with their viewer counts. Home links to the six most watched live
+categories and to the full list on Browse. The row disappears when no visible live
+channel has a category. A streamer can invite guests
 into a LiveKit room to talk with them on camera, and the room's mix replaces the
 stream's picture while guests are on.
 
