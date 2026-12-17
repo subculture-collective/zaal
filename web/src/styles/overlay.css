@@ -2,29 +2,15 @@
    the bottom, the oldest leaving at the top. Text and names sit on an outline, so they read over
    any picture; names use the dark theme's colours, which are made for that. Over zaal.css and
    chat.css. */
-:root[data-theme="dark"] {
-  /* The page's canvas stays transparent; a dark scheme would paint it. */
-  color-scheme: normal;
-  --overlay-size: 24px;
-}
-html,
 body {
-  height: 100%;
-  background: transparent;
-  overflow: hidden;
-}
-body {
-  font-size: var(--overlay-size);
+  font-size: var(--overlay-size, 24px);
   line-height: 1.3;
 }
 #overlay {
-  position: fixed;
-  inset: 0;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   padding: 0 12px;
-  overflow: hidden;
   /* Two passes of the same outline, as one is faint on thin strokes. */
   text-shadow:
     0 0 2px #000,
@@ -58,12 +44,4 @@ body {
   to {
     opacity: 0;
   }
-}
-#overlay.overlay-problem {
-  justify-content: center;
-  align-items: center;
-  padding: 24px;
-  font-size: 20px;
-  text-align: center;
-  color: #fff;
 }
