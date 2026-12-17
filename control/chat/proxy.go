@@ -23,6 +23,7 @@ const (
 	methodModerate
 	methodCard
 	methodUser
+	methodScreening
 	methodPending
 	methodAudit
 )
@@ -44,6 +45,7 @@ var methods = map[string]chatMethod{
 	"chat:clear":     methodModerate,
 	"chat:card":      methodCard,
 	"chat:user":      methodUser,
+	"chat:screening": methodScreening,
 	"chat:pending":   methodPending,
 	"chat:audit":     methodAudit,
 }
@@ -74,6 +76,8 @@ type rpcRequest struct {
 		Name string `json:"name"`
 		// ReplyTo is the message chat:send answers.
 		ReplyTo string `json:"reply_to"`
+		// Rules updates channel screening. Omit it to read the current rules.
+		Rules *screeningRules `json:"rules"`
 		// FromMS, ToMS and After ask chat:replay for a stretch of time.
 		FromMS int64  `json:"from_ms"`
 		ToMS   int64  `json:"to_ms"`
@@ -107,6 +111,7 @@ const (
 	codeFollowRequired = 427
 	codeFollowWait     = 428
 	codeTooFast        = 429 // rate limit or slow mode
+	codeScreened       = 430
 )
 
 // refusal is why the service will not carry out a call. The gateway passes it
@@ -161,6 +166,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.userHistory(r.Context(), from, req.Data.UserID)
 	case methodPending:
 		data, err = s.review(r.Context(), req.Data.Channel, from)
+	case methodScreening:
+		data, err = s.screening(r.Context(), req.Data.Channel, from, req.Data.Rules, receivedAt)
 	case methodAudit:
 		data, err = s.auditLog(r.Context(), from, req.Data.Before)
 	default:

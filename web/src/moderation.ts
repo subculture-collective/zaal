@@ -14,7 +14,7 @@ export interface Message {
 }
 
 export interface Held extends Message {
-  reason: "link" | "classifier";
+  reason: "link" | "blocked term" | "capitals" | "classifier";
   score?: number;
 }
 
@@ -28,6 +28,7 @@ export interface Action {
     | "approve"
     | "reject"
     | "links"
+    | "screening"
     | "followers"
     | "emoteonly"
     | "clear";
@@ -71,6 +72,7 @@ export function describeAction(action: Action): string {
       : "turned slow mode off",
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
+    screening: "updated channel screening rules",
     links: action.hold_links ? "held messages with links" : "stopped holding messages with links",
     followers: !action.followers_only
       ? "turned followers-only chat off"
