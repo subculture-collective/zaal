@@ -116,14 +116,14 @@ test("rewound into the live recording, chat is a replay with no box to send from
     .reduce((n, part) => n * 60 + +part, 0);
   expect(Math.abs(shown - expected)).toBeLessThan(1);
   await time.click();
+  // Check both sides of the seek target on the same playback clock sample.
   await expect
-    .poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeLessThan(expected + 2);
-  expect(
-    Math.abs(
-      (await page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime)) - expected,
-    ),
-  ).toBeLessThan(2);
+    .poll(() =>
+      page
+        .locator("video")
+        .evaluate((v: HTMLVideoElement, target) => Math.abs(v.currentTime - target), expected),
+    )
+    .toBeLessThan(2);
   await expect(page.getByLabel("Message")).toHaveCount(0);
 
   await page.locator("#volume").fill("0.4");
