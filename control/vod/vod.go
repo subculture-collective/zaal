@@ -122,13 +122,14 @@ var categorySlug = channel.CategorySlug
 
 // Handler serves /api/vods.
 type Handler struct {
-	posters  posterCache
-	store    Store
-	prefix   string
-	clientIP func(*http.Request) string
-	limit    *ratelimit.Limiter
-	now      func() time.Time
-	stats    *recordingStats
+	posters     posterCache
+	store       Store
+	prefix      string
+	clientIP    func(*http.Request) string
+	limit       *ratelimit.Limiter
+	now         func() time.Time
+	stats       *recordingStats
+	ReplayCount func(context.Context, string, time.Time, time.Time) (int, error)
 
 	mu    sync.Mutex
 	cache map[string]cached

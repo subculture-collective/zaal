@@ -8,6 +8,7 @@ import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
+import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
@@ -61,6 +62,7 @@ function Desk({ channel }: { channel: string }) {
         <PresentationSettings />
         <MixLayers />
         <Activity />
+        <BroadcastSummaries broadcast={broadcast} />
       </div>
     </>
   );

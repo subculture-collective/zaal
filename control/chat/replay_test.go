@@ -60,6 +60,10 @@ func TestReplay(t *testing.T) {
 
 	// A deleted message is gone from the replay too.
 	mod.rpc(ctx, t, "chat:delete", map[string]any{"id": during[3].ID}, nil)
+	count, err := chat.ReplayCount(s.nc)(ctx, "replay.hang", time.UnixMilli(from), time.UnixMilli(to+1))
+	if err != nil || count != len(during)-1 {
+		t.Fatalf("summary count = %d, %v", count, err)
+	}
 	got, _ = guest.replayAll(ctx, t, from, during[10].ReceivedAtMS)
 	want := slices.Delete(slices.Clone(during[:11]), 3, 4)
 	// Messages of the same millisecond as the last one asked for are in too.

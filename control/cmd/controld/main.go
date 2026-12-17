@@ -27,6 +27,7 @@ import (
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
+	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
 	"github.com/subculture-collective/zaal/control/follow"
@@ -161,6 +162,7 @@ func main() {
 		}
 		defer nc.Close()
 		live.Publish = events.New(nc)
+		recordings.ReplayCount = chat.ReplayCount(nc)
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images)
@@ -189,6 +191,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.Handle("GET /api/session", sessions)
 	public.Handle("POST /api/qoe", collector)
 	recordings.Routes(public)
+	public.HandleFunc("GET /api/vods/{broadcast}/{recording}/summary", recordings.Summary(service.SessionUser))
 	clips.Publish = live.Publish
 	clips.Routes(public)
 	emotes := emote.New(db, images, service.SessionUser)
