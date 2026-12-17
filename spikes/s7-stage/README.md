@@ -177,6 +177,6 @@ systemd-run --user --scope --slice=batch.slice spikes/s7-stage/netem.sh d25 d50 
 node spikes/s7-stage/summarize.mjs .tools/s7/result-*.json
 ```
 
-Each run makes a fresh API secret in `.tools/s7/keys`. Join tokens signed with it appear in `measure.mjs`'s arguments and the pages' URLs on the local host; they expire after an hour.
+Each run makes a fresh API secret in `.tools/s7/keys`. The runners pass join tokens on stdin. Each Playwright page can request its own token once. Egress uses a one-time loopback POST from the compositor page. Run `node --test measure.test.mjs` here to check navigation failures without starting LiveKit.
 
 `run.sh gst` tries the GStreamer WHIP sink and shows the failure above.
