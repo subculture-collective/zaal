@@ -96,6 +96,20 @@ channels are listed on <http://localhost:5180/directory.html?tab=live>.
   for a tab the account lacks, the page opens Profile. Signed out it shows the sign-in
   forms and Preferences, with no tabs.
 
+## Viewer registration
+
+The account page and sign-in dialog read the public status. The server checks
+the pause file again on every registration before inserting a user or sending
+mail. Pausing leaves existing verification links, login, recovery and active
+sessions available. New accounts get the viewer role. Streaming requires a
+separate grant.
+
+With Brevo, registration attempts that pass validation and unverified login
+resends share a budget of 20 requests, replenished by one every 15 minutes.
+It resets on process restart. A name conflict can still consume an attempt.
+Password resets bypass this budget. The per-address and per-IP limits still
+apply. A 429 includes `Retry-After`. See the [operator guide](../deploy/tv/README.md#viewer-signups).
+
 ## Sessions and request safety
 
 - A session is a random 256-bit token in the cookie `__Host-session`: `Secure`,
@@ -151,7 +165,8 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 
 | Method and path | Body | Result |
 |---|---|---|
-| `POST /api/auth/sign-up` | `email`, `name`, `password`, `birth_date` (YYYY-MM-DD) | 202; sends a link; 400 under 13 |
+| `GET /api/auth/sign-up/status` | none | 200 with `{"open":true}` or `{"open":false}`, uncached |
+| `POST /api/auth/sign-up` | `email`, `name`, `password`, `birth_date` (YYYY-MM-DD) | 202 for accepted requests, 400 under 13, 429 when limited, 503 when paused |
 | `POST /api/auth/verify-email` | `token` | 200 user, signed in |
 | `POST /api/auth/sign-in` | `email`, `password` | 200 user, signed in; 202 `two_factor_required`, `challenge` when two-factor is on; 401; 403 if unconfirmed |
 | `POST /api/auth/sign-in/two-factor` | `challenge`, `code` (app or backup code) | 200 user, signed in; 401 wrong code; 400 expired or used challenge; 429 |
@@ -1174,8 +1189,9 @@ Twitter tags, `<title>` and `<meta name="description">`.
 | `CHAT_TOKEN_SECRET` | Signs chat tokens; at least 32 bytes, shared with the chat gateways | no chat tokens (`make control` makes one) |
 | `TWO_FACTOR_KEY` | Seals authenticator-app secrets: 32 bytes as 64 hex characters, such as `od -An -tx1 -N32 /dev/urandom \| tr -d ' \n'`. Changing it makes enrolled authenticator apps stop working (backup codes still do) | two-factor cannot be turned on |
 | `TRUST_PROXY` | Rate-limit by the last `X-Forwarded-For` entry; set only behind a proxy that appends it | `false` |
+| `SIGNUP_PAUSE_FILE` | Pause registration if this path exists or cannot be checked. An empty setting leaves registration open. | |
 | `BREVO_API_KEY` | Sends email through Brevo's transactional API | |
-| `MAIL_FROM`, `MAIL_FROM_NAME` | Sender; must be verified in Brevo | `info@subcult.tv`, `switch-tv` |
+| `MAIL_FROM`, `MAIL_FROM_NAME` | Sender; must be verified in Brevo | `info@subcult.tv`, `Zaal` |
 | `BREVO_BASE_URL` | Brevo API root | `https://api.brevo.com/v3` |
 | `MAIL_DIR` | Writes emails to files instead; for development | |
 | `RELAY_SIGNING_KEY` | The relay's private signing key (`moq auth generate --algorithm EdDSA`), for viewer tokens | |

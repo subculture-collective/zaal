@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  ApiError,
   api,
   type Challenge,
   fields,
@@ -107,6 +108,32 @@ export function SignIn(props: Props & Titled & { onForgot?: () => void }) {
 }
 
 const NAME_PATTERN = /^[A-Za-z0-9_]{3,25}$/;
+const signUpsPaused = "Viewer signups are paused. You can still log in or recover your account.";
+
+function SignUpGuidance() {
+  return (
+    <p className="hint">
+      Viewer accounts are for ages 13 and up. Your birth date stays private. You can hide your name
+      from stream alerts before following.{" "}
+      <a href="/viewer-guide/#privacy" target="_blank" rel="noopener">
+        Privacy
+      </a>{" "}
+      ·{" "}
+      <a href="/viewer-guide/#terms" target="_blank" rel="noopener">
+        Terms
+      </a>{" "}
+      ·{" "}
+      <a href="/viewer-guide/#rules" target="_blank" rel="noopener">
+        Community rules
+      </a>{" "}
+      ·{" "}
+      <a href="/viewer-guide/#support" target="_blank" rel="noopener">
+        Help
+      </a>{" "}
+      or <a href="mailto:info@subcult.tv">email us</a>.
+    </p>
+  );
+}
 
 /** Asks, a moment after typing stops, whether a name is free; stale answers are dropped. */
 function useNameCheck(name: string) {
@@ -144,7 +171,30 @@ export function SignUp({
 }: Titled & { onStatus: (status: string) => void }) {
   const [error, attempt] = useAttempt();
   const [name, setName] = useState("");
+  const [paused, setPaused] = useState(false);
   const nameState = useNameCheck(name);
+  useEffect(() => {
+    // A late status response must not reopen the form after a refused submission.
+    void api<{ open: boolean }>("GET", "/api/auth/sign-up/status")
+      .then(({ open }) => {
+        if (open === false) setPaused(true);
+      })
+      .catch(() => {
+        // If status is unavailable, the server still checks each submission.
+      });
+  }, []);
+  if (paused) {
+    return (
+      <section
+        className="panel"
+        {...(heading ? { "aria-labelledby": "sign-up-title" } : { "aria-label": "Sign up" })}
+      >
+        {heading && <h2 id="sign-up-title">Sign up</h2>}
+        <p role="status">{signUpsPaused}</p>
+        <SignUpGuidance />
+      </section>
+    );
+  }
   return (
     <form
       className="panel"
@@ -153,8 +203,16 @@ export function SignUp({
         event.preventDefault();
         const body = fields(event.currentTarget);
         void attempt(async () => {
-          await api("POST", "/api/auth/sign-up", body);
-          onStatus("check your email for a link to confirm your address");
+          try {
+            await api("POST", "/api/auth/sign-up", body);
+            onStatus("check your email for a link to confirm your address");
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 503) {
+              setPaused(true);
+              return;
+            }
+            throw error;
+          }
         });
       }}
     >
@@ -183,7 +241,7 @@ export function SignUp({
         Date of birth{" "}
         <input name="birth_date" type="date" autoComplete="bday" max={today()} required />
       </label>
-      <p className="hint">You must be 13 or older. We never show your date of birth.</p>
+      <SignUpGuidance />
       <label>
         Password{" "}
         <input

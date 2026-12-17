@@ -144,8 +144,8 @@ func (s *Service) requestEmailChange(w http.ResponseWriter, r *http.Request) {
 func (s *Service) sendTakenNotice(ctx context.Context, u *User) error {
 	return s.cfg.Mailer.Send(ctx, Message{
 		To:      u.Email,
-		Subject: "Someone asked to use your switch-tv email address",
-		Text: fmt.Sprintf("Hello %s,\n\nSomeone signed in to another switch-tv account asked to change its email address to this one, "+
+		Subject: "Someone asked to use your Zaal email address",
+		Text: fmt.Sprintf("Hello %s,\n\nSomeone signed in to another Zaal account asked to change its email address to this one, "+
 			"which already belongs to your account. Nothing changed. If it was you, you can ignore this email.", u.Name),
 	})
 }

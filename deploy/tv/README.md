@@ -74,6 +74,34 @@ Channel emotes need a bucket: until `/etc/switch-tv/control/emote.env` (root, 60
 
 controld reads past broadcasts with the recorder's R2 key. The control plane's README asks for a read-only key instead: put one in `/etc/switch-tv/control/r2-read.env` and point the `EnvironmentFile` line of `switch-tv-control.service` at it.
 
+### Viewer signups
+
+Check public status with `curl -fsS https://zaal.subcult.tv/api/auth/sign-up/status`.
+To pause registrations on Kvant, run `sudo touch /etc/switch-tv/signups.paused`
+and confirm the response is `{"open":false}`. Check both signup forms and confirm
+existing viewers can still log in and recover accounts. When the cause is fixed,
+remove that marker with `sudo rm /etc/switch-tv/signups.paused` and confirm
+`{"open":true}`. Neither change requires a restart. Pending verification links
+continue to work.
+
+Start with 5–10 willing viewers while a moderator is available. Registration
+is public, so limiting announcements does not restrict access. Over the first
+24 hours compare registration and verification counts with Brevo deliveries,
+bounces and remaining allowance. Check server errors and abuse reports at
+info@subcult.tv. Pause for delivery failures, abuse threatening recovery mail
+or insufficient moderation. Repeat the affected check before expanding.
+
+```sh
+curl -fsS http://127.0.0.1:9102/metrics | grep '^switchtv_signup_requests_total'
+sudo journalctl -u switch-tv-control --since '24 hours ago' --grep='signup mail budget low'
+```
+
+The counters group requests by operation and HTTP status. A registration 202
+does not prove delivery or a new account. The service logs a warning when
+fewer than four local signup attempts remain. This [limit](../../control/README.md#viewer-registration)
+resets at restart and leaves recovery outside the signup budget. Check provider
+credits separately because all transactional mail uses the same allowance.
+
 ### Firewall
 
 | Rule | Why |

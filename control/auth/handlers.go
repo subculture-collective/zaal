@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -42,9 +43,12 @@ func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Handler)
 
-	mux.HandleFunc("POST /api/auth/sign-up", s.signUp)
+	mux.HandleFunc("GET /api/auth/sign-up/status", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"open": s.signupOpen()})
+	})
+	mux.Handle("POST /api/auth/sign-up", countSignup("register", s.signUp))
 	mux.HandleFunc("GET /api/auth/name-available", s.nameAvailable)
-	mux.HandleFunc("POST /api/auth/verify-email", s.verifyEmail)
+	mux.Handle("POST /api/auth/verify-email", countSignup("verify", s.verifyEmail))
 	mux.HandleFunc("POST /api/auth/sign-in", s.signIn)
 	mux.HandleFunc("POST /api/auth/sign-out", s.signOut)
 	mux.HandleFunc("POST /api/auth/password-reset", s.requestReset)
@@ -114,7 +118,39 @@ type credentials struct {
 	BirthDate string `json:"birth_date"`
 }
 
+func (s *Service) signupOpen() bool {
+	if s.cfg.SignupPauseFile == "" {
+		return true
+	}
+	// Fail closed on permission and I/O errors. Never read the file's contents.
+	_, err := os.Lstat(s.cfg.SignupPauseFile)
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// Both sign-up and an unverified login can send verification mail.
+func (s *Service) allowSignupMail(w http.ResponseWriter) bool {
+	if s.signupMail == nil {
+		return true
+	}
+	now := time.Now()
+	res := s.signupMail.ReserveN(now, 1)
+	if delay := res.DelayFrom(now); delay > 0 {
+		res.CancelAt(now)
+		w.Header().Set("Retry-After", strconv.Itoa(int(delay/time.Second)+1))
+		writeError(w, http.StatusTooManyRequests, "Too many signup emails. Please try again later.")
+		return false
+	}
+	if s.signupMail.TokensAt(now) < 4 {
+		log.Print("auth: signup mail budget low, check remaining provider credits")
+	}
+	return true
+}
+
 func (s *Service) signUp(w http.ResponseWriter, r *http.Request) {
+	if !s.signupOpen() {
+		writeError(w, http.StatusServiceUnavailable, "Viewer signups are paused. You can still log in or recover your account.")
+		return
+	}
 	var req credentials
 	if !decode(w, r, &req) || !s.allowIP(w, r) {
 		return
@@ -132,7 +168,7 @@ func (s *Service) signUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	birthDate, ok := checkBirthDate(w, req.BirthDate)
-	if !ok || !s.allow(w, s.mailTo, strings.ToLower(email)) {
+	if !ok || !s.allow(w, s.mailTo, strings.ToLower(email)) || !s.allowSignupMail(w) {
 		return
 	}
 	ctx := r.Context()
@@ -245,11 +281,12 @@ func (s *Service) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	if !u.EmailVerified {
 		// Only someone who knows the password learns that the address is unverified.
-		if ok, _ := s.mailTo.Allow(strings.ToLower(u.Email), time.Now()); ok {
-			if err := s.sendLink(ctx, u, "verify"); err != nil {
-				s.internal(w, "resend verification", err)
-				return
-			}
+		if !s.allow(w, s.mailTo, strings.ToLower(u.Email)) || !s.allowSignupMail(w) {
+			return
+		}
+		if err := s.sendLink(ctx, u, "verify"); err != nil {
+			s.internal(w, "resend verification", err)
+			return
 		}
 		writeError(w, http.StatusForbidden, "confirm your email address first; we sent you a new link")
 		return

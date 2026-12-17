@@ -111,6 +111,9 @@ test("Sign up opens on the sign-up form, and the tabs switch between the forms",
   page,
 }) => {
   await stubControl(page);
+  await page.route("**/api/auth/sign-up/status", (route) =>
+    route.fulfill({ json: { open: true } }),
+  );
   let sent: Record<string, string> = {};
   await page.route("**/api/auth/sign-up", (route) => {
     sent = route.request().postDataJSON();
@@ -156,6 +159,62 @@ test("Sign up opens on the sign-up form, and the tabs switch between the forms",
   await dialog.getByRole("button", { name: "Forgot your password?" }).click();
   await expect(dialog.getByRole("form", { name: "Forgot your password?" })).toBeVisible();
   await expect(dialog.getByLabel("Email")).toBeFocused();
+});
+
+test("paused viewer signups keep sign-in and recovery available in the dialog", async ({
+  page,
+}) => {
+  await stubControl(page);
+  await page.route("**/api/auth/sign-up/status", (route) =>
+    route.fulfill({ json: { open: false } }),
+  );
+  await page.goto("/directory.html");
+  await page.locator(".shell-bar").getByRole("link", { name: "Sign up" }).click();
+  const dialog = page.getByRole("dialog", { name: dialogName });
+  await expect(
+    dialog.getByText("Viewer signups are paused. You can still log in or recover your account."),
+  ).toBeVisible();
+  await expect(dialog.getByRole("form", { name: "Sign up" })).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+    "href",
+    "/viewer-guide/#privacy",
+  );
+  await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveAttribute("target", "_blank");
+  await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveAttribute("rel", "noopener");
+  await expect(dialog.getByRole("link", { name: "email us" })).toHaveAttribute(
+    "href",
+    "mailto:info@subcult.tv",
+  );
+  await dialog.getByRole("button", { name: "Log in" }).click();
+  await expect(dialog.getByRole("form", { name: "Sign in" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Forgot your password?" }).click();
+  await expect(dialog.getByRole("form", { name: "Forgot your password?" })).toBeVisible();
+});
+
+test("a signup pause that starts during submission replaces the sign-up form", async ({ page }) => {
+  await stubControl(page);
+  await page.route("**/api/auth/sign-up/status", (route) =>
+    route.fulfill({ json: { open: true } }),
+  );
+  await page.route("**/api/auth/sign-up", (route) =>
+    route.fulfill({ status: 503, json: { error: "Viewer signups are paused." } }),
+  );
+  await page.route("**/api/auth/name-available**", (route) =>
+    route.fulfill({ json: { available: true } }),
+  );
+  await page.goto("/directory.html");
+  await page.locator(".shell-bar").getByRole("link", { name: "Sign up" }).click();
+  const dialog = page.getByRole("dialog", { name: dialogName });
+  const signUp = dialog.getByRole("form", { name: "Sign up" });
+  await signUp.getByLabel("Email").fill("new@example.com");
+  await signUp.getByLabel("Name").fill("new_1");
+  await signUp.getByLabel("Date of birth").fill("1990-05-05");
+  await signUp.getByLabel("Password").fill("correct horse battery");
+  await signUp.getByRole("button", { name: "Sign up" }).click();
+  await expect(
+    dialog.getByText("Viewer signups are paused. You can still log in or recover your account."),
+  ).toBeVisible();
+  await expect(dialog.getByRole("form", { name: "Sign up" })).toHaveCount(0);
 });
 
 test("two-factor sign-in completes inside the dialog", async ({ page }) => {

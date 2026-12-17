@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -82,9 +81,8 @@ func (b *Brevo) Send(ctx context.Context, msg Message) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
-		// Brevo's error body names the problem; it does not echo the key.
-		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("brevo: %s: %s", resp.Status, bytes.TrimSpace(detail))
+		// Provider errors can contain recipient details. Only log the status.
+		return fmt.Errorf("brevo: HTTP %d", resp.StatusCode)
 	}
 	return nil
 }
