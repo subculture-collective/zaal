@@ -62,15 +62,17 @@ func (c caller) admin() bool {
 
 // Error codes in refused calls. Application codes must be in 400-1999.
 const (
-	codeBadRequest = 400
-	codeSignIn     = 401
-	codeForbidden  = 403
-	codeNotFound   = 404
-	codeEmoteOnly  = 415 // emote-only chat
-	codeBlocked    = 422
-	codeRestricted = 423 // banned or timed out
-	codeFollowers  = 424 // followers-only chat
-	codeTooFast    = 429 // rate limit or slow mode
+	codeBadRequest     = 400
+	codeSignIn         = 401
+	codeForbidden      = 403
+	codeNotFound       = 404
+	codeEmoteOnly      = 415 // emote-only chat
+	codeBlocked        = 422
+	codeBanned         = 425
+	codeTimedOut       = 426
+	codeFollowRequired = 427
+	codeFollowWait     = 428
+	codeTooFast        = 429 // rate limit or slow mode
 )
 
 // refusal is why the service will not carry out a call. The gateway passes it

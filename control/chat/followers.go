@@ -174,9 +174,9 @@ func (s *Service) checkFollowers(ctx context.Context, stream string, from caller
 	case !on:
 		return nil
 	case !following:
-		return &refusal{codeFollowers, "followers-only chat: follow the channel to chat"}
+		return &refusal{codeFollowRequired, "followers-only chat: follow the channel to chat"}
 	case wait > 0:
-		return &refusal{codeFollowers, "followers-only chat: you can chat in " + roundUp(wait)}
+		return &refusal{codeFollowWait, "followers-only chat: you can chat in " + roundUp(wait)}
 	}
 	return nil
 }
