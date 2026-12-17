@@ -118,8 +118,71 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	// Following changes state, so it refuses requests from other sites.
 	protect := http.NewCrossOriginProtection()
 	mux.HandleFunc("GET /api/follows", h.list)
+	mux.HandleFunc("GET /api/me/follow-alerts", h.alertPreference)
+	mux.Handle("PUT /api/me/follow-alerts", protect.Handler(http.HandlerFunc(h.setAlertPreference)))
 	mux.Handle("PUT /api/channels/{channel}/follow", protect.Handler(http.HandlerFunc(h.follow)))
 	mux.Handle("DELETE /api/channels/{channel}/follow", protect.Handler(http.HandlerFunc(h.unfollow)))
+}
+
+type alertPreference struct {
+	ShowName bool `json:"show_name"`
+}
+
+// alertPreference returns whether the viewer permits their name in a new-follower alert.
+func (h *Handler) alertPreference(w http.ResponseWriter, r *http.Request) {
+	u := h.signedIn(w, r)
+	if u == nil {
+		return
+	}
+	var preference alertPreference
+	if err := h.db.QueryRow(r.Context(), `SELECT coalesce((SELECT show_name FROM follow_alert_preferences WHERE user_id = $1), true)`, u.ID).Scan(&preference.ShowName); err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preference)
+}
+
+// setAlertPreference stores the viewer's choice before they follow a channel.
+func (h *Handler) setAlertPreference(w http.ResponseWriter, r *http.Request) {
+	u := h.signedIn(w, r)
+	if u == nil {
+		return
+	}
+	var preference alertPreference
+	if err := decodeAlertPreference(w, r, &preference); err != nil {
+		h.fail(w, err)
+		return
+	}
+	_, err := h.db.Exec(r.Context(), `INSERT INTO follow_alert_preferences (user_id, show_name) VALUES ($1, $2)
+		ON CONFLICT (user_id) DO UPDATE SET show_name = excluded.show_name`, u.ID, preference.ShowName)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preference)
+}
+
+func decodeAlertPreference(w http.ResponseWriter, r *http.Request, preference *alertPreference) error {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+	if err != nil {
+		return &httpError{http.StatusBadRequest, "the request body is too large or unreadable"}
+	}
+	if mimeType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mimeType != "application/json" {
+		return &httpError{http.StatusUnsupportedMediaType, "send application/json"}
+	}
+	var in struct {
+		ShowName *bool `json:"show_name"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&in); err != nil || in.ShowName == nil {
+		return &httpError{http.StatusBadRequest, `the body is {"show_name": true or false}`}
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return &httpError{http.StatusBadRequest, `the body is {"show_name": true or false}`}
+	}
+	preference.ShowName = *in.ShowName
+	return nil
 }
 
 // InternalRoutes adds the endpoint the chat service asks for followers-only chat. It belongs on
@@ -288,6 +351,11 @@ func (h *Handler) add(ctx context.Context, follower, name string, notify *bool) 
 	if count >= MaxFollows {
 		return &httpError{http.StatusConflict, fmt.Sprintf("you can follow at most %d channels", MaxFollows)}
 	}
+	var followerName string
+	if err := tx.QueryRow(ctx, `SELECT CASE WHEN coalesce(p.show_name, true) THEN u.name ELSE '' END FROM users u
+		LEFT JOIN follow_alert_preferences p ON p.user_id = u.id WHERE u.id = $1`, follower).Scan(&followerName); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, "INSERT INTO follows (follower_id, channel_id, notify) VALUES ($1, $2, coalesce($3, true))", follower, id, notify); err != nil {
 		return err
 	}
@@ -295,7 +363,7 @@ func (h *Handler) add(ctx context.Context, follower, name string, notify *bool) 
 		return err
 	}
 	if h.Publish != nil {
-		h.Publish(id, "follow", "")
+		h.Publish(id, "follow", followerName)
 	}
 	return nil
 }

@@ -24,6 +24,10 @@ const (
 // Action is a moderator action as the audit log keeps it: who did what, and
 // when (AtMS).
 type Action struct {
+	Phrase        string `json:"phrase,omitempty"`
+	WindowSeconds int    `json:"window_seconds,omitempty"`
+	Affected      int    `json:"affected,omitempty"`
+	Users         int    `json:"users,omitempty"`
 	Event
 	RuleID      string `json:"rule_id,omitempty"`
 	ModeratorID string `json:"moderator_id"`

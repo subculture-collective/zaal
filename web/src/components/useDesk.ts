@@ -194,6 +194,12 @@ export function useDesk(
   }, [gatewayUrl, channel, admin, readQueue, readAudit, refresh, setStatus]);
 
   return {
+    async preview(phrase: string) {
+      const client = clientRef.current;
+      if (!client) throw new Error("Chat disconnected");
+      const { data } = await client.rpc("chat:nuke_preview", { channel, phrase });
+      return data as { preview: string; messages: Message[] };
+    },
     messages,
     queue,
     holdLinks,
