@@ -2,8 +2,8 @@
 // and the link to the new clip, or why it failed, shows under the video (ClipStatus).
 import { type RefObject, useCallback, useEffect, useState } from "react";
 import type { Player } from "../../../player/index.ts";
-import { type Clip, clipRequest, createClip, signedIn } from "../../clips.ts";
-import type { Recording } from "../../past.ts";
+import { type Clip, createClip, MAX_CLIP_MS, signedIn } from "../../clips.ts";
+import { liveBroadcastRecording, type Recording } from "../../past.ts";
 import { sessionChanged } from "../../viewer.ts";
 
 export type ClipResult =
@@ -16,10 +16,9 @@ export interface ClipState {
   /** Undefined until the page knows; signed out, the bar offers sign-in instead. */
   signedIn: boolean | undefined;
   result: ClipResult;
-  /** How long a clip of a recording is, in seconds. */
-  length: number;
-  setLength: (seconds: number) => void;
-  /** Makes the clip; does nothing while signed out or while one is being made. */
+  draft?: { source: Recording; offset: number; seconds: number };
+  cancel: () => void;
+  save: (start: number, end: number, title: string) => void;
   clip: () => void;
 }
 
@@ -31,7 +30,7 @@ export function useClip(
 ): ClipState {
   const [isSignedIn, setSignedIn] = useState<boolean>();
   const [result, setResult] = useState<ClipResult>({ state: "idle" });
-  const [length, setLength] = useState(30);
+  const [draft, setDraft] = useState<ClipState["draft"]>();
   useEffect(() => {
     let revision = 0;
     const refresh = () => {
@@ -49,23 +48,64 @@ export function useClip(
   }, []);
 
   const busy = result.state === "clipping";
-  const recordingId = recording?.id;
-  const clip = useCallback(() => {
-    if (!isSignedIn || busy) return;
+  const clip = useCallback(async () => {
+    if (!isSignedIn || busy || draft) return;
+    const position = Math.round((videoRef.current?.currentTime ?? 0) * 1000);
+    const clock = player?.wallClock?.getTime();
     setResult({ state: "clipping" });
-    createClip(
-      clipRequest({
-        broadcast: stream,
-        recording: recordingId,
-        positionSeconds: videoRef.current?.currentTime ?? 0,
-        lengthSeconds: length,
-        atMs: player?.wallClock?.getTime(),
-      }),
-    ).then(
-      (made) => setResult({ state: "done", clip: made }),
+    try {
+      const source = recording ?? (await liveBroadcastRecording(stream));
+      if (!source) throw new Error("No live recording available yet.");
+      // The recorder index can lag the player. The live API waits for the captured frame.
+      const limit =
+        !recording && clock && source.started_at
+          ? clock - Date.parse(source.started_at)
+          : source.duration_ms;
+      const seconds = Math.floor(Math.min(MAX_CLIP_MS, limit - (recording ? position : 0)) / 1000);
+      const offset = recording ? position : limit - seconds * 1000;
+      if (seconds < 1) throw new Error("Choose a moment with at least one second of video.");
+      setDraft({ source, offset, seconds });
+      setResult({ state: "idle" });
+    } catch (error) {
+      setResult({ state: "failed", reason: (error as Error).message });
+    }
+  }, [isSignedIn, busy, draft, recording, stream, videoRef, player]);
+
+  function save(start: number, end: number, title: string) {
+    if (!draft || busy || !isSignedIn || !title.trim()) return;
+    const { source, offset } = draft;
+    const at = source.started_at ? Date.parse(source.started_at) + offset + end * 1000 : undefined;
+    // controld clamps older live endpoints to the last minute. Never silently move the cut.
+    if (source.live && at !== undefined && at < Date.now() - MAX_CLIP_MS) {
+      setResult({
+        state: "failed",
+        reason: "That moment has left the live window. Choose a later end or reopen Clip.",
+      });
+      return;
+    }
+    setResult({ state: "clipping" });
+    createClip({
+      broadcast: stream,
+      ...(source.live ? { at_ms: at } : { recording: source.id, start_ms: offset + start * 1000 }),
+      duration_ms: (end - start) * 1000,
+      title: title.trim(),
+    }).then(
+      (clip) => {
+        setDraft(undefined);
+        setResult({ state: "done", clip });
+      },
       (error: Error) => setResult({ state: "failed", reason: error.message }),
     );
-  }, [isSignedIn, busy, stream, recordingId, videoRef, length, player]);
-
-  return { signedIn: isSignedIn, result, length, setLength, clip };
+  }
+  return {
+    signedIn: isSignedIn,
+    result,
+    draft,
+    clip,
+    save,
+    cancel: () => {
+      setDraft(undefined);
+      setResult({ state: "idle" });
+    },
+  };
 }
