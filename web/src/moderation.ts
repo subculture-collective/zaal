@@ -29,6 +29,7 @@ export interface Action {
     | "reject"
     | "links"
     | "screening"
+    | "nuke"
     | "followers"
     | "emoteonly"
     | "clear";
@@ -45,6 +46,10 @@ export interface Action {
   at_ms: number;
   moderator: string;
   seq: number;
+  phrase?: string;
+  affected?: number;
+  users?: number;
+  window_seconds?: number;
 }
 
 export interface UserHistory {
@@ -73,6 +78,7 @@ export function describeAction(action: Action): string {
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
     screening: "updated channel screening rules",
+    nuke: `deleted ${action.affected ?? 0} messages from ${action.users ?? 0} users matching “${action.phrase}” over ${action.window_seconds} seconds`,
     links: action.hold_links ? "held messages with links" : "stopped holding messages with links",
     followers: !action.followers_only
       ? "turned followers-only chat off"

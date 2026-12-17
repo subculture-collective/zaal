@@ -24,6 +24,7 @@ const (
 	methodCard
 	methodUser
 	methodScreening
+	methodNuke
 	methodPending
 	methodAudit
 )
@@ -43,6 +44,10 @@ var methods = map[string]chatMethod{
 	"chat:followers": methodModerate,
 	"chat:emoteonly": methodModerate,
 	"chat:clear":     methodModerate,
+
+	"chat:nuke_preview": methodNuke,
+	"chat:nuke_confirm": methodNuke,
+
 	"chat:card":      methodCard,
 	"chat:user":      methodUser,
 	"chat:screening": methodScreening,
@@ -77,7 +82,9 @@ type rpcRequest struct {
 		// ReplyTo is the message chat:send answers.
 		ReplyTo string `json:"reply_to"`
 		// Rules updates channel screening. Omit it to read the current rules.
-		Rules *screeningRules `json:"rules"`
+		Rules   *screeningRules `json:"rules"`
+		Phrase  string          `json:"phrase"`
+		Preview string          `json:"preview"`
 		// FromMS, ToMS and After ask chat:replay for a stretch of time.
 		FromMS int64  `json:"from_ms"`
 		ToMS   int64  `json:"to_ms"`
@@ -166,6 +173,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.userHistory(r.Context(), from, req.Data.UserID)
 	case methodPending:
 		data, err = s.review(r.Context(), req.Data.Channel, from)
+	case methodNuke:
+		data, err = s.nuke(r.Context(), from, req.Method, req.Data.Channel, req.Data.Phrase, req.Data.Preview, receivedAt)
 	case methodScreening:
 		data, err = s.screening(r.Context(), req.Data.Channel, from, req.Data.Rules, receivedAt)
 	case methodAudit:
