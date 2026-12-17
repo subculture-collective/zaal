@@ -63,8 +63,7 @@
 .card-top {
   position: relative;
 }
-/* The still: a 16:9 box. The stills epic (#363, #366) puts an img.card-still-image in it, which
-   Card takes as its `still` prop; until then it shows the channel's initial. */
+/* Reserve the same space for the live frame and the channel initial. */
 .card-still {
   display: grid;
   place-items: center;

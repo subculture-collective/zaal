@@ -8,7 +8,7 @@ import { initialOf } from "../avatar.ts";
 import { broadcastOf, channelPage } from "../channel.ts";
 import { type ChannelInfo, infoPath } from "../channel-info.ts";
 import { channelOf } from "../emotes.ts";
-import { loadViewer, sessionChanged } from "../viewer.ts";
+import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
 
 export function AccountMenu() {
@@ -17,19 +17,7 @@ export function AccountMenu() {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    let current = true;
-    const ask = () =>
-      void loadViewer().then((user) => {
-        if (current) setViewer(user);
-      });
-    ask();
-    window.addEventListener(sessionChanged, ask);
-    return () => {
-      current = false;
-      window.removeEventListener(sessionChanged, ask);
-    };
-  }, []);
+  useEffect(() => watchViewer(setViewer), []);
 
   useEffect(() => {
     if (!open) return;
