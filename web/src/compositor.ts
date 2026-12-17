@@ -20,9 +20,11 @@ import {
 } from "livekit-client";
 import { element } from "./dom.ts";
 import { fit, layout } from "./mix-layout.ts";
+import { mixOverlays } from "./mix-overlays.ts";
 
 declare global {
   interface Window {
+    mixState?: Parameters<typeof mixOverlays>[0];
     /** Posts the WHIP offer and returns the answer. */
     mixOffer?: (sdp: string) => Promise<string>;
     /** Ends the WHIP session, so the stream's own feed returns at once. */
@@ -101,6 +103,7 @@ function drawClock(now: number) {
   }
 }
 
+const overlays = window.mixState && mixOverlays(window.mixState);
 let drawing = false;
 function draw() {
   if (!drawing) return;
@@ -114,6 +117,7 @@ function draw() {
       const at = fit(video.videoWidth, video.videoHeight, tile);
       ctx.drawImage(video, at.x, at.y, at.width, at.height);
     }
+    if (!overlays?.names) return;
     // The name goes at the top, clear of anything a camera shows along its bottom.
     ctx.font = "600 20px system-ui, sans-serif";
     const name = participant.name || participant.identity;
@@ -122,6 +126,7 @@ function draw() {
     ctx.fillStyle = "#fff";
     ctx.fillText(name, tile.x + 16, tile.y + 30);
   });
+  overlays?.draw(ctx);
   if (hash.get("clock") === "1") drawClock(Date.now());
   requestAnimationFrame(draw);
 }

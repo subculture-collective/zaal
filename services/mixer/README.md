@@ -4,7 +4,7 @@ Issue #66. While guests are on a streamer's Stage, the stream's broadcast shows 
 
 | Part                                                                                            | What it does                                                                                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [web/compositor.html](../../web/compositor.html) ([compositor.ts](../../web/src/compositor.ts)) | Joins the room unseen with a `compositor` token. Draws everyone on camera into 1280x720 at 30 fps (streamer first, then guests in the order they came on camera, names at the top of each tile) and mixes every microphone. While at least one guest is on camera, it sends that as H.264 and Opus over WHIP. It goes off air 2 s after the last guest leaves.                 |
+| [web/compositor.html](../../web/compositor.html) ([compositor.ts](../../web/src/compositor.ts)) | Joins the room unseen with a `compositor` token. Draws everyone on camera into 1280x720 at 30 fps (streamer first, then guests in the order they came on camera, optional names at the top of each tile) and mixes every microphone. While at least one guest is on camera, it sends that as H.264 and Opus over WHIP. It goes off air 2 s after the last guest leaves.        |
 | [mixer.mjs](mixer.mjs)                                                                          | Keeps one headless Chromium on that page for each stream and restarts it when it fails. It gets the join token from controld's internal API (`POST /internal/stage/compositor`, [control](../../control/README.md#stage)) and makes the page's WHIP requests, so it always knows the session. When the page goes off air, crashes or stops, it ends the session with `DELETE`. |
 | The stream's mix listener ([services/ingest](../ingest/README.md#the-stage-mix))                | `moq import webrtc` on 127.0.0.1, publishing the stream's own broadcast name.                                                                                                                                                                                                                                                                                                  |
 
@@ -16,6 +16,14 @@ The relay serves the newest publisher of a broadcast name and keeps the one befo
 - moq-dev calls this a program switch. On the wire the relay re-announces the name, so a subscriber that does not follow re-announcements stays on the old source. The web player follows them. By its source, `moq transcode` starts a new ladder for each new publisher; that was not tested here.
 
 The importer gives the mix its own capture clock (the catalog's `sync.clock`), so the capture clock stays right (below).
+
+## Program overlays
+
+In the producer desk, open Stage mix and select scenes, alerts, ticker or Stage nameplates. All four start off. Save to apply them to the live mix and any recording of that feed. The separate OBS sources keep their own output.
+
+The mixer reads the configured room’s settings every two seconds over the internal control listener. It uses the same presentation, ticker items and channel event stream as the browser sources. If the read fails, it clears the layers and retries while the cameras and microphones continue.
+
+Run the Playwright `mix` project with `E2E_MIX_CRASH=1` to kill the test mixer while the ticker is on and check that the same viewer receives the original feed again. The default run checks normal guest departure.
 
 ## Added latency
 

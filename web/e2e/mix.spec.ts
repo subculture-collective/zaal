@@ -118,6 +118,53 @@ test("a Stage room is mixed into the stream's broadcast, and the streamer's feed
     })
     .toBeGreaterThan(0);
 
+  // Sample the ticker band on the decoded broadcast while both cameras stay live.
+  const ticker = () =>
+    viewer.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#probe canvas");
+      if (!canvas) return false;
+      const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+      if (!ctx) throw new Error("no context");
+      ctx.drawImage(canvas, 50, 626, 1, 1, 0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return b > 110 && g > 50 && r < 60;
+    });
+  await page.goto(`${control.webUrl}/desk.html`);
+  await page.getByLabel("Ticker items").fill("On the air");
+  await page.getByText("Save goal and ticker").click();
+  await expect(page.getByText("Goal and ticker saved.")).toBeVisible();
+  const toggle = page.getByRole("checkbox", { name: "Ticker", exact: true });
+  await expect(toggle).not.toBeChecked();
+  expect(await ticker()).toBe(false);
+  for (const enabled of [true, false]) {
+    await toggle.setChecked(enabled);
+    await page.getByText("Save mix layers").click();
+    await expect.poll(ticker, { timeout: 15000 }).toBe(enabled);
+  }
+
+  // Exercise the ingest timeout separately from the normal guest departure timing.
+  if (process.env.E2E_MIX_CRASH === "1") {
+    await toggle.check();
+    await page.getByText("Save mix layers").click();
+    await expect.poll(ticker, { timeout: 15000 }).toBe(true);
+    const killed = Date.now();
+    expect(mixer.kill("SIGKILL")).toBe(true);
+    await expect
+      .poll(
+        () =>
+          viewer.evaluate(
+            (after) => window.samples.filter((s) => s.at > after && !s.mixed && s.strip).length,
+            killed,
+          ),
+        { timeout: 20000 },
+      )
+      .toBeGreaterThan(60);
+    expect(
+      await viewer.evaluate(() => window.playerEvents.filter((e) => e.type === "error")),
+    ).toEqual([]);
+    return;
+  }
+
   // 10 s of the mix, and a viewer who joins during it.
   await viewer.waitForTimeout(5_000);
   const late = await (await browser.newContext()).newPage();
