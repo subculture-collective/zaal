@@ -1,31 +1,18 @@
 // The channels live now, from /api/directory, asked again every 10 s.
-import { useEffect, useState } from "react";
-import type { Channel } from "../Directory.tsx";
 
-const refreshMs = 10_000;
+import { useEffect, useState } from "react";
+import { subscribeDirectory } from "../../directory-poll.ts";
+import type { Channel } from "../Directory.tsx";
 
 /** Undefined until the first answer. */
 export function useLiveChannels(): Channel[] | undefined {
   const [channels, setChannels] = useState<Channel[] | undefined>();
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const controller = new AbortController();
-    async function refresh(): Promise<void> {
-      try {
-        const response = await fetch("/api/directory", {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-        });
-        if (response.ok) setChannels(((await response.json()) as { channels: Channel[] }).channels);
-      } catch {
-        if (controller.signal.aborted) return;
-      }
-      timer = setTimeout(refresh, refreshMs);
-    }
-    void refresh();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, []);
+  useEffect(
+    () =>
+      subscribeDirectory((channels) => {
+        if (channels) setChannels(channels);
+      }),
+    [],
+  );
   return channels;
 }

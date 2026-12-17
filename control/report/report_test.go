@@ -170,8 +170,11 @@ func TestLimitsReportsPerUser(t *testing.T) {
 		}
 	}
 	body := request{TargetType: "channel", TargetID: "alice_1", Reason: "spam"}
+	now = now.Add(500 * time.Millisecond)
 	if w := rt.do("POST", "viewer_3", body); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("sixth: %d", w.Code)
+	} else if got := w.Header().Get("Retry-After"); got != "120" {
+		t.Errorf("Retry-After = %q, want 120", got)
 	}
 	// Another user is not held back, and the first is let in again later.
 	if w := rt.do("POST", "other_4", body); w.Code != http.StatusAccepted {

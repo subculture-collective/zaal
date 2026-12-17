@@ -67,32 +67,28 @@ func (b *batcher) add(stream string, msg Message, now time.Time) {
 
 // remove takes a deleted message out of the next batch.
 func (b *batcher) remove(stream, id string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if q, ok := b.channels[stream]; ok {
-		q.waiting = slices.DeleteFunc(q.waiting, func(m Message) bool { return m.ID == id })
-	}
+	b.removeIf(stream, func(m Message) bool { return m.ID == id })
 }
 
 // removeUser takes a user's messages received up to atMS (Unix milliseconds)
 // out of the next batch.
 func (b *batcher) removeUser(stream, userID string, atMS int64) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if q, ok := b.channels[stream]; ok {
-		q.waiting = slices.DeleteFunc(q.waiting, func(m Message) bool {
-			return m.UserID == userID && m.ReceivedAtMS <= atMS
-		})
-	}
+	b.removeIf(stream, func(m Message) bool {
+		return m.UserID == userID && m.ReceivedAtMS <= atMS
+	})
 }
 
 // removeUntil takes every message received up to atMS (Unix milliseconds) out
 // of the next batch.
 func (b *batcher) removeUntil(stream string, atMS int64) {
+	b.removeIf(stream, func(m Message) bool { return m.ReceivedAtMS <= atMS })
+}
+
+func (b *batcher) removeIf(stream string, match func(Message) bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if q, ok := b.channels[stream]; ok {
-		q.waiting = slices.DeleteFunc(q.waiting, func(m Message) bool { return m.ReceivedAtMS <= atMS })
+		q.waiting = slices.DeleteFunc(q.waiting, match)
 	}
 }
 

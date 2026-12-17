@@ -298,7 +298,9 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ok, wait := h.limit.Allow(u.ID, h.now()); !ok {
-		h.fail(w, &httpError{http.StatusTooManyRequests, fmt.Sprintf("too many reports; wait %d s", int(math.Ceil(wait.Seconds())))})
+		seconds := int(math.Ceil(wait.Seconds()))
+		w.Header().Set("Retry-After", fmt.Sprint(seconds))
+		h.fail(w, &httpError{http.StatusTooManyRequests, fmt.Sprintf("too many reports; wait %d s", seconds)})
 		return
 	}
 	// A repeat of a report still open is accepted and dropped. The answer is
