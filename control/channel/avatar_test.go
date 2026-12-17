@@ -481,3 +481,52 @@ func TestStreamsCarryTheAvatar(t *testing.T) {
 		}
 	}
 }
+
+func TestAvatarJPEGOrientation(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 96, 64))
+	for y := 0; y < 64; y++ {
+		for x := 0; x < 96; x++ {
+			img.SetGray(x, y, color.Gray{uint8(30 + 60*(x/48+2*(y/32)))})
+		}
+	}
+	raw := encodeJPEG(t, img)
+	plain, err := makeAvatar(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withEXIF := func(tiff []byte) []byte {
+		data := []byte{0xff, 0xd8, 0xff, 0xe1, 0, byte(len(tiff) + 8)}
+		data = append(data, "Exif\x00\x00"...)
+		data = append(data, tiff...)
+		return append(data, raw[2:]...)
+	}
+	for i, want := range []string{"1234", "2143", "4321", "3412", "1324", "3142", "4231", "2413"} {
+		tag := byte(i + 1)
+		tiff := []byte{'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, tag, 0, 0, 0, 0, 0, 0, 0}
+		if tag%2 == 0 {
+			tiff = []byte{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, tag, 0, 0, 0, 0, 0, 0}
+		}
+		out, err := makeAvatar(withEXIF(tiff))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(out.data, []byte("Exif")) || (tag == 1 && out.file != plain.file) {
+			t.Errorf("orientation %d retained metadata or changed identity", tag)
+		}
+		got, err := jpeg.Decode(bytes.NewReader(out.data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j, q := range []byte(want) {
+			v, _, _, _ := got.At(16+32*(j%2), 16+32*(j/2)).RGBA()
+			if diff := int(v>>8) - (30 + 60*int(q-'1')); diff < -5 || diff > 5 {
+				t.Errorf("orientation %d corner %d: got %d, want quadrant %c", tag, j, v>>8, q)
+			}
+		}
+	}
+	for i, tiff := range [][]byte{nil, {'I', 'I', 42, 0, 255, 255, 255, 255}, {'I', 'I', 42, 0, 8, 0, 0, 0, 255, 255, 18, 1}, {'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, 9, 0, 0, 0}} {
+		if out, err := makeAvatar(withEXIF(tiff)); err != nil || out.file != plain.file {
+			t.Errorf("bad EXIF case %d changed output: %v", i, err)
+		}
+	}
+}
