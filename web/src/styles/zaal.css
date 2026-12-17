@@ -222,7 +222,7 @@ code {
 .shell-nav a:hover {
   background: var(--board);
 }
-.shell-nav a[aria-current="page"] {
+:is(.shell-nav, .phone-tabs) a[aria-current="page"] {
   background: var(--board);
   text-decoration: underline;
   text-decoration-color: var(--mint);
@@ -275,8 +275,8 @@ code {
   border: 0;
   border-top: 1px solid var(--rule);
 }
-.more-menu .more-pages,
-.more-rule-pages {
+.phone-tabs,
+.phone-theme {
   display: none;
 }
 .more-menu :is(a, button) {
@@ -528,7 +528,7 @@ img.side-badge {
     white-space: nowrap;
   }
 }
-/* Phones: one short row. Following and Browse move into the More menu, next to the mark. */
+/* Reserve the same space for the last line of content and keyboard focus. */
 @media (max-width: 640px) {
   :root {
     --bar-h: 52px;
@@ -537,17 +537,52 @@ img.side-badge {
     gap: 6px;
     padding: 0 8px;
   }
-  .shell-nav {
+  :root:has(.phone-tabs) {
+    --tabs-height: calc(48px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--tabs-height);
+  }
+  #root:has(> .phone-tabs) {
+    padding-bottom: var(--tabs-height);
+  }
+  .shell-nav,
+  .shell-more {
     display: none;
   }
-  .more-menu .more-pages {
-    display: flex;
+  .phone-theme {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 36px;
+    font-size: 22px;
   }
-  .more-rule-pages {
-    display: block;
+  .phone-theme select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
   }
-  .more-menu {
-    max-width: calc(100vw - 16px);
+  .phone-theme:focus-within {
+    outline: 2px solid var(--ink);
+  }
+  .phone-tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 9;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: var(--tabs-height);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--felt);
+    border-top: 1px solid var(--rule);
+  }
+  .phone-tabs a {
+    display: grid;
+    place-items: center;
+    font: 800 14px var(--display);
+    color: var(--ink);
+    text-decoration: none;
   }
   .shell-search {
     position: static;
