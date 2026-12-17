@@ -619,3 +619,35 @@ test("emote-only chat lets only emotes and emoji through, set from the menu or a
 
   for (const page of [bob, mod, boss]) await page.context().close();
 });
+
+test("channel owners screen messages before viewers see them", async ({ browser }) => {
+  const run = unique();
+  const name = `owner_${run}`;
+  const broadcast = `${name.toLowerCase()}.hang`;
+  const channel = `chat:${broadcast}`;
+  const owner = await account(browser, name, "streamer");
+  const viewer = await account(browser, `reader_${run}`);
+  const mod = await account(browser, `mod_${run}`, "moderator");
+  await owner.goto(`${control.webUrl}/moderate.html`);
+  await owner.getByLabel(/Words or phrases/).fill("spam here");
+  await owner.getByLabel("Blocked terms").selectOption("hold");
+  await owner.getByLabel("Links", { exact: true }).selectOption("delete");
+  await owner.getByLabel("Capitals").selectOption("timeout");
+  await owner.getByRole("button", { name: "Save screening rules" }).click();
+  await expect(owner.getByRole("status")).toHaveText("Screening rules saved");
+  await owner.reload();
+  await expect(owner.getByLabel(/Words or phrases/)).toHaveValue("spam here");
+  await mod.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await join(owner, broadcast, name);
+  await join(viewer, broadcast, `reader_${run}`);
+  await send(viewer, "Spam here!");
+  await expect(mod.getByText(/Spam here!.*blocked term/)).toBeVisible();
+  await send(viewer, "example.com");
+  await expect(viewer.getByText(/message blocked by channel rules/)).toBeVisible();
+  await send(viewer, "LOUD MESSAGE");
+  await expect(viewer.locator("#blocked")).toHaveText(/^You are timed out for another/);
+  await expect.poll(() => callAs(viewer, "chat:send", { channel, text: "still here" })).toBe(426);
+  await send(owner, "after");
+  await expect(owner.getByRole("listitem")).toHaveText([/: after$/]);
+  await Promise.all([owner.close(), viewer.close(), mod.close()]);
+});
