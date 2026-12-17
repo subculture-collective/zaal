@@ -35,6 +35,7 @@ import (
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/report"
 	"github.com/subculture-collective/zaal/control/session"
+	"github.com/subculture-collective/zaal/control/still"
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
@@ -135,7 +136,11 @@ func main() {
 	}()
 	metrics.Serve(os.Getenv("METRICS_ADDR"))
 
-	live, err := newDirectory(service, db)
+	stills, err := still.New(cmp.Or(os.Getenv("STILL_HLS_URL"), "http://127.0.0.1:4470/{broadcast}/index.m3u8"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	live, err := newDirectory(service, db, stills)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -147,7 +152,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	public, internalMux := listeners(service, db, live, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images)
+	go stills.Run(ctx, live)
+	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
@@ -159,10 +165,12 @@ func main() {
 }
 
 func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Directory,
-	sessions *session.Handler, collector *qoe.Collector, recordings *vod.Handler,
+	stills http.Handler, sessions *session.Handler, collector *qoe.Collector, recordings *vod.Handler,
 	clips *vod.Clips, images emote.Store) (public, internalMux *http.ServeMux) {
 	channels := live.Handler()
 	public = http.NewServeMux()
+	public.Handle("/api/stills", stills)
+	public.Handle("/api/stills/", stills)
 	public.Handle("/", service.Handler())
 	public.Handle("/api/directory", channels)
 	public.Handle("/api/directory/", channels)
@@ -188,7 +196,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 }
 
 // newDirectory serves the live channels the relay announces and their viewers.
-func newDirectory(service *auth.Service, db *pgxpool.Pool) (*directory.Directory, error) {
+func newDirectory(service *auth.Service, db *pgxpool.Pool, stills *still.Worker) (*directory.Directory, error) {
 	// Its own variable: this URL may hold a token for every channel, which must
 	// never be the relay URL that viewers are given.
 	relay, err := directory.NewRelay(cmp.Or(os.Getenv("DIRECTORY_RELAY_URL"), "http://127.0.0.1:4480"))
@@ -196,6 +204,7 @@ func newDirectory(service *auth.Service, db *pgxpool.Pool) (*directory.Directory
 		return nil, fmt.Errorf("DIRECTORY_RELAY_URL: %w", err)
 	}
 	cfg := directory.Config{
+		Still:        stills.URL,
 		Announced:    relay.Announced,
 		ChannelNames: service.ChannelNames,
 		Streams: func(ctx context.Context, broadcasts []string) (map[string]channel.Stream, error) {

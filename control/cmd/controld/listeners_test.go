@@ -23,7 +23,7 @@ func TestListeners(t *testing.T) {
 		DB:           &pgxpool.Pool{}, // Enable search. An empty query needs no database.
 	})
 	recordings := &vod.Handler{}
-	public, internal := listeners(&auth.Service{}, nil, live, &session.Handler{}, &qoe.Collector{}, recordings, vod.NewClips(recordings, nil, nil), nil)
+	public, internal := listeners(&auth.Service{}, nil, live, http.NotFoundHandler(), &session.Handler{}, &qoe.Collector{}, recordings, vod.NewClips(recordings, nil, nil), nil)
 
 	// Check the selected pattern before dispatch. A missing poster and an
 	// unregistered route both return 404. Database-backed reads only need matching.
@@ -31,6 +31,8 @@ func TestListeners(t *testing.T) {
 		method, path, pattern string
 		status                int
 	}{
+		{"GET", "/api/stills", "/api/stills", 404},
+		{"GET", "/api/stills/demo.hang/123.jpg", "/api/stills/", 404},
 		{"GET", "/api/categories", "GET /api/categories", 200},
 		{"GET", "/api/directory", "/api/directory", 200},
 		{"POST", "/api/directory/heartbeat", "/api/directory/", 415},
