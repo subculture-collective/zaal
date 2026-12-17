@@ -14,7 +14,6 @@ import (
 	"image/png"
 	"io"
 	"math/rand/v2"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -118,28 +117,16 @@ type emoteTest struct {
 	users map[string]string
 }
 
+var emoteDB = pgtest.NewTemplate(auth.Migrate)
+
+func TestMain(m *testing.M) {
+	emoteDB.Run(m)
+}
+
 func newEmoteTest(t *testing.T) *emoteTest {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := uint32(l.Addr().(*net.TCPAddr).Port)
-	_ = l.Close()
-	pg, err := pgtest.Start(port, "")
-	if err != nil {
-		t.Fatalf("%v (the first run downloads Postgres from Maven Central)", err)
-	}
-	t.Cleanup(func() { _ = pg.Stop() })
+	pool := emoteDB.Pool(t)
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, pg.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if err := auth.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	// Twice: the second run finds nothing to do.
 	for range 2 {
 		if err := Migrate(ctx, pool); err != nil {
