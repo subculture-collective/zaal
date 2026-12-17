@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/subculture-collective/zaal/control/internal/testbucket"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/subculture-collective/zaal/control/auth"
@@ -104,7 +106,7 @@ func TestCheckRefuses(t *testing.T) {
 type channelTest struct {
 	t     *testing.T
 	pool  *pgxpool.Pool
-	store *memStore
+	store testbucket.Bucket
 	h     *Handler
 	mux   *http.ServeMux
 	users map[string]string
@@ -142,7 +144,7 @@ func newChannelTest(t *testing.T) *channelTest {
 	if _, err := pool.Exec(ctx, "CREATE TABLE follows (follower_id uuid, channel_id uuid)"); err != nil {
 		t.Fatal(err)
 	}
-	ct := &channelTest{t: t, pool: pool, store: &memStore{objects: map[string][]byte{}}, users: map[string]string{}}
+	ct := &channelTest{t: t, pool: pool, store: testbucket.Bucket{}, users: map[string]string{}}
 	for name, role := range map[string]auth.Role{"Alice_1": auth.Streamer, "bob_2": auth.Streamer, "viewer_3": auth.Viewer, "admin_5": auth.Admin} {
 		var id string
 		if err := pool.QueryRow(ctx, "INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, 'x', $3) RETURNING id",
@@ -368,11 +370,15 @@ func TestOnlyTheStreamerOrAnAdminSaves(t *testing.T) {
 
 	// Saves are limited per user.
 	ct.h.limit = ratelimit.New(time.Hour, 1)
+	now := time.Now()
+	ct.h.now = func() time.Time { return now }
 	if w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", info); w.Code != http.StatusOK {
 		t.Fatalf("first save: %d", w.Code)
 	}
 	if w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", info); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("second save: %d", w.Code)
+	} else if got := w.Header().Get("Retry-After"); got != "3600" {
+		t.Errorf("Retry-After = %q, want 3600", got)
 	}
 }
 

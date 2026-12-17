@@ -4,12 +4,15 @@
 // The collapsed choice is kept in this browser. The watch page keeps its own channel rail
 // (ChannelRail), so it does not use this.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { categoryTiles } from "../browse-tabs.ts";
+import { categoryPage } from "../category.ts";
 import { channelPage } from "../channel.ts";
 import { followedView, railChannels } from "../followed-rows.ts";
 import type { Followed } from "../follows.ts";
 import { sideLinks } from "../sidebar.ts";
 import "../styles/sidebar.css";
 import { Avatar } from "./Avatar.tsx";
+import type { Channel } from "./Directory.tsx";
 import { useSideCard } from "./SideCard.tsx";
 import { useFollows } from "./useFollows.ts";
 import { useStored } from "./watch/stored.ts";
@@ -50,13 +53,22 @@ export function SideBar({ current }: { current?: "home" | "directory" }) {
       </ul>
       {follows.status === "signedOut" && <LiveList open={open} />}
       {follows.status === "ready" && <FollowedList open={open} channels={follows.channels} />}
+      {open && follows.status === "ready" && <LiveList open follows={follows.channels} />}
     </nav>
   );
 }
 
-/** The channels live now, for a visitor who is not signed in. */
-function LiveList({ open }: { open: boolean }) {
-  const channels = useLiveChannels();
+/** The channels live now, excluding follows when signed in. */
+function LiveList({ open, follows }: { open: boolean; follows?: Followed[] }) {
+  const directory = useLiveChannels();
+  const [more, setMore] = useState(0);
+  const live = useMemo(() => {
+    if (!follows) return directory;
+    const known = new Set(follows.map((channel) => channel.broadcast));
+    return directory?.filter((channel) => !known.has(channel.broadcast));
+  }, [directory, follows]);
+  const limit = 10 * (more + 1);
+  const channels = useMemo(() => (follows ? live?.slice(0, limit) : live), [live, limit, follows]);
   const cards = useMemo(
     () => channels?.map((channel) => ({ ...channel, live: true })) ?? [],
     [channels],
@@ -64,25 +76,38 @@ function LiveList({ open }: { open: boolean }) {
   const { rowProps, card } = useSideCard(cards);
   return (
     <>
-      <h2 className="side-title">Live channels</h2>
-      <ul className="side-list" aria-label="Live channels in the sidebar">
-        {channels?.map((channel) => (
-          <li key={channel.broadcast}>
-            <a
-              href={`/?${new URLSearchParams({ broadcast: channel.broadcast })}`}
-              {...rowProps(channel.broadcast)}
-            >
-              <span className="side-face">
-                <Avatar name={channel.name} url={channel.avatar_url} className="side-badge" />
-              </span>
-              <span className={open ? "side-name" : "sr"}>{channel.name}</span>
-              {open && <span className="side-viewers">{channel.viewers}</span>}
-            </a>
-          </li>
-        ))}
-        {open && channels?.length === 0 && <li className="quiet side-empty">No one is live</li>}
-      </ul>
-      {card}
+      {(!follows || !!live?.length) && (
+        <>
+          <h2 className="side-title">Live channels</h2>
+          <ul className="side-list" aria-label="Live channels in the sidebar">
+            {channels?.map((channel) => (
+              <li key={channel.broadcast}>
+                <a
+                  href={`/?${new URLSearchParams({ broadcast: channel.broadcast })}`}
+                  {...rowProps(channel.broadcast)}
+                >
+                  <span className="side-face">
+                    <Avatar name={channel.name} url={channel.avatar_url} className="side-badge" />
+                  </span>
+                  <span className={open ? "side-name" : "sr"}>{channel.name}</span>
+                  {open && <span className="side-viewers">{channel.viewers}</span>}
+                </a>
+              </li>
+            ))}
+            {follows && live && (
+              <More
+                canMore={live.length > limit}
+                canLess={more > 0}
+                more={more}
+                setMore={setMore}
+              />
+            )}
+            {open && channels?.length === 0 && <li className="quiet side-empty">No one is live</li>}
+          </ul>
+          {card}
+        </>
+      )}
+      {follows && directory && <Categories channels={directory} />}
     </>
   );
 }
@@ -98,16 +123,6 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
     ? followedView(channels, more)
     : { rows: railChannels(channels), live: 0, canMore: false, canLess: false };
   const { rowProps, card } = useSideCard(view.rows);
-  // A pressed control that goes away hands focus to the other one, so it is never lost.
-  const moreButton = useRef<HTMLButtonElement>(null);
-  const lessButton = useRef<HTMLButtonElement>(null);
-  const handOver = useRef<"more" | "less" | null>(null);
-  useEffect(() => {
-    const target = handOver.current;
-    handOver.current = null;
-    if (target === "more" && !moreButton.current) lessButton.current?.focus();
-    if (target === "less" && !lessButton.current) moreButton.current?.focus();
-  });
   return (
     <>
       <h2 className="side-title">Followed channels</h2>
@@ -154,36 +169,84 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
         {open && channels.length > 0 && view.live === 0 && more === 0 && (
           <li className="quiet side-empty">No one you follow is live</li>
         )}
-        {(view.canMore || view.canLess) && (
-          <li className="side-more">
-            {view.canMore && (
-              <button
-                type="button"
-                ref={moreButton}
-                onClick={() => {
-                  handOver.current = "more";
-                  setMore(more + 1);
-                }}
-              >
-                Show more
-              </button>
-            )}
-            {view.canLess && (
-              <button
-                type="button"
-                ref={lessButton}
-                onClick={() => {
-                  handOver.current = "less";
-                  setMore(0);
-                }}
-              >
-                Show less
-              </button>
-            )}
-          </li>
-        )}
+        <More canMore={view.canMore} canLess={view.canLess} more={more} setMore={setMore} />
       </ul>
       {card}
+    </>
+  );
+}
+
+function More({
+  canMore,
+  canLess,
+  more,
+  setMore,
+}: {
+  canMore: boolean;
+  canLess: boolean;
+  more: number;
+  setMore: (value: number) => void;
+}) {
+  // A pressed control that goes away hands focus to the other one, so it is never lost.
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const lessButton = useRef<HTMLButtonElement>(null);
+  const handOver = useRef<"more" | "less" | null>(null);
+  useEffect(() => {
+    const target = handOver.current;
+    handOver.current = null;
+    if (target === "more" && !moreButton.current) lessButton.current?.focus();
+    if (target === "less" && !lessButton.current) moreButton.current?.focus();
+  });
+  if (!canMore && !canLess) return null;
+  return (
+    <li className="side-more">
+      {canMore && (
+        <button
+          type="button"
+          ref={moreButton}
+          onClick={() => {
+            handOver.current = "more";
+            setMore(more + 1);
+          }}
+        >
+          Show more
+        </button>
+      )}
+      {canLess && (
+        <button
+          type="button"
+          ref={lessButton}
+          onClick={() => {
+            handOver.current = "less";
+            setMore(0);
+          }}
+        >
+          Show less
+        </button>
+      )}
+    </li>
+  );
+}
+
+function Categories({ channels }: { channels: Channel[] }) {
+  const [more, setMore] = useState(0);
+  const tiles = useMemo(() => categoryTiles(channels), [channels]);
+  if (!tiles.length) return null;
+  const limit = 5 * (more + 1);
+  return (
+    <>
+      <h2 className="side-title">Categories</h2>
+      <ul className="side-list" aria-label="Categories in the sidebar">
+        {tiles.slice(0, limit).map((tile) => (
+          <li key={tile.slug}>
+            <a href={categoryPage(tile.slug)}>
+              <span className="side-name">{tile.name}</span>
+              <span className="side-viewers">{tile.viewers}</span>
+            </a>
+          </li>
+        ))}
+        <More canMore={tiles.length > limit} canLess={more > 0} more={more} setMore={setMore} />
+      </ul>
     </>
   );
 }

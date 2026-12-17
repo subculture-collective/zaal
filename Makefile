@@ -10,7 +10,7 @@ RECORD_STREAMS ?= $(TRANSCODE_STREAMS)
 # mix port as the fifth field in STREAMS.
 MIX_STREAMS ?= live.hang:4478
 
-.PHONY: dev ingest chat control stage mix transcode packager record check check-rust check-go check-transcode check-mixer check-web check-load e2e e2e-transcode e2e-record load load-chat probe-alert fmt
+.PHONY: dev ingest chat control stage mix transcode packager record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load e2e e2e-transcode e2e-record load load-chat probe-alert fmt
 
 # Web dependencies, reinstalled when the lockfile changes.
 web_deps = web/node_modules/.package-lock.json
@@ -63,7 +63,7 @@ record:
 	scripts/install-moq.sh
 	services/recorder/recorder.sh $(RECORD_STREAMS)
 
-check: check-rust check-go check-transcode check-mixer check-web check-load
+check: check-rust check-go check-ingest check-transcode check-mixer check-web check-load
 
 check-rust:
 	cd services && cargo fmt --all --check
@@ -78,6 +78,9 @@ check-go:
 	cd control && go vet ./...
 	cd control && go test ./...
 	cd control && go test -count=1 -run '^TestDashboard' ./qoe
+
+check-ingest:
+	node --test services/ingest/ingest.test.mjs
 
 check-transcode:
 	node --test services/transcode/transcode.test.mjs

@@ -557,7 +557,9 @@
   gap: 8px;
 }
 .clip-result {
-  flex-basis: 100%;
+  display: block;
+  padding: 0 20px;
+  overflow-wrap: anywhere;
   text-align: right;
 }
 .clip-result:empty {
@@ -786,4 +788,39 @@
 .mature-settings {
   color: var(--quiet);
   text-decoration: underline;
+}
+
+.clip-editor {
+  width: min(36rem, 94vw);
+  color: inherit;
+  background: var(--board);
+  border: 1px solid currentColor;
+  border-radius: 12px;
+}
+.clip-editor::backdrop {
+  background: #000a;
+}
+.clip-editor video {
+  width: 100%;
+  max-height: 38dvh;
+  background: black;
+}
+.clip-editor fieldset,
+.clip-editor label {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.clip-editor fieldset {
+  border: 0;
+  padding: 1rem 0 0;
+}
+.clip-editor input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.clip-editor footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
 }

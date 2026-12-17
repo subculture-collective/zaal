@@ -1,37 +1,7 @@
 //! The little of fragmented MP4 the packager needs from MediaMTX's output: each
 //! file carries one track.
 
-use std::ops::Range;
-
-/// The boxes laid end to end in `range` of `data`: type and body range.
-fn boxes(data: &[u8], range: Range<usize>) -> impl Iterator<Item = ([u8; 4], Range<usize>)> {
-    let mut at = range.start;
-    std::iter::from_fn(move || {
-        let size = u32_at(data, at)? as usize;
-        let kind = data.get(at + 4..at + 8)?.try_into().ok()?;
-        if size < 8 || at + size > range.end {
-            return None;
-        }
-        let body = at + 8..at + size;
-        at += size;
-        Some((kind, body))
-    })
-}
-
-/// The bodies of every box at `path`, outermost first.
-fn find(data: &[u8], path: &[&[u8; 4]]) -> Vec<Range<usize>> {
-    let whole = 0..data.len();
-    let mut found = vec![whole];
-    for want in path {
-        found = found
-            .into_iter()
-            .flat_map(|range| boxes(data, range))
-            .filter(|(kind, _)| kind == *want)
-            .map(|(_, body)| body)
-            .collect();
-    }
-    found
-}
+use switch_tv_media::mp4::find;
 
 fn u32_at(data: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?))

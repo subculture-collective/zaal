@@ -21,12 +21,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/subculture-collective/zaal/control/internal/testbucket"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/internal/pgtest"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
-	"github.com/subculture-collective/zaal/control/internal/s3"
 )
 
 func pngOf(t *testing.T, w, h int) []byte {
@@ -107,31 +108,10 @@ func TestChecksCodes(t *testing.T) {
 	}
 }
 
-// memStore is a bucket in memory.
-type memStore struct{ objects map[string][]byte }
-
-func (m *memStore) Get(_ context.Context, key string, _ http.Header) (*http.Response, error) {
-	data, ok := m.objects[key]
-	if !ok {
-		return nil, s3.ErrNotFound
-	}
-	return &http.Response{StatusCode: http.StatusOK, ContentLength: int64(len(data)), Body: io.NopCloser(bytes.NewReader(data))}, nil
-}
-
-func (m *memStore) Put(_ context.Context, key string, body []byte, _ string) error {
-	m.objects[key] = bytes.Clone(body)
-	return nil
-}
-
-func (m *memStore) Delete(_ context.Context, key string) error {
-	delete(m.objects, key)
-	return nil
-}
-
 type emoteTest struct {
 	t     *testing.T
 	pool  *pgxpool.Pool
-	store *memStore
+	store testbucket.Bucket
 	h     *Handler
 	mux   *http.ServeMux
 	// users by name: their IDs, sent as the X-Test-User header.
@@ -166,7 +146,7 @@ func newEmoteTest(t *testing.T) *emoteTest {
 			t.Fatal(err)
 		}
 	}
-	et := &emoteTest{t: t, pool: pool, store: &memStore{objects: map[string][]byte{}}, users: map[string]string{}}
+	et := &emoteTest{t: t, pool: pool, store: testbucket.Bucket{}, users: map[string]string{}}
 	for name, role := range map[string]auth.Role{"Alice_1": auth.Streamer, "bob_2": auth.Streamer, "viewer_3": auth.Viewer, "mod_4": auth.Moderator, "admin_5": auth.Admin} {
 		var id string
 		if err := pool.QueryRow(ctx, "INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, 'x', $3) RETURNING id",
@@ -245,8 +225,8 @@ func TestStreamerUploadsListsAndDeletesEmotes(t *testing.T) {
 		t.Fatalf("made %+v", made)
 	}
 	key := strings.TrimPrefix(made.URL, "/api/")
-	if !bytes.Equal(et.store.objects[key], data) {
-		t.Fatalf("stored %v under %s", len(et.store.objects), key)
+	if !bytes.Equal(et.store[key], data) {
+		t.Fatalf("stored %v under %s", len(et.store), key)
 	}
 	if got := et.list("alice_1"); len(got) != 1 || got[0] != made {
 		t.Fatalf("list = %+v", got)
@@ -286,8 +266,8 @@ func TestStreamerUploadsListsAndDeletesEmotes(t *testing.T) {
 	if w := et.do("DELETE", "/api/channels/alice_1/emotes/Wave", "Alice_1", nil); w.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
-	if len(et.store.objects) != 0 || len(et.list("alice_1")) != 0 {
-		t.Errorf("left %d objects", len(et.store.objects))
+	if len(et.store) != 0 || len(et.list("alice_1")) != 0 {
+		t.Errorf("left %d objects", len(et.store))
 	}
 	if got := et.do("GET", "/api/channels/alice_1/emotes", "", nil).Header().Get("ETag"); got == tag {
 		t.Errorf("the list kept its tag %s after a change", tag)
@@ -371,8 +351,8 @@ func TestRefusesBadUploads(t *testing.T) {
 	if w.Code != http.StatusUnsupportedMediaType {
 		t.Errorf("form body: %d", w.Code)
 	}
-	if len(et.store.objects) != 0 {
-		t.Errorf("stored %d objects", len(et.store.objects))
+	if len(et.store) != 0 {
+		t.Errorf("stored %d objects", len(et.store))
 	}
 }
 
@@ -389,8 +369,8 @@ func TestLimitsEmotesPerChannel(t *testing.T) {
 	if w := et.upload("Alice_1", "alice_1", "OneMore", data); w.Code != http.StatusConflict {
 		t.Errorf("emote %d: %d %s", MaxPerChannel+1, w.Code, w.Body)
 	}
-	if len(et.store.objects) != MaxPerChannel {
-		t.Errorf("stored %d objects", len(et.store.objects))
+	if len(et.store) != MaxPerChannel {
+		t.Errorf("stored %d objects", len(et.store))
 	}
 	// Another channel has its own 50.
 	if w := et.upload("bob_2", "bob_2", "OneMore", data); w.Code != http.StatusCreated {
@@ -407,12 +387,17 @@ func TestLimitsEmotesPerChannel(t *testing.T) {
 func TestRateLimitsChanges(t *testing.T) {
 	et := newEmoteTest(t)
 	data := pngOf(t, 28, 28)
-	var last int
+	now := time.Now()
+	et.h.now = func() time.Time { return now }
+	var w *httptest.ResponseRecorder
 	for i := range 11 {
-		last = et.upload("Alice_1", "alice_1", fmt.Sprintf("e%d", i), data).Code
+		w = et.upload("Alice_1", "alice_1", fmt.Sprintf("e%d", i), data)
 	}
-	if last != http.StatusTooManyRequests {
-		t.Errorf("11th change: %d", last)
+	if got := w.Header().Get("Retry-After"); got != "6" {
+		t.Errorf("Retry-After = %q, want 6", got)
+	}
+	if w.Code != http.StatusTooManyRequests {
+		t.Errorf("11th change: %d", w.Code)
 	}
 }
 

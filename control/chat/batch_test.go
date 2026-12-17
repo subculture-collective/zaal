@@ -90,3 +90,34 @@ func TestBatchIntervalBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestBatcherModeration(t *testing.T) {
+	now := time.UnixMilli(10)
+	b := newBatcher(10)
+	for _, stream := range []string{"one", "two"} {
+		for _, m := range []Message{
+			{ID: "old", UserID: "b", ReceivedAtMS: 1},
+			{ID: "first", UserID: "b", ReceivedAtMS: 2},
+			{ID: "cutoff", UserID: "a", ReceivedAtMS: 2},
+			{ID: "deleted", UserID: "b", ReceivedAtMS: 3},
+			{ID: "last", UserID: "a", ReceivedAtMS: 4},
+		} {
+			b.add(stream, m, now)
+		}
+	}
+	b.removeUntil("one", 1)
+	b.removeUser("one", "a", 2)
+	b.remove("one", "deleted")
+	got := map[string][]string{}
+	b.flush(now, func(stream string, batch Batch) {
+		if batch.Dropped != 0 {
+			t.Errorf("%s dropped %d", stream, batch.Dropped)
+		}
+		for _, m := range batch.Messages {
+			got[stream] = append(got[stream], m.ID)
+		}
+	})
+	if !slices.Equal(got["one"], []string{"first", "last"}) || !slices.Equal(got["two"], []string{"old", "first", "cutoff", "deleted", "last"}) {
+		t.Fatalf("published IDs = %v", got)
+	}
+}

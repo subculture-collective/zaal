@@ -97,7 +97,7 @@ test("signed in, it lists the followed channels, live first, and a channel that 
   await side.getByRole("button", { name: "Show more" }).click();
   await expect(entries).toHaveCount(2);
   await expect(entries.last()).toHaveAttribute("href", "/channel.html?name=bob");
-  // The live channels are not listed under their own heading.
+  // Alice is the only live channel and is already listed above.
   await expect(side.getByRole("heading", { name: "Live channels" })).toHaveCount(0);
 
   // Within one refresh (10 s) Bob goes live with more viewers than Alice; the control plane
@@ -533,4 +533,33 @@ test("the card of the last row stays inside a short window", async ({ page }) =>
   expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1280);
+});
+
+test("signed-in discovery excludes follows and ranks categories across all streams", async ({
+  page,
+}) => {
+  const channels = crowd()
+    .slice(0, 12)
+    .map((row, i) => ({ ...row, category: i === 11 ? "Game 0" : `Game ${i}` }));
+  await signedInFollows(page, [channels[0]]);
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels } }));
+  await page.goto("/directory.html");
+  const side = page.getByRole("navigation", { name: "Sidebar" });
+  const live = side.getByRole("list", { name: "Live channels in the sidebar" });
+  const categories = side.getByRole("list", { name: "Categories in the sidebar" });
+  await expect(live.getByRole("link")).toHaveCount(10);
+  await expect(live).not.toContainText("Live01");
+  await expect(categories.getByRole("link")).toHaveCount(5);
+  const top = categories.getByRole("link").first();
+  await expect(top).toHaveAttribute("href", "/category.html?name=game-0");
+  await expect(top).toContainText("189");
+  await live.getByText("Show more").click();
+  await expect(live.getByRole("link")).toHaveCount(11);
+  await categories.getByText("Show more").click();
+  await expect(categories.getByRole("link")).toHaveCount(10);
+  await categories.getByText("Show less").click();
+  await expect(categories.getByRole("link")).toHaveCount(5);
+  await side.getByRole("button", { name: "Collapse the sidebar" }).click();
+  await expect(live).toHaveCount(0);
+  await expect(categories).toHaveCount(0);
 });

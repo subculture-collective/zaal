@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/s3"
 )
 
@@ -48,7 +49,7 @@ func avatarKey(channel, file string) string { return AvatarPrefix + channel + "/
 
 // putAvatar makes the avatar from the request's body, which is the image file itself.
 func (h *Handler) putAvatar(w http.ResponseWriter, r *http.Request) {
-	u, id, err := h.editor(r, h.avatarLimit)
+	u, id, err := h.editor(w, r, h.avatarLimit)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -129,7 +130,7 @@ func (h *Handler) setAvatar(ctx context.Context, id, channel string, img avatarI
 
 // deleteAvatar removes the channel's avatar, uploaded or pasted. A channel without one answers 204 too.
 func (h *Handler) deleteAvatar(w http.ResponseWriter, r *http.Request) {
-	u, id, err := h.editor(r, h.avatarLimit)
+	u, id, err := h.editor(w, r, h.avatarLimit)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -185,7 +186,7 @@ func (h *Handler) deleteObject(key string) {
 // avatar serves an uploaded avatar while the channel has it as its avatar.
 func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 	channel, file := r.PathValue("channel"), r.PathValue("file")
-	if !channelPattern.MatchString(channel) || !avatarFilePattern.MatchString(file) {
+	if !channelname.Valid(channel) || !avatarFilePattern.MatchString(file) {
 		h.fail(w, errNoAvatar)
 		return
 	}

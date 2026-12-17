@@ -1,5 +1,5 @@
-// The LL-HLS engine, for the fallback tier. This is the only file that knows hls.js, which
-// it loads only when a viewer needs it. See README.md.
+// The LL-HLS engine, for the fallback tier. It loads hls.js
+// only when a viewer needs it. See README.md.
 import type Hls from "hls.js";
 import { HLS_HOLD, holdRate } from "./latency.ts";
 import type { EngineFactory } from "./player.ts";

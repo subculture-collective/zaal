@@ -8,17 +8,18 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/internal/testbucket"
 )
 
 // memStore is a bucket in memory.
 type memStore struct {
-	objects  map[string][]byte
+	objects  testbucket.Bucket
 	modified map[string]time.Time
 	// meta holds objects' x-amz-meta-* headers.
 	meta  map[string]http.Header
@@ -28,8 +29,8 @@ type memStore struct {
 
 func (m *memStore) Head(_ context.Context, key string) (http.Header, error) {
 	m.heads++
-	if _, ok := m.objects[key]; !ok {
-		return nil, s3.ErrNotFound
+	if _, err := m.objects.Lookup(key); err != nil {
+		return nil, err
 	}
 	header := m.meta[key].Clone()
 	if header == nil {
@@ -43,9 +44,9 @@ func (m *memStore) Head(_ context.Context, key string) (http.Header, error) {
 
 func (m *memStore) Get(_ context.Context, key string, header http.Header) (*http.Response, error) {
 	m.gets++
-	data, ok := m.objects[key]
-	if !ok {
-		return nil, s3.ErrNotFound
+	data, err := m.objects.Lookup(key)
+	if err != nil {
+		return nil, err
 	}
 	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}}
 	if rng := header.Get("Range"); rng == "bytes=0-1" {
@@ -435,5 +436,21 @@ func TestServesARecordingBeforeItsFirstIndex(t *testing.T) {
 	heads := m.heads
 	if w := serve(h, "/api/vods/alice.hang/20261201T000000Z/source/index.m3u8", nil); w.Code != http.StatusNotFound || m.heads != heads {
 		t.Errorf("unknown recording: %d, %d HEADs", w.Code, m.heads-heads)
+	}
+}
+
+func TestRecorderRenditionNames(t *testing.T) {
+	data, err := os.ReadFile("testdata/renditions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names map[string]string
+	if err := json.Unmarshal(data, &names); err != nil {
+		t.Fatal(err)
+	}
+	for raw, folder := range names {
+		if renditionName.MatchString(raw) != (raw == folder) || !renditionName.MatchString(folder) {
+			t.Errorf("unexpected rendition acceptance for %q -> %q", raw, folder)
+		}
 	}
 }

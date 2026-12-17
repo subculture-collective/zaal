@@ -25,7 +25,9 @@ import (
 	"time"
 
 	"github.com/subculture-collective/zaal/control/channel"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
+	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
 // DefaultHeartbeat is how often players report when Config.Heartbeat is zero.
@@ -38,17 +40,13 @@ const (
 	refreshTimeout = 2 * time.Second
 )
 
-var (
-	viewerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
-	// A user's channel, as auth.Broadcast names it. Heartbeats for anything else
-	// are not kept.
-	channelPattern = regexp.MustCompile(`^[a-z0-9_]{3,25}\.hang$`)
-)
+var viewerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 // Channel is a live channel, with what its streamer says about the stream.
 type Channel struct {
 	Name      string `json:"name"`
 	Broadcast string `json:"broadcast"`
+	Still     string `json:"still,omitempty"`
 	Viewers   int    `json:"viewers"`
 	// StartedAt is when this directory first saw the broadcast announced, so a
 	// restart of the control plane moves it to the restart. See Directory.seen.
@@ -58,6 +56,8 @@ type Channel struct {
 
 // Config configures a Directory.
 type Config struct {
+	// Still returns the fresh image URL for this broadcast and start time, if any.
+	Still func(string, time.Time) string
 	// Announced returns the broadcasts the relay has now; see Relay.
 	Announced func(context.Context) ([]string, error)
 	// ChannelNames returns the display name of each of the broadcasts that is a
@@ -132,6 +132,17 @@ func (d *Directory) Live(ctx context.Context) ([]Channel, error) { return d.live
 // live returns the live channels, the most watched first. Requests within
 // refreshEvery share one reading, however many viewers have the directory open.
 func (d *Directory) live(ctx context.Context) ([]Channel, error) {
+	channels, err := d.cached(ctx)
+	if d.cfg.Still != nil && err == nil {
+		channels = slices.Clone(channels)
+		for i, c := range channels {
+			channels[i].Still = d.cfg.Still(c.Broadcast, c.StartedAt)
+		}
+	}
+	return channels, err
+}
+
+func (d *Directory) cached(ctx context.Context) ([]Channel, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := d.now()
@@ -207,16 +218,14 @@ func (d *Directory) heartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	// Kept before the channel is live too, so a viewer who is waiting for it
 	// counts as soon as it is.
-	if channelPattern.MatchString(req.Broadcast) {
+	if channelname.ValidBroadcast(req.Broadcast) {
 		d.viewers.beat(d.cfg.ClientIP(r), req.Viewer, req.Broadcast, d.now())
 	}
 	writeJSON(w, http.StatusOK, map[string]int64{"interval_ms": d.cfg.Heartbeat.Milliseconds()})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(body); err != nil {
+	if err := response.WriteJSON(w, status, body); err != nil {
 		log.Printf("directory: write reply: %v", err)
 	}
 }

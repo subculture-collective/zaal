@@ -5,7 +5,6 @@ package preview
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -23,6 +22,7 @@ import (
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
+	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
 const (
@@ -114,7 +114,9 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ok, wait := h.limit.Allow(u.ID, h.now()); !ok {
-		fail(w, http.StatusTooManyRequests, fmt.Sprintf("too many previews; wait %d s", int(math.Ceil(wait.Seconds()))))
+		seconds := int(math.Ceil(wait.Seconds()))
+		w.Header().Set("Retry-After", fmt.Sprint(seconds))
+		fail(w, http.StatusTooManyRequests, fmt.Sprintf("too many previews; wait %d s", seconds))
 		return
 	}
 	p := h.load(target)
@@ -131,10 +133,8 @@ func fail(w http.ResponseWriter, status int, message string) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = response.WriteJSON(w, status, body)
 }
 
 // load returns the preview of target, or nil if it has none. Viewers who ask

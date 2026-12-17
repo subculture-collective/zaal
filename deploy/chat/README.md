@@ -187,9 +187,16 @@ A refused call gets an error that only the caller sees, with a reason to show:
 | 404 | No such message is waiting for review; or the message a reply answers is unknown, deleted or in another channel |
 | 415 | Emote-only chat: the message holds more than emotes and emoji |
 | 422 | The message contains a blocked term |
-| 423 | Banned from the channel, or timed out |
-| 424 | Followers-only chat: the caller does not follow the channel, or followed too recently; the reason says which, and how long to wait |
+| 425 | Banned from the channel |
+| 426 | Timed out. The message gives the remaining wait |
+| 427 | The caller must follow the channel |
+| 428 | The caller followed too recently. The message gives the remaining wait |
 | 429 | Rate limit or slow mode; the reason says how long to wait |
+
+Use the Centrifugo RPC error `code` to update the composer. The `message` is for display.
+Roll out the web client first. It also recognizes older servers that used 423 for both
+moderation restrictions and 424 for both follow restrictions. Older clients show the
+new errors as generic send failures until refreshed.
 
 ## Replies
 

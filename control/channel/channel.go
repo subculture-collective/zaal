@@ -28,8 +28,10 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 	"github.com/pressly/goose/v3/lock"
+	"github.com/subculture-collective/zaal/control/internal/response"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
 
@@ -50,7 +52,6 @@ const (
 )
 
 var (
-	channelPattern = regexp.MustCompile(`^[a-z0-9_]{3,25}$`)
 	// Letters and digits, as Twitch's tags; no spaces.
 	tagPattern = regexp.MustCompile(`^[\p{L}\p{N}]+$`)
 	// An ISO 639-1 or 639-3 code.
@@ -199,10 +200,8 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = response.WriteJSON(w, status, body)
 }
 
 var errNoChannel = &httpError{http.StatusNotFound, "no such channel"}
@@ -210,7 +209,7 @@ var errNoChannel = &httpError{http.StatusNotFound, "no such channel"}
 // channel returns the ID of the account whose channel is name: a streamer or
 // admin whose display name is name in lower case.
 func (h *Handler) channel(ctx context.Context, name string) (string, error) {
-	if !channelPattern.MatchString(name) {
+	if !channelname.Valid(name) {
 		return "", errNoChannel
 	}
 	var id string
@@ -282,7 +281,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 
 // editor checks that the signed-in user may change the channel: its streamer, or an admin, and
 // counts the change against limit. It returns the user and the channel's account ID.
-func (h *Handler) editor(r *http.Request, limit *ratelimit.Limiter) (*auth.User, string, error) {
+func (h *Handler) editor(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) (*auth.User, string, error) {
 	u, err := h.user(r)
 	if err != nil {
 		return nil, "", err
@@ -298,13 +297,15 @@ func (h *Handler) editor(r *http.Request, limit *ratelimit.Limiter) (*auth.User,
 		return nil, "", &httpError{http.StatusForbidden, "only the channel's streamer or an admin may change it"}
 	}
 	if ok, wait := limit.Allow(u.ID, h.now()); !ok {
-		return nil, "", &httpError{http.StatusTooManyRequests, fmt.Sprintf("too many changes; wait %d s", int(math.Ceil(wait.Seconds())))}
+		seconds := int(math.Ceil(wait.Seconds()))
+		w.Header().Set("Retry-After", fmt.Sprint(seconds))
+		return nil, "", &httpError{http.StatusTooManyRequests, fmt.Sprintf("too many changes; wait %d s", seconds)}
 	}
 	return u, id, nil
 }
 
 func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
-	u, id, err := h.editor(r, h.limit)
+	u, id, err := h.editor(w, r, h.limit)
 	if err != nil {
 		h.fail(w, err)
 		return
