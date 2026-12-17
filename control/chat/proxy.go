@@ -71,8 +71,7 @@ type rpcRequest struct {
 	Method string             `json:"method"`
 	Data   struct {
 		moderation
-		Tool toolRequest `json:"tool"`
-		Text string      `json:"text"`
+		Text string `json:"text"`
 		// Name asks chat:card for a user by name, as a mention gives it.
 		Name string `json:"name"`
 		// ReplyTo is the message chat:send answers.
@@ -81,6 +80,8 @@ type rpcRequest struct {
 		FromMS int64  `json:"from_ms"`
 		ToMS   int64  `json:"to_ms"`
 		After  uint64 `json:"after"`
+		// Tool carries the owner action for chat:tools.
+		Tool toolRequest `json:"tool"`
 	} `json:"data"`
 }
 
