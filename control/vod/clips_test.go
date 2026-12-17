@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -138,38 +137,15 @@ type clipTest struct {
 	slept int
 }
 
+// Run the clip migration twice to check that the second pass is a no-op.
+var clipDB = pgtest.NewTemplate(auth.Migrate, Migrate, Migrate, channel.Migrate)
+
+func TestMain(m *testing.M) { clipDB.Run(m) }
+
 func newClipTest(t *testing.T) *clipTest {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := uint32(l.Addr().(*net.TCPAddr).Port)
-	_ = l.Close()
-	pg, err := pgtest.Start(port, "")
-	if err != nil {
-		t.Fatalf("%v (the first run downloads Postgres from Maven Central)", err)
-	}
-	t.Cleanup(func() { _ = pg.Stop() })
+	pool := clipDB.Pool(t)
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, pg.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if err := auth.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	// Twice: the second run finds nothing to do.
-	for range 2 {
-		if err := Migrate(ctx, pool); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// A clip takes the stream's category from the channel's info.
-	if err := channel.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	ct := &clipTest{pool: pool, now: clipStart.Add(time.Hour)}
 	if err := pool.QueryRow(ctx, "INSERT INTO users (email, name, password_hash) VALUES ('v@example.com', 'viewer_1', 'x') RETURNING id").Scan(&ct.user); err != nil {
 		t.Fatal(err)
