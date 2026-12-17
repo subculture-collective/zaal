@@ -17,7 +17,7 @@ import { barLinks, type Section } from "../topbar.ts";
 import { AccountMenu } from "./AccountMenu.tsx";
 import { AuthDialog } from "./AuthDialog.tsx";
 import { FollowNotice } from "./FollowNotice.tsx";
-import { MoreMenu } from "./MoreMenu.tsx";
+import { MoreMenu, themeLabels } from "./MoreMenu.tsx";
 import markDark from "./marks/mark-dark.svg";
 import markPrimary from "./marks/mark-primary.svg";
 import markViolet from "./marks/mark-violet.svg";
@@ -53,6 +53,7 @@ export function Shell({
     setChoice(next);
   };
 
+  const [following, browse] = barLinks(current);
   const footer = !app && (
     <footer className="shell-footer">
       <a href="/docs/">Docs</a>
@@ -79,7 +80,21 @@ export function Shell({
             </a>
           ))}
         </nav>
-        <MoreMenu pages={barLinks(current)} choices={themeChoices} choice={choice} onPick={pick} />
+        <MoreMenu choices={themeChoices} choice={choice} onPick={pick} />
+        <label className="phone-theme">
+          <span aria-hidden="true">◐</span>
+          <select
+            aria-label="Theme"
+            value={choice}
+            onChange={(event) => pick(event.target.value as ThemeChoice)}
+          >
+            {themeChoices.map((option) => (
+              <option key={option} value={option}>
+                {themeLabels[option]}
+              </option>
+            ))}
+          </select>
+        </label>
         <SearchBox />
         <NotificationBell />
         <AccountMenu />
@@ -104,6 +119,18 @@ export function Shell({
           {footer}
         </>
       )}
+      <nav className="phone-tabs" aria-label="Pages">
+        {[
+          { label: "Home", href: "/home.html", current: current === "home" },
+          browse,
+          following,
+          { label: "Account", href: "/account.html", current: current === "account" },
+        ].map((link) => (
+          <a key={link.label} href={link.href} aria-current={link.current ? "page" : undefined}>
+            {link.label}
+          </a>
+        ))}
+      </nav>
       <FollowNotice />
       <AuthDialog />
     </>

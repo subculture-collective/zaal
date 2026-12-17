@@ -2,6 +2,8 @@
 
 Zaal (formerly switch-tv) is SUBCULT's live streaming platform, at <https://zaal.subcult.tv>. Internal names (services, units, paths, the database) still say switch-tv.
 
+At widths up to 640 px, Home, Browse, Following and Account stay at the bottom of the screen. Use the half-circle beside the Zaal logo to change the theme.
+
 It is built on Media over QUIC (MoQ). The design and delivery
 plan are in [docs/architecture-plan.md](docs/architecture-plan.md). So far a local
 relay plays a test pattern, or a WHIP, SRT or RTMP stream, into a watch page, with the

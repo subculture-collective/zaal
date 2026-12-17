@@ -6,7 +6,6 @@ import { followed, signedInFollows } from "./follows.ts";
 import { expectPlaying } from "./player.ts";
 import { listed } from "./stack.ts";
 import { publishSrt, signUpStreamer } from "./streamer.ts";
-import { openMore } from "./topbar.ts";
 
 const publishers: ChildProcess[] = [];
 
@@ -783,31 +782,23 @@ test("signed out, the following page asks to sign in, and the top bar links to i
   await expect(page.getByRole("list", { name: /Followed channels/ })).toHaveCount(0);
 });
 
-test("on a phone, Following and Browse are in the More menu", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
+test("phone tabs reach Following from Browse and leave the footer clear", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 740 });
   await answer(page, 0);
   await page.goto("/directory.html");
-  const links = page.getByRole("navigation", { name: "Main" }).getByRole("link");
-  await expect(links).toHaveCount(0);
-  const { button, menu } = await openMore(page);
-  await expect(menu.getByRole("menuitem")).toHaveText([
-    "Following",
-    "Browse",
-    "About Zaal",
-    "Docs",
-    "Source",
-    "Support",
-  ]);
-  await expect(menu.getByRole("menuitem", { name: "Browse" })).toHaveAttribute(
-    "aria-current",
-    "page",
+  const tabs = page.getByRole("navigation", { name: "Pages" });
+  await expect(tabs.getByRole("link")).toHaveText(["Home", "Browse", "Following", "Account"]);
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Browse");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const footer = await page.locator(".shell-footer").boundingBox();
+  expect(footer && footer.y + footer.height).toBeLessThanOrEqual(
+    (await tabs.boundingBox())?.y ?? 0,
   );
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
-  await expect(button).toBeFocused();
-  await openMore(page);
-  await page.getByRole("menuitem", { name: "Following" }).click();
+  await tabs.getByText("Following").click();
   await expect(page).toHaveURL("/following.html");
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Following");
+  await page.setViewportSize({ width: 641, height: 740 });
+  await expect(tabs).toBeHidden();
 });
 
 // The bell (#244): one notification for each live session of a followed channel.
