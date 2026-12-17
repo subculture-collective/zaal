@@ -503,6 +503,22 @@ img.side-badge {
   border: 1px solid var(--rule);
   border-radius: var(--radius);
 }
+.account-menu-header,
+.streaming-help {
+  padding: 9px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.account-menu-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.streaming-help {
+  width: min(240px, 70vw);
+  font-size: 14px;
+}
 .account-menu :is(a, button) {
   font: 600 15px var(--display);
   text-align: left;

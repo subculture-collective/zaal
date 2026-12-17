@@ -88,6 +88,9 @@ channels are listed on <http://localhost:5180/directory.html?tab=live>.
   Closing the dialog without signing in drops the follow. Password resets, email
   changes and the emailed links stay on `/account.html`, and so do the prompts that
   link to it, such as "Sign in or sign up to chat".
+- **Account menu** shows your avatar or initial and your name. Start streaming
+  opens the stream key settings on the Channel tab for streamers and admins.
+  Other viewers see how to request the streamer role.
 - **Account page tabs** are the fragment too: `/account.html#profile`, `#security`,
   `#preferences` and, for streamers and admins, `#channel`. With no fragment, or one
   for a tab the account lacks, the page opens Profile. Signed out it shows the sign-in
