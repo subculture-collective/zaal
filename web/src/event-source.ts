@@ -8,6 +8,7 @@ export async function startEventSource(
   root: HTMLElement,
   receive: (event: ChannelEvent) => void,
   fail: (message: string) => void,
+  ready?: (channel: string) => void,
 ) {
   if (new URLSearchParams(location.search).get("setup") === "1") {
     try {
@@ -44,6 +45,7 @@ export async function startEventSource(
 
   async function connect(initial: string) {
     let credential = initial;
+    let granted = false;
     async function grant(): Promise<EventGrant> {
       const response = await fetch("/api/channel/events/source", {
         method: "POST",
@@ -59,6 +61,10 @@ export async function startEventSource(
       const next = await response.json();
       credential = next.credential;
       localStorage.setItem(key, credential);
+      if (!granted) {
+        granted = true;
+        ready?.(next.channel);
+      }
       return next;
     }
     try {
