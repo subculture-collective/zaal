@@ -8,6 +8,7 @@ import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
+import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
 import { Shell } from "./Shell.tsx";
@@ -57,6 +58,7 @@ function Desk({ channel }: { channel: string }) {
         <Overlays broadcast={broadcast} />
         <PresentationSettings />
         <Activity />
+        <BroadcastSummaries broadcast={broadcast} />
       </div>
     </>
   );
