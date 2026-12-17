@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -188,6 +189,8 @@ type Config struct {
 
 // Service sends and moderates messages and reads history.
 type Service struct {
+	apiClient          *http.Client
+	apiSlots           chan struct{}
 	nc                 *nats.Conn
 	js                 jetstream.JetStream
 	history, deletions jetstream.Stream
@@ -198,7 +201,8 @@ type Service struct {
 	// cards holds each user's latest cardKept messages in each channel.
 	cards jetstream.Stream
 	// state holds bans, time-outs, slow mode and link rules.
-	state jetstream.KeyValue
+	state    jetstream.KeyValue
+	previews jetstream.KeyValue
 	// pending holds the messages waiting for review.
 	pending   jetstream.KeyValue
 	blocklist blocklist
@@ -289,6 +293,10 @@ func New(ctx context.Context, nc *nats.Conn, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create stream %s: %w", auditStream, err)
 	}
+	s.previews, err = s.js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{Bucket: "CHAT_PREVIEWS", TTL: time.Minute, MaxBytes: 16 << 20})
+	if err != nil {
+		return nil, fmt.Errorf("create chat previews: %w", err)
+	}
 	s.state, err = s.js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{Bucket: stateBucket})
 	if err != nil {
 		return nil, fmt.Errorf("create bucket %s: %w", stateBucket, err)
@@ -333,6 +341,7 @@ func newService(cfg Config) (*Service, error) {
 		cfg.ClassifyTimeout = DefaultClassifyTimeout
 	}
 	return &Service{
+		apiClient: newAPIClient(), apiSlots: make(chan struct{}, 8),
 		blocklist:       blocked,
 		perUser:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),

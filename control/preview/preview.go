@@ -284,3 +284,9 @@ func publicAddress(to netip.AddrPort) bool {
 func siteName(u *url.URL) string {
 	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }
+
+// PublicClient uses the same dial-time address checks as link previews.
+func PublicClient() *http.Client { return newClient(publicAddress, nil) }
+
+// ParseURL validates a link before it is passed to PublicClient.
+func ParseURL(raw string) (*url.URL, error) { return parseURL(raw) }
