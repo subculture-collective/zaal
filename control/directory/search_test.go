@@ -3,17 +3,11 @@ package directory
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"log"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,90 +19,9 @@ import (
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
-// Only search tests need Postgres. Migrate a dedicated template once
-// and keep connections to it closed so each fixture can clone it.
-var (
-	searchPG     *pgtest.DB
-	searchID     atomic.Uint64
-	initSearchPG = sync.OnceValue(func() error {
-		// Another process may claim the port between Close and Start.
-		for attempt := 0; ; attempt++ {
-			l, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				return err
-			}
-			port := uint32(l.Addr().(*net.TCPAddr).Port)
-			if err := l.Close(); err != nil {
-				return err
-			}
-			searchPG, err = pgtest.Start(port, "")
-			if err == nil {
-				break
-			}
-			if attempt >= 2 || !strings.Contains(err.Error(), "already listening on port") {
-				return err
-			}
-		}
-		ctx := context.Background()
-		admin, err := pgxpool.New(ctx, searchPG.URL)
-		if err != nil {
-			return err
-		}
-		defer admin.Close()
-		if _, err := admin.Exec(ctx, "CREATE DATABASE search_template"); err != nil {
-			return err
-		}
-		cfg := admin.Config()
-		cfg.ConnConfig.Database = "search_template"
-		pool, err := pgxpool.NewWithConfig(ctx, cfg)
-		if err != nil {
-			return err
-		}
-		defer pool.Close()
-		if err := auth.Migrate(ctx, pool); err != nil {
-			return err
-		}
-		if err := vod.Migrate(ctx, pool); err != nil {
-			return err
-		}
-		return channel.Migrate(ctx, pool)
-	})
-)
+var searchDB = pgtest.NewTemplate(auth.Migrate, vod.Migrate, channel.Migrate)
 
-func TestMain(m *testing.M) {
-	code := m.Run()
-	if searchPG != nil {
-		if err := searchPG.Stop(); err != nil {
-			log.Print(err)
-			code = 1
-		}
-	}
-	os.Exit(code)
-}
-
-func searchPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	if err := initSearchPG(); err != nil {
-		t.Fatal(err)
-	}
-	admin, err := pgxpool.New(t.Context(), searchPG.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer admin.Close()
-	name := fmt.Sprintf("search_%d", searchID.Add(1))
-	if _, err := admin.Exec(t.Context(), "CREATE DATABASE "+name+" TEMPLATE search_template"); err != nil {
-		t.Fatal(err)
-	}
-	cfg := admin.Config()
-	cfg.ConnConfig.Database = name
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
-}
+func TestMain(m *testing.M) { searchDB.Run(m) }
 
 type searchEnv struct {
 	t         *testing.T
@@ -129,7 +42,7 @@ type searchEnv struct {
 func newSearchEnv(t *testing.T) *searchEnv {
 	t.Helper()
 	ctx := t.Context()
-	pool := searchPool(t)
+	pool := searchDB.Pool(t)
 	ids := map[string]string{}
 	for _, u := range [][2]string{{"Alice", "streamer"}, {"bob", "admin"}, {"Carol_Live", "streamer"}, {"dave", "viewer"}, {"moddy", "moderator"}} {
 		var id string
