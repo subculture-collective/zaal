@@ -67,7 +67,7 @@ pub fn renditions(stream: &str, source: &Value, ladder: Option<&Value>) -> Vec<R
         for (i, track) in tracks(source, section, |_| true).into_iter().enumerate() {
             let name = match i {
                 0 => first.to_owned(),
-                _ => format!("{first}-{}", folder(&track)),
+                _ => folder(&format!("{first}-{track}")),
             };
             found.push(Rendition {
                 name,
@@ -80,8 +80,12 @@ pub fn renditions(stream: &str, source: &Value, ladder: Option<&Value>) -> Vec<R
     if let Some(ladder) = ladder {
         let broadcast = format!("{stream}/transcode.hang");
         for track in tracks(ladder, "video", |config| config["broadcast"].is_null()) {
+            let mut name = folder(track.rsplit('/').next().unwrap_or(&track));
+            while found.iter().any(|r| r.name == name) {
+                name = hashed_folder(&format!("ladder/{track}/{name}"));
+            }
             found.push(Rendition {
-                name: folder(track.rsplit('/').next().unwrap_or(&track)),
+                name,
                 broadcast: broadcast.clone(),
                 track,
                 kind: Kind::Video,
@@ -104,19 +108,52 @@ fn tracks(catalog: &Value, section: &str, wanted: fn(&Value) -> bool) -> Vec<Str
         .unwrap_or_default()
 }
 
+// Keep the complete storage component within control/vod's renditionName.
 fn folder(name: &str) -> String {
-    name.chars()
-        .map(|c| match c.is_ascii_alphanumeric() || "_-.".contains(c) {
-            true => c,
-            false => '-',
-        })
-        .collect()
+    if (1..=32).contains(&name.len())
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+    {
+        name.to_owned()
+    } else {
+        hashed_folder(name)
+    }
+}
+
+fn hashed_folder(name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = format!("{:x}", Sha256::digest(name.as_bytes()));
+    format!("track-{}", &digest[..24])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn folders_match_vod_contract() {
+        let names: std::collections::BTreeMap<String, String> = serde_json::from_str(include_str!(
+            "../../../control/vod/testdata/renditions.json"
+        ))
+        .unwrap();
+        for (raw, expected) in names {
+            assert_eq!(folder(&raw), expected, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn bounds_prefixed_tracks_and_disambiguates_ladder_names() {
+        let source = json!({"video":{"renditions":{"0":{}, "123456789012345678901234567890":{}}}});
+        let ladder = json!({"video":{"renditions":{"video/source":{}, "video/":{}}}});
+        let found = renditions("a.hang", &source, Some(&ladder));
+        let names: std::collections::HashSet<_> = found.iter().map(|r| &r.name).collect();
+        assert_eq!(names.len(), 4);
+        for name in names {
+            assert_eq!(folder(name), *name);
+        }
+    }
 
     fn at(text: &str) -> SystemTime {
         humantime::parse_rfc3339(text).unwrap()
