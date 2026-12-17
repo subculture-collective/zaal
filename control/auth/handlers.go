@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/subculture-collective/zaal/control/internal/response"
 
 	"github.com/subculture-collective/zaal/control/health"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
@@ -533,9 +534,7 @@ func decode(w http.ResponseWriter, r *http.Request, into any) bool {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(body); err != nil {
+	if err := response.WriteJSON(w, status, body); err != nil {
 		log.Printf("auth: write reply: %v", err)
 	}
 }

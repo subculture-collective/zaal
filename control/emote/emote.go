@@ -32,6 +32,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 	"github.com/pressly/goose/v3/lock"
+	"github.com/subculture-collective/zaal/control/internal/response"
 	_ "golang.org/x/image/webp" // and WebP
 
 	"github.com/subculture-collective/zaal/control/auth"
@@ -168,10 +169,8 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = response.WriteJSON(w, status, body)
 }
 
 var errNoChannel = &httpError{http.StatusNotFound, "no such channel"}
