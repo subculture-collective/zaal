@@ -459,6 +459,11 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 		}
 	}
 	s.batches.add(stream, msg, time.Now())
+	if msg.RuleID == "" && msg.UserID != botID && ownerOf(stream) != "" {
+		if err := s.timerActivity(ctx, stream, time.Now()); err != nil {
+			log.Printf("timer activity: %v", err)
+		}
+	}
 	return nil
 }
 

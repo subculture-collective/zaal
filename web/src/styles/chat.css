@@ -782,7 +782,7 @@ button.chat-mention:hover {
   align-items: center;
   gap: 8px;
 }
-.chat-settings-panel :is(select, input[type="text"]) {
+.chat-settings-panel :is(select, input[type="text"], input[type="number"]) {
   min-height: 36px;
   padding: 0 8px;
   font: inherit;
@@ -808,6 +808,7 @@ button.chat-mention:hover {
   padding: 4px 0;
   overflow-wrap: anywhere;
 }
+.channel-tools button,
 .chat-settings-user button {
   flex: none;
   padding: 4px 10px;
@@ -1170,4 +1171,15 @@ button.chat-mention:hover {
   background: var(--felt);
   border: 1px solid var(--rule);
   border-radius: 6px;
+}
+.channel-tools,
+.channel-tools label {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.channel-tools {
+  border-top: 1px solid var(--rule);
+  padding-top: 8px;
 }

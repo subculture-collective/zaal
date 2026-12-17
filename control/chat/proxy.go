@@ -18,6 +18,7 @@ type chatMethod uint8
 
 const (
 	methodSend chatMethod = iota + 1 // Zero means unknown.
+	methodTools
 	methodHistory
 	methodReplay
 	methodModerate
@@ -28,6 +29,7 @@ const (
 )
 
 var methods = map[string]chatMethod{
+	"chat:tools":     methodTools,
 	"chat:send":      methodSend,
 	"chat:history":   methodHistory,
 	"chat:replay":    methodReplay,
@@ -69,7 +71,8 @@ type rpcRequest struct {
 	Method string             `json:"method"`
 	Data   struct {
 		moderation
-		Text string `json:"text"`
+		Tool toolRequest `json:"tool"`
+		Text string      `json:"text"`
 		// Name asks chat:card for a user by name, as a mention gives it.
 		Name string `json:"name"`
 		// ReplyTo is the message chat:send answers.
@@ -146,6 +149,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	var data any
 	var err error
 	switch methods[req.Method] {
+	case methodTools:
+		data, err = s.manageTools(r.Context(), req.Data.Channel, from, req.Data.Tool, receivedAt)
 	case methodSend:
 		data, err = s.send(r.Context(), req.Data.Channel, from, req.Data.Text, req.Data.ReplyTo, receivedAt)
 	case methodHistory:
