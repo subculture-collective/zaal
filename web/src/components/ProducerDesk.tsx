@@ -9,6 +9,7 @@ import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
 import { Goals } from "./Goals.tsx";
+import { PresentationSettings } from "./PresentationSettings.tsx";
 import { Shell } from "./Shell.tsx";
 import "../styles/desk.css";
 
@@ -54,6 +55,7 @@ function Desk({ channel }: { channel: string }) {
         <Metadata channel={channel} />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
+        <PresentationSettings />
         <Activity />
       </div>
     </>

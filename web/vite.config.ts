@@ -30,6 +30,7 @@ const pages = [
   "moderate",
   "overlay",
   "goals",
+  "presentation",
   "search",
   "stage",
   "vod",
