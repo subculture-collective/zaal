@@ -17,6 +17,7 @@ import (
 	"log"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -104,6 +105,8 @@ type Service struct {
 	codeFor *ratelimit.Limiter
 
 	frontRow *frontRow
+	pairs    map[[32]byte]eventPair
+	pairMu   sync.Mutex
 }
 
 // New returns a service on a migrated database.
@@ -156,6 +159,7 @@ func New(db *pgxpool.Pool, cfg Config) (*Service, error) {
 		renameBy:  ratelimit.New(time.Hour, 3),
 		codeFor:   ratelimit.New(2*time.Minute, 5),
 		frontRow:  newFrontRow(cfg.Stage),
+		pairs:     make(map[[32]byte]eventPair),
 	}, nil
 }
 
