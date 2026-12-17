@@ -1,5 +1,7 @@
 //! Shared code for the switch-tv media services.
 
+pub mod catalog;
+
 /// Whether a broadcast name carries the `.hang` suffix, which tells players to
 /// read it with the hang catalog format.
 pub fn is_hang_broadcast(name: &str) -> bool {
