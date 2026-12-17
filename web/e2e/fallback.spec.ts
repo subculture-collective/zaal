@@ -260,6 +260,29 @@ test("holds LL-HLS 2.5 s behind by changing the rate at most 5%, back after a 2 
   expect(batches.refused).toEqual([]);
 });
 
+test("LL-HLS stops reporting picture latency when only metadata is available", async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>).WebTransport;
+  });
+  await mount(page);
+  await expectHlsPlaying(page);
+  await expect.poll(() => latencies(page)).toBeGreaterThan(0);
+  const video = page.locator("#probe video");
+  // Firefox can have a playlist clock with no decoded frame. Reproduce that
+  // ready state while keeping the real hls.js playlist and latency timer running.
+  const before = await video.evaluate((v) => {
+    Object.defineProperty(v, "readyState", {
+      configurable: true,
+      value: HTMLMediaElement.HAVE_METADATA,
+    });
+    return window.fallbackProbe.latencies.length;
+  });
+  await page.waitForTimeout(1_200);
+  expect(await latencies(page)).toBe(before);
+  await video.evaluate((v) => Reflect.deleteProperty(v, "readyState"));
+  await expect.poll(() => latencies(page)).toBeGreaterThan(before);
+});
+
 /** Waits until the last three latency readings are within `margin` ms of `target`. */
 async function expectNear(page: Page, target: number, margin: number, timeout: number) {
   await expect
