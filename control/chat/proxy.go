@@ -23,9 +23,9 @@ const (
 	methodModerate
 	methodCard
 	methodUser
+	methodScreening
 	methodPending
 	methodAudit
-	methodScreening
 )
 
 var methods = map[string]chatMethod{
@@ -45,9 +45,9 @@ var methods = map[string]chatMethod{
 	"chat:clear":     methodModerate,
 	"chat:card":      methodCard,
 	"chat:user":      methodUser,
+	"chat:screening": methodScreening,
 	"chat:pending":   methodPending,
 	"chat:audit":     methodAudit,
-	"chat:screening": methodScreening,
 }
 
 // Centrifugo's proxy protocol: https://centrifugal.dev/docs/server/proxy
@@ -71,12 +71,13 @@ type rpcRequest struct {
 	Method string             `json:"method"`
 	Data   struct {
 		moderation
-		Rules *screeningRules `json:"rules"`
-		Text  string          `json:"text"`
+		Text string `json:"text"`
 		// Name asks chat:card for a user by name, as a mention gives it.
 		Name string `json:"name"`
 		// ReplyTo is the message chat:send answers.
 		ReplyTo string `json:"reply_to"`
+		// Rules updates channel screening. Omit it to read the current rules.
+		Rules *screeningRules `json:"rules"`
 		// FromMS, ToMS and After ask chat:replay for a stretch of time.
 		FromMS int64  `json:"from_ms"`
 		ToMS   int64  `json:"to_ms"`
