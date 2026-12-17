@@ -1,6 +1,7 @@
 // The column of live channels on the left of the watch page: round badges when collapsed, names
 // and viewer counts when open.
 
+import { watchPage } from "../../channel.ts";
 import { viewers } from "../../stream-card.ts";
 import { Avatar } from "../Avatar.tsx";
 import type { Channel } from "../Directory.tsx";
@@ -33,7 +34,7 @@ export function ChannelRail({ channels, open, toggle, current }: Props) {
         {channels?.map((channel) => (
           <li key={channel.broadcast}>
             <a
-              href={`/?${new URLSearchParams({ broadcast: channel.broadcast })}`}
+              href={watchPage(channel.broadcast)}
               aria-current={channel.broadcast === current ? "page" : undefined}
               title={open ? undefined : `${channel.name}, ${viewers(channel.viewers)}`}
             >

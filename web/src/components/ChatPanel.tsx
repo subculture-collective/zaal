@@ -1,5 +1,6 @@
 // The chat panel: a stream's messages as they arrive, and a box to send. Used on its own by
 // the pop-out chat page and beside the video on the watch page.
+
 import {
   type FormEvent,
   useEffect,
@@ -28,6 +29,7 @@ import {
 import { insertAt, type Spacing } from "../../chat/insert.ts";
 import { followerLabel } from "../../chat/modes.ts";
 import { type ChatLine, ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
+import { channelOf } from "../channel.ts";
 import type { ChatConfig } from "../config.ts";
 import { isFollowing } from "../follows.ts";
 import type { Held } from "../moderation.ts";
@@ -446,7 +448,7 @@ function FollowToChat({ room, channel }: { room: ChatRoom; channel: string }) {
   }, [following, room]);
   return (
     <div className="chat-follow">
-      <FollowButton channel={{ name: broadcast.replace(/\.hang$/, ""), broadcast }} />
+      <FollowButton channel={{ name: channelOf(broadcast), broadcast }} />
     </div>
   );
 }

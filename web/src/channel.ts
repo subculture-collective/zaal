@@ -15,6 +15,11 @@ export function channelOf(broadcast: string): string {
   return broadcast.replace(/\.hang$/, "");
 }
 
+/** Watch the full broadcast, including any rendition path. */
+export function watchPage(broadcast: string): string {
+  return `/?${new URLSearchParams({ broadcast })}`;
+}
+
 /** The broadcast a channel streams on. */
 export function broadcastOf(channel: string): string {
   return `${channel.toLowerCase()}.hang`;

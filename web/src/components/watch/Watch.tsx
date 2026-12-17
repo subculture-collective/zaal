@@ -9,6 +9,7 @@ import { type Lookup, lookupCard } from "../../../chat/card.ts";
 import { loadReplay, type ReplayMessage, reached, replayLine } from "../../../chat/replay.ts";
 import type { ChatRoom } from "../../../chat/room.ts";
 import type { Player, PlayerOptions } from "../../../player/index.ts";
+import { channelOf } from "../../channel.ts";
 import { viewerName } from "../../chat-session.ts";
 import { type ChatConfig, chatConfig, watchConfig } from "../../config.ts";
 import { frontRowSeats } from "../../frontrow.ts";
@@ -105,7 +106,7 @@ export function Watch() {
   const listed = channels?.find(
     (channel) => channel.broadcast === config.broadcast || channel.broadcast === stream,
   );
-  const name = listed?.name ?? stream.replace(/\.hang$/, "");
+  const name = listed?.name ?? channelOf(stream);
   // Live while listed or while the player shows it; a broadcast need not be a listed channel.
   const live = listed !== undefined;
   const [seenLive, setSeenLive] = useState(false);

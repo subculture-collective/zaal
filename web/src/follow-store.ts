@@ -4,6 +4,7 @@
 // the list back and leaves a message. No React here: components/useFollows.ts connects it.
 
 import { requestAuth } from "./auth-dialog.ts";
+import { channelOf } from "./channel.ts";
 import {
   type Followed,
   followedOf,
@@ -87,7 +88,7 @@ export function createFollowStore(deps: Deps) {
     broadcast: string,
     notify?: boolean,
   ): Promise<void> {
-    const channel = broadcast.replace(/\.hang$/, "");
+    const channel = channelOf(broadcast);
     const response = await deps.fetch(`/api/channels/${encodeURIComponent(channel)}/follow`, {
       method,
       ...(notify === undefined

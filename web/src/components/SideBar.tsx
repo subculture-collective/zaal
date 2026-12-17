@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { categoryTiles } from "../browse-tabs.ts";
 import { categoryPage } from "../category.ts";
-import { channelPage } from "../channel.ts";
+import { channelPage, watchPage } from "../channel.ts";
 import { followedView, railChannels } from "../followed-rows.ts";
 import type { Followed } from "../follows.ts";
 import { sideLinks } from "../sidebar.ts";
@@ -82,10 +82,7 @@ function LiveList({ open, follows }: { open: boolean; follows?: Followed[] }) {
           <ul className="side-list" aria-label="Live channels in the sidebar">
             {channels?.map((channel) => (
               <li key={channel.broadcast}>
-                <a
-                  href={`/?${new URLSearchParams({ broadcast: channel.broadcast })}`}
-                  {...rowProps(channel.broadcast)}
-                >
+                <a href={watchPage(channel.broadcast)} {...rowProps(channel.broadcast)}>
                   <span className="side-face">
                     <Avatar name={channel.name} url={channel.avatar_url} className="side-badge" />
                   </span>
@@ -130,11 +127,7 @@ function FollowedList({ open, channels }: { open: boolean; channels: Followed[] 
         {view.rows.map((channel) => (
           <li key={channel.broadcast}>
             <a
-              href={
-                channel.live
-                  ? `/?${new URLSearchParams({ broadcast: channel.broadcast })}`
-                  : channelPage(channel.broadcast)
-              }
+              href={channel.live ? watchPage(channel.broadcast) : channelPage(channel.broadcast)}
               {...rowProps(channel.broadcast)}
               data-live={channel.live || undefined}
               data-offline={channel.live ? undefined : true}
