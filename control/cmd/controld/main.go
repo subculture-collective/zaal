@@ -317,6 +317,7 @@ func qoeRetention() (time.Duration, error) {
 
 func config() (auth.Config, error) {
 	cfg := auth.Config{
+		SignupPauseFile: os.Getenv("SIGNUP_PAUSE_FILE"),
 		PublicURL:       cmp.Or(os.Getenv("PUBLIC_URL"), "http://localhost:5180"),
 		ChatTokenSecret: []byte(os.Getenv("CHAT_TOKEN_SECRET")),
 		Stage: auth.StageConfig{
@@ -367,7 +368,7 @@ func config() (auth.Config, error) {
 			BaseURL:  cmp.Or(os.Getenv("BREVO_BASE_URL"), "https://api.brevo.com/v3"),
 			APIKey:   key,
 			From:     cmp.Or(os.Getenv("MAIL_FROM"), "info@subcult.tv"),
-			FromName: cmp.Or(os.Getenv("MAIL_FROM_NAME"), "switch-tv"),
+			FromName: cmp.Or(os.Getenv("MAIL_FROM_NAME"), "Zaal"),
 		}
 	case dir != "":
 		cfg.Mailer = &auth.DirMailer{Dir: dir}

@@ -140,8 +140,9 @@ function StreamingHelp() {
       </button>
       {expanded && (
         <div className="streaming-help" role="status">
-          Ask an admin to give you the streamer role. Then you can make a stream key in Channel
-          settings.
+          Ask an admin for streaming access at <a href="mailto:info@subcult.tv">info@subcult.tv</a>.
+          Include your display name and what you plan to stream. Once approved, you can make a
+          stream key in Channel settings.
         </div>
       )}
     </>

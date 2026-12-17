@@ -163,6 +163,48 @@ test("sign-up shows the server's message for someone under 13", async ({ page })
   await expect(signUp.getByLabel("Date of birth")).toHaveJSProperty("validity.valueMissing", true);
 });
 
+test("paused viewer signups leave the account page's sign-in and reset forms available", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/sign-up/status", (route) =>
+    route.fulfill({ json: { open: false } }),
+  );
+  await page.goto("/account.html");
+  await expect(
+    page.getByText("Viewer signups are paused. You can still log in or recover your account."),
+  ).toBeVisible();
+  await expect(page.getByRole("form", { name: "Sign up" })).toHaveCount(0);
+  await expect(page.getByRole("form", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Forgot your password?" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Community rules" })).toHaveAttribute(
+    "href",
+    "/viewer-guide/#rules",
+  );
+});
+
+test("a signup pause during account-page submission replaces the form", async ({ page }) => {
+  await page.route("**/api/auth/sign-up/status", (route) =>
+    route.fulfill({ json: { open: true } }),
+  );
+  await page.route("**/api/auth/sign-up", (route) =>
+    route.fulfill({ status: 503, json: { error: "Viewer signups are paused." } }),
+  );
+  await page.route("**/api/auth/name-available**", (route) =>
+    route.fulfill({ json: { available: true } }),
+  );
+  await page.goto("/account.html");
+  const signUp = page.getByRole("form", { name: "Sign up" });
+  await signUp.getByLabel("Email").fill("new@example.com");
+  await signUp.getByLabel("Name").fill("new_1");
+  await signUp.getByLabel("Date of birth").fill("1990-05-05");
+  await signUp.getByLabel("Password").fill("correct horse battery");
+  await signUp.getByRole("button", { name: "Sign up" }).click();
+  await expect(
+    page.getByText("Viewer signups are paused. You can still log in or recover your account."),
+  ).toBeVisible();
+  await expect(page.getByRole("form", { name: "Sign up" })).toHaveCount(0);
+});
+
 test("an account without a date of birth is asked for it once on the account page", async ({
   page,
 }) => {

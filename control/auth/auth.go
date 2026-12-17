@@ -23,6 +23,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/time/rate"
 
 	"github.com/subculture-collective/zaal/control/internal/chattoken"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
@@ -70,6 +71,8 @@ type Config struct {
 	// X-Forwarded-For entry. Set it only behind a proxy that appends one.
 	TrustProxy bool
 	Mailer     Mailer
+	// SignupPauseFile, when present, pauses registration without restarting the service.
+	SignupPauseFile string
 	// ChatTokenSecret signs the tokens that connect a signed-in user to chat.
 	// The chat gateways hold the same secret. Without it there are no tokens.
 	ChatTokenSecret []byte
@@ -96,11 +99,12 @@ type Service struct {
 	dummyHash string
 
 	// Rate limits, by client address and by email address.
-	perIP     *ratelimit.Limiter
-	signInFor *ratelimit.Limiter
-	mailTo    *ratelimit.Limiter
-	nameCheck *ratelimit.Limiter
-	renameBy  *ratelimit.Limiter
+	perIP      *ratelimit.Limiter
+	signInFor  *ratelimit.Limiter
+	mailTo     *ratelimit.Limiter
+	signupMail *rate.Limiter
+	nameCheck  *ratelimit.Limiter
+	renameBy   *ratelimit.Limiter
 	// codeFor limits two-factor code attempts per account.
 	codeFor *ratelimit.Limiter
 
@@ -144,22 +148,29 @@ func New(db *pgxpool.Pool, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Keep capacity for recovery mail when using the shared Brevo account.
+	// Local mail spools and test fixtures have no external sending allowance.
+	var signupMail *rate.Limiter
+	if _, ok := cfg.Mailer.(*Brevo); ok {
+		signupMail = rate.NewLimiter(rate.Every(15*time.Minute), 20)
+	}
 	h := newHasher()
 	return &Service{
-		db:        db,
-		cfg:       cfg,
-		publicURL: &url.URL{Scheme: public.Scheme, Host: public.Host},
-		webauthn:  wa,
-		hasher:    h,
-		dummyHash: h.hash(rand.Text()),
-		perIP:     ratelimit.New(2*time.Second, 30),
-		signInFor: ratelimit.New(3*time.Minute, 5),
-		mailTo:    ratelimit.New(10*time.Minute, 3),
-		nameCheck: ratelimit.New(time.Second, 20),
-		renameBy:  ratelimit.New(time.Hour, 3),
-		codeFor:   ratelimit.New(2*time.Minute, 5),
-		frontRow:  newFrontRow(cfg.Stage),
-		pairs:     make(map[[32]byte]eventPair),
+		db:         db,
+		cfg:        cfg,
+		publicURL:  &url.URL{Scheme: public.Scheme, Host: public.Host},
+		webauthn:   wa,
+		hasher:     h,
+		dummyHash:  h.hash(rand.Text()),
+		signupMail: signupMail,
+		perIP:      ratelimit.New(2*time.Second, 30),
+		signInFor:  ratelimit.New(3*time.Minute, 5),
+		mailTo:     ratelimit.New(10*time.Minute, 3),
+		nameCheck:  ratelimit.New(time.Second, 20),
+		renameBy:   ratelimit.New(time.Hour, 3),
+		codeFor:    ratelimit.New(2*time.Minute, 5),
+		frontRow:   newFrontRow(cfg.Stage),
+		pairs:      make(map[[32]byte]eventPair),
 	}, nil
 }
 
@@ -230,16 +241,16 @@ func (s *Service) sendLink(ctx context.Context, u *User, purpose string) error {
 // "email" the link goes to newEmail, which replaces the account's address when
 // the link is opened.
 func (s *Service) sendLinkTo(ctx context.Context, u *User, purpose, newEmail string) error {
-	ttl, subject, text := verifyTTL, "Confirm your switch-tv email address",
-		"Open this link to confirm your email address and sign in to switch-tv:"
+	ttl, subject, text := verifyTTL, "Confirm your Zaal email address",
+		"Open this link to confirm your email address and sign in to Zaal:"
 	to := u.Email
 	switch purpose {
 	case "reset":
-		ttl, subject, text = resetTTL, "Reset your switch-tv password",
-			"Open this link to choose a new switch-tv password:"
+		ttl, subject, text = resetTTL, "Reset your Zaal password",
+			"Open this link to choose a new Zaal password:"
 	case "email":
-		subject, text = "Confirm your new switch-tv email address",
-			"Open this link to make this your switch-tv email address:"
+		subject, text = "Confirm your new Zaal email address",
+			"Open this link to make this your Zaal email address:"
 		to = newEmail
 	}
 	token, hash := newToken()
@@ -266,8 +277,8 @@ func (s *Service) sendLinkTo(ctx context.Context, u *User, purpose, newEmail str
 func (s *Service) sendNotice(ctx context.Context, u *User) error {
 	return s.cfg.Mailer.Send(ctx, Message{
 		To:      u.Email,
-		Subject: "You already have a switch-tv account",
-		Text: fmt.Sprintf("Hello %s,\n\nSomeone tried to sign up for switch-tv with this email address, which already has an account. "+
+		Subject: "You already have a Zaal account",
+		Text: fmt.Sprintf("Hello %s,\n\nSomeone tried to sign up for Zaal with this email address, which already has an account. "+
 			"If it was you, sign in, or reset your password from the sign-in page:\n\n%s\n\nOtherwise you can ignore this email.",
 			u.Name, s.publicURL.String()+"/account.html"),
 	})
