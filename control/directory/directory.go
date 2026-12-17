@@ -26,6 +26,7 @@ import (
 
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
+	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
 // DefaultHeartbeat is how often players report when Config.Heartbeat is zero.
@@ -214,9 +215,7 @@ func (d *Directory) heartbeat(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(body); err != nil {
+	if err := response.WriteJSON(w, status, body); err != nil {
 		log.Printf("directory: write reply: %v", err)
 	}
 }
