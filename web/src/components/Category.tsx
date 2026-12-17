@@ -22,7 +22,7 @@ import {
   type Tab,
   tabs,
 } from "../category.ts";
-import { type ClipView, channelOf, channelPage, parseClipView } from "../channel.ts";
+import { type ClipView, channelPage, parseClipView } from "../channel.ts";
 import { formatDuration, formatViews, type Recording, vodPage } from "../past.ts";
 import { getMature, listable } from "../preferences.ts";
 import "../styles/channel.css";
@@ -202,7 +202,7 @@ function Videos({ slug }: { slug: string }) {
               <li key={`${recording.broadcast}/${recording.id}`} className="channel-video">
                 <a href={vodPage(recording.broadcast, recording.id)}>{recording.title || when}</a>
                 <a className="channel" href={channelPage(recording.broadcast)}>
-                  {channelOf(recording.broadcast)}
+                  {recording.broadcast.replace(/\.hang$/, "")}
                 </a>
                 <span className="mono quiet duration">{formatDuration(recording.duration_ms)}</span>
                 <span className="quiet views">{formatViews(recording.views ?? 0)}</span>
