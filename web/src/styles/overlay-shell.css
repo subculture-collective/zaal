@@ -1,0 +1,31 @@
+:root[data-theme="dark"] {
+  /* The page's canvas stays transparent; a dark scheme would paint it. */
+  color-scheme: normal;
+}
+html,
+body {
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+#overlay {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+#overlay.overlay-problem {
+  display: flex;
+  overflow-wrap: anywhere;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  font-size: 20px;
+  text-align: center;
+  color: #fff;
+}
