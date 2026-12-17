@@ -1598,3 +1598,22 @@ test("each display setting shows in the log, and in the pop-out after a reload",
   await expect(popout.locator("#log canvas.chat-emote")).toBeVisible();
   await alice.context().close();
 });
+
+test("channel commands reply as the badged zaal bot", async ({ browser }) => {
+  const run = unique();
+  const name = `cmd_${run}`;
+  const owner = await open(browser);
+  await signUpStreamer(owner, name);
+  await owner.getByLabel("Command replies").fill("hello Hi $(user), $(1)!");
+  await owner.getByRole("button", { name: "Save chat commands" }).click();
+  await expect(owner.getByText("Chat commands saved.")).toBeVisible();
+  const viewer = await join(browser, `${name.toLowerCase()}.hang`, `fan_${run}`);
+  const input = viewer.getByLabel("Message", { exact: true });
+  await input.fill("!hello welcome");
+  await input.press("Enter");
+  const line = viewer.locator("#log > *").filter({ hasText: `Hi fan_${run}, welcome!` });
+  await expect(line).toContainText("zaal");
+  await expect(line.getByLabel("Bot", { exact: true })).toBeVisible();
+  await viewer.context().close();
+  await owner.context().close();
+});

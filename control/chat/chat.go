@@ -415,6 +415,9 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	if err := s.fanOut(ctx, stream, msg); err != nil {
 		return Message{}, err
 	}
+	if from.ruleID == "" {
+		s.runCommand(ctx, stream, msg)
+	}
 	return msg, nil
 }
 
