@@ -8,6 +8,7 @@ import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
 import "../styles/moderate.css";
 import { ReportList } from "./ReportList.tsx";
+import { Screening } from "./Screening.tsx";
 import { Shell } from "./Shell.tsx";
 import { useDesk } from "./useDesk.ts";
 
@@ -17,6 +18,7 @@ interface Access {
 
 export function Moderate() {
   const [status, setStatus] = useState("checking your account");
+  const [owner, setOwner] = useState("");
   const [access, setAccess] = useState<Access | null>(null);
 
   useEffect(() => {
@@ -32,7 +34,12 @@ export function Moderate() {
           setStatus(`account check failed: ${me.status}`);
           return;
         }
-        const { role } = (await me.json()) as { role: string };
+        const { role, name } = (await me.json()) as { role: string; name: string };
+        if (role === "streamer") {
+          setOwner(name);
+          setStatus("");
+          return;
+        }
         if (role !== "moderator" && role !== "admin") {
           setStatus("moderators only");
           return;
@@ -54,6 +61,7 @@ export function Moderate() {
       <p role="status" className="quiet">
         {status}
       </p>
+      {owner && <Screening owner={owner} setStatus={setStatus} />}
       {access && <Desk admin={access.admin} setStatus={setStatus} />}
       {access && <ReportList />}
     </Shell>
@@ -63,6 +71,9 @@ export function Moderate() {
 function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string) => void }) {
   const [{ gatewayUrl, channel }] = useState(() => chatConfig(import.meta.env, location.search));
   const desk = useDesk(gatewayUrl, channel, admin, setStatus);
+  const [phrase, setPhrase] = useState("");
+  const [plan, setPlan] = useState<Awaited<ReturnType<typeof desk.preview>>>();
+  const [busy, setBusy] = useState(false);
   const [slowSeconds, setSlowSeconds] = useState("0");
   const [timeoutSeconds, setTimeoutSeconds] = useState("600");
 
@@ -75,6 +86,70 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
     <div className="console">
       <section id="channel" aria-labelledby="channel-title">
         <h2 id="channel-title">Chat in {channel}</h2>
+        <details>
+          <summary>Delete messages by phrase</summary>
+          <p>
+            Search recent chat from the last five minutes for a literal phrase, ignoring case.
+            Preview up to 20 messages. Confirm within one minute.
+          </p>
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setBusy(true);
+              setPlan(undefined);
+              try {
+                setPlan(await desk.preview(phrase));
+              } catch (error) {
+                setStatus((error as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <label>
+              Phrase{" "}
+              <input
+                required
+                maxLength={100}
+                disabled={busy}
+                value={phrase}
+                onChange={(event) => {
+                  setPhrase(event.target.value);
+                  setPlan(undefined);
+                }}
+              />
+            </label>
+            <button type="submit" disabled={busy || !phrase.trim()}>
+              Preview deletions
+            </button>
+          </form>
+          {plan &&
+            (plan.messages.length === 0 ? (
+              <p>No matches</p>
+            ) : (
+              <>
+                <ul aria-label="Planned deletions">
+                  {plan.messages.map((m) => (
+                    <li key={m.id}>
+                      {time(m.received_at_ms)} {m.user}: {m.text}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlan(undefined);
+                    void desk.act("chat:nuke_confirm", { preview: plan.preview });
+                  }}
+                >
+                  Confirm deletion ({plan.messages.length})
+                </button>
+                <button type="button" onClick={() => setPlan(undefined)}>
+                  Cancel
+                </button>
+              </>
+            ))}
+        </details>
         <form onSubmit={setSlow}>
           <label>
             Slow mode, seconds{" "}
@@ -125,7 +200,10 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
                 {message.user}
               </button>
               : {message.text} (
-              {message.reason === "link" ? "link" : `classifier ${message.score?.toFixed(2)}`})
+              {message.reason !== "classifier"
+                ? message.reason
+                : `classifier ${message.score?.toFixed(2)}`}
+              )
               <button
                 type="button"
                 onClick={() => void desk.act("chat:approve", { id: message.id })}

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -98,7 +99,8 @@ type Message struct {
 	Text   string `json:"text"`
 	// Color names the sender's name colour, one of nameColors.
 	Color string `json:"color"`
-	// Badges are the sender's role, if it is "streamer", "moderator" or "admin".
+	// RuleID identifies the originating automation rule within Channel.
+	RuleID string   `json:"rule_id,omitempty"`
 	Badges []string `json:"badges"`
 	// Reply quotes the message this one answers, if it answers one.
 	Reply *Reply `json:"reply,omitempty"`
@@ -187,6 +189,8 @@ type Config struct {
 
 // Service sends and moderates messages and reads history.
 type Service struct {
+	apiClient          *http.Client
+	apiSlots           chan struct{}
 	nc                 *nats.Conn
 	js                 jetstream.JetStream
 	history, deletions jetstream.Stream
@@ -197,7 +201,8 @@ type Service struct {
 	// cards holds each user's latest cardKept messages in each channel.
 	cards jetstream.Stream
 	// state holds bans, time-outs, slow mode and link rules.
-	state jetstream.KeyValue
+	state    jetstream.KeyValue
+	previews jetstream.KeyValue
 	// pending holds the messages waiting for review.
 	pending   jetstream.KeyValue
 	blocklist blocklist
@@ -288,6 +293,10 @@ func New(ctx context.Context, nc *nats.Conn, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create stream %s: %w", auditStream, err)
 	}
+	s.previews, err = s.js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{Bucket: "CHAT_PREVIEWS", TTL: time.Minute, MaxBytes: 16 << 20})
+	if err != nil {
+		return nil, fmt.Errorf("create chat previews: %w", err)
+	}
 	s.state, err = s.js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{Bucket: stateBucket})
 	if err != nil {
 		return nil, fmt.Errorf("create bucket %s: %w", stateBucket, err)
@@ -332,6 +341,7 @@ func newService(cfg Config) (*Service, error) {
 		cfg.ClassifyTimeout = DefaultClassifyTimeout
 	}
 	return &Service{
+		apiClient: newAPIClient(), apiSlots: make(chan struct{}, 8),
 		blocklist:       blocked,
 		perUser:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
@@ -393,6 +403,10 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 		Reply:        reply,
 		ReceivedAtMS: receivedAt.UnixMilli(),
 	}
+	if from.ruleID != "" {
+		msg.RuleID = from.ruleID
+		msg.Badges = []string{"bot"}
+	}
 	// Moderators are the reviewers, so their messages are not held.
 	if !from.moderator() {
 		held, hold, err := s.screen(ctx, stream, msg)
@@ -410,7 +424,19 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	if err := s.fanOut(ctx, stream, msg); err != nil {
 		return Message{}, err
 	}
+	if from.ruleID == "" {
+		s.runCommand(ctx, stream, msg)
+	}
 	return msg, nil
+}
+
+// SendAutomation posts for a rule already authorized for channel by the
+// in-process rule engine. Never expose this method through gateway RPC.
+func (s *Service) SendAutomation(ctx context.Context, channel, ruleID, text string) (Message, error) {
+	if !userIDPattern.MatchString(ruleID) {
+		return Message{}, &refusal{codeBadRequest, "invalid rule ID"}
+	}
+	return s.send(ctx, channel, caller{id: botID, name: "zaal", ruleID: ruleID}, text, "", time.Now())
 }
 
 // fanOut logs a message and queues it for the channel's next batch.
@@ -422,6 +448,12 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 	// Logged first: whatever a client has seen, history and moderators can find.
 	if _, err := s.js.Publish(ctx, logSubject+stream, data); err != nil {
 		return fmt.Errorf("log message in %s: %w", msg.Channel, err)
+	}
+	if msg.RuleID != "" {
+		done := Action{Event: Event{Type: "automation", Channel: msg.Channel, ID: msg.ID, AtMS: msg.ReceivedAtMS}, ModeratorID: msg.UserID, Moderator: msg.User, RuleID: msg.RuleID}
+		if err := s.record(ctx, done); err != nil {
+			log.Printf("audit automation %s: %v", msg.ID, err)
+		}
 	}
 	// Nor does the live channel need the replay's.
 	if _, err := s.js.Publish(ctx, replaySubject+stream+"."+msg.ID, data); err != nil {
@@ -439,6 +471,11 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 		}
 	}
 	s.batches.add(stream, msg, time.Now())
+	if msg.RuleID == "" && msg.UserID != botID && ownerOf(stream) != "" {
+		if err := s.timerActivity(ctx, stream, time.Now()); err != nil {
+			log.Printf("timer activity: %v", err)
+		}
+	}
 	return nil
 }
 

@@ -14,12 +14,13 @@ export interface Message {
 }
 
 export interface Held extends Message {
-  reason: "link" | "classifier";
+  reason: "link" | "blocked term" | "capitals" | "classifier";
   score?: number;
 }
 
 export interface Action {
   type:
+    | "automation"
     | "delete"
     | "timeout"
     | "ban"
@@ -28,10 +29,13 @@ export interface Action {
     | "approve"
     | "reject"
     | "links"
+    | "screening"
+    | "nuke"
     | "followers"
     | "emoteonly"
     | "clear";
   channel: string;
+  rule_id?: string;
   id?: string;
   user_id?: string;
   user?: string;
@@ -44,6 +48,10 @@ export interface Action {
   at_ms: number;
   moderator: string;
   seq: number;
+  phrase?: string;
+  affected?: number;
+  users?: number;
+  window_seconds?: number;
 }
 
 export interface UserHistory {
@@ -62,6 +70,7 @@ export const time = (ms: number) => new Date(ms).toLocaleTimeString();
 export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
+    automation: `posted a message for rule ${action.rule_id}`,
     delete: `deleted a message from ${who || "someone"}`,
     timeout: `timed out ${who} until ${time(action.until_ms ?? 0)}`,
     ban: `banned ${who}`,
@@ -71,6 +80,8 @@ export function describeAction(action: Action): string {
       : "turned slow mode off",
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
+    screening: "updated channel screening rules",
+    nuke: `deleted ${action.affected ?? 0} messages from ${action.users ?? 0} users matching “${action.phrase}” over ${action.window_seconds} seconds`,
     links: action.hold_links ? "held messages with links" : "stopped holding messages with links",
     followers: !action.followers_only
       ? "turned followers-only chat off"

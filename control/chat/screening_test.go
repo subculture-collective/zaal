@@ -1,0 +1,55 @@
+package chat_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/subculture-collective/zaal/control/chat"
+)
+
+func TestChannelScreening(t *testing.T) {
+	ctx := t.Context()
+	gateways := startStack(ctx, t, unlimited).gateways
+	const channel = "chat:alice.hang"
+	owner := join(ctx, t, gateways[0], account{"Alice", "streamer"}, channel)
+	viewer1 := join(ctx, t, gateways[1], viewer("bob"), channel)
+	mod := join(ctx, t, gateways[0], account{"boss", "admin"}, channel)
+	rules := map[string]any{"terms": []string{"spam here"}, "blocked": "hold", "links": "delete", "capitals": "timeout"}
+	owner.refused(ctx, t, "chat:screening", map[string]any{"channel": "chat:bob.hang", "rules": rules}, 403, "owner")
+	viewer1.refused(ctx, t, "chat:screening", nil, 403, "owner")
+	owner.refused(ctx, t, "chat:screening", map[string]any{"rules": map[string]string{"links": "ban"}}, 400, "invalid")
+	owner.rpc(ctx, t, "chat:screening", map[string]any{"rules": rules}, nil)
+	if !viewer1.send(ctx, t, "SPAM, HERE https://example.org").Pending {
+		t.Fatal("term did not win")
+	}
+	var queue chat.Review
+	mod.rpc(ctx, t, "chat:pending", nil, &queue)
+	if len(queue.Messages) != 1 || queue.Messages[0].Reason != "blocked term" {
+		t.Fatalf("queue %+v", queue)
+	}
+	for _, tc := range []struct{ text, action string }{{"HTTPS://EXAMPLE.ORG", "delete"}, {"ABCDEFGHij", "timeout"}} {
+		viewer1.refused(ctx, t, "chat:send", map[string]any{"text": tc.text}, 430, "channel rules")
+		event := mod.nextEvent(ctx, t)
+		if event.Type != tc.action || event.UserID != viewer1.id || (tc.action == "delete" && event.ID == "") {
+			t.Fatalf("event %+v", event)
+		}
+	}
+	viewer1.refused(ctx, t, "chat:send", map[string]any{"text": "spam here"}, 426, "timed out")
+	if len(mod.history(ctx, t).Messages) != 0 {
+		t.Fatal("screened message in history")
+	}
+	var audit struct{ Actions []chat.Action }
+	mod.rpc(ctx, t, "chat:audit", nil, &audit)
+	if len(audit.Actions) != 3 || audit.Actions[0].Type != "timeout" || audit.Actions[1].Type != "delete" || audit.Actions[2].Type != "screening" {
+		t.Fatalf("audit %+v", audit)
+	}
+	other := join(ctx, t, gateways[1], viewer("bob"), "chat:other.hang")
+	if other.send(ctx, t, "SPAM HERE https://example.org").Pending {
+		t.Fatal("rules crossed channels")
+	}
+	select {
+	case <-mod.inbox:
+		t.Fatal("screened message reached viewers")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
