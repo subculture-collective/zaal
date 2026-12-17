@@ -135,6 +135,12 @@ function Open({
       className="auth-dialog"
       aria-label="Log in or sign up"
       onClose={finish}
+      onCancel={(event) => {
+        // Escape must finish this dialog before another opener can receive input.
+        // The native close event runs later and can dismiss the next dialog.
+        event.preventDefault();
+        finish();
+      }}
       onKeyDown={onKeyDown}
     >
       <header className="auth-head">
