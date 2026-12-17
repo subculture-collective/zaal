@@ -80,7 +80,7 @@ export function PlayerFrame({
   const [pip, setPip] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [mediaPaused, setMediaPaused] = useState(true);
-  const [mediaDuration, setMediaDuration] = useState(0);
+  const [duration, setMediaDuration] = useState(0);
   const [mediaPosition, setMediaPosition] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [settings, setSettings] = useState(false);
@@ -91,7 +91,17 @@ export function PlayerFrame({
   const lastTouch = useRef<{ at: number; x: number } | undefined>(undefined);
   const touchShown = useRef(false);
   const recordingPlaylist = recording?.playlist;
-  const recordingDuration = recording?.duration_ms;
+  const fallbackDuration = (recording?.duration_ms ?? 0) / 1000;
+  const mediaDuration = duration || fallbackDuration;
+  const recordingVideo = useRef<HTMLVideoElement | null>(null);
+  const sound = useRef<{ muted: boolean; volume: number } | null>(null);
+
+  useEffect(() => {
+    if (!player || recordingPlaylist || !sound.current) return;
+    player.volume = sound.current.volume;
+    player.muted = sound.current.muted;
+    changed();
+  }, [player, recordingPlaylist, changed]);
 
   // The viewer's starting quality (#264) is applied once per player, when its rungs are known;
   // a choice made in the settings menu afterwards stands.
@@ -129,7 +139,15 @@ export function PlayerFrame({
     let hls: import("hls.js").default | undefined;
     let closed = false;
     const video = document.createElement("video");
-    video.muted = true;
+    recordingVideo.current = video;
+    video.muted = sound.current?.muted ?? true;
+    video.volume = sound.current?.volume ?? 1;
+    const rememberSound = () => {
+      sound.current = { muted: video.muted, volume: video.volume };
+      changed();
+    };
+    video.addEventListener("volumechange", rememberSound);
+    changed();
     video.playsInline = true;
     video.preload = "auto";
     element.replaceChildren(video);
@@ -137,11 +155,9 @@ export function PlayerFrame({
 
     const refresh = () => {
       setMediaPaused(video.paused);
-      setMediaDuration(
-        Number.isFinite(video.duration) ? video.duration : (recordingDuration ?? 0) / 1000,
-      );
+      setMediaDuration(Number.isFinite(video.duration) ? video.duration : 0);
       setMediaPosition(video.currentTime);
-      let end = video.duration || (recordingDuration ?? 0) / 1000;
+      let end = video.duration || 0;
       for (let i = 0; i < video.buffered.length; i++) {
         if (
           video.buffered.start(i) <= video.currentTime &&
@@ -189,12 +205,14 @@ export function PlayerFrame({
       video.removeEventListener("durationchange", refresh);
       video.removeEventListener("progress", refresh);
       hls?.destroy();
+      video.removeEventListener("volumechange", rememberSound);
+      recordingVideo.current = null;
       video.removeAttribute("src");
       video.load();
       video.remove();
       onMedia?.(null);
     };
-  }, [recordingPlaylist, recordingDuration, rewindPosition, container, changed, onMedia]);
+  }, [recordingPlaylist, rewindPosition, container, changed, onMedia]);
 
   const wake = useCallback(() => {
     setIdle(false);
@@ -220,20 +238,28 @@ export function PlayerFrame({
     else player.pause();
     changed();
   }, [player, changed, recording, liveRecording, container]);
+  const audioTarget = useCallback(
+    () => (recordingPlaylist ? recordingVideo.current : player),
+    [recordingPlaylist, player],
+  );
   const toggleMute = useCallback(() => {
-    if (!player) return;
-    player.muted = !player.muted;
+    const audio = audioTarget();
+    if (!audio) return;
+    audio.muted = !audio.muted;
+    sound.current = { muted: audio.muted, volume: audio.volume };
     changed();
-  }, [player, changed]);
+  }, [audioTarget, changed]);
   const setVolume = useCallback(
     (volume: number) => {
-      if (!player) return;
-      player.volume = Math.min(1, Math.max(0, Math.round(volume * 100) / 100));
+      const audio = audioTarget();
+      if (!audio) return;
+      audio.volume = Math.min(1, Math.max(0, Math.round(volume * 100) / 100));
       // Turning the sound up is a request to hear it.
-      if (player.volume > 0 && player.muted) player.muted = false;
+      if (audio.volume > 0 && audio.muted) audio.muted = false;
+      sound.current = { muted: audio.muted, volume: audio.volume };
       changed();
     },
-    [player, changed],
+    [audioTarget, changed],
   );
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -317,8 +343,8 @@ export function PlayerFrame({
         fullscreen: toggleFullscreen,
         pip: togglePip,
         theater: () => onTheater?.(),
-        volumeUp: () => setVolume((player?.volume ?? 1) + VOLUME_STEP),
-        volumeDown: () => setVolume((player?.volume ?? 1) - VOLUME_STEP),
+        volumeUp: () => setVolume((audioTarget()?.volume ?? 1) + VOLUME_STEP),
+        volumeDown: () => setVolume((audioTarget()?.volume ?? 1) - VOLUME_STEP),
         back: () => seek(-SEEK_SECONDS),
         forward: () => seek(SEEK_SECONDS),
         help: () => openKeys(),
@@ -335,7 +361,7 @@ export function PlayerFrame({
     togglePip,
     setVolume,
     openKeys,
-    player,
+    audioTarget,
     wake,
     offer,
     onTheater,
@@ -351,7 +377,8 @@ export function PlayerFrame({
 
   const paused = recording ? mediaPaused : status.paused;
   const hidden = idle && !paused;
-  const volume = status.muted ? 0 : status.volume;
+  const { muted, volume: level } = recording ? (sound.current ?? status) : status;
+  const volume = muted ? 0 : level;
   const live = !status.paused && status.tier !== undefined;
   const seekEnd = recording ? mediaDuration : (liveRecording?.duration_ms ?? 0) / 1000;
 
@@ -422,9 +449,9 @@ export function PlayerFrame({
         <BarButton label={paused ? "Play" : "Pause"} keyName="k" onClick={togglePlay}>
           {paused ? <path d="M8 5v14l11-7z" /> : <path d="M6 5h4v14H6zM14 5h4v14h-4z" />}
         </BarButton>
-        <BarButton label={status.muted ? "Unmute" : "Mute"} keyName="m" onClick={toggleMute}>
+        <BarButton label={muted ? "Unmute" : "Mute"} keyName="m" onClick={toggleMute}>
           <path d="M4 9v6h4l5 4V5L8 9z" />
-          {status.muted ? (
+          {muted ? (
             <path d="M16 9l5 6M21 9l-5 6" className="stroke" />
           ) : (
             <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" className="stroke" />
