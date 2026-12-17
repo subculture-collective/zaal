@@ -1,0 +1,191 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { api, type User } from "../account-api.ts";
+import { tabsFor } from "../account-tabs.ts";
+import { broadcastOf } from "../channel.ts";
+import { type ChannelEvent, channelEvents } from "../channel-events.ts";
+import { type ChannelInfo, infoPath } from "../channel-info.ts";
+import { chatConfig } from "../config.ts";
+import { subscribeDirectory } from "../directory-poll.ts";
+import { channelOf } from "../emotes.ts";
+import { watchViewer } from "../viewer.ts";
+import { Shell } from "./Shell.tsx";
+import "../styles/desk.css";
+
+export function ProducerDesk() {
+  const [user, setUser] = useState<User | null>();
+  useEffect(() => watchViewer(setUser), []);
+  return (
+    <Shell>
+      <h1>Producer desk</h1>
+      {user === undefined ? (
+        <p>Checking access…</p>
+      ) : user && tabsFor(user.role).includes("channel") ? (
+        <Desk key={user.name} channel={channelOf(user.name)} />
+      ) : (
+        <p>Sign in as a channel owner or administrator to use the desk.</p>
+      )}
+    </Shell>
+  );
+}
+
+function Desk({ channel }: { channel: string }) {
+  const broadcast = broadcastOf(channel);
+  const [air, setAir] = useState("Checking stream…");
+  useEffect(
+    () =>
+      subscribeDirectory((rows) => {
+        setAir(
+          !rows
+            ? "Stream status unavailable"
+            : rows.some((row) => row.broadcast === broadcast)
+              ? "On air"
+              : "Offline",
+        );
+      }),
+    [broadcast],
+  );
+  return (
+    <>
+      <h2>
+        {channel} · {air}
+      </h2>
+      <div className="producer">
+        <Metadata channel={channel} />
+        <Overlays broadcast={broadcast} />
+        <Activity />
+      </div>
+    </>
+  );
+}
+
+function Metadata({ channel }: { channel: string }) {
+  const path = infoPath(channel);
+  const [info, setInfo] = useState<ChannelInfo>();
+  const [message, setMessage] = useState("Loading stream details…");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    void api<ChannelInfo>("GET", path).then(
+      (data) => {
+        setInfo(data);
+        setMessage("");
+      },
+      () => setMessage("Could not load stream details. Reload to retry."),
+    );
+  }, [path]);
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!info || saving) return;
+    setSaving(true);
+    setMessage("Saving…");
+    try {
+      // PUT replaces the whole profile. Keep unrelated changes from the account page.
+      const current = await api<ChannelInfo>("GET", path);
+      setInfo(
+        await api<ChannelInfo>("PUT", path, {
+          ...current,
+          title: info.title,
+          category: info.category,
+        }),
+      );
+      setMessage("Stream details saved.");
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section>
+      <h2>Stream details</h2>
+      {info && (
+        <form onSubmit={save}>
+          <label>
+            Stream title
+            <input
+              disabled={saving}
+              maxLength={140}
+              value={info.title}
+              onChange={(e) => setInfo({ ...info, title: e.target.value })}
+            />
+          </label>
+          <label>
+            Category
+            <input
+              disabled={saving}
+              maxLength={50}
+              value={info.category}
+              onChange={(e) => setInfo({ ...info, category: e.target.value })}
+            />
+          </label>
+          <button className="btn" disabled={saving} type="submit">
+            Save changes
+          </button>
+        </form>
+      )}
+      <p role="status">{message}</p>
+    </section>
+  );
+}
+
+function Overlays({ broadcast }: { broadcast: string }) {
+  const chat = new URL("/overlay.html", location.origin);
+  chat.searchParams.set("broadcast", broadcast);
+  const [test, setTest] = useState(0);
+  return (
+    <section>
+      <h2>Chat overlay</h2>
+      <label>
+        Browser source URL
+        <input readOnly value={chat.href} onFocus={(e) => e.target.select()} />
+      </label>
+      <p>
+        <a href={chat.href} target="_blank" rel="noreferrer">
+          Preview chat
+        </a>
+      </p>
+      <button type="button" className="btn" onClick={() => setTest((n) => n + 1)}>
+        Send test event
+      </button>
+      <p className="quiet">Sample events play here only. Viewers won’t see them.</p>
+      {test > 0 && <iframe key={test} title="Test events" src="/overlay.html?demo=1" />}
+    </section>
+  );
+}
+
+function Activity() {
+  const [events, setEvents] = useState<ChannelEvent[]>([]);
+  const [status, setStatus] = useState("Connecting…");
+  useEffect(() => {
+    let stopped = false;
+    let disconnect: (() => void) | undefined;
+    const { gatewayUrl } = chatConfig(import.meta.env, "");
+    void channelEvents(gatewayUrl, (event) => setEvents((rows) => [event, ...rows].slice(0, 20)))
+      .then((client) => {
+        if (stopped) return;
+        disconnect = () => client.disconnect();
+        client.on("connected", () => setStatus("Connected"));
+        client.on("connecting", () => setStatus("Connecting…"));
+        client.on("disconnected", () => setStatus("Disconnected. Reload to reconnect."));
+        client.connect();
+      })
+      .catch(() => setStatus("Events unavailable. Reload to retry."));
+    return () => {
+      stopped = true;
+      disconnect?.();
+    };
+  }, []);
+  return (
+    <section>
+      <h2>Recent events</h2>
+      <p role="status">{status}</p>
+      <p className="quiet">Up to 20 events received since opening this desk.</p>
+      <ul>
+        {events.map((event) => (
+          <li key={event.id}>
+            {new Date(event.at / 1000).toLocaleTimeString()} · {event.type} {event.value}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
