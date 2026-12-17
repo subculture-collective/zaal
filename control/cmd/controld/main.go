@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	"github.com/subculture-collective/zaal/control/internal/events"
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
@@ -152,6 +154,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if len(cfg.ChatTokenSecret) > 0 {
+		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
+		if err != nil {
+			log.Fatal("invalid channel event broker configuration")
+		}
+		defer nc.Close()
+		live.Publish = events.New(nc)
+	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
@@ -179,12 +189,16 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.Handle("GET /api/session", sessions)
 	public.Handle("POST /api/qoe", collector)
 	recordings.Routes(public)
+	clips.Publish = live.Publish
 	clips.Routes(public)
 	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)
-	channel.New(db, images, service.SessionUser).Routes(public)
+	info := channel.New(db, images, service.SessionUser)
+	info.Publish = live.Publish
+	info.Routes(public)
 	report.New(db, service.SessionUser).Routes(public)
 	follows := follow.New(db, service.SessionUser, live.Live)
+	follows.Publish = live.Publish
 	follows.Routes(public)
 	preview.New(service.SessionUser).Routes(public)
 
@@ -204,6 +218,11 @@ func newDirectory(service *auth.Service, db *pgxpool.Pool, stills *still.Worker)
 		return nil, fmt.Errorf("DIRECTORY_RELAY_URL: %w", err)
 	}
 	cfg := directory.Config{
+		Owner: func(ctx context.Context, name string) (string, error) {
+			var id string
+			err := db.QueryRow(ctx, "SELECT id FROM users WHERE name=$1 AND role IN ('streamer','admin')", name).Scan(&id)
+			return id, err
+		},
 		Still:        stills.URL,
 		Announced:    relay.Announced,
 		ChannelNames: service.ChannelNames,

@@ -415,3 +415,20 @@ func TestInternalSince(t *testing.T) {
 		t.Fatalf("after unfollowing: %d, want 404", code)
 	}
 }
+
+func TestFollowEvent(t *testing.T) {
+	ft := newFollowTest(t)
+	calls := 0
+	ft.h.Publish = func(owner, kind, value string) {
+		if owner != ft.users["Alice_1"] || kind != "follow" || value != "" {
+			t.Fatal("wrong channel or identifying payload")
+		}
+		calls++
+	}
+	for range 2 {
+		ft.change("PUT", "viewer_5", "alice_1", 204)
+	}
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}

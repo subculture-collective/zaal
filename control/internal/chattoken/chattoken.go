@@ -33,3 +33,11 @@ func Sign(secret []byte, userID string, identity Identity, expires time.Time) (s
 		"meta": identity,
 	}).SignedString(secret)
 }
+
+// Events grants one server-side subscription. The empty subject and absent
+// chat metadata give the bearer only guest privileges on chat RPCs.
+func Events(secret []byte, owner string, expires time.Time) (string, error) {
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"sub": "", "exp": expires.Unix(), "channels": []string{"events:" + owner},
+	}).SignedString(secret)
+}

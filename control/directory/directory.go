@@ -28,6 +28,8 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 	"github.com/subculture-collective/zaal/control/internal/response"
+
+	"github.com/subculture-collective/zaal/control/internal/events"
 )
 
 // DefaultHeartbeat is how often players report when Config.Heartbeat is zero.
@@ -56,6 +58,7 @@ type Channel struct {
 
 // Config configures a Directory.
 type Config struct {
+	Owner func(context.Context, string) (string, error)
 	// Still returns the fresh image URL for this broadcast and start time, if any.
 	Still func(string, time.Time) string
 	// Announced returns the broadcasts the relay has now; see Relay.
@@ -78,6 +81,8 @@ type Config struct {
 
 // Directory serves the directory endpoints.
 type Directory struct {
+	Publish events.Publish
+	owners  map[string]string
 	cfg     Config
 	viewers *viewers
 	now     func() time.Time
@@ -176,6 +181,26 @@ func (d *Directory) read(ctx context.Context, now time.Time) ([]Channel, error) 
 	if d.cfg.Streams != nil && len(names) > 0 {
 		if streams, err = d.cfg.Streams(ctx, slices.Collect(maps.Keys(names))); err != nil {
 			return nil, err
+		}
+	}
+	if d.Publish != nil {
+		if d.owners == nil {
+			d.owners = map[string]string{}
+		}
+		for broadcast, owner := range d.owners {
+			if _, ok := names[broadcast]; !ok {
+				d.Publish(owner, "offline", broadcast)
+				delete(d.owners, broadcast)
+			}
+		}
+		for broadcast, name := range names {
+			if _, ok := d.owners[broadcast]; ok {
+				continue
+			}
+			if owner, err := d.cfg.Owner(ctx, name); err == nil {
+				d.owners[broadcast] = owner
+				d.Publish(owner, "live", broadcast)
+			}
 		}
 	}
 	counts := d.viewers.counts(now)

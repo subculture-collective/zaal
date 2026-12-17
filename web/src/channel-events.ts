@@ -1,0 +1,55 @@
+import { Centrifuge, UnauthorizedError } from "centrifuge";
+
+export interface EventGrant {
+  token: string;
+  channel: string;
+  expires_at: string;
+}
+
+export interface ChannelEvent {
+  id: string;
+  at: number;
+  type: "follow" | "live" | "offline" | "title" | "category" | "clip";
+  value?: string;
+}
+
+export async function ownerGrant(): Promise<EventGrant> {
+  const response = await fetch("/api/channel/events/token", { method: "POST" });
+  if ([401, 403].includes(response.status)) throw new UnauthorizedError("channel access ended");
+  if (!response.ok) throw new Error(`channel grant: ${response.status}`);
+  return response.json();
+}
+
+// Keep this client across reconnects. A source can supply its own grant provider.
+export async function channelEvents(
+  url: string,
+  receive: (event: ChannelEvent) => void,
+  grant = ownerGrant,
+) {
+  const first = await grant();
+  const client = new Centrifuge(url, {
+    token: first.token,
+    getToken: async () => {
+      const next = await grant();
+      if (next.channel !== first.channel) throw new UnauthorizedError("channel changed");
+      return next.token;
+    },
+  });
+  let latest = 0;
+  client.on("publication", ({ channel, data }) => {
+    if (
+      channel !== first.channel ||
+      !data ||
+      !Number.isSafeInteger(data.at) ||
+      data.at <= latest ||
+      typeof data.id !== "string" ||
+      !data.id ||
+      !["follow", "live", "offline", "title", "category", "clip"].includes(data.type) ||
+      (data.value !== undefined && typeof data.value !== "string")
+    )
+      return;
+    latest = data.at;
+    receive(data);
+  });
+  return client;
+}

@@ -33,6 +33,8 @@ import (
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
+
+	"github.com/subculture-collective/zaal/control/internal/events"
 )
 
 // Limits on what a streamer may save.
@@ -141,7 +143,8 @@ type Info struct {
 
 // Handler serves the channel info endpoints.
 type Handler struct {
-	db *pgxpool.Pool
+	Publish events.Publish
+	db      *pgxpool.Pool
 	// store is nil when no bucket is configured: avatar uploads and images answer 503.
 	store Store
 	// user returns the user signed in on the request, or nil.
@@ -331,8 +334,26 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 	// update compares with the saved text (every SET expression reads the old row). The avatar
 	// is not in the save: it has its own routes, and the answer carries the one the channel has.
 	var pasted, avatarFile string
-	err = h.db.QueryRow(r.Context(), `
-		INSERT INTO channel_info (user_id, title, category, tags, language, mature, about,
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	// Serialize edits even before the first channel_info row exists.
+	if _, err = tx.Exec(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", id); err != nil {
+		h.fail(w, err)
+		return
+	}
+	var oldTitle, oldCategory string
+	err = tx.QueryRow(ctx, "SELECT title, category FROM channel_info WHERE user_id=$1", id).Scan(&oldTitle, &oldCategory)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		h.fail(w, err)
+		return
+	}
+	err = tx.QueryRow(ctx, `
+  INSERT INTO channel_info (user_id, title, category, tags, language, mature, about,
 			links, panels, rules, rules_version, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text, CASE WHEN $10::text <> '' THEN 1 ELSE 0 END, now())
 		ON CONFLICT (user_id) DO UPDATE SET
@@ -349,6 +370,18 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.fail(w, err)
 		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		h.fail(w, err)
+		return
+	}
+	if h.Publish != nil {
+		if oldTitle != info.Title {
+			h.Publish(id, "title", info.Title)
+		}
+		if oldCategory != info.Category {
+			h.Publish(id, "category", info.Category)
+		}
 	}
 	info.AvatarURL = AvatarURL(channel, avatarFile, pasted)
 	log.Printf("channel: user %s changed the info of channel %s", u.ID, channel)

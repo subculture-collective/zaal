@@ -27,6 +27,8 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 	"github.com/subculture-collective/zaal/control/internal/s3"
 	"github.com/subculture-collective/zaal/control/session"
+
+	"github.com/subculture-collective/zaal/control/internal/events"
 )
 
 const (
@@ -89,8 +91,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // marked, each with its own link. A clip copies no media: its playlists are
 // byte ranges of the recording's segments. See control/README.md.
 type Clips struct {
-	vod *Handler
-	db  *pgxpool.Pool
+	Publish events.Publish
+	vod     *Handler
+	db      *pgxpool.Pool
 	// viewer returns the ID of the user signed in on the request, or "".
 	viewer func(*http.Request) (string, error)
 	limit  *ratelimit.Limiter
@@ -627,15 +630,19 @@ func (c *Clips) save(ctx context.Context, userID string, cut *cutClip, title str
 		return nil, err
 	}
 	length, started := cut.duration()
-	_, err = c.db.Exec(ctx,
+	var owner string
+	err = c.db.QueryRow(ctx,
 		// The category is the one the channel's streamer has set now (control/channel), if any.
 		`INSERT INTO clips (id, user_id, broadcast, recording, started_at, duration_ms, renditions, created_at, checked_at, category, title)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, (
 			SELECT nullif(ci.category, '') FROM channel_info ci JOIN users u ON u.id = ci.user_id
-			WHERE lower(u.name) || '.hang' = $3), $9)`,
-		base64.RawURLEncoding.EncodeToString(id), userID, cut.broadcast, cut.recording, started, length.Milliseconds(), renditions, c.vod.now(), title)
+			WHERE lower(u.name) || '.hang' = $3), $9) RETURNING coalesce((SELECT id::text FROM users WHERE lower(name) || '.hang' = $3), '')`,
+		base64.RawURLEncoding.EncodeToString(id), userID, cut.broadcast, cut.recording, started, length.Milliseconds(), renditions, c.vod.now(), title).Scan(&owner)
 	if err != nil {
 		return nil, err
+	}
+	if owner != "" && c.Publish != nil {
+		c.Publish(owner, "clip", base64.RawURLEncoding.EncodeToString(id))
 	}
 	clip, _, err := c.load(ctx, base64.RawURLEncoding.EncodeToString(id))
 	return clip, err
