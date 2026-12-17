@@ -1162,3 +1162,27 @@ with its own goose version table, applied under a Postgres advisory lock. Tests 
 the binaries from Maven Central on first use, checks their SHA-256 and caches
 them in `~/.embedded-postgres-go`. No Docker is needed. `go test ./auth` uses a
 free port, or `AUTH_TEST_DB_PORT`.
+
+### Live directory stills
+
+`controld` polls the live directory once a second. For each broadcast it
+requests the smallest video variant at least 360 pixels high every 30 seconds.
+It retries a missing playlist after five seconds. Only a new full segment
+produces a JPEG. Parts and unchanged segments never refresh the timestamp.
+
+Set `STILL_HLS_URL` to a loopback HTTP address. The default is
+`http://127.0.0.1:4470/{broadcast}/index.m3u8`. The Kvant unit uses port 4707.
+The worker accepts relative packager filenames and refuses redirects.
+It caches the init segment by URI and the last two JPEGs in memory per live
+broadcast. It shares the two ffmpeg slots with recording and clip posters.
+
+The optional directory field `still` points to
+`/api/stills/{broadcast}/{unixMilliseconds}.jpg`. The origin returns 404
+with `no-store` for unknown versions, images at least a minute old and
+broadcasts the worker has seen go offline. Clients may cache a successful
+response for 60 seconds. Show a fallback tile if the field is absent or the
+image request fails.
+
+To roll out this change on Kvant, replace only `bin/controld` and
+`switch-tv-control.service`, run `systemctl daemon-reload`, then restart
+`switch-tv-control`. A full install restarts media units and interrupts streams.
