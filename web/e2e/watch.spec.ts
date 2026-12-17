@@ -2,9 +2,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { signedInFollows } from "./follows.ts";
 import { expectPlaying } from "./player.ts";
 
-test("the watch page plays the test broadcast", async ({ page }) => {
+test("the watch page marks an unlisted broadcast live during playback", async ({ page }) => {
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: [] } }));
+  await page.route("**/api/channels/test/info", (route) => route.fulfill({ status: 404 }));
   await page.goto("/");
   await expectPlaying(page, 1280, 720);
+  await expect(page.locator(".channel-what")).toHaveText("Live on Zaal");
+  await expect(page.locator(".channel-badge .live-tag")).toBeVisible();
 });
 
 test("the watch page has a Follow button that follows at once", async ({ page }) => {

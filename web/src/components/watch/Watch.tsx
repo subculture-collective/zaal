@@ -107,7 +107,7 @@ export function Watch() {
     (channel) => channel.broadcast === config.broadcast || channel.broadcast === stream,
   );
   const name = listed?.name ?? channelOf(stream);
-  // Live while listed or while the player shows it; a broadcast need not be a listed channel.
+  // Directory membership controls the offline card and recording refreshes.
   const live = listed !== undefined;
   const [seenLive, setSeenLive] = useState(false);
   useEffect(() => {
@@ -273,7 +273,7 @@ export function Watch() {
             name={name}
             stream={stream}
             viewerCount={listed?.viewers}
-            live={live}
+            live={live || (startLive && status.latency !== undefined && !status.problem)}
             info={info}
             recording={isFinished(recording) ? recording : undefined}
             recordingLoading={recordingLoading}
