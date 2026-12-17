@@ -374,3 +374,23 @@ func TestFollowersWithoutChannelInfo(t *testing.T) {
 		t.Fatalf("expected two followers, got %d %s", w.Code, w.Body)
 	}
 }
+
+func TestMetadataEvents(t *testing.T) {
+	ct := newChannelTest(t)
+	var got []string
+	ct.h.Publish = func(owner, kind, value string) {
+		if owner != ct.users["Alice_1"] {
+			t.Fatal("wrong channel")
+		}
+		got = append(got, kind+"="+value)
+	}
+	for _, title := range []string{"Hi", "Hi", ""} {
+		w := ct.do("PUT", "/api/channels/alice_1/info", "Alice_1", Info{Stream: Stream{Title: title, Category: "Chess"}})
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+	}
+	if !reflect.DeepEqual(got, []string{"title=Hi", "category=Chess", "title="}) {
+		t.Fatal(got)
+	}
+}

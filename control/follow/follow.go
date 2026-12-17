@@ -34,6 +34,8 @@ import (
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
+
+	"github.com/subculture-collective/zaal/control/internal/events"
 )
 
 // MaxFollows is how many channels one account may follow.
@@ -89,7 +91,8 @@ type Channel struct {
 
 // Handler serves the follow endpoints.
 type Handler struct {
-	db *pgxpool.Pool
+	Publish events.Publish
+	db      *pgxpool.Pool
 	// user returns the user signed in on the request, or nil.
 	user func(*http.Request) (*auth.User, error)
 	// live returns the live channels; see directory.Directory.Live.
@@ -288,7 +291,13 @@ func (h *Handler) add(ctx context.Context, follower, name string, notify *bool) 
 	if _, err := tx.Exec(ctx, "INSERT INTO follows (follower_id, channel_id, notify) VALUES ($1, $2, coalesce($3, true))", follower, id, notify); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	if h.Publish != nil {
+		h.Publish(id, "follow", "")
+	}
+	return nil
 }
 
 // unfollow succeeds whether or not there was a follow. It does not ask for the

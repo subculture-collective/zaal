@@ -25,6 +25,7 @@ import (
 
 	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/chattoken"
+	"github.com/subculture-collective/zaal/control/internal/events"
 )
 
 // The delivery budget from the acceptance criteria.
@@ -518,5 +519,54 @@ func waitFor(ctx context.Context, t *testing.T, name string, ready func() error)
 			t.Fatalf("%s did not become ready: %v", name, err)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestEventGrant(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	s := startStack(ctx, t, unlimited)
+	const owner = "11111111-1111-1111-1111-111111111111"
+	const other = "22222222-2222-2222-2222-222222222222"
+	token, err := chattoken.Events(secret, owner, time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := centrifuge.NewJsonClient(s.gateways[0], centrifuge.Config{Token: token})
+	defer c.Close()
+	ready := make(chan string, 2)
+	got := make(chan centrifuge.ServerPublicationEvent, 8)
+	c.OnSubscribed(func(e centrifuge.ServerSubscribedEvent) { ready <- e.Channel })
+	c.OnPublication(func(e centrifuge.ServerPublicationEvent) { got <- e })
+	if err := c.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ch := <-ready:
+		if ch != "events:"+owner {
+			t.Fatal(ch)
+		}
+	case <-ctx.Done():
+		t.Fatal("no server subscription")
+	}
+	if err := subscribe(ctx, t, c, "events:"+other, nil); err == nil || ctx.Err() != nil {
+		t.Fatal("expected explicit subscription denial")
+	}
+	(&member{client: c, channel: "chat:test.hang"}).refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 401, "sign in to send messages")
+	publish := events.New(s.nc)
+	publish(other, "clip", "private")
+	var previous events.Event
+	for _, kind := range []string{"follow", "live", "title", "category", "clip", "offline"} {
+		publish(owner, kind, "")
+		select {
+		case msg := <-got:
+			var e events.Event
+			if json.Unmarshal(msg.Data, &e) != nil || msg.Channel != "events:"+owner || e.Type != kind || e.ID == "" || e.ID == previous.ID || e.At <= previous.At {
+				t.Fatal("wrong event or order")
+			}
+			previous = e
+		case <-ctx.Done():
+			t.Fatal("no publication")
+		}
 	}
 }
