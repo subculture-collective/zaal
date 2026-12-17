@@ -395,6 +395,7 @@ func TestSignUpDoesNotRevealAccounts(t *testing.T) {
 		t.Fatalf("notice = %+v", notice)
 	}
 
+	expect(t, "reserved", c.post("/api/auth/sign-up", map[string]string{"email": "bob@example.com", "password": password, "name": "ZAAL", "birth_date": "2000-01-31"}), http.StatusConflict)
 	expect(t, "taken name", c.post("/api/auth/sign-up", map[string]string{"email": "bob@example.com", "password": password, "name": "ALICE", "birth_date": "2000-01-31"}), http.StatusConflict)
 	expect(t, "short password", c.post("/api/auth/sign-up", map[string]string{"email": "bob@example.com", "password": "short", "name": "bob", "birth_date": "2000-01-31"}), http.StatusBadRequest)
 	expect(t, "bad address", c.post("/api/auth/sign-up", map[string]string{"email": "Bob <bob@example.com>", "password": password, "name": "bob", "birth_date": "2000-01-31"}), http.StatusBadRequest)
@@ -491,7 +492,7 @@ func TestNameAvailable(t *testing.T) {
 	e := newEnv(t)
 	e.signUp(t, "alice")
 	c := e.client(t)
-	for name, want := range map[string]bool{"alice": false, "ALICE": false, "bob_1": true} {
+	for name, want := range map[string]bool{"alice": false, "ALICE": false, "bob_1": true, "ZaAl": false} {
 		got := c.get("/api/auth/name-available?name=" + name)
 		expect(t, "check "+name, got, http.StatusOK)
 		if got.body["available"] != want {

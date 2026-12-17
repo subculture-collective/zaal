@@ -100,6 +100,7 @@ export function replayLine(
     text: message.text,
     color: message.color,
     badges: message.badges,
+    ...(message.rule_id ? { rule_id: message.rule_id } : {}),
     receivedAtMs: message.received_at_ms,
     ordinal,
     pending: false,
