@@ -102,7 +102,9 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   await page.waitForTimeout(36_000);
   const clickedAt = Date.now();
   await clipFromBar(page, "Clip the last 30 s");
+  await saveDraft(page);
   const live = await followClip(page);
+  expect(live.title).toBe("Opening play");
   console.log(`clip: live clip of ${live.duration_ms} ms from ${live.started_at}`);
   // 30 s, from the keyframe at or before its start.
   expect(live.duration_ms).toBeGreaterThanOrEqual(29_500);
@@ -137,8 +139,8 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
     v.pause();
     v.currentTime = 12.5;
   });
-  await page.getByLabel("Clip length (s)").fill("10");
-  await page.getByRole("button", { name: "Clip from here" }).click();
+  await clipFromBar(page, "Clip from here");
+  await saveDraft(page, 10);
   const past = await followClip(page);
   const offset = Date.parse(past.started_at) - Date.parse(recording?.started_at ?? "");
   console.log(`clip: recording clip of ${past.duration_ms} ms from ${offset} ms in`);
@@ -156,7 +158,7 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
 
   // The creator renames it; another viewer is offered no rename, and sees the new title.
   const clipUrl = page.url();
-  await expect(page.locator("#clip-title")).toHaveText(`Clip by ${past.by}`);
+  await expect(page.locator("#clip-title")).toHaveText("Opening play");
   await page.locator("#clip-rename").click();
   await page.getByLabel("Title").fill("  The save  ");
   await page.getByRole("button", { name: "Save" }).click();
@@ -242,7 +244,9 @@ test("Clip is in the player's control bar, on a live stream and on a recording, 
   // Enough is recorded to clip, then Alt+X makes the clip.
   await page.waitForTimeout(12_000);
   await page.keyboard.press("Alt+KeyX");
+  await saveDraft(page);
   const live = await followClip(page);
+  expect(live.title).toBe("Opening play");
   expect(live.duration_ms).toBeGreaterThan(5_000);
   expect(live.duration_ms).toBeLessThan(31_500);
 
@@ -266,8 +270,8 @@ test("Clip is in the player's control bar, on a live stream and on a recording, 
     v.pause();
     v.currentTime = 2;
   });
-  await page.getByLabel("Clip length (s)").fill("5");
   await clipFromBar(page, "Clip from here");
+  await saveDraft(page, 5);
   const past = await followClip(page);
   expect(past.duration_ms).toBeGreaterThanOrEqual(5_000);
   expect(past.duration_ms).toBeLessThan(6_500);
@@ -584,4 +588,21 @@ async function frameAt(page: Page, time: number): Promise<number> {
   );
   expect(burned).toBeDefined();
   return burned as number;
+}
+
+async function saveDraft(page: Page, seconds?: number) {
+  const panel = page.getByRole("dialog", { name: "Create clip" });
+  const save = panel.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  await expect(panel.locator("video")).toHaveJSProperty("videoWidth", 1280, { timeout: 15000 });
+  await expect
+    .poll(() => panel.locator("video").evaluate((v: HTMLVideoElement) => v.played.length))
+    .toBeGreaterThan(0);
+  if (seconds) {
+    const end = panel.getByRole("slider", { name: "End" });
+    await end.press("Home");
+    for (let i = 1; i < seconds; i++) await end.press("ArrowRight");
+  }
+  await panel.getByLabel("Clip title").fill("Opening play");
+  await save.click();
 }

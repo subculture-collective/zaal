@@ -20,6 +20,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
 // MaxTTL is the longest a viewer's token may last. The player fetches a new
@@ -200,7 +202,5 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = response.WriteJSON(w, status, body)
 }

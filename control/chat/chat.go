@@ -351,15 +351,9 @@ func newService(cfg Config) (*Service, error) {
 // holds it for review, or logs it and queues it for the channel's next batch.
 // replyTo, if set, is the message it answers.
 func (s *Service) send(ctx context.Context, channel string, from caller, text, replyTo string, receivedAt time.Time) (Message, error) {
-	stream, err := streamFor(channel)
+	stream, text, err := validateSend(channel, text, from)
 	if err != nil {
 		return Message{}, err
-	}
-	if text, err = cleanText(text); err != nil {
-		return Message{}, err
-	}
-	if from.id == "" {
-		return Message{}, &refusal{codeSignIn, "sign in to send messages"}
 	}
 	if ok, wait := s.perUser.Allow(from.id, receivedAt); !ok {
 		return Message{}, &refusal{codeTooFast, "you are sending too fast; try again in " + roundUp(wait)}
@@ -373,8 +367,8 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	if err := s.checkEmoteOnly(ctx, stream, from, text); err != nil {
 		return Message{}, err
 	}
-	if s.blocklist.matches(text) {
-		return Message{}, &refusal{codeBlocked, "your message contains a blocked term"}
+	if err := s.blocklist.checkSend(text); err != nil {
+		return Message{}, err
 	}
 	// Before slow mode, which counts the message: a refused reply costs no wait.
 	var reply *Reply

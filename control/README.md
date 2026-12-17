@@ -652,11 +652,13 @@ cache may still serve an earlier response for up to an hour after a hide.
 
 ### Clips
 
-A signed-in viewer can clip the last 30 s of a live stream (the API takes up to 60 s) or up
-to 60 s of a recording from the position on screen. On the watch page the **Clip** button is in
-the player's control bar, and Alt+X does the same (the list is under [Player keyboard shortcuts](#player-keyboard-shortcuts)); signed out, the button reads **Sign in to
-clip** and links to the account page. (`/vod.html` has its own **Clip from here**.) The link to
-the new clip shows under the video. Each clip gets its own page,
+On the watch page, signed-in viewers open **Create clip** from the player's **Clip** button
+or with Alt+X. Live, the preview starts with the last 30 seconds selected. On a recording,
+it starts at the playhead. Use the Start and End sliders to trim up to 60 seconds of available
+video. Arrow keys move either handle by one second. Enter a title and choose **Save** to get a
+link under the video. **Cancel** and Escape ask before discarding the draft.
+Signed-out viewers see **Sign in to clip**. Older `/vod.html` links open the same watch page.
+Each clip gets its own page,
 `/clip.html?id=…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
 
@@ -1162,3 +1164,27 @@ with its own goose version table, applied under a Postgres advisory lock. Tests 
 the binaries from Maven Central on first use, checks their SHA-256 and caches
 them in `~/.embedded-postgres-go`. No Docker is needed. `go test ./auth` uses a
 free port, or `AUTH_TEST_DB_PORT`.
+
+### Live directory stills
+
+`controld` polls the live directory once a second. For each broadcast it
+requests the smallest video variant at least 360 pixels high every 30 seconds.
+It retries a missing playlist after five seconds. Only a new full segment
+produces a JPEG. Parts and unchanged segments never refresh the timestamp.
+
+Set `STILL_HLS_URL` to a loopback HTTP address. The default is
+`http://127.0.0.1:4470/{broadcast}/index.m3u8`. The Kvant unit uses port 4707.
+The worker accepts relative packager filenames and refuses redirects.
+It caches the init segment by URI and the last two JPEGs in memory per live
+broadcast. It shares the two ffmpeg slots with recording and clip posters.
+
+The optional directory field `still` points to
+`/api/stills/{broadcast}/{unixMilliseconds}.jpg`. The origin returns 404
+with `no-store` for unknown versions, images at least a minute old and
+broadcasts the worker has seen go offline. Clients may cache a successful
+response for 60 seconds. Show a fallback tile if the field is absent or the
+image request fails.
+
+To roll out this change on Kvant, replace only `bin/controld` and
+`switch-tv-control.service`, run `systemctl daemon-reload`, then restart
+`switch-tv-control`. A full install restarts media units and interrupts streams.

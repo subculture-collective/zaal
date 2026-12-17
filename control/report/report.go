@@ -26,8 +26,10 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 	"github.com/pressly/goose/v3/lock"
+	"github.com/subculture-collective/zaal/control/internal/response"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 	"github.com/subculture-collective/zaal/control/session"
 )
@@ -60,7 +62,6 @@ const (
 var Reasons = []string{"spam", "harassment", "hate", "sexual", "violence", "self_harm", "other"}
 
 var (
-	channelPattern   = regexp.MustCompile(`^[a-z0-9_]{3,25}$`)
 	recordingPattern = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}(\.[0-9]{1,9})?Z$`)
 	clipPattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{12}$`)
 	messagePattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -141,10 +142,8 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = response.WriteJSON(w, status, body)
 }
 
 type request struct {
@@ -189,7 +188,7 @@ func (h *Handler) checkPlainTarget(ctx context.Context, req request) (string, er
 	switch req.TargetType {
 	case TargetChannel:
 		name := strings.ToLower(req.TargetID)
-		if !channelPattern.MatchString(name) {
+		if !channelname.Valid(name) {
 			return "", &httpError{http.StatusNotFound, "no such channel"}
 		}
 		var exists bool
