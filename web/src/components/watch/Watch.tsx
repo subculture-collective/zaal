@@ -298,13 +298,9 @@ export function Watch() {
                       : "past broadcast"
                     : statusText(status)
             }
-            actions={
-              <>
-                <FrontRowButton player={player} status={status} actions={actions} />
-                <ClipStatus clip={clip} recording={recording !== null} />
-              </>
-            }
+            actions={<FrontRowButton player={player} status={status} actions={actions} />}
           />
+          <ClipStatus clip={clip} />
           <About name={name} info={info} />
         </div>
         {!chatOpen && (

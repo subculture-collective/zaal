@@ -626,11 +626,13 @@ leave full screen, so closing takes a second one or the Close button. The chat c
 
 ### Clips
 
-A signed-in viewer can clip the last 30 s of a live stream (the API takes up to 60 s) or up
-to 60 s of a recording from the position on screen. On the watch page the **Clip** button is in
-the player's control bar, and Alt+X does the same (the list is under [Player keyboard shortcuts](#player-keyboard-shortcuts)); signed out, the button reads **Sign in to
-clip** and links to the account page. (`/vod.html` has its own **Clip from here**.) The link to
-the new clip shows under the video. Each clip gets its own page,
+On the watch page, signed-in viewers open **Create clip** from the player's **Clip** button
+or with Alt+X. Live, the preview starts with the last 30 seconds selected. On a recording,
+it starts at the playhead. Use the Start and End sliders to trim up to 60 seconds of available
+video. Arrow keys move either handle by one second. Enter a title and choose **Save** to get a
+link under the video. **Cancel** and Escape ask before discarding the draft.
+Signed-out viewers see **Sign in to clip**. Older `/vod.html` links open the same watch page.
+Each clip gets its own page,
 `/clip.html?id=…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
 
