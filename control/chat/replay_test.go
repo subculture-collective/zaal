@@ -74,6 +74,7 @@ func TestReplay(t *testing.T) {
 
 	for _, bad := range []map[string]any{
 		{"from_ms": 0, "to_ms": to},
+		{"from_ms": from, "to_ms": from},
 		{"from_ms": to, "to_ms": from},
 		{"from_ms": from, "to_ms": from + (49 * time.Hour).Milliseconds()},
 	} {
