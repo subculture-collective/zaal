@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 import type { Player } from "../../../player/index.ts";
+import { playRecording } from "../../../player/recording.ts";
 import { formatDuration, type Recording } from "../../past.ts";
 import {
   offeredKeys,
@@ -136,80 +137,28 @@ export function PlayerFrame({
     if (!recordingPlaylist) return;
     const element = container.current;
     if (!element) return;
-    let hls: import("hls.js").default | undefined;
-    let closed = false;
     const video = document.createElement("video");
     recordingVideo.current = video;
-    video.muted = sound.current?.muted ?? true;
-    video.volume = sound.current?.volume ?? 1;
-    const rememberSound = () => {
-      sound.current = { muted: video.muted, volume: video.volume };
-      changed();
-    };
-    video.addEventListener("volumechange", rememberSound);
-    changed();
-    video.playsInline = true;
-    video.preload = "auto";
-    element.replaceChildren(video);
-    onMedia?.(video);
-
-    const refresh = () => {
-      setMediaPaused(video.paused);
-      setMediaDuration(Number.isFinite(video.duration) ? video.duration : 0);
-      setMediaPosition(video.currentTime);
-      let end = video.duration || 0;
-      for (let i = 0; i < video.buffered.length; i++) {
-        if (
-          video.buffered.start(i) <= video.currentTime &&
-          video.currentTime <= video.buffered.end(i)
-        ) {
-          end = video.buffered.end(i);
-          break;
-        }
-      }
-      setBufferedEnd(end);
-      changed();
-    };
-    video.addEventListener("play", refresh);
-    video.addEventListener("pause", refresh);
-    video.addEventListener("timeupdate", refresh);
-    video.addEventListener("durationchange", refresh);
-    video.addEventListener("progress", refresh);
-    refresh();
-
-    void import("hls.js").then(({ default: Hls }) => {
-      if (closed) return;
-      if (Hls.isSupported()) {
-        hls = new Hls();
-        hls.loadSource(recordingPlaylist);
-        hls.attachMedia(video);
-      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-        video.src = recordingPlaylist;
-      }
-      if (rewindPosition !== undefined) {
-        video.addEventListener(
-          "loadedmetadata",
-          () => {
-            video.currentTime = rewindPosition;
-          },
-          { once: true },
-        );
-      }
-      void video.play().catch(() => undefined);
+    const playback = playRecording(element, video, {
+      playlist: recordingPlaylist,
+      start: rewindPosition,
+      sound: sound.current,
+      onSound(next) {
+        sound.current = next;
+        changed();
+      },
+      onProgress(state) {
+        setMediaPaused(state.paused);
+        setMediaDuration(state.duration);
+        setMediaPosition(state.position);
+        setBufferedEnd(state.bufferedEnd);
+        changed();
+      },
     });
+    onMedia?.(video);
     return () => {
-      closed = true;
-      video.removeEventListener("play", refresh);
-      video.removeEventListener("pause", refresh);
-      video.removeEventListener("timeupdate", refresh);
-      video.removeEventListener("durationchange", refresh);
-      video.removeEventListener("progress", refresh);
-      hls?.destroy();
-      video.removeEventListener("volumechange", rememberSound);
+      playback.close();
       recordingVideo.current = null;
-      video.removeAttribute("src");
-      video.load();
-      video.remove();
       onMedia?.(null);
     };
   }, [recordingPlaylist, rewindPosition, container, changed, onMedia]);
