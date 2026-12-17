@@ -30,6 +30,7 @@ import (
 	"github.com/pressly/goose/v3/lock"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
 
@@ -50,7 +51,6 @@ const (
 )
 
 var (
-	channelPattern = regexp.MustCompile(`^[a-z0-9_]{3,25}$`)
 	// Letters and digits, as Twitch's tags; no spaces.
 	tagPattern = regexp.MustCompile(`^[\p{L}\p{N}]+$`)
 	// An ISO 639-1 or 639-3 code.
@@ -210,7 +210,7 @@ var errNoChannel = &httpError{http.StatusNotFound, "no such channel"}
 // channel returns the ID of the account whose channel is name: a streamer or
 // admin whose display name is name in lower case.
 func (h *Handler) channel(ctx context.Context, name string) (string, error) {
-	if !channelPattern.MatchString(name) {
+	if !channelname.Valid(name) {
 		return "", errNoChannel
 	}
 	var id string

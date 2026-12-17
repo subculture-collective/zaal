@@ -35,6 +35,7 @@ import (
 	_ "golang.org/x/image/webp" // and WebP
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 	"github.com/subculture-collective/zaal/control/internal/s3"
 )
@@ -53,9 +54,8 @@ const (
 )
 
 var (
-	codePattern    = regexp.MustCompile(`^[A-Za-z0-9]{2,25}$`)
-	channelPattern = regexp.MustCompile(`^[a-z0-9_]{3,25}$`)
-	filePattern    = regexp.MustCompile(`^[A-Za-z0-9]{2,25}-[0-9a-f]{16}\.(png|gif|webp)$`)
+	codePattern = regexp.MustCompile(`^[A-Za-z0-9]{2,25}$`)
+	filePattern = regexp.MustCompile(`^[A-Za-z0-9]{2,25}-[0-9a-f]{16}\.(png|gif|webp)$`)
 	// formats are the image formats taken, by the name image.DecodeConfig
 	// reports, with their media type and file extension.
 	formats = map[string]struct{ contentType, ext string }{
@@ -179,7 +179,7 @@ var errNoChannel = &httpError{http.StatusNotFound, "no such channel"}
 // channel returns the ID of the account whose channel is name: a streamer or
 // admin whose display name is name in lower case.
 func (h *Handler) channel(ctx context.Context, name string) (string, error) {
-	if !channelPattern.MatchString(name) {
+	if !channelname.Valid(name) {
 		return "", errNoChannel
 	}
 	var id string
@@ -423,7 +423,7 @@ func (h *Handler) deleteObject(key string) {
 // found when it was uploaded.
 func (h *Handler) image(w http.ResponseWriter, r *http.Request) {
 	channel, file := r.PathValue("channel"), r.PathValue("file")
-	if !channelPattern.MatchString(channel) || !filePattern.MatchString(file) {
+	if !channelname.Valid(channel) || !filePattern.MatchString(file) {
 		h.fail(w, &httpError{http.StatusNotFound, "no such emote"})
 		return
 	}
