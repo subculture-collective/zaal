@@ -104,7 +104,7 @@ func TestModeration(t *testing.T) {
 			got.UntilMS < start.Add(2*time.Second).UnixMilli() || got.UntilMS > time.Now().Add(2*time.Second).UnixMilli() {
 			t.Fatalf("time-out = %+v", got)
 		}
-		alice.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 423, "you are timed out for another 2s")
+		alice.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 426, "you are timed out for another 2s")
 		if got := alice.history(ctx, t).Room; got.TimeoutMS <= 0 || got.TimeoutMS > 2000 || got.Banned {
 			t.Fatalf("room of the timed-out user = %+v, want up to 2s left", got)
 		}
@@ -135,7 +135,7 @@ func TestModeration(t *testing.T) {
 		if got := bob.nextEvent(ctx, t); got.Type != "ban" || got.UserID != alice.id {
 			t.Fatalf("ban = %+v", got)
 		}
-		alice.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 423, "you are banned from this channel")
+		alice.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 425, "you are banned from this channel")
 		if got := alice.history(ctx, t).Room; !got.Banned || got.UserID != alice.id {
 			t.Fatalf("room of the banned user = %+v", got)
 		}
@@ -151,11 +151,11 @@ func TestModeration(t *testing.T) {
 		// The ban is on the account, on any connection and after a restart.
 		again := join(ctx, t, s.gateways[1], viewer("alice"), "chat:ban")
 		s.restart()
-		again.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 423, "banned")
+		again.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 425, "banned")
 		// A time-out does not shorten a ban.
 		mod.rpc(ctx, t, "chat:timeout", map[string]any{"user_id": alice.id, "seconds": 1}, nil)
 		time.Sleep(1100 * time.Millisecond)
-		alice.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 423, "banned")
+		alice.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 425, "banned")
 		bob.send(ctx, t, "others still talk")
 
 		alice.refused(ctx, t, "chat:unban", map[string]any{"user_id": alice.id}, 403, "only moderators")

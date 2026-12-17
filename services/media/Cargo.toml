@@ -5,3 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde_json = "1.0.154"
+
+[dev-dependencies]
+humantime = "2.4.0"

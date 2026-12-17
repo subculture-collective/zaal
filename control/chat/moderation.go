@@ -329,7 +329,7 @@ func (s *Service) publish(stream string, event *Event) error {
 func (s *Service) checkRestrictions(ctx context.Context, stream, userID string, now time.Time) error {
 	if _, found, err := s.get(ctx, banKey(stream, userID)); err != nil || found {
 		if found {
-			return &refusal{codeRestricted, "you are banned from this channel"}
+			return &refusal{codeBanned, "you are banned from this channel"}
 		}
 		return err
 	}
@@ -338,7 +338,7 @@ func (s *Service) checkRestrictions(ctx context.Context, stream, userID string, 
 		return err
 	}
 	if wait := time.UnixMilli(until).Sub(now); wait > 0 {
-		return &refusal{codeRestricted, "you are timed out for another " + roundUp(wait)}
+		return &refusal{codeTimedOut, "you are timed out for another " + roundUp(wait)}
 	}
 	return nil
 }

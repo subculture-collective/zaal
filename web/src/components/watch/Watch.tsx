@@ -22,11 +22,11 @@ import {
   matureWarning,
   preferencesHref,
 } from "../../mature.ts";
-import { showsOfflineCard } from "../../offline.ts";
 import { liveBroadcastRecording, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
 import { relaySession } from "../../session.ts";
 import { tabTitleOfPage } from "../../tab-title.ts";
 import { isFinished, watchTabTitle } from "../../watch-info.ts";
+import { watchState } from "../../watchState.ts";
 import "../../styles/watch.css";
 import { useCard } from "../ChatCard.tsx";
 import { useEmotes } from "../ChatEmote.tsx";
@@ -116,10 +116,12 @@ export function Watch() {
   // A channel the directory leaves out shows the offline card in the player's place (#409). Only
   // a channel that exists has one: any other broadcast is not the directory's to call offline.
   const misses = useMisses(channels, config.broadcast, stream);
-  const card = showsOfflineCard({
+  const { card, mode, startLive, heartbeat } = watchState({
+    gated,
+    recordingLoading,
     channelExists: info !== undefined,
     recordingRequested: requestedRecording !== null,
-    recordingOpen: recording !== null,
+    recording,
     seenLive,
     misses,
   });
@@ -128,7 +130,7 @@ export function Watch() {
     container,
     options,
     { url: "/api/qoe", broadcast: config.broadcast },
-    !gated && !card && (recordingLoading ? false : recording === null),
+    startLive,
   );
   const playerRef = useRef<Player | null>(null);
   playerRef.current = player;
@@ -161,9 +163,9 @@ export function Watch() {
       startHeartbeat({
         broadcast: config.broadcast,
         // The player starts playing, so it counts before it is made.
-        watching: () => !gated && !(playerRef.current?.paused ?? false),
+        watching: () => heartbeat && !(playerRef.current?.paused ?? false),
       }),
-    [config.broadcast, gated],
+    [config.broadcast, heartbeat],
   );
 
   useEffect(() => {
@@ -228,7 +230,7 @@ export function Watch() {
           current={config.broadcast}
         />
         <div className="watch-main">
-          {gated ? (
+          {mode === "gated" ? (
             <MatureGate
               channel={name}
               waiting={!infoSettled}
@@ -237,7 +239,7 @@ export function Watch() {
                 setConfirmed(true);
               }}
             />
-          ) : card ? (
+          ) : mode === "offline" ? (
             <OfflineCard name={name} stream={stream} info={info} last={lastBroadcast} />
           ) : (
             <PlayerFrame
@@ -299,13 +301,9 @@ export function Watch() {
                       : "past broadcast"
                     : statusText(status)
             }
-            actions={
-              <>
-                <FrontRowButton player={player} status={status} actions={actions} />
-                <ClipStatus clip={clip} recording={recording !== null} />
-              </>
-            }
+            actions={<FrontRowButton player={player} status={status} actions={actions} />}
           />
+          <ClipStatus clip={clip} />
           <About name={name} info={info} />
         </div>
         {!chatOpen && (

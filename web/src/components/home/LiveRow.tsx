@@ -5,11 +5,11 @@
 import { useEffect, useState } from "react";
 import { sortChannels } from "../../browse.ts";
 import { categoriesPage, categoryTiles, livePage } from "../../browse-tabs.ts";
+import { subscribeDirectory } from "../../directory-poll.ts";
 import { getMature, listable } from "../../preferences.ts";
 import { Card, CategoryTiles, type Channel } from "../Directory.tsx";
 import { Row, type RowState } from "./Row.tsx";
 
-const refreshMs = 10_000;
 const shown = 8;
 
 interface Props {
@@ -19,30 +19,16 @@ interface Props {
 
 export function LiveRow({ recommend }: Props) {
   const [state, setState] = useState<RowState<Channel>>({ kind: "loading" });
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const controller = new AbortController();
-    async function refresh(): Promise<void> {
-      try {
-        const response = await fetch("/api/directory", {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-        });
-        if (!response.ok) throw new Error(`${response.status}`);
-        const { channels } = (await response.json()) as { channels: Channel[] };
-        setState({ kind: "ready", items: listable(channels, getMature()) });
-      } catch {
-        if (controller.signal.aborted) return;
+  useEffect(
+    () =>
+      subscribeDirectory((channels) => {
         // An old list could show a stream that has ended.
-        setState({ kind: "failed" });
-      }
-      timer = setTimeout(refresh, refreshMs);
-    }
-    void refresh();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, []);
+        setState(
+          channels ? { kind: "ready", items: listable(channels, getMature()) } : { kind: "failed" },
+        );
+      }),
+    [],
+  );
 
   const items = state.kind === "ready" ? (recommend?.(state.items) ?? state.items) : [];
   const tiles = state.kind === "ready" ? categoryTiles(state.items).slice(0, 6) : [];

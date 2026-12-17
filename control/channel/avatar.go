@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/s3"
 )
 
@@ -185,7 +186,7 @@ func (h *Handler) deleteObject(key string) {
 // avatar serves an uploaded avatar while the channel has it as its avatar.
 func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 	channel, file := r.PathValue("channel"), r.PathValue("file")
-	if !channelPattern.MatchString(channel) || !avatarFilePattern.MatchString(file) {
+	if !channelname.Valid(channel) || !avatarFilePattern.MatchString(file) {
 		h.fail(w, errNoAvatar)
 		return
 	}

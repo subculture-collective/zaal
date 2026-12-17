@@ -27,17 +27,17 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 	"github.com/pressly/goose/v3/lock"
+	"github.com/subculture-collective/zaal/control/internal/response"
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/directory"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
 
 // MaxFollows is how many channels one account may follow.
 const MaxFollows = 500
-
-var channelPattern = regexp.MustCompile(`^[a-z0-9_]{3,25}$`)
 
 //go:embed migrations/*.sql
 var migrations embed.FS
@@ -130,7 +130,7 @@ func (h *Handler) InternalRoutes(mux *http.ServeMux) {
 func (h *Handler) since(w http.ResponseWriter, r *http.Request) {
 	name, user := r.PathValue("channel"), r.PathValue("user")
 	notFound := func() { writeJSON(w, http.StatusNotFound, map[string]string{"error": "not followed"}) }
-	if !channelPattern.MatchString(name) || !userIDPattern.MatchString(user) {
+	if !channelname.Valid(name) || !userIDPattern.MatchString(user) {
 		notFound()
 		return
 	}
@@ -168,10 +168,8 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = response.WriteJSON(w, status, body)
 }
 
 // signedIn returns the user of the request, or answers it and returns nil.
@@ -247,7 +245,7 @@ func notifyOf(w http.ResponseWriter, r *http.Request) (*bool, error) {
 // not nil sets it, whether the follow is new or not; a new follow with none notifies.
 func (h *Handler) add(ctx context.Context, follower, name string, notify *bool) error {
 	noChannel := &httpError{http.StatusNotFound, "no such channel"}
-	if !channelPattern.MatchString(name) {
+	if !channelname.Valid(name) {
 		return noChannel
 	}
 	var id string

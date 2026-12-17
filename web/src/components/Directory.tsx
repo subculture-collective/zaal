@@ -52,6 +52,7 @@ export interface Channel {
   mature: boolean;
   /** The avatar's address, empty for none; missing from an older control plane. */
   avatar_url?: string;
+  still?: string;
 }
 
 const refreshMs = 2000;
@@ -244,19 +245,15 @@ function LoadMore({ onMore }: { onMore: () => void }) {
  * A live stream's card, in every list of live channels: Browse, a category, Home and Following (#383).
  * From the top: the still with LIVE and the viewers over its corner, the title (two lines at most),
  * the channel and category, up to four tags, and Follow.
- *
- * `still` is the hook for the stills epic: pass an image address and the slot shows it in place of
- * the channel's initial. Nothing passes one yet; #363 and #366 make the image and wire it in.
  */
 export function Card({
   // The tags are missing from an older control plane.
-  channel: { name, broadcast, viewers, title, category, started_at, avatar_url, tags = [] },
-  still,
+  channel: { name, broadcast, viewers, title, category, started_at, avatar_url, still, tags = [] },
 }: {
   channel: Channel;
-  still?: string;
 }) {
   const watch = `/?broadcast=${encodeURIComponent(broadcast)}`;
+  const [failedStill, setFailedStill] = useState<string>();
   const text = cardTitle(title, name);
   const { shown, more } = cardTags(tags);
   return (
@@ -271,10 +268,11 @@ export function Card({
         </p>
         {/* biome-ignore lint/a11y/useAnchorContent: hidden on purpose; the title is the link for assistive technology */}
         <a className="card-still" href={watch} tabIndex={-1} aria-hidden="true">
-          {still ? (
+          {still && still !== failedStill ? (
             <img
               className="card-still-image"
               src={still}
+              onError={() => setFailedStill(still)}
               alt=""
               loading="lazy"
               decoding="async"

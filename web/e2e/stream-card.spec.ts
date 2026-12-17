@@ -249,3 +249,45 @@ function contrast(foreground: string, background: string): number {
   const b = light(over);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
+
+test("live stills load lazily and change only with the directory URL", async ({ page }) => {
+  let still = "/frames/one";
+  let viewers = 7;
+  const requests: string[] = [];
+  await page.route("**/frames/*", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    requests.push(path);
+    if (path === "/frames/broken") return route.abort();
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"/>',
+    });
+  });
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({ json: { channels: [{ ...live[0], still, viewers }, live[1]] } }),
+  );
+  await page.goto("/directory.html?tab=live");
+  const card = cardOf(page, "Ann");
+  const image = card.locator(".card-still-image");
+  await expect(cardOf(page, "Bo").locator(".card-still-initial")).toHaveText("B");
+  await expect(image).toHaveAttribute("loading", "lazy");
+  await expect(image).toHaveJSProperty("naturalWidth", 640);
+  const frame = await boxOf(image);
+  expect(frame.width / frame.height).toBeCloseTo(16 / 9, 2);
+  const overlay = await boxOf(card.locator(".card-live"));
+  expect(overlay.x).toBeGreaterThanOrEqual(frame.x);
+  expect(overlay.y).toBeGreaterThanOrEqual(frame.y);
+  expect(overlay.x + overlay.width).toBeLessThan(frame.x + frame.width);
+  expect(overlay.y + overlay.height).toBeLessThan(frame.y + frame.height);
+  viewers++;
+  await expect(card.locator(".card-live")).toHaveText("LIVE 8 viewers");
+  expect(requests).toEqual(["/frames/one"]);
+  still = "/frames/broken";
+  await expect(card.locator(".card-still-initial")).toHaveText("A");
+  viewers++;
+  await expect(card.locator(".card-viewers")).toHaveText("9 viewers");
+  still = "/frames/two";
+  await expect(image).toHaveAttribute("src", still);
+  await expect(image).toHaveJSProperty("naturalWidth", 640);
+  expect(requests).toEqual(["/frames/one", "/frames/broken", "/frames/two"]);
+});

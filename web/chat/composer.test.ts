@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { countChars, formatWait, roomRules, sendBlock } from "./composer.ts";
-import { describeRefusal, openRoom } from "./room.ts";
+import { describeRefusal, openRoom, refusedSend } from "./room.ts";
 
 const NOW = 1_796_000_000_000;
 
@@ -105,4 +105,28 @@ test("each refusal code gets its own message", () => {
     "Followers-only chat: you can chat in 4m.",
   );
   assert.equal(describeRefusal(0, "timeout").text, "Not sent: timeout");
+});
+
+test("send refusals use the code even when the wording changes", () => {
+  const room = { ...openRoom, following: true };
+  const ban = refusedSend(room, 425, "access denied");
+  assert.equal(ban.room.banned, true);
+  assert.equal(ban.sendError?.text, "Access denied.");
+  assert.deepEqual(refusedSend(room, 427, "join first"), {
+    room: { ...room, followersOnly: true, following: false },
+    sendError: null,
+  });
+  for (const code of [426, 428]) {
+    assert.deepEqual(refusedSend(room, code, "not banned, follow the channel later"), {
+      room,
+      sendError: { code, text: "Not banned, follow the channel later." },
+    });
+  }
+});
+
+test("legacy servers distinguish restrictions by message", () => {
+  assert.equal(refusedSend(openRoom, 423, "you are banned").room.banned, true);
+  assert.equal(refusedSend(openRoom, 423, "timed out").room, openRoom);
+  assert.equal(refusedSend(openRoom, 424, "follow the channel").sendError, null);
+  assert.equal(refusedSend(openRoom, 424, "wait 5m").room, openRoom);
 });
