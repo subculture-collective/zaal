@@ -109,4 +109,9 @@ func TestEventSourcePairing(t *testing.T) {
 	if next, _ := renewed.body["credential"].(string); next == "" {
 		t.Fatal("renewal did not include a credential")
 	}
+	if _, err := e.db.Exec(t.Context(), "UPDATE users SET role = 'viewer' WHERE id = $1", user["id"]); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "demoted owner", request(credential), 403)
+	expect(t, "gateway token cannot renew", request(grant.body["token"].(string)), 401)
 }
