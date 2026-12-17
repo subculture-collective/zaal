@@ -18,7 +18,7 @@ import "../styles/account.css";
 import { tabsFor } from "../account-tabs.ts";
 import { channelOf } from "../emotes.ts";
 import { followStore } from "../follow-store.ts";
-import { sessionChanged } from "../viewer.ts";
+import { readViewer, sessionChanged } from "../viewer.ts";
 import { ResetForm, SecondFactorForm, SignedOutForms } from "./AccountForms.tsx";
 import { AccountTabs } from "./AccountTabs.tsx";
 import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
@@ -82,7 +82,7 @@ async function start(): Promise<Start> {
       history.replaceState(null, "", location.pathname);
       const reason = messageOf(error);
       try {
-        const user = await api<User>("GET", "/api/me");
+        const user = await readViewer();
         return { kind: "signedIn", user, status: reason };
       } catch {
         return { kind: "signedOut", status: reason };
@@ -91,7 +91,7 @@ async function start(): Promise<Start> {
   }
   if (link.kind === "reset") return { kind: "reset", status: "choose a new password" };
   try {
-    const user = await api<User>("GET", "/api/me");
+    const user = await readViewer();
     return { kind: "signedIn", user, status: signedInAs(user) };
   } catch (error) {
     if (error instanceof ApiError) return { kind: "signedOut", status: "signed out" };
