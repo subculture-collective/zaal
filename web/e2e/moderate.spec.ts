@@ -651,3 +651,30 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   await expect(owner.getByRole("listitem")).toHaveText([/: after$/]);
   await Promise.all([owner.close(), viewer.close(), mod.close()]);
 });
+
+test("moderator confirms only previewed deletions", async ({ browser }) => {
+  const run = unique(),
+    broadcast = `preview-${run}.hang`,
+    name = `alice_${run}`;
+  const viewer = await account(browser, name);
+  const mod = await account(browser, `mod_${run}`, "moderator");
+  await join(viewer, broadcast, name);
+  await send(viewer, "BUY here");
+  await mod.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await expect(mod.getByRole("status")).toContainText("moderating");
+  await mod.getByText("Delete messages by phrase").click();
+  await mod.getByLabel("Phrase", { exact: true }).fill("buy");
+  await mod.getByText("Preview deletions").click();
+  await expect(mod.getByRole("list", { name: "Planned deletions" })).toContainText(
+    `${name}: BUY here`,
+  );
+  await send(viewer, "buy later");
+  const rows = viewer.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("BUY here");
+  await mod.getByText("Confirm deletion (1)").click();
+  await expect(rows.first()).toContainText("message deleted");
+  await expect(rows.last()).toContainText("buy later");
+  await viewer.context().close();
+  await mod.context().close();
+});
