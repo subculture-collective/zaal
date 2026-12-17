@@ -33,31 +33,50 @@ const HOLE = 0.1;
 export function endAtLastFragments(
   hls: Player,
   events: Pick<typeof Hls.Events, "FRAG_BUFFERED" | "BUFFER_EOS">,
-  video: Pick<HTMLMediaElement, "currentTime" | "buffered" | "addEventListener">,
+  video: Pick<HTMLMediaElement, "readyState" | "currentTime" | "buffered" | "addEventListener">,
   signal?: AbortSignal,
 ): void {
   const last = new Map<string, Fragment>();
+  // A seek can fire waiting before hls.js finishes reporting both appends.
+  let waiting = false;
+  let sent = false;
   hls.on(events.FRAG_BUFFERED, (_, { frag }) => {
-    if (frag.endList) last.set(frag.type, { type: frag.type, start: frag.start, end: frag.end });
+    if (!frag.endList || signal?.aborted) return;
+    last.set(frag.type, { type: frag.type, start: frag.start, end: frag.end });
+    sent = false;
+    if (waiting && video.readyState < 2) checkEnd();
   });
   video.addEventListener(
-    "waiting",
+    "playing",
     () => {
-      const main = last.get("main");
-      const audio = last.get("audio");
-      if (!main || !audio) return;
-      const at = video.currentTime;
-      if (at < Math.max(main.start, audio.start) - HOLE) return;
-      const { buffered } = video;
-      for (let i = 0; i < buffered.length; i++) {
-        if (buffered.start(i) - HOLE <= at && at <= buffered.end(i)) {
-          if (buffered.end(i) >= Math.min(main.end, audio.end) - HOLE) {
-            hls.trigger(events.BUFFER_EOS, { type: null });
-          }
-          return;
-        }
-      }
+      waiting = false;
     },
     { signal },
   );
+  video.addEventListener(
+    "waiting",
+    () => {
+      waiting = true;
+      if (!sent) checkEnd();
+    },
+    { signal },
+  );
+
+  function checkEnd() {
+    const main = last.get("main");
+    const audio = last.get("audio");
+    if (!main || !audio) return;
+    const at = video.currentTime;
+    if (at < Math.max(main.start, audio.start) - HOLE) return;
+    const { buffered } = video;
+    for (let i = 0; i < buffered.length; i++) {
+      if (buffered.start(i) - HOLE <= at && at <= buffered.end(i)) {
+        if (buffered.end(i) >= Math.min(main.end, audio.end) - HOLE) {
+          sent = true;
+          hls.trigger(events.BUFFER_EOS, { type: null });
+        }
+        return;
+      }
+    }
+  }
 }

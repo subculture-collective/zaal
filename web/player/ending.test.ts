@@ -7,7 +7,7 @@ const events = { FRAG_BUFFERED: "hlsFragBuffered", BUFFER_EOS: "hlsBufferEos" } 
 /** A player and element at `at` s with `ranges` buffered; returns how often it ended. */
 function setup(at: number, ranges: [number, number][]) {
   let buffered: (frag: Record<string, unknown>) => void = () => {};
-  let waiting: () => void = () => {};
+  const media = new EventTarget();
   const ended: unknown[] = [];
   const hls = {
     on: (_event: string, listener: (e: unknown, data: { frag: unknown }) => void) => {
@@ -16,18 +16,22 @@ function setup(at: number, ranges: [number, number][]) {
     trigger: (_event: string, data: unknown) => ended.push(data),
   } as unknown as Player;
   const video = {
+    readyState: 1,
     currentTime: at,
     buffered: {
       length: ranges.length,
       start: (i: number) => ranges[i][0],
       end: (i: number) => ranges[i][1],
     },
-    addEventListener: (_type: string, listener: () => void) => {
-      waiting = listener;
-    },
+    addEventListener: media.addEventListener.bind(media),
   } as unknown as HTMLMediaElement;
   endAtLastFragments(hls, events as never, video);
-  return { buffered, waiting, ended };
+  return {
+    buffered,
+    waiting: () => media.dispatchEvent(new Event("waiting")),
+    playing: () => media.dispatchEvent(new Event("playing")),
+    ended,
+  };
 }
 
 // The clip of #132: a 31 s picture and its audio, from 0.088 s earlier to 31.059 s.
@@ -66,5 +70,27 @@ test("a player without an alternate audio track is left to hls.js", () => {
   const { buffered, waiting, ended } = setup(30.9, [[29, 31]]);
   buffered(lastVideo);
   waiting();
+  assert.deepEqual(ended, []);
+});
+
+test("a single wait survives the final buffer append on either track", () => {
+  for (const [first, second] of [
+    [lastVideo, lastAudio],
+    [lastAudio, lastVideo],
+  ]) {
+    const { buffered, waiting, ended } = setup(30.9, [[29.459, 31]]);
+    buffered(first);
+    waiting();
+    buffered(second);
+    assert.deepEqual(ended, [{ type: null }]);
+  }
+});
+
+test("resuming playback cancels the pending wait", () => {
+  const { buffered, waiting, playing, ended } = setup(30.9, [[29.459, 31]]);
+  buffered(lastVideo);
+  waiting();
+  playing();
+  buffered(lastAudio);
   assert.deepEqual(ended, []);
 });
