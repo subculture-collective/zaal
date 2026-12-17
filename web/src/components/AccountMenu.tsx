@@ -87,9 +87,15 @@ export function AccountMenu() {
             Your channel
           </a>
           {tabsFor(viewer.role).includes("channel") ? (
-            <a role="menuitem" href="/account.html#channel">
-              Start streaming
-            </a>
+            <>
+              {" "}
+              <a role="menuitem" href="/desk.html">
+                Producer desk
+              </a>
+              <a role="menuitem" href="/account.html#channel">
+                Start streaming
+              </a>
+            </>
           ) : (
             <StreamingHelp />
           )}
