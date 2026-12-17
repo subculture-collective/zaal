@@ -1,0 +1,88 @@
+import { expect, test } from "@playwright/test";
+
+for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
+  test(`producer desk access for ${role}`, async ({ page }) => {
+    let saved: unknown;
+    let grants = 0;
+    await page.routeWebSocket("**/connection/websocket", (socket) => {
+      socket.onMessage((message) => {
+        const command = JSON.parse(String(message));
+        if (!command.connect) return;
+        socket.send(
+          JSON.stringify({
+            id: command.id,
+            connect: { client: "desk", subs: { "events:alice": {} } },
+          }),
+        );
+        socket.send(
+          JSON.stringify({
+            push: {
+              channel: "events:alice",
+              pub: { data: { id: "sample", at: 1000000, type: "title", value: "Opening set" } },
+            },
+          }),
+        );
+      });
+    });
+    await page.route("**/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/me")
+        return route.fulfill({
+          status: role === "guest" ? 401 : 200,
+          json: { name: "Alice", role },
+        });
+      if (path === "/api/directory")
+        return route.fulfill({
+          json: {
+            channels: [
+              {
+                broadcast: "alice.hang",
+                name: "Alice",
+                title: "Live",
+                category: "Music",
+                tags: [],
+                viewers: 1,
+              },
+            ],
+          },
+        });
+      if (path === "/api/channel/events/token") {
+        grants++;
+        if (role === "streamer")
+          return route.fulfill({ json: { channel: "events:alice", token: "test" } });
+        return route.fulfill({ status: 503 });
+      }
+      if (path === "/api/channels/alice/info") {
+        if (route.request().method() === "PUT") saved = route.request().postDataJSON();
+        return route.fulfill({
+          json: saved ?? { title: "Old", category: "Music", about: "Keep me" },
+        });
+      }
+      return route.fulfill({ status: 404 });
+    });
+    await page.goto("/desk.html?broadcast=bob.hang");
+    if (role !== "streamer" && role !== "admin") {
+      await expect(page.getByText(/Sign in as a channel owner/)).toBeVisible();
+      await expect(page.getByLabel("Stream title")).toHaveCount(0);
+      expect(grants).toBe(0);
+      return;
+    }
+    await expect(page.getByText("alice · On air")).toBeVisible();
+    await expect(
+      page.getByText(role === "streamer" ? /title Opening set/ : /Events unavailable/),
+    ).toBeVisible();
+    await page.getByLabel("Stream title").fill("Concert");
+    await page.getByLabel("Category", { exact: true }).fill("Live music");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Stream details saved.")).toBeVisible();
+    expect(saved).toEqual({ title: "Concert", category: "Live music", about: "Keep me" });
+    const url = new URL("/overlay.html?broadcast=alice.hang", page.url()).href;
+    await expect(page.getByLabel("Browser source URL")).toHaveValue(url);
+    await expect(page.getByText("Preview chat")).toHaveAttribute("href", url);
+    await page.getByText("Send test event").click();
+    await expect(page.locator('iframe[title="Test events"]')).toHaveAttribute(
+      "src",
+      "/overlay.html?demo=1",
+    );
+  });
+}
