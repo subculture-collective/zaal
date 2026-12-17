@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -434,5 +435,21 @@ func TestServesARecordingBeforeItsFirstIndex(t *testing.T) {
 	heads := m.heads
 	if w := serve(h, "/api/vods/alice.hang/20261201T000000Z/source/index.m3u8", nil); w.Code != http.StatusNotFound || m.heads != heads {
 		t.Errorf("unknown recording: %d, %d HEADs", w.Code, m.heads-heads)
+	}
+}
+
+func TestRecorderRenditionNames(t *testing.T) {
+	data, err := os.ReadFile("testdata/renditions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names map[string]string
+	if err := json.Unmarshal(data, &names); err != nil {
+		t.Fatal(err)
+	}
+	for raw, folder := range names {
+		if renditionName.MatchString(raw) != (raw == folder) || !renditionName.MatchString(folder) {
+			t.Errorf("unexpected rendition acceptance for %q -> %q", raw, folder)
+		}
 	}
 }
