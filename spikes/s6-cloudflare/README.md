@@ -1,8 +1,6 @@
 # Spike S6: Cloudflare's MoQ relays
 
-Issue #15 (A6). Run on 2026-12-05 (UTC) on Kvant. The owner decided the same day that Cloudflare is the outside MoQ relay vendor, so it will carry viewers outside the LAN. The question was what that requires: versions, auth, interop with our publisher and player, price, and whether a private relay needs a sales contact.
-
-Nobody logged in to a Cloudflare account and nobody contacted Cloudflare. So no relay was provisioned: every live test used Cloudflare's public hosts, or Cloudflare's relay source built and run on loopback.
+On 2026-12-05 we tested Cloudflare's public hosts and its relay source on loopback (#15). On 2026-12-17 we repeated the checks on a [provisioned relay](#provisioned-relay-2026-12-17) (#51). Both tests ran on Kvant.
 
 ## Decision
 
@@ -10,11 +8,28 @@ Nobody logged in to a Cloudflare account and nobody contacted Cloudflare. So no 
 2. **Don't send real viewers through it yet.** Two failures reproduce against Cloudflare's own relay source with our pinned clients, and neither happens with our relay held to the same draft:
    - the player often gets no picture when it joins a broadcast the relay already carries;
    - 30 s after a track loses its last viewer, the publisher's session closes with `protocol violation`. It reconnects about 1 s later.
-3. **Cloudflare cannot do the planned per-viewer tokens.** A token covers a whole relay, a relay holds at most 10, and we can't sign our own. Use Cloudflare for public streams only, with a shared subscribe-only token that the session broker rotates. Anyone who copies that token can watch every broadcast on the relay until it expires or is revoked.
+3. **Cloudflare cannot do the planned per-viewer tokens.** A token covers a whole relay, a relay holds at most 10, and we can't sign our own. Any future test must keep private streams off the relay. A copied viewer token grants access to every broadcast there. Revocation did not stop an open viewer in our test.
 4. **Budget $0.05 per GB delivered.** It is free during the beta. There is no current price list; that figure comes from the August 2025 launch post.
 5. **No sales contact is needed to start**, going by the docs: relays are self-serve in the dashboard and the API.
 
-Before any viewer goes through Cloudflare, run [joins.sh](joins.sh) against a provisioned relay and require every viewer to get a picture and the publisher to stay connected.
+**Keep public streams on Zaal's own delivery path** (#14, #22). Keep #79 on hold until every viewer in repeated [joins.sh](joins.sh) runs gets a picture and the publisher stays connected.
+
+## Provisioned relay, 2026-12-17
+
+We created one temporary relay through the account API, revoked both default tokens and issued short-lived publisher and viewer tokens. We used the synthetic 720p30 pattern, separate random broadcast names, the pinned CLI and the player at `d170a81`. Local wrappers read credentials from private files. We deleted the relay after testing and confirmed the account had zero relays again.
+
+In a complete [interop.sh](interop.sh) run at 22:12:02 UTC the standalone catalog fetch timed out. The 15-second export contained 358 H.264 video packets and 512 AAC packets. Chromium negotiated draft-18, showed a picture after 1,170 ms and changed picture on all 30 samples. We excluded attempts where the local Vite server failed to start.
+
+The two complete join runs used the same browser settings. In the second we pinned the CLI to draft-18 and disabled its WebSocket fallback.
+
+| Start (UTC) | Chromium time to picture in ms, in order | Holding CLI video packets | Three late CLI joins, video packets in 12 s | Publisher connections before / after 45 s idle |
+|---|---|---:|---|---|
+| 22:09:28 | 1192, 1712, 1262, 1151 | 0 | 281, 0, 0 | 1 / 1 |
+| 22:12:21 | 1165, 652, 1196, no picture in 30 s | 3017 | 0, 270, 277 | 1 / 1 |
+
+All seven successful browser joins changed picture on 12 of 12 samples. The eighth reported a connection failure. Three of six late CLI viewers got no video. The first run's empty exports coincided with HTTP 403 on WebSocket fallback. We did not isolate the cause of the failed joins. Neither publisher reproduced the loopback disconnect during the idle window.
+
+The relay refused a subscribe-only publisher with `unauthorized: read-only scope`. We revoked a separate viewer token at 22:11:20 UTC. The connected viewer kept receiving video on one connection until the test stopped about 79 seconds later. A fresh viewer starting 28 seconds after revocation still got 13.5 seconds of video. A new connection at 79 seconds received an explicit authorization error. Intervening attempts produced no video, so these samples cannot establish a precise cutoff.
 
 ## Answers
 
@@ -23,9 +38,9 @@ Before any viewer goes through Cloudflare, run [joins.sh](joins.sh) against a pr
 | Drafts spoken | moq-transport 14, 16 and 18, one host each. Cloudflare recommends 18 for new deployments. |
 | moq-lite | No. No Cloudflare host accepted `moq-lite-06` or `moql`. |
 | Token auth | Yes, on provisioned relays: Cloudflare-signed tokens in the URL path. |
-| Our publisher and player | They connect and play on draft-18, with the two failures above. Untested on a provisioned relay. |
+| Our publisher and player | Draft-18 played on the provisioned relay. Seven of eight browser joins succeeded. |
 | Price | Free during beta. Announced for general availability (August 2025): $0.05/GB outbound for self-serve customers. |
-| Sales contact for a private relay | Not required by the docs. Not confirmed from inside an account. |
+| Sales contact for a private relay | The account API created a relay without sales contact. |
 
 ## Hosts and versions
 
@@ -153,19 +168,9 @@ In the player a lost dial shows as a 4 s QUIC idle timeout and a retry, so those
 - A `moq` CLI viewer on moq-transport logs `session error err=protocol violation` when it is interrupted.
 - `moq export ts` waits 2 s between the catalog and the media.
 
-## What needs the owner's Cloudflare account
-
-1. Create an API token with **Account > MoQ > Edit**.
-2. Create a relay (dashboard: Media > Realtime > MoQ Relay, or the API) and keep both default tokens in the secret store.
-3. Run the two scripts with the publish token as the relay URL and the subscribe token as `SUB_URL`:
-   `SUB_URL=https://draft-18.cloudflare.mediaoverquic.com/<subscribe token> spikes/s6-cloudflare/joins.sh https://draft-18.cloudflare.mediaoverquic.com/<publish token>`
-   Both tokens end up in process arguments on the machine that runs them; revoke them afterwards.
-4. Check what only a real relay can show: that the subscribe token cannot publish; whether revoking or expiring a token ends open sessions (the docs say the relay reads it when the session opens); how many relays an account may create; whether the beta has usage limits or shows up on the bill.
-5. Decide whether public-only streams with a shared viewer token are acceptable, or whether to ask Cloudflare (moq@cloudflare.com) for finer scopes.
-
 ## Not established
 
-- Anything about a provisioned relay or the production draft-18 relay beyond its refusal without a token. The loopback build is Cloudflare's published branch; the deployed revision is unknown.
+- The account's relay limit, any invoice entry for beta usage and whether token expiry ends open sessions. The documented ten-token limit applies to each relay.
 - Which side causes either failure. Neither is reported upstream yet; both reproduce with [run-cloudflare-relay.sh](run-cloudflare-relay.sh), which is the material for a report to [cloudflare/moq-rs](https://github.com/cloudflare/moq-rs) or [moq-dev/moq](https://github.com/moq-dev/moq). [cloudflare/moq-rs#243](https://github.com/cloudflare/moq-rs/issues/243) (SUBSCRIBE_NAMESPACE closing the session) did not reproduce: our namespace subscribes were accepted.
 - How our relay would feed Cloudflare. Options are a second publish from ingest and transcode, a relay-to-relay link, or Cloudflare pulling from us through `upstreams` (which needs our relay reachable from the internet). None was tested.
 - The MSF catalog through Cloudflare. We tested the hang catalog only.
@@ -173,7 +178,7 @@ In the player a lost dial shows as a 4 s QUIC idle timeout and a retry, so those
 
 ## Revisit when
 
-- A provisioned relay exists: run the checks under [What needs the owner's Cloudflare account](#what-needs-the-owners-cloudflare-account).
+- Join failures have a fix to test on another temporary relay.
 - Either failure is fixed in moq-rs or moq-dev, or the pinned moq-dev revision or `@moq/watch` version changes.
 - Cloudflare announces general availability, a price list, finer token scopes or in-band auth.
 
