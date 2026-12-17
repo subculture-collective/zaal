@@ -125,12 +125,14 @@ func (c *Clips) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/clips", c.list)
 	mux.HandleFunc("GET /api/following/videos", c.followingVideos)
 	mux.HandleFunc("GET /api/clips/{id}", c.get)
+	mux.HandleFunc("GET /api/clips/{id}/poster.jpg", c.poster)
 	mux.HandleFunc("GET /api/clips/{id}/index.m3u8", c.multivariant)
 	mux.HandleFunc("GET /api/clips/{id}/{rendition}/index.m3u8", c.media)
 }
 
 // Clip is what GET /api/clips/{id} answers.
 type Clip struct {
+	Poster    string `json:"poster"`
 	ID        string `json:"id"`
 	Broadcast string `json:"broadcast"`
 	Recording string `json:"recording"`
@@ -691,6 +693,7 @@ func (c *Clips) load(ctx context.Context, id string) (*Clip, *storedClip, error)
 	}
 	clip.Playlist = "/api/clips/" + clip.ID + "/index.m3u8"
 	clip.Page = "/clip.html?id=" + clip.ID
+	clip.Poster = "/api/clips/" + clip.ID + "/poster.jpg"
 	return &clip, &stored, nil
 }
 
@@ -796,6 +799,7 @@ func (c *Clips) check(ctx context.Context, id, broadcast, recording string, rend
 // recording was deleted or the clip was. controld runs it
 // every hour.
 func (c *Clips) Sweep(ctx context.Context, limit int) error {
+	c.vod.posters.sweep(c.vod.now())
 	if c.vod.store == nil {
 		return nil
 	}

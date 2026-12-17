@@ -117,6 +117,7 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 		}
 		clip.Playlist = "/api/clips/" + clip.ID + "/index.m3u8"
 		clip.Page = "/clip.html?id=" + clip.ID
+		clip.Poster = "/api/clips/" + clip.ID + "/poster.jpg"
 		list.Clips = append(list.Clips, clip)
 	}
 	if err := rows.Err(); err != nil {

@@ -24,6 +24,10 @@ func TestAHiddenClipOpensOnlyForItsCreatorAndModerators(t *testing.T) {
 	clipRecording(ct.m, 4, 4, true, clipStart.Add(20*time.Second))
 	clip := ct.create(t, `{"broadcast":"alice.hang","recording":"`+rec+`","start_ms":5500,"duration_ms":5000}`)
 	ctx := context.Background()
+	ct.cachePoster(t, clip)
+	if w := ct.get(clip.Poster, ""); w.Code != 200 || w.Body.String() != "poster" {
+		t.Fatal(w.Code)
+	}
 	if _, err := ct.pool.Exec(ctx, "UPDATE clips SET hidden_at = $2 WHERE id = $1", clip.ID, ct.now); err != nil {
 		t.Fatal(err)
 	}
@@ -49,6 +53,11 @@ func TestAHiddenClipOpensOnlyForItsCreatorAndModerators(t *testing.T) {
 	}
 	if w := ct.get(paths[0], "other"); w.Code != http.StatusOK {
 		t.Errorf("moderator: %d %s", w.Code, w.Body)
+	}
+	for _, who := range []string{"", "creator", "other"} {
+		if w := ct.get(clip.Poster, who); w.Code != 404 || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("hidden poster %s: %d", who, w.Code)
+		}
 	}
 	// Reviewed and shown again, it opens for everyone.
 	if _, err := ct.pool.Exec(ctx, "UPDATE clips SET hidden_at = NULL WHERE id = $1", clip.ID); err != nil {

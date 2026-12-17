@@ -624,6 +624,29 @@ outside it, puts the focus back where it was. In full screen the browser takes t
 leave full screen, so closing takes a second one or the Close button. The chat column has its own keys
 ([web/chat](../web/chat/README.md#keyboard-shortcuts)).
 
+### Recording and clip posters
+
+Both recording lists include `poster` for finished recordings, including old
+recordings. Clip lists, clip details and clip search results include it too.
+The URL ends in `/poster.jpg` under `/api/vods/{broadcast}/{recording}` or
+`/api/clips/{id}`. Fetching it never adds a view.
+
+On the first request, controld reads the smallest video rendition at least
+360 pixels high, falling back to the source. It takes the first keyframe of
+the segment containing second 10 (the first segment for shorter recordings)
+or reads the clip’s first part with a byte range. Install `ffmpeg` on PATH.
+At most two decoders run at once, each for up to ten seconds.
+
+The 640-pixel-wide JPEG stays under `$STATE_DIRECTORY/posters` in
+`recordings/{broadcast}/{recording}.jpg` or `clips/{id}.jpg`. Outside systemd,
+the default state location for posters is the user cache under `switch-tv-control`.
+The hourly clip sweep removes files older than 31 days. Requests regenerate
+missing files. No bucket write access or backup is needed.
+
+Unfinished recordings, hidden or removed clips and generation failures return
+404 with `no-store`. Even moderators cannot fetch hidden posters. A public
+cache may still serve an earlier response for up to an hour after a hide.
+
 ### Clips
 
 A signed-in viewer can clip the last 30 s of a live stream (the API takes up to 60 s) or up

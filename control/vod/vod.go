@@ -93,7 +93,8 @@ type Segment struct {
 
 // Recording is one finished broadcast in the list.
 type Recording struct {
-	ID string `json:"id"`
+	Poster string `json:"poster,omitempty"`
+	ID     string `json:"id"`
 	// StartedAt is the capture time of the first stored frame, nil if the
 	// publisher gave no clock.
 	StartedAt *time.Time `json:"started_at"`
@@ -121,6 +122,7 @@ var categorySlug = channel.CategorySlug
 
 // Handler serves /api/vods.
 type Handler struct {
+	posters  posterCache
 	store    Store
 	prefix   string
 	clientIP func(*http.Request) string
@@ -141,6 +143,7 @@ type cached struct {
 func New(store Store, prefix string, clientIP func(*http.Request) string) *Handler {
 	return &Handler{
 		store:    store,
+		posters:  newPosterCache(),
 		prefix:   prefix,
 		clientIP: clientIP,
 		// Each list may read the bucket up to MaxListed times.
@@ -162,6 +165,7 @@ func NewS3(endpoint, bucket, region, keyID, secret, prefix string, clientIP func
 // Routes adds the endpoints to mux.
 func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/vods", h.list)
+	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/poster.jpg", h.poster)
 	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/index.m3u8", h.multivariant)
 	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/{rendition}/{file}", h.file)
 }
@@ -242,7 +246,12 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, r, err)
 			return
 		}
+		var poster string
+		if !live {
+			poster = recordingPosterURL(broadcast, id)
+		}
 		found = append(found, Recording{
+			Poster:     poster,
 			ID:         id,
 			StartedAt:  index.Segments[0].Capture,
 			DurationMS: playable(index.Segments).Milliseconds(),
@@ -327,6 +336,7 @@ func (h *Handler) listCategory(w http.ResponseWriter, r *http.Request) {
 		}
 		recording.StartedAt = index.Segments[0].Capture
 		recording.DurationMS = playable(index.Segments).Milliseconds()
+		recording.Poster = recordingPosterURL(recording.Broadcast, recording.ID)
 		recording.Playlist = fmt.Sprintf("/api/vods/%s/%s/index.m3u8", recording.Broadcast, recording.ID)
 		found = append(found, recording)
 	}
