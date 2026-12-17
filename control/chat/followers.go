@@ -164,13 +164,18 @@ func (s *Service) followed(ctx context.Context, stream string, from caller) (on 
 // for long enough.
 func (s *Service) checkFollowers(ctx context.Context, stream string, from caller, now time.Time) error {
 	on, seconds, following, at, err := s.followed(ctx, stream, from)
+	if err != nil {
+		return errors.Join(errors.New("followers-only chat cannot check follows"), err)
+	}
+	return followerAdmission(on, seconds, following, at, now)
+}
+
+func followerAdmission(on bool, seconds int, following bool, at, now time.Time) error {
 	wait := time.Duration(0)
 	if !at.IsZero() {
 		wait = at.Add(time.Duration(seconds) * time.Second).Sub(now)
 	}
 	switch {
-	case err != nil:
-		return errors.Join(errors.New("followers-only chat cannot check follows"), err)
 	case !on:
 		return nil
 	case !following:
