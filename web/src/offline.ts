@@ -1,7 +1,7 @@
 // What the watch page shows for a channel that is not live (#409): the offline card in place of
 // the player, and what it says about the channel's last broadcast. The page only renders it.
-import { agoText } from "./follows.ts";
 import { type Recording, sortRecordings } from "./past.ts";
+import { relativeAge } from "./relative-age.ts";
 
 /** Directory answers in a row that must leave a channel out before a live one gets the card. */
 export const answersBeforeCard = 2;
@@ -52,8 +52,7 @@ export function lastBroadcast(recordings: Recording[] | undefined): Recording | 
 /** "Last broadcast: Title, 3 days ago", with what the recording does not tell left out. */
 export function lastBroadcastText(recording: Recording, now: number): string {
   // The age counts from the end of the broadcast, which is when the channel was last live.
-  const started = Date.parse(recording.started_at ?? "");
-  const age = Number.isNaN(started) ? undefined : agoText(started + recording.duration_ms, now);
+  const age = relativeAge(recording.started_at, now, recording.duration_ms);
   const detail = [recording.title?.trim(), age].filter(Boolean).join(", ");
   return detail ? `Last broadcast: ${detail}` : "Last broadcast";
 }

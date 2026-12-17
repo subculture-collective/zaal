@@ -75,6 +75,10 @@ test("the last broadcast reads with its title and how long ago it ended", () => 
   // It began at 08:00 on the 7th and ran an hour, so it ended three days and three hours ago.
   const titled = recording("a", "2026-12-07T08:00:00Z", { title: " Speedrun night " });
   assert.equal(lastBroadcastText(titled, now), "Last broadcast: Speedrun night, 3 days ago");
+  const older = recording("old", "2026-11-10T11:00:00Z");
+  assert.equal(lastBroadcastText(older, now), "Last broadcast: 1 month ago");
+  assert.equal(lastBroadcastText(older, now - 1), "Last broadcast: 29 days ago");
+  assert.equal(lastBroadcastText(recording("bad", "invalid"), now), "Last broadcast");
   const untitled = recording("b", "2026-12-09T10:00:00Z");
   assert.equal(lastBroadcastText(untitled, now), "Last broadcast: yesterday");
   const ended = recording("c", "2026-12-10T11:50:00Z", { duration_ms: 600_000 });

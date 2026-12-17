@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Recording } from "./past.ts";
-import {
-  isFinished,
-  PAST_TITLE,
-  recordingRow,
-  relativeAge,
-  tabTitle,
-  watchTabTitle,
-} from "./watch-info.ts";
+import { relativeAge } from "./relative-age.ts";
+import { isFinished, PAST_TITLE, recordingRow, tabTitle, watchTabTitle } from "./watch-info.ts";
 
 const NOW = Date.parse("2026-12-13T12:00:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
