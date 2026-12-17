@@ -420,7 +420,7 @@ func TestFollowEvent(t *testing.T) {
 	ft := newFollowTest(t)
 	calls := 0
 	ft.h.Publish = func(owner, kind, value string) {
-		if owner != ft.users["Alice_1"] || kind != "follow" || value != "" {
+		if owner != ft.users["Alice_1"] || kind != "follow" || value != "viewer_5" {
 			t.Fatal("wrong channel or identifying payload")
 		}
 		calls++
@@ -430,5 +430,58 @@ func TestFollowEvent(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatal(calls)
+	}
+}
+
+func TestFollowAlertPreferenceAndPrivacy(t *testing.T) {
+	ft := newFollowTest(t)
+	get := func(user string) (int, alertPreference) {
+		w := ft.do("GET", "/api/me/follow-alerts", user)
+		var got alertPreference
+		if w.Code == http.StatusOK {
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				ft.t.Fatal(err)
+			}
+		}
+		return w.Code, got
+	}
+	if code, got := get("viewer_5"); code != http.StatusOK || !got.ShowName {
+		t.Fatalf("default preference = %d %+v", code, got)
+	}
+	if code, _ := get(""); code != http.StatusUnauthorized {
+		t.Fatalf("signed out get: %d", code)
+	}
+	put := func(body, contentType string) int {
+		req := httptest.NewRequest("PUT", "/api/me/follow-alerts", strings.NewReader(body))
+		req.Header.Set("X-Test-User", ft.users["viewer_5"])
+		req.Header.Set("Content-Type", contentType)
+		w := httptest.NewRecorder()
+		ft.mux.ServeHTTP(w, req)
+		return w.Code
+	}
+	if code := put(`{"show_name":false}`, "application/json"); code != http.StatusOK {
+		t.Fatalf("set preference: %d", code)
+	}
+	if _, got := get("viewer_5"); got.ShowName {
+		t.Fatal("stored preference shows name")
+	}
+	for _, body := range []string{`{}`, `{"show_name":null}`, `{"show_name":"no"}`, `{"show_name":false,"x":1}`, `not json`} {
+		if code := put(body, "application/json"); code != http.StatusBadRequest {
+			t.Errorf("bad body %q: %d", body, code)
+		}
+	}
+	if code := put(`{"show_name":true}`, "text/plain"); code != http.StatusUnsupportedMediaType {
+		t.Errorf("wrong content type: %d", code)
+	}
+	value := "no event"
+	ft.h.Publish = func(owner, kind, got string) {
+		if owner != ft.users["Alice_1"] || kind != "follow" {
+			t.Fatal("wrong anonymous event")
+		}
+		value = got
+	}
+	ft.change("PUT", "viewer_5", "alice_1", http.StatusNoContent)
+	if value != "" {
+		t.Fatalf("opted-out follower payload = %q", value)
 	}
 }
