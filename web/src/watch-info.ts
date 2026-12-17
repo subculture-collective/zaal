@@ -4,6 +4,8 @@
 import { formatViews, type Recording } from "./past.ts";
 import { relativeAge } from "./relative-age.ts";
 
+export { relativeAge };
+
 /** The title of a recording that kept none. */
 export const PAST_TITLE = "Past broadcast";
 
