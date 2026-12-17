@@ -3,11 +3,19 @@
 import { readFileSync } from "node:fs";
 
 const fmt = (s) => (s?.n ? `${s.p50} / ${s.p95}` : "-");
-for (const file of process.argv.slice(2)) {
+export function videoSummary(video, receiver) {
+  const line = `${fmt(video)} (${video.fps} fps)`;
+  if (video.n) return line;
+  const received = receiver?.framesReceived ?? "?";
+  const decoded = receiver?.framesDecoded ?? "?";
+  return `${line} [${received} received, ${decoded} decoded, ${video.unreadable ?? "?"} unreadable]`;
+}
+
+for (const file of import.meta.main ? process.argv.slice(2) : []) {
   const r = JSON.parse(readFileSync(file, "utf8"));
   const g = Object.entries(r.guests ?? {});
   const video = g
-    .map(([k, v]) => `${k.replace(/guest-/g, "")} ${fmt(v.video)} (${v.video.fps} fps)`)
+    .map(([k, v]) => `${k.replace(/guest-/g, "")} ${videoSummary(v.video, v.receiver)}`)
     .join("; ");
   const audio = g.map(([, v]) => fmt(v.audioOnsetMs)).join("; ");
   const parts = [r.label, `video ${video}`, `audio ${audio}`];

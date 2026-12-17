@@ -24,6 +24,12 @@ All times are milliseconds, median / p95, unless stated. Video is 1280x720 at 30
 
 ### Guest to guest
 
+When no frame timestamps are readable, the summary shows received and decoded
+frame counts from the last inbound WebRTC sample, including warmup. A question
+mark means the browser did not report a counter. The unreadable count covers
+only video callbacks in the measurement window where the barcode failed.
+Check these counts before interpreting a missing latency percentile.
+
 Each guest draws its wall clock into its frame as a barcode and plays a 1 kHz beep on every whole second. The other guest reads the barcode from each received frame and the beep's onset from the received audio. Both pages share one clock.
 
 On loopback ([run.sh](run.sh) `mesh`, 3 runs):
