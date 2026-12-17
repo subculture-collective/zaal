@@ -125,6 +125,7 @@
 
 /* The picture with its control bar laid over the bottom edge. */
 .player-frame {
+  container-type: inline-size;
   position: relative;
   background: var(--player);
   border-radius: 12px;
@@ -208,7 +209,7 @@
 .player-pill:hover {
   background: rgb(255 255 255 / 0.3);
 }
-@media (max-width: 560px) {
+@container (max-width: 560px) {
   /* The icon alone, so the seek bar keeps its room; the name stays for screen readers. */
   .player-pill span {
     position: absolute;
@@ -265,14 +266,28 @@
     display: block;
   }
 }
-.player-settings {
-  position: relative;
+/* Bound the menu to the actual picture, including in landscape and theater mode.
+   Keep taps outside the controls going to the picture. */
+.player-bar:has(.player-settings-menu) {
+  top: 0;
+  flex-wrap: wrap;
+  align-content: end;
+  background-size: 100% 100px;
+  background-position: bottom;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.player-bar:has(.player-settings-menu) > :not(.player-seek-label) {
+  pointer-events: auto;
 }
 .player-settings-menu {
   position: absolute;
-  right: 0;
-  bottom: 48px;
+  right: 8px;
+  bottom: 56px;
   width: 220px;
+  max-height: calc(100% - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 10px;
   color: var(--ink);
   background: var(--board);
@@ -445,6 +460,50 @@
 }
 .player-gap {
   flex: 1;
+}
+/* The player can also be narrow beside desktop chat. Give the timeline its own
+   row above the buttons, including the return-to-live button during rewind. */
+@container (max-width: 800px) {
+  .player-bar {
+    flex-wrap: wrap;
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  .player-bar::before {
+    content: "";
+    order: -1;
+    flex-basis: 100%;
+  }
+  .player-seek,
+  .player-live,
+  .player-time {
+    order: -2;
+    margin-inline: 2px;
+  }
+  .player-seek {
+    min-width: 0;
+    height: 24px;
+  }
+  .player-seek-label {
+    bottom: 84px;
+  }
+  .player-volume {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 84px;
+  }
+  .player-button {
+    flex-shrink: 0;
+  }
+}
+@container (max-width: 390px) {
+  .player-button {
+    width: 11cqw;
+    padding-inline: 0;
+  }
+  .player-gap {
+    flex: none;
+  }
 }
 /* The channel's row under the video. */
 .channel-bar {

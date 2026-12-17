@@ -325,7 +325,7 @@ export function PlayerFrame({
   ]);
 
   const paused = recording ? mediaPaused : status.paused;
-  const hidden = idle && !paused;
+  const hidden = idle && !paused && !settings;
   const { muted, volume: level } = recording ? (sound.current ?? status) : status;
   const volume = muted ? 0 : level;
   const live = !status.paused && status.tier !== undefined;

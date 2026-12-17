@@ -32,3 +32,18 @@ async function colouredShare(page: Page): Promise<number> {
     return coloured / (rgba.length / 4);
   }, png.toString("base64"));
 }
+
+/** Check the frame's clipping as well as the viewport. A visible button can still be offscreen. */
+export async function checkPhoneControls(page: Page) {
+  const bar = page.getByRole("toolbar", { name: "Player controls" });
+  await expect(bar.getByRole("button", { name: "Full screen" })).toBeInViewport({ ratio: 1 });
+  await bar.getByRole("button", { name: "Settings", exact: true }).tap();
+  const menu = bar.getByRole("menu", { name: "Player settings" });
+  await expect(page.locator(".player-frame")).not.toHaveAttribute("data-idle");
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await expect(menu.getByText("Quality", { exact: true })).toBeInViewport({ ratio: 1 });
+  const keys = menu.getByRole("button", { name: /Keyboard shortcuts/ });
+  await keys.scrollIntoViewIfNeeded();
+  await expect(keys).toBeInViewport({ ratio: 1 });
+  await bar.getByRole("button", { name: "Close settings" }).tap();
+}
