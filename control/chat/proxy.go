@@ -26,6 +26,7 @@ const (
 	methodScreening
 	methodPending
 	methodAudit
+	methodCommands
 )
 
 var methods = map[string]chatMethod{
@@ -48,6 +49,7 @@ var methods = map[string]chatMethod{
 	"chat:screening": methodScreening,
 	"chat:pending":   methodPending,
 	"chat:audit":     methodAudit,
+	"chat:commands":  methodCommands,
 }
 
 // Centrifugo's proxy protocol: https://centrifugal.dev/docs/server/proxy
@@ -71,7 +73,8 @@ type rpcRequest struct {
 	Method string             `json:"method"`
 	Data   struct {
 		moderation
-		Text string `json:"text"`
+		Commands *commands `json:"commands"`
+		Text     string    `json:"text"`
 		// Name asks chat:card for a user by name, as a mention gives it.
 		Name string `json:"name"`
 		// ReplyTo is the message chat:send answers.
@@ -153,6 +156,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	switch methods[req.Method] {
 	case methodSend:
 		data, err = s.send(r.Context(), req.Data.Channel, from, req.Data.Text, req.Data.ReplyTo, receivedAt)
+	case methodCommands:
+		data, err = s.commandSettings(r.Context(), req.Data.Channel, from, req.Data.Commands)
 	case methodHistory:
 		data, err = s.recent(r.Context(), req.Data.Channel, from)
 	case methodReplay:
