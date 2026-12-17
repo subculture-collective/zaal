@@ -144,40 +144,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	channels := live.Handler()
-	public := http.NewServeMux()
-	go stills.Run(ctx, live)
-	public.Handle("/api/stills", stills)
-	public.Handle("/api/stills/", stills)
-	public.Handle("/", service.Handler())
-	public.Handle("/api/directory", channels)
-	public.Handle("/api/directory/", channels)
-	public.Handle("GET /api/categories", channels)
-	public.Handle("GET /api/search", channels)
 	sessions, err := sessionHandler()
 	if err != nil {
 		log.Fatal(err)
 	}
-	public.Handle("GET /api/session", sessions)
-	public.Handle("POST /api/qoe", qoe.New(service.ClientIP, qoeStore))
-	recordings.Routes(public)
-	clips.Routes(public)
 	images, err := imageStore()
 	if err != nil {
 		log.Fatal(err)
 	}
-	emotes := emote.New(db, images, service.SessionUser)
-	emotes.Routes(public)
-	channel.New(db, images, service.SessionUser).Routes(public)
-	report.New(db, service.SessionUser).Routes(public)
-	follows := follow.New(db, service.SessionUser, live.Live)
-	follows.Routes(public)
-	preview.New(service.SessionUser).Routes(public)
-
-	internalMux := http.NewServeMux()
-	internalMux.Handle("/", service.InternalHandler())
-	follows.InternalRoutes(internalMux)
-	emotes.InternalRoutes(internalMux)
+	go stills.Run(ctx, live)
+	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
@@ -186,6 +162,37 @@ func main() {
 	server := &http.Server{Addr: addr, Handler: public, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("control plane on %s for %s; internal API on %s", addr, cfg.PublicURL, internalAddr)
 	log.Fatal(server.ListenAndServe())
+}
+
+func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Directory,
+	stills http.Handler, sessions *session.Handler, collector *qoe.Collector, recordings *vod.Handler,
+	clips *vod.Clips, images emote.Store) (public, internalMux *http.ServeMux) {
+	channels := live.Handler()
+	public = http.NewServeMux()
+	public.Handle("/api/stills", stills)
+	public.Handle("/api/stills/", stills)
+	public.Handle("/", service.Handler())
+	public.Handle("/api/directory", channels)
+	public.Handle("/api/directory/", channels)
+	public.Handle("GET /api/categories", channels)
+	public.Handle("GET /api/search", channels)
+	public.Handle("GET /api/session", sessions)
+	public.Handle("POST /api/qoe", collector)
+	recordings.Routes(public)
+	clips.Routes(public)
+	emotes := emote.New(db, images, service.SessionUser)
+	emotes.Routes(public)
+	channel.New(db, images, service.SessionUser).Routes(public)
+	report.New(db, service.SessionUser).Routes(public)
+	follows := follow.New(db, service.SessionUser, live.Live)
+	follows.Routes(public)
+	preview.New(service.SessionUser).Routes(public)
+
+	internalMux = http.NewServeMux()
+	internalMux.Handle("/", service.InternalHandler())
+	follows.InternalRoutes(internalMux)
+	emotes.InternalRoutes(internalMux)
+	return public, internalMux
 }
 
 // newDirectory serves the live channels the relay announces and their viewers.
