@@ -8,6 +8,7 @@ import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
 import "../styles/moderate.css";
 import { ReportList } from "./ReportList.tsx";
+import { Screening } from "./Screening.tsx";
 import { Shell } from "./Shell.tsx";
 import { useDesk } from "./useDesk.ts";
 
@@ -17,6 +18,7 @@ interface Access {
 
 export function Moderate() {
   const [status, setStatus] = useState("checking your account");
+  const [owner, setOwner] = useState("");
   const [access, setAccess] = useState<Access | null>(null);
 
   useEffect(() => {
@@ -32,7 +34,12 @@ export function Moderate() {
           setStatus(`account check failed: ${me.status}`);
           return;
         }
-        const { role } = (await me.json()) as { role: string };
+        const { role, name } = (await me.json()) as { role: string; name: string };
+        if (role === "streamer") {
+          setOwner(name);
+          setStatus("");
+          return;
+        }
         if (role !== "moderator" && role !== "admin") {
           setStatus("moderators only");
           return;
@@ -54,6 +61,7 @@ export function Moderate() {
       <p role="status" className="quiet">
         {status}
       </p>
+      {owner && <Screening owner={owner} setStatus={setStatus} />}
       {access && <Desk admin={access.admin} setStatus={setStatus} />}
       {access && <ReportList />}
     </Shell>
@@ -125,7 +133,10 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
                 {message.user}
               </button>
               : {message.text} (
-              {message.reason === "link" ? "link" : `classifier ${message.score?.toFixed(2)}`})
+              {message.reason !== "classifier"
+                ? message.reason
+                : `classifier ${message.score?.toFixed(2)}`}
+              )
               <button
                 type="button"
                 onClick={() => void desk.act("chat:approve", { id: message.id })}

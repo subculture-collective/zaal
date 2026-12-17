@@ -41,7 +41,7 @@ type Classifier interface {
 // Held is a message waiting for a moderator.
 type Held struct {
 	Message
-	// Reason is "link" or "classifier".
+	// Reason identifies the matching rule or classifier.
 	Reason string `json:"reason"`
 	// Score is the classifier's, if it held the message.
 	Score float64 `json:"score,omitempty"`
@@ -88,6 +88,17 @@ func hasLink(text string) bool {
 // screen decides whether a message must wait for review, and why. A
 // classifier that fails or is too slow lets the message through.
 func (s *Service) screen(ctx context.Context, stream string, msg Message) (Held, bool, error) {
+	rules, err := s.rules(ctx, stream)
+	if err != nil {
+		return Held{}, false, err
+	}
+	action, reason := rules.match(msg.Text)
+	if action == "hold" {
+		return Held{Message: msg, Reason: reason}, true, nil
+	}
+	if action != "" {
+		return Held{}, false, s.enforce(ctx, stream, msg, action)
+	}
 	if hasLink(msg.Text) {
 		_, hold, err := s.get(ctx, linksKey(stream))
 		if err != nil || hold {
