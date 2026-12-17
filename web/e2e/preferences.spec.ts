@@ -37,6 +37,13 @@ async function stub(page: Page) {
 }
 
 test("preferences are kept and applied on the next load", async ({ page }) => {
+  const alertCalls: { method: string; show_name?: boolean }[] = [];
+  await page.route("**/api/me/follow-alerts", async (route) => {
+    const request = route.request();
+    const body = request.postDataJSON() as { show_name?: boolean } | null;
+    alertCalls.push({ method: request.method(), show_name: body?.show_name });
+    await route.fulfill({ json: { show_name: body?.show_name ?? true } });
+  });
   // The dev server's origin, which is also the watch page's: storage is per origin.
   await page.goto("/account.html");
   const panel = page.getByRole("region", { name: "Viewing preferences" });
@@ -45,6 +52,8 @@ test("preferences are kept and applied on the next load", async ({ page }) => {
   await panel.getByLabel(/Show captions/).check();
   await panel.getByLabel(/theater mode/).check();
   await panel.getByLabel("Mature streams").selectOption("hide");
+  await panel.getByLabel(/Show my name in stream alerts/).uncheck();
+  await expect.poll(() => alertCalls).toContainEqual({ method: "PUT", show_name: false });
 
   // The theme applies at once, and the choice in the bar's More menu follows.
   await expect(page.locator("html")).toHaveAttribute("data-theme", "violet");
@@ -67,6 +76,53 @@ test("preferences are kept and applied on the next load", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Leave theater mode" })).toBeAttached();
   await expect(page.locator(".shell-bar")).toBeHidden();
+});
+
+test("a viewer can opt out before following", async ({ page }) => {
+  const calls: string[] = [];
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ json: { email: "viewer@example.com", name: "Viewer", role: "viewer" } }),
+  );
+  await page.route("**/api/follows", (route) => route.fulfill({ json: { channels: [] } }));
+  await page.route("**/api/me/follow-alerts", async (route) => {
+    const body = route.request().postDataJSON() as { show_name?: boolean } | null;
+    calls.push(`${route.request().method()} ${body?.show_name ?? ""}`);
+    await route.fulfill({ json: { show_name: body?.show_name ?? true } });
+  });
+  await page.route("**/api/channels/*/follow", async (route) => {
+    calls.push(route.request().method());
+    await route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/directory", (route) =>
+    route.fulfill({
+      json: {
+        channels: [
+          {
+            name: "Alice",
+            broadcast: "alice.hang",
+            viewers: 1,
+            started_at: "2026-01-01T00:00:00Z",
+            title: "",
+            category: "",
+            tags: [],
+            language: "",
+            mature: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/directory.html?tab=live");
+  const card = page.getByRole("listitem").filter({ hasText: "Alice" });
+  await card.getByLabel("Show my name in stream alerts").uncheck();
+  await card.getByRole("button", { name: "Follow Alice" }).click();
+  await expect.poll(() => calls).toContain("PUT false");
+  await expect.poll(() => calls).toContain("PUT");
+  const preference = calls.indexOf("PUT false");
+  const follow = calls.indexOf("PUT");
+  expect(preference).toBeGreaterThanOrEqual(0);
+  expect(follow).toBeGreaterThanOrEqual(0);
+  expect(preference).toBeLessThan(follow);
 });
 
 test("hiding mature streams leaves them out of browse and search", async ({ page }) => {

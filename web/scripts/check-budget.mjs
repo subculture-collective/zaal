@@ -13,6 +13,7 @@ const budgets = [
   // A browser source in OBS starts on every scene change. React with react-dom is about 67 KB
   // alone, so the overlay does not use it (src/overlay.ts).
   { page: "overlay.html", limit: 60 * 1024 },
+  { page: "alerts.html", limit: 60 * 1024 },
 ];
 
 const out = mkdtempSync(path.join(tmpdir(), "zaal-budget-"));

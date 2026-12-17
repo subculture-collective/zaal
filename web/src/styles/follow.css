@@ -5,6 +5,13 @@
   gap: 6px;
   align-self: flex-start;
 }
+.follow-alert-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 15rem;
+  font-size: 0.85rem;
+}
 .follow-menu {
   position: relative;
   display: inline-block;
