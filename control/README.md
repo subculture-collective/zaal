@@ -369,6 +369,43 @@ sudo -u switchtv env DATABASE_URL='postgres://switchtv@/switchtv?host=/run/postg
   /usr/local/lib/switch-tv/bin/controld qoe-report -since 2h -every 10m
 ```
 
+### Hourly live chat timing
+
+Chat timings aren't stored in `qoe_events`. Before the show, start one guest
+subscriber on a clock-synced viewer machine. From the repository root with
+Node 26 and jq, replace `alice.hang` with the show's broadcast and press Ctrl-C
+after the show. Keep the terminal open for the matching QoE query on Kvant.
+
+```sh
+cd web
+npm ci
+umask 077
+report=$(mktemp)
+broadcast=alice.hang
+node --no-experimental-webstorage scripts/chat-report.mjs \
+  wss://zaal.subcult.tv/connection/websocket "$broadcast" > "$report"
+jq . "$report"
+sudo -u switchtv env DATABASE_URL='postgres://switchtv@/switchtv?host=/run/postgresql' \
+  /usr/local/lib/switch-tv/bin/controld qoe-report -broadcast "$broadcast" \
+  -from "$(head -1 "$report" | jq -r .from)" -to "$(tail -1 "$report" | jq -r .to)" -every 1h
+```
+
+Each JSON line covers one hour from probe start, grouped by client receipt.
+Ctrl-C writes the last partial interval. Compare `subscribedMs` with interval
+length to spot gaps. Zero coverage means no observation. Empty intervals have
+null percentiles. `count` counts messages received live and `dropped` counts
+omissions reported by [server sampling](../deploy/chat/README.md#batching-and-sampling).
+The probe never fetches history or writes message text or identities.
+
+p50, p95 and p99 are nearest ranks in milliseconds from server
+`received_at_ms` to this client's publication callback. They include processing,
+the wait for a batch (default cadence 150 ms), network transit and client
+scheduling. The feed has no batch send timestamp to isolate that wait.
+Clock skew can produce negative values. Moderator approval can delay delivery.
+These samples measure neither sender-to-screen time nor other viewers' delays.
+
+Run `node --test scripts/chat-report.test.mjs` in `web` for a synthetic check.
+
 ### Retention and storage
 
 Rows older than `QOE_RETENTION` (14 days by default) are deleted every hour. A
