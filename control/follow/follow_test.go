@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -33,41 +32,14 @@ type followTest struct {
 	liveErr error
 }
 
+// Run follow migrations twice to check that the second pass is a no-op.
+var followDB = pgtest.NewTemplate(auth.Migrate, vod.Migrate, channel.Migrate, Migrate, Migrate)
+
+func TestMain(m *testing.M) { followDB.Run(m) }
+
 func newFollowTest(t *testing.T) *followTest {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := uint32(l.Addr().(*net.TCPAddr).Port)
-	_ = l.Close()
-	pg, err := pgtest.Start(port, "")
-	if err != nil {
-		t.Fatalf("%v (the first run downloads Postgres from Maven Central)", err)
-	}
-	t.Cleanup(func() { _ = pg.Stop() })
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, pg.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if err := auth.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	// The list reads recording_stats and the avatar columns of channel_info.
-	if err := vod.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	if err := channel.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	// Twice: the second run finds nothing to do.
-	for range 2 {
-		if err := Migrate(ctx, pool); err != nil {
-			t.Fatal(err)
-		}
-	}
+	pool := followDB.Pool(t)
 	ft := &followTest{t: t, pool: pool, users: map[string]string{}}
 	for name, role := range map[string]auth.Role{
 		"Alice_1": auth.Streamer, "bob_2": auth.Streamer, "carol_3": auth.Admin, "dave_4": auth.Streamer,
