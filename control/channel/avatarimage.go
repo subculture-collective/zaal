@@ -3,9 +3,11 @@ package channel
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg" // also registers the JPEG decoder for image.DecodeConfig and image.Decode
 	"image/png"  // and PNG
 	"net/http"
@@ -67,6 +69,12 @@ func makeAvatar(data []byte) (avatarImage, error) {
 		return avatarImage{}, badRequest("image: this file could not be read as an image (an animated WebP cannot be; use a still one)")
 	}
 
+	if format == "jpeg" {
+		if o := jpegOrientation(data); o > 1 {
+			src = orientedJPEG{src, o}
+		}
+	}
+
 	b := src.Bounds()
 	side := min(b.Dx(), b.Dy())
 	x, y := b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2
@@ -100,4 +108,98 @@ func makeAvatar(data []byte) (avatarImage, error) {
 
 func tooLarge() error {
 	return &httpError{http.StatusRequestEntityTooLarge, fmt.Sprintf("image: at most %d MB", MaxAvatarBytes>>20)}
+}
+
+// Walk header segments only. Missing or malformed metadata means no transform.
+func jpegOrientation(data []byte) uint16 {
+	if !bytes.HasPrefix(data, []byte{0xff, 0xd8}) {
+		return 1
+	}
+	data = data[2:]
+	for len(data) >= 4 && data[0] == 0xff {
+		if data[1] == 0xff {
+			data = data[1:]
+			continue
+		}
+		if data[1] == 0xda || data[1] == 0xd9 {
+			break
+		}
+		n := int(binary.BigEndian.Uint16(data[2:]))
+		if n < 2 || n > len(data)-2 {
+			break
+		}
+		segment := data[4 : 2+n]
+		if data[1] == 0xe1 && bytes.HasPrefix(segment, []byte("Exif\x00\x00")) {
+			return tiffOrientation(segment[6:])
+		}
+		data = data[2+n:]
+	}
+	return 1
+}
+
+// Orientation is a single inline SHORT in the first TIFF directory.
+func tiffOrientation(b []byte) uint16 {
+	if len(b) < 8 {
+		return 1
+	}
+	var order binary.ByteOrder
+	switch string(b[:4]) {
+	case "II*\x00":
+		order = binary.LittleEndian
+	case "MM\x00*":
+		order = binary.BigEndian
+	default:
+		return 1
+	}
+	offset := order.Uint32(b[4:])
+	if offset < 8 || uint64(offset) > uint64(len(b)-2) {
+		return 1
+	}
+	count := int(order.Uint16(b[offset:]))
+	entries := b[offset+2:]
+	if count > len(entries)/12 {
+		return 1
+	}
+	for range count {
+		if order.Uint16(entries) == 0x112 && order.Uint16(entries[2:]) == 3 && order.Uint32(entries[4:]) == 1 {
+			if o := order.Uint16(entries[8:]); o >= 1 && o <= 8 {
+				return o
+			}
+		}
+		entries = entries[12:]
+	}
+	return 1
+}
+
+// Map upright coordinates back to the zero-origin JPEG without allocating
+// another full-size image. Swapping axes preserves the source side limit.
+type orientedJPEG struct {
+	image.Image
+	orientation uint16
+}
+
+func (j orientedJPEG) Opaque() bool { return true }
+
+func (j orientedJPEG) Bounds() image.Rectangle {
+	b := j.Image.Bounds()
+	if j.orientation >= 5 {
+		return image.Rect(0, 0, b.Dy(), b.Dx())
+	}
+	return b
+}
+
+func (j orientedJPEG) At(x, y int) color.Color {
+	b := j.Image.Bounds()
+	if j.orientation >= 5 {
+		x, y = y, x
+	}
+	switch j.orientation {
+	case 2, 3, 7, 8:
+		x = b.Dx() - 1 - x
+	}
+	switch j.orientation {
+	case 3, 4, 6, 7:
+		y = b.Dy() - 1 - y
+	}
+	return j.Image.At(x, y)
 }
