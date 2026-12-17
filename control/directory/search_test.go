@@ -25,7 +25,7 @@ import (
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
-// Only search tests need Postgres. Migrate the empty postgres database once
+// Only search tests need Postgres. Migrate a dedicated template once
 // and keep connections to it closed so each fixture can clone it.
 var (
 	searchPG     *pgtest.DB
@@ -50,7 +50,17 @@ var (
 			}
 		}
 		ctx := context.Background()
-		pool, err := pgxpool.New(ctx, searchPG.URL)
+		admin, err := pgxpool.New(ctx, searchPG.URL)
+		if err != nil {
+			return err
+		}
+		defer admin.Close()
+		if _, err := admin.Exec(ctx, "CREATE DATABASE search_template"); err != nil {
+			return err
+		}
+		cfg := admin.Config()
+		cfg.ConnConfig.Database = "search_template"
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
 		if err != nil {
 			return err
 		}
@@ -81,20 +91,16 @@ func searchPool(t *testing.T) *pgxpool.Pool {
 	if err := initSearchPG(); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := pgxpool.ParseConfig(searchPG.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.ConnConfig.Database = "template1"
-	admin, err := pgxpool.NewWithConfig(t.Context(), cfg.Copy())
+	admin, err := pgxpool.New(t.Context(), searchPG.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer admin.Close()
 	name := fmt.Sprintf("search_%d", searchID.Add(1))
-	if _, err := admin.Exec(t.Context(), "CREATE DATABASE "+name+" TEMPLATE postgres"); err != nil {
+	if _, err := admin.Exec(t.Context(), "CREATE DATABASE "+name+" TEMPLATE search_template"); err != nil {
 		t.Fatal(err)
 	}
+	cfg := admin.Config()
 	cfg.ConnConfig.Database = name
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
