@@ -1,8 +1,6 @@
 package chat
 
 import (
-	"slices"
-
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
@@ -11,10 +9,6 @@ var calls = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "switchtv_chat_calls_total",
 	Help: "Calls clients made through the gateway, by method and result: ok, error, or the refusal code (400-429).",
 }, []string{"method", "result"})
-
-var methods = []string{"chat:send", "chat:history", "chat:card", "chat:delete", "chat:timeout", "chat:ban", "chat:unban", "chat:slow",
-	"chat:pending", "chat:approve", "chat:reject", "chat:links", "chat:followers", "chat:emoteonly",
-	"chat:clear"}
 
 var classified = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "switchtv_chat_classified_total",
@@ -26,7 +20,7 @@ func countClassified(result string) { classified.WithLabelValues(result).Inc() }
 // countCall counts a call. Methods outside the known set count as "other", so
 // a client cannot add labels.
 func countCall(method, result string) {
-	if !slices.Contains(methods, method) {
+	if _, ok := methods[method]; !ok {
 		method = "other"
 	}
 	calls.WithLabelValues(method, result).Inc()
@@ -34,7 +28,7 @@ func countCall(method, result string) {
 
 // Each method's successes start at zero, so the first shows in increase().
 func init() {
-	for _, method := range methods {
+	for method := range methods {
 		calls.WithLabelValues(method, "ok")
 	}
 }
