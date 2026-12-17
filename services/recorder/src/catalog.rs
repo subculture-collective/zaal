@@ -79,8 +79,22 @@ fn folder(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, SystemTime};
+
     use super::*;
     use serde_json::json;
+
+    fn at(text: &str) -> SystemTime {
+        humantime::parse_rfc3339(text).unwrap()
+    }
+
+    #[test]
+    fn segment_offset_can_bring_an_old_clock_into_range() {
+        let now = at("2026-12-05T02:00:00Z");
+        let zero = clock(&json!({"clock": {"wall": 218592000000000u64}})).unwrap();
+        assert!(!plausible(zero, now));
+        assert!(plausible(zero + Duration::from_secs(7200), now));
+    }
 
     #[test]
     fn records_the_source_its_sound_and_every_rung() {
