@@ -12,27 +12,26 @@ import { chatConfig } from "./config.ts";
 import type { Emote } from "./emotes.ts";
 import "./styles/zaal.css";
 import "./styles/chat.css";
+import { overlayShell } from "./overlay-shell.ts";
 import "./styles/overlay.css";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-const log = document.getElementById("overlay");
-if (!log) throw new Error("page has no #overlay element");
+type RowLine = Pick<ChatLine, "id" | "user" | "text" | "color" | "badges">;
 
-const options = overlayOptions(location.search);
+const { root, demo, fail } = overlayShell();
+const params = new URLSearchParams(location.search);
+if (demo) params.set("broadcast", "demo.hang");
+const options = overlayOptions(params.toString());
 if ("problem" in options) {
-  log.className = "overlay-problem";
-  log.textContent = options.problem;
+  fail(options.problem);
 } else {
-  start(log, options.size, options.fade);
+  start(root, options.size, demo ? 0 : options.fade);
 }
 
 function start(log: HTMLElement, size: number, fade: number): void {
   document.documentElement.style.setProperty("--overlay-size", `${size}px`);
-  const config = chatConfig(import.meta.env, location.search);
-  const room = new ChatRoom(config, { guest: true });
-
-  const rows = new Map<string, { line: ChatLine; row: HTMLElement; text: HTMLElement }>();
+  const rows = new Map<string, { line: RowLine; row: HTMLElement; text: HTMLElement }>();
   // Rows that faded, or were pushed off the top; they do not come back.
   const gone = new Set<string>();
   let emotes: ReadonlyMap<string, Emote> | undefined;
@@ -52,7 +51,7 @@ function start(log: HTMLElement, size: number, fade: number): void {
     }
   };
 
-  const fill = ({ line, text }: { line: ChatLine; text: HTMLElement }) => {
+  const fill = ({ line, text }: { line: RowLine; text: HTMLElement }) => {
     text.replaceChildren(
       ...tokenize(line.text, { emoji: emojiByShortcode(), emotes }).map((token) => {
         if (token.kind === "emoji") return token.emoji;
@@ -74,7 +73,7 @@ function start(log: HTMLElement, size: number, fade: number): void {
     fit();
   };
 
-  const create = (line: ChatLine) => {
+  const create = (line: RowLine) => {
     const row = document.createElement("div");
     row.className = "overlay-row";
     row.dataset.id = line.id;
@@ -112,6 +111,20 @@ function start(log: HTMLElement, size: number, fade: number): void {
     return row;
   };
 
+  addEventListener("resize", fit);
+  if (demo) {
+    const samples: RowLine[] = [
+      { id: "1", user: "Mira", color: "cyan", badges: ["streamer"], text: "Welcome to the show!" },
+      { id: "2", user: "Sol", color: "gold", badges: [], text: "The sound is great." },
+      { id: "3", user: "Kit", color: "green", badges: ["moderator"], text: "Any song requests?" },
+    ];
+    log.append(...samples.map(create));
+    fit();
+    return;
+  }
+
+  const config = chatConfig(import.meta.env, location.search);
+  const room = new ChatRoom(config, { guest: true });
   const render = () => {
     // A held message is the sender's own, so a guest has none. The panel keeps a deleted one as a
     // placeholder; here it goes.
@@ -133,7 +146,6 @@ function start(log: HTMLElement, size: number, fade: number): void {
     const row = event.target as HTMLElement;
     if (row.dataset.id) retire(row.dataset.id);
   });
-  addEventListener("resize", fit);
   room.subscribe(render);
   // Read again every minute, so that an emote added or removed mid-stream shows in OBS.
   watchEmotes(config.channel, (loaded) => {

@@ -130,7 +130,28 @@ test("the overlay keeps the messages that fit, and fades them", async ({ browser
 
 test("the overlay says what is wrong with its address", async ({ page }) => {
   await page.goto("/overlay.html");
-  await expect(page.locator("#overlay")).toContainText("Add ?broadcast=<name>.hang");
+  await expect(page.getByRole("alert")).toContainText("Add ?broadcast=<name>.hang");
   await page.goto("/overlay.html?broadcast=a%20b");
-  await expect(page.locator("#overlay")).toContainText("is not a stream name");
+  await expect(page.getByRole("alert")).toContainText("is not a stream name");
+});
+
+test("demo fills the OBS viewport with sample chat offline", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (["fetch", "xhr"].includes(request.resourceType())) calls.push(request.url());
+  });
+  await page.setViewportSize({ width: 400, height: 600 });
+  await page.goto("/overlay.html?demo=1");
+  await expect(page.locator(".overlay-row")).toHaveText([
+    "Mira: Welcome to the show!",
+    "Sol: The sound is great.",
+    "Kit: Any song requests?",
+  ]);
+  expect(await page.locator("#overlay").boundingBox()).toEqual({
+    x: 0,
+    y: 0,
+    width: 400,
+    height: 600,
+  });
+  expect(calls).toEqual([]);
 });
