@@ -143,6 +143,7 @@ test("the videos tab shows date, length, category and views, sorted recent or po
         recordings: [
           {
             id: "new",
+            poster: "/api/vods/alice.hang/new/poster.jpg",
             started_at: "2026-12-03T10:00:00Z",
             duration_ms: 65_000,
             playlist: "",
@@ -160,9 +161,14 @@ test("the videos tab shows date, length, category and views, sorted recent or po
       },
     }),
   );
+  await page.route("**/new/poster.jpg", (route) => route.fulfill({ status: 404 }));
   const rows = page.locator(".channel-video");
   await page.goto("/channel.html?name=alice&tab=videos");
   await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator(".past-poster img")).toHaveJSProperty("hidden", true);
+  await expect(rows.first().locator(".past-duration")).toBeVisible();
+  await expect(rows.last().locator(".past-poster img")).toHaveCount(0);
+  await expect(rows.last().locator(".past-poster")).toBeVisible();
   await expect(rows.nth(0)).toContainText("1:05");
   await expect(rows.nth(0)).toContainText("Chess");
   await expect(rows.nth(0)).toContainText("2 views");

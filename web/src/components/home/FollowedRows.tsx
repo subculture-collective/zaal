@@ -9,7 +9,7 @@ import type { Followed } from "../../follows.ts";
 import { getMature, listable } from "../../preferences.ts";
 import { useLoaded } from "../Channel.tsx";
 import { Card } from "../Directory.tsx";
-import { ClipCard } from "./PastRows.tsx";
+import { ClipCard } from "../PastCard.tsx";
 import { Row } from "./Row.tsx";
 
 const shown = 8;

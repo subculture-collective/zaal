@@ -2,51 +2,16 @@
 // which streams are mature, so these are not hidden for a viewer who hides mature streams, as on a
 // category page.
 
-import { categoryPage } from "../../category.ts";
-import { channelOf, channelPage } from "../../channel.ts";
-import { type Clip, clipTitle } from "../../clips.ts";
-import { formatDuration, formatViews, type Recording, vodPage } from "../../past.ts";
+import type { Clip } from "../../clips.ts";
+import type { Recording } from "../../past.ts";
 import { useLoaded } from "../Channel.tsx";
+import { ClipCard, PastCard } from "../PastCard.tsx";
 import { Row } from "./Row.tsx";
 
 const shown = 8;
 
 interface Past extends Recording {
   broadcast: string;
-}
-
-/** What a card says under its title: the channel, its category and the figures. */
-function Meta({
-  broadcast,
-  category,
-  duration_ms,
-  views = 0,
-}: {
-  broadcast: string;
-  category?: string;
-  duration_ms: number;
-  views?: number;
-}) {
-  return (
-    <>
-      <p className="card-meta">
-        <a className="channel" href={channelPage(broadcast)}>
-          {channelOf(broadcast)}
-        </a>
-        {category && (
-          <span className="quiet">
-            {" · "}
-            <a className="category-link" href={categoryPage(category)}>
-              {category}
-            </a>
-          </span>
-        )}
-      </p>
-      <p className="card-live mono quiet">
-        {formatDuration(duration_ms)} · {formatViews(views)}
-      </p>
-    </>
-  );
 }
 
 export function RecordingsRow() {
@@ -67,29 +32,14 @@ export function RecordingsRow() {
     >
       {(recordings) =>
         recordings.map((recording) => (
-          <li key={`${recording.broadcast}/${recording.id}`} className="card">
-            <a className="card-title" href={vodPage(recording.broadcast, recording.id)}>
-              {recording.title ||
-                (recording.started_at
-                  ? new Date(recording.started_at).toLocaleString()
-                  : "Past broadcast")}
-            </a>
-            <Meta {...recording} />
-          </li>
+          <PastCard
+            key={`${recording.broadcast}/${recording.id}`}
+            broadcast={recording.broadcast}
+            item={recording}
+          />
         ))
       }
     </Row>
-  );
-}
-
-export function ClipCard({ clip }: { clip: Clip }) {
-  return (
-    <li className="card">
-      <a className="card-title" href={clip.page}>
-        {clipTitle(clip)}
-      </a>
-      <Meta {...clip} />
-    </li>
   );
 }
 

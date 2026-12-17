@@ -40,7 +40,18 @@ const found = {
   live: [{ name: "alice", broadcast: "alice.hang", viewers: 2 }],
   categories: [],
   clips: [
-    { id: "c1", broadcast: "alice.hang", by: "dave", duration_ms: 65000, page: "/clip.html?id=c1" },
+    {
+      id: "c1",
+      title: "Clutch",
+      category: "Chess",
+      views: 17,
+      created_at: "2020-01-01T00:00:00Z",
+      poster: "/api/clips/c1/poster.jpg",
+      broadcast: "alice.hang",
+      by: "dave",
+      duration_ms: 65000,
+      page: "/clip.html?id=c1",
+    },
   ],
 };
 const empty = { ...found, suggestions: [], channels: [], live: [], clips: [] };
@@ -60,6 +71,25 @@ test("results are grouped, with show more per group and a tab per type", async (
   await expect(page.getByRole("region", { name: "Live now" })).toBeVisible();
   await page.getByRole("tab", { name: "Videos" }).click();
   await expect(page.getByText("Searching past broadcasts is not available yet.")).toBeVisible();
+});
+
+test("clip results show the poster and metadata on both tabs", async ({ page }) => {
+  await page.route("**/api/search?*", (route) => route.fulfill({ json: found }));
+  await page.route("**/api/clips/c1/poster.jpg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"/>',
+    }),
+  );
+  await page.goto("/search.html?q=al");
+  const card = page.getByRole("region", { name: "Clips" }).getByRole("listitem");
+  await expect(card.locator("img")).toHaveJSProperty("naturalWidth", 640);
+  await expect(card.locator(".past-duration")).toHaveText("1:05");
+  await page.getByRole("tab", { name: /^Clips/ }).click();
+  await expect(card).toContainText("Clutch by dave");
+  await expect(card).toContainText("Chess");
+  await expect(card).toContainText(/17 views · .* ago/);
+  await expect(card.locator(".past-link")).toHaveAttribute("href", "/clip.html?id=c1");
 });
 
 test("a term with no results says so and lists related searches", async ({ page }) => {

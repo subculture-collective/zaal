@@ -59,6 +59,8 @@ test("hits link to the channel, the player and the clip", () => {
         broadcast: "alice.hang",
         by: "dave",
         duration_ms: 65000,
+        created_at: "2026-01-01T00:00:00Z",
+        views: 5,
         page: "/clip.html?id=c1",
       },
     ],

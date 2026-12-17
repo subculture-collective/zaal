@@ -26,6 +26,7 @@ import { viewerNote } from "../suggest.ts";
 import "../styles/search.css";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { ClipCard } from "./PastCard.tsx";
 import { Shell } from "./Shell.tsx";
 
 const tabLabels: Record<Tab, string> = {
@@ -180,7 +181,15 @@ export function Search() {
             return (
               <section key={group} aria-label={groupTitles[group]}>
                 <h2>{groupTitles[group]}</h2>
-                <HitList hits={list} label={groupTitles[group]} />
+                {group === "clips" ? (
+                  <ul className="cards" aria-label="Clips">
+                    {results.clips.slice(0, list.length).map((clip) => (
+                      <ClipCard key={clip.id} clip={clip} />
+                    ))}
+                  </ul>
+                ) : (
+                  <HitList hits={list} label={groupTitles[group]} />
+                )}
                 {!open && all.length > previewSize && (
                   <button
                     type="button"

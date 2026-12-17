@@ -22,8 +22,8 @@ import {
   type Tab,
   tabs,
 } from "../category.ts";
-import { type ClipView, channelPage, parseClipView } from "../channel.ts";
-import { formatDuration, formatViews, type Recording, vodPage } from "../past.ts";
+import { type ClipView, parseClipView } from "../channel.ts";
+import type { Recording } from "../past.ts";
 import { getMature, listable } from "../preferences.ts";
 import "../styles/channel.css";
 import "../styles/directory.css";
@@ -31,6 +31,7 @@ import "../styles/category.css";
 import { BrowseFilters } from "./BrowseFilters.tsx";
 import { ClipsTab, List, useLoaded } from "./Channel.tsx";
 import { Card } from "./Directory.tsx";
+import { PastCard } from "./PastCard.tsx";
 import { Shell } from "./Shell.tsx";
 import { viewers } from "./watch/ChannelRail.tsx";
 import { useLiveChannels } from "./watch/useLiveChannels.ts";
@@ -193,22 +194,14 @@ function Videos({ slug }: { slug: string }) {
   return (
     <List state={state} empty="No past broadcasts in this category yet.">
       {(recordings) => (
-        <ul className="channel-list" aria-label="Past broadcasts">
-          {recordings.map((recording) => {
-            const when = recording.started_at
-              ? new Date(recording.started_at).toLocaleString()
-              : "Past broadcast";
-            return (
-              <li key={`${recording.broadcast}/${recording.id}`} className="channel-video">
-                <a href={vodPage(recording.broadcast, recording.id)}>{recording.title || when}</a>
-                <a className="channel" href={channelPage(recording.broadcast)}>
-                  {recording.broadcast.replace(/\.hang$/, "")}
-                </a>
-                <span className="mono quiet duration">{formatDuration(recording.duration_ms)}</span>
-                <span className="quiet views">{formatViews(recording.views ?? 0)}</span>
-              </li>
-            );
-          })}
+        <ul className="channel-list cards" aria-label="Past broadcasts">
+          {recordings.map((recording) => (
+            <PastCard
+              key={`${recording.broadcast}/${recording.id}`}
+              broadcast={recording.broadcast}
+              item={recording}
+            />
+          ))}
         </ul>
       )}
     </List>
