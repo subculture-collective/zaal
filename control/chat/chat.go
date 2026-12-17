@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -188,6 +189,8 @@ type Config struct {
 
 // Service sends and moderates messages and reads history.
 type Service struct {
+	apiClient          *http.Client
+	apiSlots           chan struct{}
 	nc                 *nats.Conn
 	js                 jetstream.JetStream
 	history, deletions jetstream.Stream
@@ -333,6 +336,7 @@ func newService(cfg Config) (*Service, error) {
 		cfg.ClassifyTimeout = DefaultClassifyTimeout
 	}
 	return &Service{
+		apiClient: newAPIClient(), apiSlots: make(chan struct{}, 8),
 		blocklist:       blocked,
 		perUser:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
