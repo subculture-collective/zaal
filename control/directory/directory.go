@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/subculture-collective/zaal/control/channel"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
 
@@ -38,12 +39,7 @@ const (
 	refreshTimeout = 2 * time.Second
 )
 
-var (
-	viewerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
-	// A user's channel, as auth.Broadcast names it. Heartbeats for anything else
-	// are not kept.
-	channelPattern = regexp.MustCompile(`^[a-z0-9_]{3,25}\.hang$`)
-)
+var viewerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 // Channel is a live channel, with what its streamer says about the stream.
 type Channel struct {
@@ -207,7 +203,7 @@ func (d *Directory) heartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	// Kept before the channel is live too, so a viewer who is waiting for it
 	// counts as soon as it is.
-	if channelPattern.MatchString(req.Broadcast) {
+	if channelname.ValidBroadcast(req.Broadcast) {
 		d.viewers.beat(d.cfg.ClientIP(r), req.Viewer, req.Broadcast, d.now())
 	}
 	writeJSON(w, http.StatusOK, map[string]int64{"interval_ms": d.cfg.Heartbeat.Milliseconds()})

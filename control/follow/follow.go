@@ -31,13 +31,12 @@ import (
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/directory"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
 
 // MaxFollows is how many channels one account may follow.
 const MaxFollows = 500
-
-var channelPattern = regexp.MustCompile(`^[a-z0-9_]{3,25}$`)
 
 //go:embed migrations/*.sql
 var migrations embed.FS
@@ -130,7 +129,7 @@ func (h *Handler) InternalRoutes(mux *http.ServeMux) {
 func (h *Handler) since(w http.ResponseWriter, r *http.Request) {
 	name, user := r.PathValue("channel"), r.PathValue("user")
 	notFound := func() { writeJSON(w, http.StatusNotFound, map[string]string{"error": "not followed"}) }
-	if !channelPattern.MatchString(name) || !userIDPattern.MatchString(user) {
+	if !channelname.Valid(name) || !userIDPattern.MatchString(user) {
 		notFound()
 		return
 	}
@@ -247,7 +246,7 @@ func notifyOf(w http.ResponseWriter, r *http.Request) (*bool, error) {
 // not nil sets it, whether the follow is new or not; a new follow with none notifies.
 func (h *Handler) add(ctx context.Context, follower, name string, notify *bool) error {
 	noChannel := &httpError{http.StatusNotFound, "no such channel"}
-	if !channelPattern.MatchString(name) {
+	if !channelname.Valid(name) {
 		return noChannel
 	}
 	var id string
