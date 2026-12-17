@@ -86,6 +86,11 @@ func (h *Handler) ask(t *testing.T, user, link string) (int, Preview) {
 	r.Header.Set("X-Test-User", user)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
+	if w.Code == http.StatusTooManyRequests {
+		if got := w.Header().Get("Retry-After"); got != "2" {
+			t.Errorf("Retry-After = %q, want 2", got)
+		}
+	}
 	var p Preview
 	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
 		t.Fatalf("%d %s: %v", w.Code, w.Body, err)

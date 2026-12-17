@@ -114,7 +114,9 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ok, wait := h.limit.Allow(u.ID, h.now()); !ok {
-		fail(w, http.StatusTooManyRequests, fmt.Sprintf("too many previews; wait %d s", int(math.Ceil(wait.Seconds()))))
+		seconds := int(math.Ceil(wait.Seconds()))
+		w.Header().Set("Retry-After", fmt.Sprint(seconds))
+		fail(w, http.StatusTooManyRequests, fmt.Sprintf("too many previews; wait %d s", seconds))
 		return
 	}
 	p := h.load(target)
