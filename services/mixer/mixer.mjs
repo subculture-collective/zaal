@@ -114,6 +114,14 @@ async function runPage(chromium, stream, config, stop) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.exposeFunction("mixOffer", (sdp) => whip.offer(sdp));
     await page.exposeFunction("mixEnd", () => whip.end());
+    await page.exposeFunction("mixState", async (grant) => {
+      const url = new URL("/internal/stage/mix", config.controlUrl);
+      url.searchParams.set("room", stream.room);
+      if (grant) url.searchParams.set("grant", "1");
+      const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+      if (!response.ok) throw new Error("Mix settings unavailable");
+      return response.json();
+    });
     page.on("console", (message) => {
       if (message.type() === "error") log(stream, `page: ${message.text()}`);
     });
