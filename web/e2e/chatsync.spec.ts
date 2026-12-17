@@ -126,10 +126,15 @@ test("rewound into the live recording, chat is a replay with no box to send from
   ).toBeLessThan(2);
   await expect(page.getByLabel("Message")).toHaveCount(0);
 
+  await page.locator("#volume").fill("0.4");
+  await expect(page.locator("video")).toHaveJSProperty("volume", 0.4);
+  await expect(page.locator("video")).toHaveJSProperty("muted", false);
+
   // Back on live, the box returns and messages show at once again.
   await page.getByRole("button", { name: "Return to live" }).click();
   await expect(page.locator("#chat-status")).toHaveText(`joined chat:${stream} as rewind_${run}`);
   await expect(note).toHaveCount(0);
+  await expect(page.locator("#volume")).toHaveValue("0.4");
   await send(page, `back ${run}`);
   await expect(message(page, `back ${run}`)).toBeVisible({ timeout: 1000 });
 });

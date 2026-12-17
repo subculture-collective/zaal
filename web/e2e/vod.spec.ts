@@ -131,6 +131,14 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
 
   // Share copies a link to the recording that starts where the picture is now.
   await video.evaluate((v: HTMLVideoElement) => v.pause());
+  await page.getByRole("button", { name: "Unmute" }).click();
+  await expect(video).toHaveJSProperty("muted", false);
+  await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
+  await page.keyboard.press("m");
+  await expect(video).toHaveJSProperty("muted", true);
+  await page.locator("#volume").fill("0.5");
+  await expect(video).toHaveJSProperty("volume", 0.5);
+  await expect(video).toHaveJSProperty("muted", false);
   const shareAt = await position(page);
   // Its name changes to "Link copied" for a moment.
   const share = page.getByRole("button", { name: /^(Share|Link copied)$/ });
