@@ -40,7 +40,7 @@ func NewTemplate(migrations ...func(context.Context, *pgxpool.Pool) error) *Temp
 			if err == nil {
 				break
 			}
-			if attempt >= 2 || !strings.Contains(err.Error(), "already listening on port") {
+			if attempt >= 2 || !portInUse(err.Error()) {
 				return err
 			}
 		}
@@ -105,4 +105,9 @@ func (db *Template) Pool(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+func portInUse(message string) bool {
+	return strings.Contains(message, "already listening on port") ||
+		(strings.Contains(message, "could not bind IPv4 address") && strings.Contains(message, "Address already in use"))
 }
