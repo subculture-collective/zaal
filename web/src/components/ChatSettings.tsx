@@ -28,6 +28,7 @@ import { SHORTCUTS, stepTextSize } from "../../chat/shortcuts.ts";
 import { useChatRules } from "../chat-rules.ts";
 import { sampleEmote } from "../sample-emote.ts";
 import "../styles/chat.css";
+import { ChannelTools } from "./ChannelTools.tsx";
 import { useEmoteAnimations } from "./ChatEmote.tsx";
 import { ChatName } from "./ChatName.tsx";
 import { ChatTime } from "./ChatRow.tsx";
@@ -44,7 +45,7 @@ const SIZES: Record<TextSize, string> = {
 };
 const PAUSES: Record<PauseMode, string> = { hover: "On hover", scroll: "On scroll" };
 
-type Group = "appearance" | "pause" | "mentions" | "hidden" | "shortcuts" | "modes";
+type Group = "appearance" | "pause" | "mentions" | "hidden" | "shortcuts" | "modes" | "tools";
 const TITLES: Record<Group, string> = {
   appearance: "Appearance",
   pause: "Pause chat",
@@ -52,6 +53,7 @@ const TITLES: Record<Group, string> = {
   hidden: "Hidden users",
   shortcuts: "Keyboard shortcuts",
   modes: "Channel modes",
+  tools: "Channel tools",
 };
 
 /** What the Clock select offers: the browser's cycle, named, or one of the two. */
@@ -77,6 +79,8 @@ function summary(group: Group, settings: Settings, rules: RoomRules): string {
       }`;
     case "hidden":
       return settings.hidden.length === 0 ? "No one" : `${settings.hidden.length} hidden`;
+    case "tools":
+      return "Timers, counters and quotes";
     case "modes": {
       const on = [
         rules.slowSeconds > 0 && `slow ${slowLabel(rules.slowSeconds)}`,
@@ -171,13 +175,14 @@ function SettingsPanel({
   showRules: (show: () => void) => void;
 }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
-  const { room: rules } = useSyncExternalStore(
+  const { room: rules, viewer } = useSyncExternalStore(
     room?.subscribe ?? noUpdates,
     room?.getState ?? (() => initialChat),
   );
   const chatRules = useChatRules(room?.config.channel);
   const moderator = room !== null && rules.moderator;
   const showModes = moderator && settings.modes;
+  const owner = viewer && room?.config.channel === `chat:${viewer.toLowerCase()}.hang`;
 
   // The open group, or none for the list. The focus goes to the group's back button as it opens,
   // and back to its row as it closes.
@@ -193,6 +198,7 @@ function SettingsPanel({
   }, [group]);
 
   const groups: Group[] = [
+    ...(owner ? (["tools"] as const) : []),
     ...(showModes ? (["modes"] as const) : []),
     "appearance",
     "pause",
@@ -223,6 +229,9 @@ function SettingsPanel({
           {group === "mentions" && <Mentions settings={settings} />}
           {group === "hidden" && <HiddenUsers settings={settings} />}
           {group === "shortcuts" && <Shortcuts />}
+          {group === "tools" && room && owner && (
+            <ChannelTools key={room.config.channel} room={room} />
+          )}
           {group === "modes" && room && <ChannelModes room={room} rules={rules} />}
         </GroupView>
       ) : (
@@ -313,7 +322,7 @@ function Preview({ settings }: { settings: Settings }) {
   return (
     <figure aria-label="Preview" className={`chat-settings-preview ${logClasses(settings)}`}>
       <ChatTime ms={SAMPLE_TIME} clock={settings.clock} />{" "}
-      <ChatName user="Zaal" color="teal" badges={["moderator"]} />:{" "}
+      <ChatName user="Sam" color="teal" badges={["moderator"]} />:{" "}
       <ChatText text={`Hi there! ${sampleEmote.code}`} emotes={SAMPLE_EMOTES} />
     </figure>
   );

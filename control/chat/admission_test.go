@@ -68,3 +68,20 @@ func TestBlocklistAdmission(t *testing.T) {
 	checkAdmissionResult(t, b.checkSend("SPAM!"), &refusal{codeBlocked, "your message contains a blocked term"})
 	checkAdmissionResult(t, b.checkSend("spammer"), nil)
 }
+
+func TestScreeningOrder(t *testing.T) {
+	rules := screeningRules{Terms: []string{"spam"}, Blocked: "hold", Links: "delete", Capitals: "timeout"}
+	for _, tc := range []struct{ text, want string }{
+		{"SPAM HTTPS://EXAMPLE.ORG", "hold"},
+		{"HTTPS://EXAMPLE.ORG", "delete"},
+		{"ABCDEFGHI", ""},
+		{"ABCDEFGhij", ""},
+		{"ABCDEFGHij!", "timeout"},
+		{"ΑΒΓΔΕΖΗΘΙΚ", "timeout"},
+		{"spammer", ""},
+	} {
+		if got, _ := rules.match(tc.text); got != tc.want {
+			t.Errorf("match(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}
