@@ -1,6 +1,8 @@
 // What the viewer follows (#235): the list from GET /api/follows, its order, and the plain logic
 // the follow store (follow-store.ts) and the pages share. No React and no network here.
 
+import { relativeAge } from "./relative-age.ts";
+
 /** A followed channel, as GET /api/follows lists it; see control/README.md. */
 export interface Followed {
   name: string;
@@ -81,26 +83,10 @@ export function withoutFollow(channels: Followed[], broadcast: string): Followed
   return channels.filter((channel) => channel.broadcast !== broadcast);
 }
 
-const units: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["day", 86_400_000],
-  ["hour", 3_600_000],
-  ["minute", 60_000],
-];
-
-/** "3 days ago", "yesterday" or "just now", for a time in milliseconds since the epoch. */
-export function agoText(at: number, now: number): string {
-  const ago = Math.max(0, now - at);
-  const formatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-  for (const [unit, size] of units) {
-    if (ago >= size) return formatter.format(-Math.floor(ago / size), unit);
-  }
-  return "just now";
-}
-
 /** "Last live 3 days ago" for an offline channel; null when no recording is known. */
 export function lastLiveText(iso: string | null, now: number): string {
-  if (!iso) return "No past broadcast known";
-  return `Last live ${agoText(Date.parse(iso), now)}`;
+  const age = relativeAge(iso, now);
+  return age ? `Last live ${age}` : "No past broadcast known";
 }
 
 // A Follow click while signed out is kept in this browser across the sign-in, which may end in
