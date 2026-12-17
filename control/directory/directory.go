@@ -45,6 +45,7 @@ var viewerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 type Channel struct {
 	Name      string `json:"name"`
 	Broadcast string `json:"broadcast"`
+	Still     string `json:"still,omitempty"`
 	Viewers   int    `json:"viewers"`
 	// StartedAt is when this directory first saw the broadcast announced, so a
 	// restart of the control plane moves it to the restart. See Directory.seen.
@@ -54,6 +55,8 @@ type Channel struct {
 
 // Config configures a Directory.
 type Config struct {
+	// Still returns the fresh image URL for this broadcast and start time, if any.
+	Still func(string, time.Time) string
 	// Announced returns the broadcasts the relay has now; see Relay.
 	Announced func(context.Context) ([]string, error)
 	// ChannelNames returns the display name of each of the broadcasts that is a
@@ -128,6 +131,17 @@ func (d *Directory) Live(ctx context.Context) ([]Channel, error) { return d.live
 // live returns the live channels, the most watched first. Requests within
 // refreshEvery share one reading, however many viewers have the directory open.
 func (d *Directory) live(ctx context.Context) ([]Channel, error) {
+	channels, err := d.cached(ctx)
+	if d.cfg.Still != nil && err == nil {
+		channels = slices.Clone(channels)
+		for i, c := range channels {
+			channels[i].Still = d.cfg.Still(c.Broadcast, c.StartedAt)
+		}
+	}
+	return channels, err
+}
+
+func (d *Directory) cached(ctx context.Context) ([]Channel, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := d.now()

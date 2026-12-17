@@ -297,3 +297,23 @@ func TestRelay(t *testing.T) {
 		}
 	}
 }
+
+func TestStillExpiresWithinCachedReading(t *testing.T) {
+	f := newFake(t)
+	f.announced = []string{"alice.hang"}
+	path := "/api/stills/alice.hang/1800000000000.jpg"
+	f.d.cfg.Still = func(id string, started time.Time) string {
+		if id != "alice.hang" || !started.Equal(f.clock) {
+			t.Fatal(id, started)
+		}
+		return path
+	}
+	if got := f.channels()[0].Still; got != path {
+		t.Fatal(got)
+	}
+	path = ""
+	status, body := f.get()
+	if status != 200 || strings.Contains(body, `"still"`) || f.reads != 1 {
+		t.Fatal(status, body, f.reads)
+	}
+}
