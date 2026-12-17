@@ -104,7 +104,10 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
   const latencyTimer = setInterval(() => {
     if (!hls || video.paused || hls.latency <= 0) return;
     const ms = hls.latency * 1000;
-    emit("latency", { ms: Math.round(ms), targetMs: HLS_HOLD.targetMs });
+    // hls.js can track the playlist edge before the browser has a picture.
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      emit("latency", { ms: Math.round(ms), targetMs: HLS_HOLD.targetMs });
+    }
     let rate = holdRate(ms, HLS_HOLD);
     if (rate > 1 && bufferedAhead(video) < MIN_AHEAD_TO_SPEED_UP_S) rate = 1;
     if (video.playbackRate !== rate) video.playbackRate = rate;
