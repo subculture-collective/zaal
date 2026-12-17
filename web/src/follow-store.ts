@@ -5,6 +5,7 @@
 
 import { requestAuth } from "./auth-dialog.ts";
 import { channelOf } from "./channel.ts";
+import { setFollowAlerts } from "./follow-alerts.ts";
 import {
   type Followed,
   followedOf,
@@ -157,13 +158,14 @@ export function createFollowStore(deps: Deps) {
     void loop();
   }
 
-  function remember(seed: Seed): void {
+  function remember(seed: Seed & { hideName?: true }): void {
     try {
       deps.storage?.setItem(
         pendingKey,
         JSON.stringify({
           broadcast: seed.broadcast,
           name: seed.name,
+          ...(seed.hideName ? { hideName: true } : {}),
           path: deps.here(),
           at: deps.now(),
         }),
@@ -224,7 +226,7 @@ export function createFollowStore(deps: Deps) {
    * or on the account page, and follows after: a sign-in here restarts the store, which carries
    * out the click; one on the account page leads back to this page first.
    */
-  function follow(seed: Seed): Promise<void> {
+  function follow(seed: Seed & { hideName?: true }): Promise<void> {
     if (state.status === "signedOut") {
       remember(seed);
       if (!deps.signIn?.(seed.name)) deps.go("/account.html");
@@ -233,13 +235,15 @@ export function createFollowStore(deps: Deps) {
     if (state.status !== "ready" || isFollowing(state.channels, seed.broadcast)) {
       return Promise.resolve();
     }
-    const entry = followedOf(seed);
+    const { hideName, ...channel } = seed;
+    const entry = followedOf(channel);
     // Someone who follows a channel that is live has seen it is.
     if (entry.live && entry.started_at) markRead([sessionKey(entry)]);
     change((channels) => withFollow(channels, entry));
     set({ message: "", undo: undefined });
     return run(async () => {
       try {
+        if (hideName) await setFollowAlerts(false);
         // Undo brings back a channel the viewer had silenced as it was.
         await send("PUT", entry.broadcast, entry.notify ? undefined : false);
       } catch (error) {

@@ -1255,8 +1255,35 @@ NATS subject `events.<owner UUID>` carries JSON with a random hex `id`, `at`
 (Unix microseconds ordered by the running publisher), `type` and optional
 `value`. Live and offline carry the broadcast, clip carries the clip ID,
 and title and category carry the new text (missing means cleared).
-Follow contains no viewer identity pending #527. Stream transitions follow
+Follow carries the viewer’s display name by default. When the viewer disables
+name display, the server omits `value` entirely. Stream transitions follow
 successful directory snapshots. The first snapshot reports active streams.
 Delivery is live only. Reconnects retain the client's timestamp watermark
 and never request history. Clients that need current state after a gap
 should fetch a fresh snapshot.
+
+### Follower and clip alerts in OBS
+
+Preview `/alerts.html?demo=1` without an account or event connection. For a
+live source, open `/alerts.html?setup=1` in a signed-in streamer browser off
+air. Add `/alerts.html` on the same site as a browser source in OBS. Choose
+Interact and paste the single-use code within five minutes. Never put the
+code or credentials in the source URL.
+
+The source shows two alerts at a time for six seconds each. Set `?max=1`
+through `?max=5` to change the visible count. It remembers the last 256
+alert IDs and keeps up to 32 waiting alerts, dropping the oldest waiting
+alert when full. Demo alerts stay visible.
+
+The desk calls `POST /api/channel/events/pair`. Codes are held in memory
+and expire on server restart. The source sends the code as a bearer to
+`POST /api/channel/events/source` without cookies. It keeps the five-minute
+gateway token in memory and the events-only renewal credential in local
+storage. Sources sharing that origin and browser profile share the pairing.
+Renewal checks the owner's current role and extends access for 30 days.
+Signing out of the desk does not sign out OBS. Clear source storage to
+pair a different account. Treat the browser profile as private.
+
+A signed-in viewer can read or update the account-wide choice with
+`GET` or `PUT /api/me/follow-alerts`. Send `{"show_name":false}` as JSON
+to hide the name on future follows. This cannot recall earlier alerts.
