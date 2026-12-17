@@ -65,7 +65,8 @@ func TestReplies(t *testing.T) {
 		t.Fatalf("history = %+v, want %+v and %+v", got, answer, back)
 	}
 	replayed := func() []chat.Message {
-		got, _ := mod.replayAll(ctx, t, answer.ReceivedAtMS, back.ReceivedAtMS)
+		// Two replies can share a millisecond. Replay requires a nonempty interval.
+		got, _ := mod.replayAll(ctx, t, answer.ReceivedAtMS, max(answer.ReceivedAtMS+1, back.ReceivedAtMS))
 		return got[slices.IndexFunc(got, func(m chat.Message) bool { return m.ID == answer.ID }):]
 	}
 	if got := replayed(); !reflect.DeepEqual(got, []chat.Message{answer, back}) {
