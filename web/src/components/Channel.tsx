@@ -29,11 +29,13 @@ import {
   sortRecordings,
   vodPage,
 } from "../past.ts";
+import { PointBalance } from "./PointBalance.tsx";
 import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
 import { MyAppeals } from "./Appeals.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { ChannelLevels } from "./Levels.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
 import { Schedule } from "./Schedule.tsx";
 import { Shell } from "./Shell.tsx";
@@ -124,6 +126,7 @@ export function Channel() {
             </p>
           </div>
           <div className="channel-actions">
+            <PointBalance channel={name} />
             <FollowButton
               channel={{ ...listed, name: shownName, broadcast }}
               live={listed !== undefined}
@@ -132,6 +135,7 @@ export function Channel() {
             <ShareButton />
           </div>
         </header>
+        <ChannelLevels key={name} channel={name} />
         <MyAppeals key={broadcast} channel={`chat:${broadcast}`} />
         <nav className="channel-tabs" aria-label="Channel">
           {tabs.map((id) => (

@@ -758,6 +758,22 @@ at the end. Use Move up, Move down or Remove to edit the order.
   `up` or `down`, or DELETE the item. Only the owner can edit. Deleting
   the owner's account deletes the playlists and their items.
 
+### Clip room submissions
+
+Send `!clip <link>` in chat. Owners can change the word after the exclamation
+mark in Account → Channel → Chat commands. The default is independent of the
+custom reply prefix. `!points` and `!submit` are reserved.
+
+The Zaal bot accepts links to clips on the configured public origin and
+recording links with a broadcast, recording ID and time in seconds (`t`).
+YouTube watch, Shorts and youtu.be links share one canonical video URL.
+Twitch clip pages and clips.twitch.tv links share one canonical clip URL.
+The queue stores the link, kind and submitting account without fetching media.
+Each viewer can submit once per 30 seconds per channel. A repeat link adds
+one vote per account, even if all 200 places are taken. An invalid link
+does not consume the cooldown. Replies follow the same moderation rules as
+other Zaal bot messages.
+
 ### Clip tags
 
 On a visible clip, its maker, the streamer and moderators can add or remove
@@ -765,6 +781,10 @@ up to five tags. The server checks the current channel grant on each edit.
 Names use up to 40 characters. Spaces and punctuation become hyphens in
 the lowercase slug, so "Big Win" and "big-win" select the same tag.
 
+- Editors also see up to five optional suggestions from the category at
+  creation, words in the clip title and frequent tags on visible clips
+  from the same channel. Click a suggestion to attach it. Reading the
+  suggestions saves nothing. Blocked and attached tags are omitted.
 - `GET /api/clips/{id}/tags` returns the tags and `can_edit`. POST a JSON
   `name` there to attach a tag. DELETE `/api/clips/{id}/tags/{slug}`
   to remove it. A sixth tag or a blocked slug returns 409.
@@ -1428,6 +1448,12 @@ They do not change chat roles. Deleting the channel removes all four deck tables
 rows for that channel.
 
 ### Channel points
+
+Signed-in viewers see their own balance beside the chat box and on the
+channel page. Both read `GET /api/channels/{channel}/points` every five
+seconds while the page is visible, and on returning to the tab. The response
+is private to the session. Sending `!points` asks Zaal to announce that
+balance publicly in chat, addressed to the sender.
 
 Account → Channel lets a streamer set bonuses for the first follow (300)
 and first admitted chat message in each live broadcast (10). Setting a bonus
