@@ -513,6 +513,35 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
 - Without `LIVEKIT_API_KEY` the stage endpoints answer 503. Invites and tokens
   are not logged; making and revoking invites are logged with the user ID.
 
+### Producer desk mix commands
+
+Owners use **Mix commands** on the producer desk. Moderators can open the
+same panel from the channel’s moderation page or use
+`/desk.html?channel=alice`. That view omits owner settings. Controld checks
+the current owner, platform role and channel grant for every command.
+Moderator requests go to the chat audit log.
+
+Send `POST /api/channels/{channel}/commands` with a JSON body such as
+`{"action":"scene","value":"brb"}`.
+
+| Action | Value | Effect |
+| --- | --- | --- |
+| `scene` | `starting`, `brb`, `ending` | Switch the presentation and enable scenes. Keep the existing title, timer and links. |
+| `scene` | `live` | Clear the presentation. |
+| `show`, `hide` | `names`, `ticker`, `alerts`, `scenes` | Change just this layer. |
+| `play` | A channel emote code | Show the channel’s image over the mix. |
+| `remove` | Omit the value | Clear the image. |
+
+Only existing channel emotes are available as media until #626 adds the
+upload library. Commands never fetch a supplied URL.
+
+A command starts pending in `streamctl_commands`. The transaction saves the
+mix change and marks it done, or records a failed command with a reason
+the desk displays. Done means the mix state was saved. It does not confirm
+that a Stage room is broadcasting. A `mix.changed` channel event tells the
+compositor to read the new state even with alerts off. The compositor also
+refreshes every second to recover missed events.
+
 ### Muting and removing guests
 
 The host can mute a guest's microphone or remove a guest, from buttons on the

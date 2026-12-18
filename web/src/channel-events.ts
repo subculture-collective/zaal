@@ -9,7 +9,16 @@ export interface EventGrant {
 export interface ChannelEvent {
   id: string;
   at: number;
-  type: "follow" | "live" | "offline" | "title" | "category" | "clip" | "raid.in" | "raid.out";
+  type:
+    | "follow"
+    | "live"
+    | "offline"
+    | "title"
+    | "category"
+    | "clip"
+    | "raid.in"
+    | "raid.out"
+    | "mix.changed";
   value?: string;
 }
 
@@ -44,9 +53,17 @@ export async function channelEvents(
       data.at <= latest ||
       typeof data.id !== "string" ||
       !data.id ||
-      !["follow", "live", "offline", "title", "category", "clip", "raid.in", "raid.out"].includes(
-        data.type,
-      ) ||
+      ![
+        "follow",
+        "live",
+        "offline",
+        "title",
+        "category",
+        "clip",
+        "raid.in",
+        "raid.out",
+        "mix.changed",
+      ].includes(data.type) ||
       (data.value !== undefined && typeof data.value !== "string")
     )
       return;

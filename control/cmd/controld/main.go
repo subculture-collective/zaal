@@ -45,6 +45,7 @@ import (
 	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/session"
 	"github.com/subculture-collective/zaal/control/still"
+	"github.com/subculture-collective/zaal/control/streamctl"
 	"github.com/subculture-collective/zaal/control/suggestion"
 	"github.com/subculture-collective/zaal/control/vod"
 )
@@ -80,6 +81,9 @@ func main() {
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = streamctl.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = channel.Migrate(migrateCtx, db)
@@ -185,6 +189,7 @@ func main() {
 	}
 	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
+	commands := streamctl.Handler{DB: db, User: service.SessionUser}
 	var audit func(context.Context, chat.Action) error
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
@@ -201,14 +206,17 @@ func main() {
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
+		commands.Publish = live.Publish
 		audit = chat.AuditWriter(js)
 		recordings.ReplayCount = chat.ReplayCount(nc)
 		decks.Audit = audit
+		commands.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	decks.Routes(public)
+	commands.Routes(public)
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
