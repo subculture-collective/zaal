@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, messageOf } from "../account-api.ts";
 import { denied, useDeckFeed } from "../deck-feed.ts";
+import { Shelves } from "./Shelves.tsx";
 import "../styles/deck.css";
 
 interface Item {
@@ -100,7 +101,7 @@ export function DeckPanel({
   }
 
   const playing = deck?.items.find((item) => item.playing);
-  return (
+  const panel = (
     <section className="link-deck" aria-label="Link deck">
       <h2>Link deck · {channel}</h2>
       <div className="deck-actions">
@@ -224,6 +225,12 @@ export function DeckPanel({
           </>
         ))}
     </section>
+  );
+  return (
+    <>
+      {panel}
+      {deck?.can_curate && <Shelves key={channel} channel={channel} />}
+    </>
   );
 }
 

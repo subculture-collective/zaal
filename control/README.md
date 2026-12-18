@@ -1711,6 +1711,9 @@ needs the updated events channel pattern in `deploy/chat/centrifugo.json`.
 
 ### Run the link deck
 
+To prepare a show in advance, [save links to a shelf](deck/SHELVES.md),
+share the list or send approved copies to the deck.
+
 Open **Link deck** on `/desk.html`. Helpers and admins working on another
 channel use `/desk.html?channel=alice`. Approved links appear in segment
 order, with unassigned links last. Expand a title to read the notes and
