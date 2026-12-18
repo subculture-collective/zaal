@@ -369,6 +369,7 @@ func (h *Handler) add(ctx context.Context, follower, name string, notify *bool) 
 	}
 	if h.Publish != nil {
 		h.Publish(id, "follow", followerName)
+		channel.PublishGoal(ctx, h.db, h.Publish, id)
 	}
 	return nil
 }
