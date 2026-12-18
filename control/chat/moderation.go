@@ -87,6 +87,12 @@ func (s *Service) moderate(ctx context.Context, action string, by caller, args m
 	done := Action{Event: Event{Type: action, Channel: args.Channel, AtMS: at.UnixMilli()}, ModeratorID: by.id, Moderator: by.name}
 
 	switch action {
+	case "note":
+		if !userIDPattern.MatchString(args.UserID) || args.UserID == by.id {
+			return Event{}, &refusal{codeBadRequest, "choose another user"}
+		}
+		done.UserID, done.User = args.UserID, s.userName(ctx, args.UserID)
+		done.Note, err = cleanText(args.Reason)
 	case "warn":
 		err = s.warn(ctx, stream, by, args, &done)
 	case "delete":

@@ -235,6 +235,14 @@ func TestEnoughReportsHideAClip(t *testing.T) {
 func TestChatReportsKeepWhatWasSeen(t *testing.T) {
 	rt := newReportTest(t)
 	sender := rt.users["other_4"]
+	var recorded []string
+	rt.h.RecordChat = func(_ context.Context, channel, id, name, reason string) error {
+		if channel != "alice_1.hang" || id != sender || name != "other_4" {
+			t.Fatal("wrong report target")
+		}
+		recorded = append(recorded, reason)
+		return nil
+	}
 	sentMs := time.Now().Add(-time.Hour).UnixMilli()
 	message := request{
 		TargetType: TargetChatMessage, TargetID: "alice_1.hang/ABCDEFGHIJKLMNOPQRSTUVWXYZ", Reason: "harassment", Note: "again",
@@ -251,6 +259,9 @@ func TestChatReportsKeepWhatWasSeen(t *testing.T) {
 	// A repeat adds no row.
 	if w := rt.do("POST", "viewer_3", message); w.Code != http.StatusAccepted {
 		t.Fatalf("repeat: %d", w.Code)
+	}
+	if strings.Join(recorded, ",") != "harassment,spam" {
+		t.Fatal(recorded)
 	}
 	// The report outlives the chat: nothing here reads the chat service.
 	w := rt.do("GET", "mod_5", nil)

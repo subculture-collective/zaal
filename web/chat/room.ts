@@ -5,7 +5,7 @@
 import type { Centrifuge, Subscription } from "centrifuge";
 import { guestSession, openSession } from "../src/chat-session.ts";
 import type { ChatConfig } from "../src/config.ts";
-import { type Action, type Held, QUEUE_POLL_MS, type UserHistory } from "../src/moderation.ts";
+import { type Action, type Held, QUEUE_POLL_MS } from "../src/moderation.ts";
 import { type Card, type CardTarget, lookupCard } from "./card.ts";
 import { type ChatLine, emptyLog, type LogEvent, reduceLog } from "./message-log.ts";
 
@@ -313,6 +313,7 @@ export class ChatRoom {
   async moderate(
     method:
       | "delete"
+      | "note"
       | "warn"
       | "timeout"
       | "ban"
@@ -352,11 +353,11 @@ export class ChatRoom {
   async userActions(userId: string): Promise<Action[]> {
     const client = this.#client;
     if (!client) throw new Error("not connected");
-    const { data } = await client.rpc("chat:user", {
+    const { data } = await client.rpc("chat:record", {
       channel: this.config.channel,
       user_id: userId,
     });
-    return (data as UserHistory).actions;
+    return data as Action[];
   }
 
   /** Approves or rejects a held message, for moderators. */
