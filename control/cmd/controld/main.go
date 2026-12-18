@@ -37,6 +37,7 @@ import (
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/report"
@@ -70,6 +71,9 @@ func main() {
 	}
 	if err == nil {
 		err = vod.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = points.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -181,7 +185,8 @@ func main() {
 		// Register each built-in here when its feature is enabled.
 		handlers := intake.Handlers{}
 		go handlers.Run(ctx, db, js)
-		live.Publish = events.New(nc)
+		live.Publish = points.TrackStreams(db, events.New(nc))
+		go points.RunChat(ctx, db, nc, live.Live)
 		recordings.ReplayCount = chat.ReplayCount(nc)
 		decks.Audit = func(ctx context.Context, a chat.Action) error { return chat.WriteAudit(ctx, js, a) }
 	}
@@ -216,6 +221,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.HandleFunc("GET /api/vods/{broadcast}/{recording}/summary", recordings.Summary(service.SessionUser))
 	clips.Publish = live.Publish
 	clips.Routes(public)
+	points.Routes(public, db, service.SessionUser)
 	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)
 	info := channel.New(db, images, service.SessionUser)

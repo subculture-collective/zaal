@@ -1342,3 +1342,23 @@ the same path revokes them. The API requires a streamer or admin session and
 always uses its own channel. Helper changes require the chat audit log.
 They do not change chat roles. Deleting the channel removes all four deck tables'
 rows for that channel.
+
+### Channel points
+
+Account → Channel lets a streamer set bonuses for the first follow (300)
+and first admitted chat message in each live broadcast (10). Setting a bonus
+to zero consumes the same one-time credit. Refollowing never earns it again.
+The watch amount (10 per five minutes) and hourly watch cap (200) are saved
+for watch earning in #581. GET and PUT on `/api/me/points` read and replace all
+four non-negative integer amounts for the signed-in streamer's channel.
+
+`points.Apply` records a signed amount, reason and idempotency key in the
+caller's transaction. The same key can be used independently in another
+channel or by another viewer. Spends serialize per account and channel and
+fail if the sum would go negative. Corrections require new entries.
+
+Follows credit in the follow transaction. A durable consumer reads admitted
+human messages from CHAT_REPLAY before any live sampling matters. The directory
+marks the end of a broadcast when it observes the channel offline. A restart
+during a broadcast keeps the same credit key. If an entire offline interval
+passes unseen, the directory cannot distinguish the two broadcasts.
