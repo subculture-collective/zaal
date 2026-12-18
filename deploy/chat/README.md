@@ -507,3 +507,19 @@ The durable consumer `controld` acknowledges after the handler commits. A
 handler must write through the supplied transaction so a redelivery after a
 crash finds its receipt and skips the change. The hourly sweep removes receipts
 older than two days. Failed handlers retry after five seconds.
+
+### Channel moderators
+
+On Account → Channel, enter an account name under Chat moderators. The owner can
+remove the grant there too. Open the moderation console for that broadcast at
+`/moderate.html?broadcast=alice.hang` (for Alice). Grants apply only to that
+room. Platform moderators and admins still moderate every room. Reload chat to
+refresh the controls after a grant changes.
+
+`chat:moderators` accepts a channel, an action (`list`, `grant` or `remove`)
+and a name for changes. Only the owner can use it. Chatd asks controld on its
+internal listener for current grants on each room call. A failed lookup grants
+no extra access. Include the channel in `chat:user` for room-scoped access.
+The existing audit log records grants, removals and moderation actions.
+The auth migration adds `channel_moderators` with cascading user references.
+Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.

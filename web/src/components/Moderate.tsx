@@ -4,6 +4,7 @@
 // deploy/chat/README.md#moderator-console.
 
 import { type FormEvent, useEffect, useState } from "react";
+import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
 import "../styles/moderate.css";
@@ -14,6 +15,7 @@ import { useDesk } from "./useDesk.ts";
 
 interface Access {
   admin: boolean;
+  platform: boolean;
 }
 
 export function Moderate() {
@@ -35,16 +37,26 @@ export function Moderate() {
           return;
         }
         const { role, name } = (await me.json()) as { role: string; name: string };
-        if (role === "streamer") {
+        if (role === "streamer" && !new URLSearchParams(location.search).has("broadcast")) {
           setOwner(name);
           setStatus("");
           return;
         }
-        if (role !== "moderator" && role !== "admin") {
-          setStatus("moderators only");
-          return;
+        const platform = role === "moderator" || role === "admin";
+        if (!platform) {
+          const { gatewayUrl, channel } = chatConfig(import.meta.env, location.search);
+          const { client } = await openSession(gatewayUrl);
+          client.connect();
+          try {
+            await client.rpc("chat:pending", { channel });
+          } catch {
+            if (!controller.signal.aborted) setStatus("moderators only");
+            return;
+          } finally {
+            client.disconnect();
+          }
         }
-        setAccess({ admin: role === "admin" });
+        if (!controller.signal.aborted) setAccess({ admin: role === "admin", platform });
       } catch (error) {
         if (!controller.signal.aborted) {
           setStatus(`account check failed: ${(error as Error).message}`);
@@ -63,7 +75,7 @@ export function Moderate() {
       </p>
       {owner && <Screening owner={owner} setStatus={setStatus} />}
       {access && <Desk admin={access.admin} setStatus={setStatus} />}
-      {access && <ReportList />}
+      {access?.platform && <ReportList />}
     </Shell>
   );
 }
@@ -258,7 +270,7 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
               Unban
             </button>
           </p>
-          <h3>Recent messages, any channel</h3>
+          <h3>Recent messages</h3>
           <ul aria-label="Their messages">
             {desk.history.messages.map((message) => (
               <li key={message.id}>

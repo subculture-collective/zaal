@@ -21,6 +21,8 @@ export interface Held extends Message {
 export interface Action {
   type:
     | "automation"
+    | "grant"
+    | "remove"
     | "delete"
     | "timeout"
     | "ban"
@@ -73,6 +75,8 @@ export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
     automation: `posted a message for rule ${action.rule_id}`,
+    grant: `appointed ${who} as moderator`,
+    remove: `removed ${who} as moderator`,
     delete: `deleted a message from ${who || "someone"}`,
     timeout: `timed out ${who} until ${time(action.until_ms ?? 0)}`,
     ban: `banned ${who}`,

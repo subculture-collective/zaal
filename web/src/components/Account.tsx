@@ -23,6 +23,7 @@ import { ResetForm, SecondFactorForm, SignedOutForms } from "./AccountForms.tsx"
 import { AccountTabs } from "./AccountTabs.tsx";
 import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
+import { ChannelModerators } from "./ChannelModerators.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
@@ -216,6 +217,7 @@ function SignedIn({ user, onUser, onProfile, onStatus, onSignedOut }: SignedInPr
               <StreamKeySection onUser={onUser} />
               <PointSettings key={channel} />
               <ChannelInfoSection channel={channel} />
+              <ChannelModerators channel={channel} />
               <ChatCommands channel={channel} />
               <EmotesSection channel={channel} />
               <DeckSettings key={channel} />

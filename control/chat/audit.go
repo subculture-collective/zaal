@@ -110,6 +110,9 @@ func (s *Service) userHistory(ctx context.Context, by caller, userID string) (Us
 		if err := json.Unmarshal(raw.Data(), &msg); err != nil {
 			return UserHistory{}, fmt.Errorf("decode messages of %s: %w", userID, err)
 		}
+		if by.roomGrant != "" && msg.Channel != by.roomGrant {
+			continue
+		}
 		history.Messages = append(history.Messages, msg)
 	}
 	actions, err := read(ctx, s.audit, auditUserSubject+userID)
@@ -123,6 +126,9 @@ func (s *Service) userHistory(ctx context.Context, by caller, userID string) (Us
 		action, err := decodeAction(raw)
 		if err != nil {
 			return UserHistory{}, err
+		}
+		if by.roomGrant != "" && action.Channel != by.roomGrant {
+			continue
 		}
 		history.Actions = append(history.Actions, action)
 	}

@@ -29,24 +29,26 @@ const (
 	methodPending
 	methodAudit
 	methodCommands
+	methodModerators
 )
 
 var methods = map[string]chatMethod{
-	"chat:tools":     methodTools,
-	"chat:send":      methodSend,
-	"chat:history":   methodHistory,
-	"chat:replay":    methodReplay,
-	"chat:delete":    methodModerate,
-	"chat:timeout":   methodModerate,
-	"chat:ban":       methodModerate,
-	"chat:unban":     methodModerate,
-	"chat:slow":      methodModerate,
-	"chat:approve":   methodModerate,
-	"chat:reject":    methodModerate,
-	"chat:links":     methodModerate,
-	"chat:followers": methodModerate,
-	"chat:emoteonly": methodModerate,
-	"chat:clear":     methodModerate,
+	"chat:moderators": methodModerators,
+	"chat:tools":      methodTools,
+	"chat:send":       methodSend,
+	"chat:history":    methodHistory,
+	"chat:replay":     methodReplay,
+	"chat:delete":     methodModerate,
+	"chat:timeout":    methodModerate,
+	"chat:ban":        methodModerate,
+	"chat:unban":      methodModerate,
+	"chat:slow":       methodModerate,
+	"chat:approve":    methodModerate,
+	"chat:reject":     methodModerate,
+	"chat:links":      methodModerate,
+	"chat:followers":  methodModerate,
+	"chat:emoteonly":  methodModerate,
+	"chat:clear":      methodModerate,
 
 	"chat:nuke_preview": methodNuke,
 	"chat:nuke_confirm": methodNuke,
@@ -83,7 +85,8 @@ type rpcRequest struct {
 		Commands *commands `json:"commands"`
 		Text     string    `json:"text"`
 		// Name asks chat:card for a user by name, as a mention gives it.
-		Name string `json:"name"`
+		Name   string `json:"name"`
+		Action string `json:"action"`
 		// ReplyTo is the message chat:send answers.
 		ReplyTo string `json:"reply_to"`
 		// Rules updates channel screening. Omit it to read the current rules.
@@ -102,11 +105,12 @@ type rpcRequest struct {
 // caller is who made a call. A guest has no ID.
 type caller struct {
 	id, name, role string
+	roomGrant      string
 	ruleID         string // Set only by SendAutomation, never from gateway metadata.
 }
 
 func (c caller) moderator() bool {
-	return c.id != "" && (c.role == "moderator" || c.role == "admin")
+	return c.id != "" && (c.roomGrant != "" || c.role == "moderator" || c.role == "admin")
 }
 
 func (c caller) admin() bool {
@@ -164,7 +168,20 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 
 	var data any
 	var err error
-	switch methods[req.Method] {
+	method := methods[req.Method]
+	switch method {
+	case methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
+		stream, _ := streamFor(req.Data.Channel)
+		if owner := ownerOf(stream); owner != "" && stream == owner+".hang" && s.control != nil && from.id != "" && !from.moderator() {
+			result, checkErr := s.control.moderators(r.Context(), owner, from.id, "check", "")
+			if checkErr == nil && result.Allowed {
+				from.roomGrant = req.Data.Channel
+			}
+		}
+	}
+	switch method {
+	case methodModerators:
+		data, err = s.manageModerators(r.Context(), from, req.Data.Channel, req.Data.Action, req.Data.Name, receivedAt)
 	case methodTools:
 		data, err = s.manageTools(r.Context(), req.Data.Channel, from, req.Data.Tool, receivedAt)
 	case methodSend:
