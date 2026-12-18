@@ -60,11 +60,12 @@ var (
 
 // moderation is the arguments of a moderator's call.
 type moderation struct {
-	Reason  string `json:"reason"`
-	Channel string `json:"channel"`
-	ID      string `json:"id"`
-	UserID  string `json:"user_id"`
-	Seconds int    `json:"seconds"`
+	AppealID uint64 `json:"appeal_id"`
+	Reason   string `json:"reason"`
+	Channel  string `json:"channel"`
+	ID       string `json:"id"`
+	UserID   string `json:"user_id"`
+	Seconds  int    `json:"seconds"`
 	// Hold turns the channel's link rule on or off.
 	Hold *bool `json:"hold"`
 	// On turns followers-only or emote-only chat on or off; for followers-only chat,
@@ -253,11 +254,18 @@ func (s *Service) restrict(ctx context.Context, stream string, by caller, args m
 	}
 	event := &done.Event
 	event.UserID = args.UserID
+	if event.Type == "ban" || event.Type == "unban" {
+		unlock, err := s.lockBan(ctx, stream, args.UserID)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
 	ban, timeout := banKey(stream, args.UserID), timeoutKey(stream, args.UserID)
 	var err error
 	switch event.Type {
 	case "ban":
-		_, err = s.state.Put(ctx, ban, nil)
+		done.BanRevision, err = s.state.Put(ctx, ban, nil)
 	case "timeout":
 		duration := time.Duration(args.Seconds) * time.Second
 		if args.Seconds < 1 || args.Seconds > int(MaxTimeout/time.Second) {
@@ -274,6 +282,11 @@ func (s *Service) restrict(ctx context.Context, stream string, by caller, args m
 	if event.Type != "unban" {
 		if err := s.clearUser(ctx, stream, event); err != nil {
 			return err
+		}
+	}
+	if event.Type == "unban" || event.Type == "ban" {
+		if err := s.closeSuperseded(ctx, stream, args.UserID, done.BanRevision); err != nil {
+			log.Printf("chat: closing superseded appeals: %v", err)
 		}
 	}
 	done.User = s.userName(ctx, args.UserID)
@@ -473,4 +486,18 @@ func (p *pacer) take(key string, every time.Duration, now time.Time) time.Durati
 	}
 	p.last[key] = now
 	return 0
+}
+
+// CanEarn checks the same live restrictions as chat. Warnings only affect posting.
+func CanEarn(ctx context.Context, js jetstream.JetStream, stream, user string) (bool, error) {
+	state, err := js.KeyValue(ctx, stateBucket)
+	if err != nil {
+		return false, err
+	}
+	s := Service{state: state}
+	if _, banned, err := s.get(ctx, banKey(stream, user)); err != nil || banned {
+		return false, err
+	}
+	until, _, err := s.get(ctx, timeoutKey(stream, user))
+	return until <= time.Now().UnixMilli(), err
 }

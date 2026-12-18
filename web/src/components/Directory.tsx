@@ -1,4 +1,4 @@
-// Browse: two tabs, kept in the URL (browse-tabs.ts). Categories, the default, is a tile for each
+// Browse: three tabs, kept in the URL (browse-tabs.ts). Categories, the default, is a tile for each
 // category with a live channel. Live channels is the channels that are live now as cards, with
 // their approximate viewer counts, sorted by viewers, high to low or low to high, or by when they started (kept in the URL). It asks the
 // control plane again every 2 s; see control/README.md. Scrolling to the end of the cards shows
@@ -33,6 +33,7 @@ import "../styles/channel.css";
 import "../styles/directory.css";
 import { Avatar } from "./Avatar.tsx";
 import { BrowseFilters } from "./BrowseFilters.tsx";
+import { ClipFeed } from "./Channel.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { Shell } from "./Shell.tsx";
 import { useLiveChannels } from "./watch/useLiveChannels.ts";
@@ -62,7 +63,11 @@ interface Listing {
   status: string;
 }
 
-const tabLabels: Record<BrowseTab, string> = { categories: "Categories", live: "Live channels" };
+const tabLabels: Record<BrowseTab, string> = {
+  categories: "Categories",
+  live: "Live channels",
+  clips: "Clips",
+};
 
 export function Directory() {
   const [tab, setTab] = useState(() => parseBrowseTab(window.location.search));
@@ -95,7 +100,9 @@ export function Directory() {
           </a>
         ))}
       </nav>
-      {tab === "categories" ? <Categories /> : <LiveChannels />}
+      {tab === "categories" && <Categories />}
+      {tab === "live" && <LiveChannels />}
+      {tab === "clips" && <ClipFeed base={browseTabPage("clips")} />}
     </Shell>
   );
 }

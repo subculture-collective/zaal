@@ -25,16 +25,16 @@ const recording = (id: string, started_at: string | null, category?: string): Re
   category,
 });
 
-test("topClips keeps the four most viewed, most viewed first", () => {
+test("topClips keeps the first four clips in feed order", () => {
   const clips = [1, 7, 3, 9, 5, 8].map((views) => clip(`c${views}`, views));
   assert.deepEqual(
     topClips(clips).map((c) => c.id),
-    ["c9", "c8", "c7", "c5"],
+    ["c1", "c7", "c3", "c9"],
   );
   assert.equal(homeClips, 4);
 });
 
-test("topClips puts the newest first among equal views and leaves its input alone", () => {
+test("topClips keeps the server order among equal views and leaves its input alone", () => {
   const clips = [
     clip("old", 2, "2026-12-01T10:00:00Z"),
     clip("new", 2, "2026-12-03T10:00:00Z"),
@@ -42,7 +42,7 @@ test("topClips puts the newest first among equal views and leaves its input alon
   ];
   assert.deepEqual(
     topClips(clips, 2).map((c) => c.id),
-    ["new", "old"],
+    ["old", "new"],
   );
   assert.deepEqual(
     clips.map((c) => c.id),

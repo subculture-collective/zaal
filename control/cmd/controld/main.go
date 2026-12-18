@@ -200,6 +200,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	var broker jetstream.JetStream
 	var notifyRoom func(string, string)
 	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
@@ -217,6 +218,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		broker = js
 		handlers := intake.Handlers{
 			"points": points.Command(nc),
 			"clip":   cliproom.Command(nc, cfg.PublicURL),
@@ -226,6 +228,9 @@ func main() {
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
 		commands.Publish = live.Publish
+		if err := commands.Subscribe(ctx, nc); err != nil {
+			log.Fatal(err)
+		}
 		audit = chat.AuditWriter(js)
 		recordings.ReplayCount = chat.ReplayCount(nc)
 		decks.Audit = audit
@@ -234,6 +239,11 @@ func main() {
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	if broker != nil {
+		points.WatchRoute(public, db, service.SessionUser, live.Live, func(ctx context.Context, broadcast, user string) (bool, error) {
+			return chat.CanEarn(ctx, broker, broadcast, user)
+		})
+	}
 	levels.Routes(public, db, service.SessionUser, notifyRoom)
 	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	decks.Routes(public)

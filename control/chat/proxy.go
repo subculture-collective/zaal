@@ -34,9 +34,13 @@ const (
 	methodRecord
 	methodRaid
 	methodCatches
+	methodAppeal
+	methodInbox
 )
 
 var methods = map[string]chatMethod{
+	"chat:appeal":     methodAppeal,
+	"chat:appeals":    methodInbox,
 	"chat:catches":    methodCatches,
 	"chat:note":       methodModerate,
 	"chat:record":     methodRecord,
@@ -183,7 +187,7 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	var err error
 	method := methods[req.Method]
 	switch method {
-	case methodRaid, methodRecord, methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
+	case methodInbox, methodRaid, methodRecord, methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
 		stream, _ := streamFor(req.Data.Channel)
 		if owner := ownerOf(stream); owner != "" && stream == owner+".hang" && s.control != nil && from.id != "" && !from.moderator() {
 			result, checkErr := s.control.moderators(r.Context(), owner, from.id, "check", "")
@@ -224,6 +228,14 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.review(r.Context(), req.Data.Channel, from)
 	case methodNuke:
 		data, err = s.nuke(r.Context(), from, req.Method, req.Data.Channel, req.Data.Phrase, req.Data.Preview, receivedAt)
+	case methodAppeal:
+		data, err = s.myAppeals(r.Context(), req.Data.Channel, from, req.Data.Text, req.Data.Action == "submit", receivedAt)
+	case methodInbox:
+		if req.Data.Action == "" {
+			data, err = s.appealInbox(r.Context(), req.Data.Channel, from)
+		} else {
+			data, err = s.decideAppeal(r.Context(), from, req.Data.moderation, req.Data.Action, req.Data.Text, receivedAt)
+		}
 	case methodCatches:
 		data, err = s.recentCatches(r.Context(), req.Data.Channel, from)
 	case methodScreening:
