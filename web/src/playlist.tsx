@@ -14,7 +14,18 @@ type Item = {
   start_ms: number;
   end_ms: number;
 };
-type Playlist = { id: string; title: string; visibility: string; owner: boolean; items?: Item[] };
+type Playlist = {
+  id: string;
+  title: string;
+  visibility: string;
+  owner: boolean;
+  editor: boolean;
+  editors?: string[];
+  signed_in: boolean;
+  liked: boolean;
+  likes: number;
+  items?: Item[];
+};
 type Index = { playlists: Playlist[]; signed_in: boolean };
 const params = new URLSearchParams(location.search);
 const id = params.get("id");
@@ -112,6 +123,11 @@ function PlaylistPage() {
       setError((e as Error).message);
     }
   }
+  function editorPath(name: string) {
+    return `/editors/${encodeURIComponent(name)}`;
+  }
+  const editors = list?.editors ?? [];
+  const canEdit = list?.owner || list?.editor;
   const items = list?.items ?? [];
   return (
     <Shell>
@@ -163,7 +179,7 @@ function PlaylistPage() {
         {index && (
           <>
             {params.has("clip") && (
-              <p>Choose one of your playlists or create one, then add the clip.</p>
+              <p>Choose a playlist you can edit or create one, then add the clip.</p>
             )}
             {[true, false].map(
               (owner) =>
@@ -172,11 +188,12 @@ function PlaylistPage() {
                     <h2>{owner ? "My playlists" : "Public playlists"}</h2>
                     <ul>
                       {index.playlists
-                        .filter((p) => p.owner === owner)
+                        .filter((p) => (p.owner || p.editor) === owner)
                         .map((p) => (
                           <li key={p.id}>
                             <a href={owner ? link(p.id) : `/playlist.html?id=${p.id}`}>{p.title}</a>{" "}
                             {p.visibility}
+                            {p.editor && " · Editor"}
                           </li>
                         ))}
                     </ul>
@@ -189,7 +206,7 @@ function PlaylistPage() {
           <>
             <p>
               {list.visibility === "private" ? (
-                "Only you can see this playlist."
+                "Only the owner and invited editors can see this playlist."
               ) : (
                 <ShareControl
                   url={() => new URL(`/playlist.html?id=${list.id}`, location.origin).href}
@@ -198,7 +215,61 @@ function PlaylistPage() {
                 />
               )}
             </p>
+            <p>
+              {list.likes} {list.likes === 1 ? "like" : "likes"}{" "}
+              {list.signed_in ? (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  aria-pressed={list.liked}
+                  onClick={() => change(list.liked ? "DELETE" : "PUT", "/like")}
+                >
+                  {list.liked ? "Unlike" : "Like"}
+                </button>
+              ) : (
+                <a href="/account.html">Sign in to like this playlist</a>
+              )}
+            </p>
             {list.owner && (
+              <section>
+                <h2>Editors ({editors.length}/10)</h2>
+                <p>Editors can add, move and remove items, including on private playlists.</p>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const name = String(new FormData(form).get("editor")).trim();
+                    if (name && (await change("PUT", editorPath(name)))) form.reset();
+                  }}
+                >
+                  <label>
+                    Editor name
+                    <input required name="editor" />
+                  </label>
+                  <button type="submit" className="btn" disabled={busy || editors.length >= 10}>
+                    Invite editor
+                  </button>
+                </form>
+                <ul>
+                  {editors.map((name) => (
+                    <li key={name}>
+                      {name}{" "}
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        aria-label={`Remove editor ${name}`}
+                        onClick={() => change("DELETE", editorPath(name))}
+                      >
+                        Remove editor
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {canEdit && (
               <form onSubmit={add}>
                 <label>
                   Clip or recording link
@@ -242,7 +313,7 @@ function PlaylistPage() {
                       ? item.title || `Clip from ${item.broadcast}`
                       : `${item.broadcast} · ${item.start_ms / 1000}–${item.end_ms / 1000}s`}
                   </a>
-                  {list.owner && (
+                  {canEdit && (
                     <span>
                       {["up", "down"].map((direction) => (
                         <button

@@ -1,0 +1,78 @@
+// Package safety records selected chat messages and moderator follow-up.
+package safety
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var conditions = []string{"watching", "new", "first", "held", "reported"}
+
+type event struct {
+	Channel, UserID, ID, Text, Action, Moderator string
+	Held                                         bool
+	AtMS                                         int64
+}
+
+// Internal receives only chatd events. The public API cannot supply a
+// message, actor, account age or report status.
+func Internal(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var e event
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&e); err != nil || e.Channel == "" || e.UserID == "" || e.AtMS <= 0 {
+			w.WriteHeader(400)
+			return
+		}
+		if err := record(r.Context(), db, e); err != nil {
+			log.Printf("watch log: %v", err)
+			w.WriteHeader(500)
+			return
+		}
+		w.WriteHeader(204)
+	}
+}
+
+func record(ctx context.Context, db *pgxpool.Pool, e event) error {
+	at := time.UnixMilli(e.AtMS)
+	if e.Action != "" {
+		// A message action follows that exact message. An account action
+		// follows the latest matching message from that viewer in the room.
+		_, err := db.Exec(ctx, `INSERT INTO safety_actions(message_id,acted_at,moderator,action)
+ SELECT m.id,$4,$5,$6 FROM safety_messages m JOIN users c ON c.id=m.channel_id
+ WHERE lower(c.name)=$1 AND m.user_id=$2 AND ($3='' OR m.id=$3) AND m.sent_at<=$4
+ ORDER BY m.sent_at DESC LIMIT 1`, e.Channel, e.UserID, e.ID, at, e.Moderator, e.Action)
+		return err
+	}
+	// A unique insert chooses just one first message across chatd replicas.
+	_, err := db.Exec(ctx, `WITH room AS (
+ SELECT id FROM users WHERE lower(name)=$1 AND role IN ('streamer','admin')
+ ), first_send AS (
+ INSERT INTO safety_seen SELECT id,$2::uuid FROM room ON CONFLICT DO NOTHING RETURNING user_id
+ ), matches AS (
+ SELECT c.id AS channel_id,ARRAY_REMOVE(ARRAY[
+ CASE WHEN 'watching'=ANY(enabled) AND EXISTS(SELECT FROM safety_watching WHERE channel_id=c.id AND user_id=u.id) THEN 'watching' END,
+ CASE WHEN 'new'=ANY(enabled) AND u.created_at>$4::timestamptz-interval '24 hours' THEN 'new' END,
+ CASE WHEN 'first'=ANY(enabled) AND EXISTS(SELECT FROM first_send) THEN 'first' END,
+ CASE WHEN 'held'=ANY(enabled) AND $6 THEN 'held' END,
+ CASE WHEN 'reported'=ANY(enabled) AND EXISTS(
+ SELECT FROM reports WHERE status='open' AND target_type IN ('chat_user','chat_message')
+ AND chat->>'channel'=$1||'.hang' AND chat->>'user_id'=u.id::text) THEN 'reported' END
+ ],NULL) AS reasons
+ FROM room c JOIN users u ON u.id=$2 LEFT JOIN safety_settings s ON s.channel_id=c.id
+ CROSS JOIN LATERAL (SELECT COALESCE(s.conditions,$7::text[]) AS enabled) settings
+ )
+ INSERT INTO safety_messages(id,channel_id,user_id,sent_at,body,matched)
+ SELECT $3,channel_id,$2,$4,$5,reasons FROM matches WHERE cardinality(reasons)>0
+ ON CONFLICT (id) DO NOTHING`, e.Channel, e.UserID, e.ID, at, e.Text, e.Held, conditions)
+	return err
+}
+
+func Prune(ctx context.Context, db *pgxpool.Pool) error {
+	_, err := db.Exec(ctx, "DELETE FROM safety_messages WHERE flag_id IS NULL AND sent_at < now()-interval '720 hours'")
+	return err
+}

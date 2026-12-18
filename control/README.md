@@ -748,13 +748,13 @@ cache may still serve an earlier response for up to an hour after a hide.
 
 Open Playlists from Following, or choose Add to playlist on a clip.
 Choose a title and visibility. A private playlist opens only for its
-owner. An unlisted playlist opens for anyone with its random link.
+owner and invited editors. An unlisted playlist opens for anyone with its random link.
 Public playlists also appear in the playlist index. To add a recording
 moment, paste its watch link and enter start and end times in seconds.
 A start time in the link is used if you leave Start blank. Playback pauses
 at the end. Use Move up, Move down or Remove to edit the order.
 
-- `GET /api/playlists` lists public playlists and your own.
+- `GET /api/playlists` lists public playlists and those you own or edit.
   `GET /api/playlists/{list}` returns a list with its items in order.
   Both skip private data you cannot read. Hidden and deleted clips drop
   out of playback, and the next addition frees their slots.
@@ -765,8 +765,17 @@ at the end. Use Move up, Move down or Remove to edit the order.
   `start_ms` and `end_ms` to `/api/playlists/{list}/items`. The server
   checks the recording duration and refuses a 501st item with 409.
   PATCH `/api/playlists/{list}/items/{item}` with `direction` set to
-  `up` or `down`, or DELETE the item. Only the owner can edit. Deleting
-  the owner's account deletes the playlists and their items.
+  `up` or `down`, or DELETE the item. Owners and editors can change items.
+  Only the owner can rename, change visibility, manage editors or delete
+  the playlist. Deleting the owner's account deletes the playlists and items.
+- Enter an account name and choose Invite editor to grant access immediately.
+  PUT `/api/playlists/{list}/editors/{name}` grants access by account ID
+  after a case-insensitive lookup. DELETE the same URL to revoke it.
+  Only the owner sees the editor list. A playlist allows ten editors.
+  An eleventh gets 409. Repeating a grant leaves the count unchanged.
+- A signed-in viewer with access can PUT `/api/playlists/{list}/like`
+  to like the playlist once or DELETE to undo it. The response to GET
+  includes the total `likes` and whether the viewer has `liked` it.
 
 ### Clip room submissions
 
@@ -1565,6 +1574,27 @@ resets partial progress. Every five minutes consumes one interval, even
 at the rolling one-hour cap. The last award can be partial. Defaults are
 10 points per interval and 200 per hour. Follow and chat bonuses do not
 count toward this cap.
+
+### Channel rewards
+
+On the producer desk, enter a title, point cost, cooldown in seconds and
+stock. Zero stock means unlimited. Cooldown applies to everyone redeeming
+that reward. Enable optional viewer messages or overlay alerts per reward.
+Retiring a reward removes it from the watch page after reload. Pending
+requests remain on the desk, which refreshes the queue every five seconds.
+
+The watch page lists `GET /api/channels/{channel}/rewards`. A signed-in
+viewer posts a fresh request UUID and optional note to
+`POST /api/rewards/{id}/redeem`. Retry the same request UUID to avoid
+another charge. A queued or fulfilled order consumes one unit of stock.
+A refund restores the unit and exactly the original cost, leaving the
+cooldown in effect. Fulfilment and refund are final and mutually exclusive.
+
+Owners create and retire offers at `/api/me/rewards` and read
+`/api/me/redemptions`. POST to `/api/me/redemptions/{id}/fulfil` or
+`/api/me/redemptions/{id}/refund` to settle an order. The optional alert
+goes to the paired alerts source after the debit commits. It includes the
+viewer name and reward title. Viewer messages stay in the private queue.
 
 ### Live raids
 

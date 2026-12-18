@@ -18,10 +18,24 @@ test("share a playlist with a clip and a timed recording", async ({ page, browse
   await page.goto(`${control.webUrl}/playlist.html`);
   await page.getByLabel("Playlist title").fill("Weekend");
   await page.getByRole("button", { name: "Create playlist" }).click();
-  await expect(page.getByText("Only you can see this playlist.")).toBeVisible();
+  await expect(
+    page.getByText("Only the owner and invited editors can see this playlist."),
+  ).toBeVisible();
   const guest = await browser.newPage();
   await guest.goto(page.url());
   await expect(guest.getByRole("alert")).toHaveText("no such playlist");
+  const editor = await browser.newPage();
+  const name = `ed_${run}`;
+  await signUp(editor, name);
+  await page.getByLabel("Editor name").fill(name);
+  await page.getByRole("button", { name: "Invite editor" }).click();
+  const revoke = page.getByRole("button", { name: `Remove editor ${name}` });
+  await expect(revoke).toBeVisible();
+  await editor.goto(`${control.webUrl}/playlist.html`);
+  await editor.getByRole("link", { name: "Weekend" }).click();
+  await expect(editor.getByRole("button", { name: "Add item" })).toBeVisible();
+  await expect(editor.getByLabel("Visibility")).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Delete playlist" })).toHaveCount(0);
   await page.getByLabel("Visibility").selectOption("unlisted");
   await page.getByLabel("Playlist title").fill("Finals");
   await page.getByRole("button", { name: "Save changes" }).click();
@@ -63,7 +77,18 @@ test("share a playlist with a clip and a timed recording", async ({ page, browse
   await page.getByLabel("End (seconds)").fill("6");
   await add.click();
   await expect(page.getByText("2 of 500 items")).toBeVisible();
-  await page.getByRole("button", { name: "Move up" }).last().click();
+  await editor.reload();
+  await editor.getByRole("button", { name: "Move up" }).last().click();
+  await expect(editor.locator(".playlists ol a").first()).toHaveText(/2–6s/);
+  await revoke.click();
+  await expect(revoke).toHaveCount(0);
+  await editor.reload();
+  await editor.getByRole("button", { name: "Like", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Unlike", exact: true })).toBeVisible();
+  await editor.reload();
+  await expect(editor.getByText("1 like", { exact: false })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Add item" })).toHaveCount(0);
+  await editor.close();
   await expect(page.locator(".playlists ol a").first()).toHaveText(/2–6s/);
   await guest.reload();
   await expect(guest.getByRole("button", { name: "Add item" })).toHaveCount(0);

@@ -18,6 +18,7 @@ import { PollDesk } from "./Polls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
+import { RewardDesk } from "./Rewards.tsx";
 import { Shell } from "./Shell.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import "../styles/desk.css";
@@ -74,6 +75,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <ClipRoom />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
+        <RewardDesk channel={channel} />
         <PollDesk channel={channel} />
         <PresentationSettings />
         <MixLayers />
