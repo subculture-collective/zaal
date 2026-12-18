@@ -9,6 +9,7 @@ import { CLIP_DELETED, type Clip, clipTitle, missingClipText } from "../clips.ts
 import { formatDuration, pastBroadcasts, vodPage } from "../past.ts";
 import "../styles/clip.css";
 import { ClipDelete } from "./ClipDelete.tsx";
+import { ClipReactions } from "./ClipReactions.tsx";
 import { ClipRename } from "./ClipRename.tsx";
 import { ShareControl } from "./ShareControl.tsx";
 import { Shell } from "./Shell.tsx";
@@ -126,10 +127,13 @@ export function ClipPage() {
         <p>
           <output>{status}</output>
         </p>
+        {clip?.reactions && <ClipReactions id={clip.id} initial={clip.reactions} />}
         {clip?.can_rename && (
           <ClipRename
             clip={clip}
-            onRenamed={(renamed) => setLoaded({ kind: "ready", clip: renamed })}
+            onRenamed={(renamed) =>
+              setLoaded({ kind: "ready", clip: { ...clip, title: renamed.title } })
+            }
           />
         )}
         {clip?.can_delete && (

@@ -1,7 +1,15 @@
 // Clips: up to 60 s of a recording, or the last 30 s of a live stream, that a signed-in viewer
 // marks. controld keeps them (control/README.md#clips); each has its own page, clip.html.
 
+export interface Reactions {
+  votes: number;
+  voted: boolean;
+  favourite: boolean;
+  signed_in: boolean;
+}
+
 export interface Clip {
+  reactions?: Reactions;
   id: string;
   broadcast: string;
   recording: string;
