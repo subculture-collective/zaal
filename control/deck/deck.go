@@ -100,6 +100,9 @@ func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handle
 
 func (h *Handler) Routes(mux *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
+	for _, method := range []string{"GET", "PUT"} {
+		mux.Handle(method+" /api/channels/{channel}/deck/availability", protect.Handler(http.HandlerFunc(h.availability)))
+	}
 	for _, path := range []string{"GET /api/channels/{channel}/deck", "POST /api/channels/{channel}/deck/token", "PUT /api/channels/{channel}/deck/{id}"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.producer)))
 	}
