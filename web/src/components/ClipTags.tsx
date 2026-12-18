@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Tag, tagLink } from "../clips.ts";
 
-type Selection = { tags: Tag[]; can_edit: boolean };
+type Selection = { tags: Tag[]; suggestions?: (Tag & { input: string })[]; can_edit: boolean };
 
 export function ClipTags({ id }: { id: string }) {
   const path = `/api/clips/${encodeURIComponent(id)}/tags`;
@@ -36,17 +36,17 @@ export function ClipTags({ id }: { id: string }) {
       setBusy(false);
     }
   }
+  function attach(name: string) {
+    return change(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+  }
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    if (
-      await change(path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
-      })
-    )
-      form.reset();
+    if (await attach(String(new FormData(form).get("name")))) form.reset();
   }
   return (
     <div className="clip-share">
@@ -75,6 +75,11 @@ export function ClipTags({ id }: { id: string }) {
           <button type="submit" disabled={busy}>
             Add tag
           </button>
+          {selection.suggestions?.map((tag) => (
+            <button key={tag.slug} type="button" disabled={busy} onClick={() => attach(tag.input)}>
+              + #{tag.name}
+            </button>
+          ))}
         </form>
       )}
       {error && <span role="alert">{error}</span>}

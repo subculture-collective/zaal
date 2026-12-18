@@ -49,3 +49,22 @@ test("read marks are added once, and the oldest drop past the limit", () => {
   assert.equal(next[0], "k1");
   assert.equal(next.at(-1), "new");
 });
+
+test("reading a schedule reminder survives polling and leaves the next one unread", () => {
+  const channel = {
+    ...live("Zaal", "2026-12-08T10:00:00Z"),
+    live: false,
+    upcoming: ["2026-12-09T10:00:00Z"],
+  };
+  const first = notificationsOf([channel]);
+  assert.equal(first.length, 1);
+  const read = withRead(
+    [],
+    first.map((n) => n.key),
+  );
+  channel.upcoming.push("2026-12-09T10:05:00Z");
+  assert.deepEqual(
+    unreadOf(notificationsOf([channel]), read).map((n) => n.starts),
+    [channel.upcoming[1]],
+  );
+});

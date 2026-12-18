@@ -24,12 +24,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/subculture-collective/zaal/control/deck"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/intake"
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/cliproom"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
 	"github.com/subculture-collective/zaal/control/follow"
@@ -39,9 +41,13 @@ import (
 	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
+	"github.com/subculture-collective/zaal/control/raid"
 	"github.com/subculture-collective/zaal/control/report"
+	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/session"
 	"github.com/subculture-collective/zaal/control/still"
+	"github.com/subculture-collective/zaal/control/streamctl"
+	"github.com/subculture-collective/zaal/control/suggestion"
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
@@ -66,6 +72,9 @@ func main() {
 		err = intake.Migrate(migrateCtx, db)
 	}
 	if err == nil {
+		err = cliproom.Migrate(migrateCtx, db)
+	}
+	if err == nil {
 		err = qoe.Migrate(migrateCtx, db)
 	}
 	if err == nil {
@@ -78,13 +87,28 @@ func main() {
 		err = emote.Migrate(migrateCtx, db)
 	}
 	if err == nil {
+		err = streamctl.Migrate(migrateCtx, db)
+	}
+	if err == nil {
 		err = channel.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = report.Migrate(migrateCtx, db)
 	}
 	if err == nil {
+		err = deck.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = suggestion.Migrate(migrateCtx, db)
+	}
+	if err == nil {
 		err = follow.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = raid.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = schedule.Migrate(migrateCtx, db)
 	}
 	cancel()
 	if err != nil {
@@ -168,7 +192,10 @@ func main() {
 		log.Fatal(err)
 	}
 	var broker jetstream.JetStream
+	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
+	commands := streamctl.Handler{DB: db, User: service.SessionUser}
+	var audit func(context.Context, chat.Action) error
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
 		if err != nil {
@@ -180,12 +207,18 @@ func main() {
 			log.Fatal(err)
 		}
 		broker = js
-		// Register each built-in here when its feature is enabled.
-		handlers := intake.Handlers{}
+		handlers := intake.Handlers{
+			"points": points.Command(nc),
+			"clip":   cliproom.Command(nc, cfg.PublicURL),
+		}
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
+		commands.Publish = live.Publish
+		audit = chat.AuditWriter(js)
 		recordings.ReplayCount = chat.ReplayCount(nc)
+		decks.Audit = audit
+		commands.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
 	go stills.Run(ctx, live)
@@ -195,6 +228,9 @@ func main() {
 			return chat.CanEarn(ctx, broker, broadcast, user)
 		})
 	}
+	decks.Routes(public)
+	commands.Routes(public)
+	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
@@ -233,11 +269,13 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	follows := follow.New(db, service.SessionUser, live.Live)
 	follows.Publish = live.Publish
 	follows.Routes(public)
+	raid.New(db, service.SessionUser, live.Live, live.Publish).Routes(public)
 	preview.New(service.SessionUser).Routes(public)
 
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())
 	follows.InternalRoutes(internalMux)
+	schedule.Routes(public, internalMux, db, service.SessionUser)
 	emotes.InternalRoutes(internalMux)
 	return public, internalMux
 }

@@ -5,6 +5,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -14,8 +15,9 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
-
 	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
+	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 )
 
@@ -38,7 +40,40 @@ func main() {
 		log.Fatal(err)
 	}
 
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for now := range ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 14*time.Second)
+			err := service.RunDueTimers(ctx, now)
+			cancel()
+			if err != nil {
+				log.Printf("scheduled timers: %v", err)
+			}
+		}
+	}()
+
+	// One chatd posts each incoming raid, even with multiple replicas.
+	if _, err := nc.QueueSubscribe("events.*", "chat-raids", func(msg *nats.Msg) {
+		var event events.Event
+		var raid events.Raid
+		if json.Unmarshal(msg.Data, &event) != nil || event.Type != "raid.in" || json.Unmarshal([]byte(event.Value), &raid) != nil || !channelname.Valid(raid.To) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if _, err := service.SendAutomation(ctx, "chat:"+raid.To+".hang", "raid-in", fmt.Sprintf("Raid from %s with %d viewers", raid.From, raid.Viewers)); err != nil {
+			log.Printf("raid announcement: %v", err)
+		}
+	}); err != nil {
+		log.Fatal(err)
+	}
+
+	go postReminders(service, cmp.Or(os.Getenv("CONTROL_INTERNAL_URL"), "http://127.0.0.1:4485"))
 	metrics.Serve(os.Getenv("CHAT_METRICS_ADDR"))
+	if err := service.ServeReplies(nc); err != nil {
+		log.Fatal(err)
+	}
 	server := &http.Server{Addr: addr, Handler: service.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("chat service on %s with %d blocked terms", addr, len(cfg.Blocklist))
 	log.Fatal(server.ListenAndServe())
@@ -46,6 +81,12 @@ func main() {
 
 func config() (chat.Config, error) {
 	var cfg chat.Config
+	cfg.Builtin = func(_ string, text string) string {
+		if strings.EqualFold(text, "!points") {
+			return "points"
+		}
+		return ""
+	}
 	// controld's internal API, which keeps the follows that followers-only chat checks.
 	// It also keeps the channels' emotes, which emote-only chat lets through.
 	control := cmp.Or(os.Getenv("CONTROL_INTERNAL_URL"), "http://127.0.0.1:4485")

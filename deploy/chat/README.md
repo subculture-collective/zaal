@@ -497,7 +497,13 @@ The chatd startup used by both dev.sh and switch-tv-chat.service provisions
 24 hours. No separate NATS CLI setup is needed.
 
 A feature registers a matcher through `chat.Config.Builtin` and a corresponding
-`intake.Handlers` entry in controld. There are no built-ins enabled by default.
+`intake.Handlers` entry in controld. A built-in takes precedence
+over a custom command with the same invocation. For example, `!points`
+uses the viewer’s channel balance. Controld sends the answer on the internal
+NATS subject `intake-reply` to one chatd, which posts through SendAutomation.
+The original command ID deduplicates retries in the chat stream's duplicate
+window. Moderation refusals are final.
+
 An admitted human message, including a moderator-approved hold, publishes to
 `intake.<kind>.<channel>` before live sampling. The channel is the lowercase
 account name. Retrying with the same chat ID uses JetStream's ten-minute
@@ -523,6 +529,20 @@ no extra access. Include the channel in `chat:user` for room-scoped access.
 The existing audit log records grants, removals and moderation actions.
 The auth migration adds `channel_moderators` with cascading user references.
 Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
+
+### Scheduled announcements
+
+In Chat settings → Channel tools, owners can choose a one-off or weekly
+announcement. Enter the first local date and time and an IANA zone such as
+`America/Chicago`. Use the same name to replace a timer or Remove to cancel.
+Weekly posts keep the local time across daylight saving changes. A missing
+spring-forward time skips that week. An ambiguous fall-back time fires once.
+
+Chatd checks saved timers every 15 seconds even in quiet rooms. The oldest due
+announcement shares the room's one-post-per-minute limit with interval timers.
+After downtime a weekly timer catches up once. Chatd reserves the occurrence
+in JetStream before sending through the usual Zaal bot checks. A crash or
+rejected send after reservation can lose that post. It is never retried.
 
 ### Private warnings
 

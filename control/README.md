@@ -513,6 +513,35 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
 - Without `LIVEKIT_API_KEY` the stage endpoints answer 503. Invites and tokens
   are not logged; making and revoking invites are logged with the user ID.
 
+### Producer desk mix commands
+
+Owners use **Mix commands** on the producer desk. Moderators can open the
+same panel from the channel’s moderation page or use
+`/desk.html?channel=alice`. That view omits owner settings. Controld checks
+the current owner, platform role and channel grant for every command.
+Moderator requests go to the chat audit log.
+
+Send `POST /api/channels/{channel}/commands` with a JSON body such as
+`{"action":"scene","value":"brb"}`.
+
+| Action | Value | Effect |
+| --- | --- | --- |
+| `scene` | `starting`, `brb`, `ending` | Switch the presentation and enable scenes. Keep the existing title, timer and links. |
+| `scene` | `live` | Clear the presentation. |
+| `show`, `hide` | `names`, `ticker`, `alerts`, `scenes` | Change just this layer. |
+| `play` | A channel emote code | Show the channel’s image over the mix. |
+| `remove` | Omit the value | Clear the image. |
+
+Only existing channel emotes are available as media until #626 adds the
+upload library. Commands never fetch a supplied URL.
+
+A command starts pending in `streamctl_commands`. The transaction saves the
+mix change and marks it done, or records a failed command with a reason
+the desk displays. Done means the mix state was saved. It does not confirm
+that a Stage room is broadcasting. A `mix.changed` channel event tells the
+compositor to read the new state even with alerts off. The compositor also
+refreshes every second to recover missed events.
+
 ### Muting and removing guests
 
 The host can mute a guest's microphone or remove a guest, from buttons on the
@@ -729,6 +758,22 @@ at the end. Use Move up, Move down or Remove to edit the order.
   `up` or `down`, or DELETE the item. Only the owner can edit. Deleting
   the owner's account deletes the playlists and their items.
 
+### Clip room submissions
+
+Send `!clip <link>` in chat. Owners can change the word after the exclamation
+mark in Account → Channel → Chat commands. The default is independent of the
+custom reply prefix. `!points` and `!submit` are reserved.
+
+The Zaal bot accepts links to clips on the configured public origin and
+recording links with a broadcast, recording ID and time in seconds (`t`).
+YouTube watch, Shorts and youtu.be links share one canonical video URL.
+Twitch clip pages and clips.twitch.tv links share one canonical clip URL.
+The queue stores the link, kind and submitting account without fetching media.
+Each viewer can submit once per 30 seconds per channel. A repeat link adds
+one vote per account, even if all 200 places are taken. An invalid link
+does not consume the cooldown. Replies follow the same moderation rules as
+other Zaal bot messages.
+
 ### Clip tags
 
 On a visible clip, its maker, the streamer and moderators can add or remove
@@ -736,6 +781,10 @@ up to five tags. The server checks the current channel grant on each edit.
 Names use up to 40 characters. Spaces and punctuation become hyphens in
 the lowercase slug, so "Big Win" and "big-win" select the same tag.
 
+- Editors also see up to five optional suggestions from the category at
+  creation, words in the clip title and frequent tags on visible clips
+  from the same channel. Click a suggestion to attach it. Reading the
+  suggestions saves nothing. Blocked and attached tags are omitted.
 - `GET /api/clips/{id}/tags` returns the tags and `can_edit`. POST a JSON
   `name` there to attach a tag. DELETE `/api/clips/{id}/tags/{slug}`
   to remove it. A sixth tag or a blocked slug returns 409.
@@ -1383,7 +1432,28 @@ shorten replay history. Chat is unavailable outside the replay retention period,
 when the broker is unavailable or when the read exceeds three seconds.
 Unavailable counts are JSON null. An empty QoE string means unavailable.
 
+### Link deck settings
+
+In Account → Channel → Link deck, a streamer can save the submission command
+(default `!submit`, blank for links without a command), restrict submissions to
+followers, allow duplicates and request chapters. Submissions start disabled.
+These settings prepare the deck for the chat intake and chapter features.
+
+`GET /api/me/deck` returns the owner's settings and helpers. `PUT /api/me/deck`
+replaces the settings. `PUT /api/me/deck/helpers/{name}` grants or replaces
+any combination of review, now-playing and curation permissions. `DELETE` on
+the same path revokes them. The API requires a streamer or admin session and
+always uses its own channel. Helper changes require the chat audit log.
+They do not change chat roles. Deleting the channel removes all four deck tables'
+rows for that channel.
+
 ### Channel points
+
+Signed-in viewers see their own balance beside the chat box and on the
+channel page. Both read `GET /api/channels/{channel}/points` every five
+seconds while the page is visible, and on returning to the tab. The response
+is private to the session. Sending `!points` asks Zaal to announce that
+balance publicly in chat, addressed to the sender.
 
 Account → Channel lets a streamer set bonuses for the first follow (300)
 and first admitted chat message in each live broadcast (10). Setting a bonus
@@ -1418,3 +1488,55 @@ resets partial progress. Every five minutes consumes one interval, even
 at the rolling one-hour cap. The last award can be partial. Defaults are
 10 points per interval and 200 per hour. Follow and chat bonuses do not
 count toward this cap.
+
+### Live raids
+
+On the producer desk, choose another live channel and start a raid. Cancel
+within ten seconds to keep viewers here. Under **Accept raids from**, choose
+everyone (the default), only channels you follow, or nobody. The desk uses
+`GET /api/channel/raid`, `PUT /api/channel/raid/settings/{all|following|none}`,
+`POST /api/channel/raid/{target}` and `DELETE /api/channel/raid`.
+
+At the deadline controld checks both channels and the target's policy again.
+It sends `raid.out` and `raid.in` with the same JSON value containing `from`,
+`to` and the source directory count in `viewers`. The alerts overlay shows
+incoming raids. One chatd posts the announcement as Zaal under normal chat
+rules. Both services must use the same NATS broker.
+
+Live watch pages check `GET /api/raids/{broadcast}` every two seconds, even
+with chat closed. They ignore a handoff already present on arrival and open
+the target's normal watch page for a new one. Past recordings stay put.
+Handoffs expire after 30 seconds. Like the directory's live counts, countdowns
+and handoffs live in one controld process and disappear on restart.
+
+### Stream schedule
+
+Channel owners can add or cancel upcoming starts on the channel Home tab.
+The form uses the owner's local time. Each viewer sees their own local time.
+The public calendar is `GET /api/channels/{channel}/schedule`. Owners POST
+`{"starts_at":"2035-07-10T13:00:00Z"}` there or DELETE `/schedule/{id}` under
+the same channel. A channel can list up to 50 upcoming starts.
+
+Followers can check the reminder box on Home. PUT or DELETE
+`/api/channels/{channel}/reminders` toggles it separately from live alerts.
+Unfollowing removes the preference. During the ten minutes before each
+start the in-app bell shows one entry keyed by channel and time, with read
+marks kept in the browser. No push notification is sent. Chatd claims one
+due post at a time from the internal API and sends it as Zaal. A failed
+send after reservation is not retried.
+
+### Channel suggestions
+
+On a channel's Home tab, signed-in viewers can post suggestions and vote
+once per suggestion. Everyone can read the vote count, status and owner's
+note. The owner can mark an idea planned, done or declined with a public
+note. Suggestions and notes can each contain up to 500 characters.
+
+GET or POST `/api/channels/{channel}/suggestions` to read the board or submit
+`{"body":"More interviews"}`. PUT `/{id}/vote` under that path to vote.
+The owner can PATCH `/{id}` with `{"status":"planned","note":"Next week"}`.
+The owner, a moderator for this channel, a platform moderator or an admin
+can DELETE `/{id}`. Deletion includes its votes and requires a successful
+`removeSuggestion` entry in the chat audit log. If the audit service is
+unavailable the suggestion stays visible. The audit write precedes the
+database commit, so a failed commit can leave a record of an attempted removal.
