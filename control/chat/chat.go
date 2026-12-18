@@ -58,7 +58,8 @@ const (
 	// maxReplaySpan bounds the time one replay covers.
 	maxReplaySpan = 48 * time.Hour
 
-	maxTextRunes  = 500
+	// MaxTextRunes limits both user messages and automated posts.
+	MaxTextRunes  = 500
 	maxStreamName = 100
 
 	logStream       = "CHAT"
@@ -730,8 +731,8 @@ func streamFor(channel string) (string, error) {
 // cleanText trims a message and checks its length and characters.
 func cleanText(text string) (string, error) {
 	text = strings.TrimSpace(text)
-	if text == "" || utf8.RuneCountInString(text) > maxTextRunes || strings.ContainsFunc(text, unicode.IsControl) {
-		return "", &refusal{codeBadRequest, fmt.Sprintf("invalid text: need 1 to %d characters on one line", maxTextRunes)}
+	if text == "" || utf8.RuneCountInString(text) > MaxTextRunes || strings.ContainsFunc(text, unicode.IsControl) {
+		return "", &refusal{codeBadRequest, fmt.Sprintf("invalid text: need 1 to %d characters on one line", MaxTextRunes)}
 	}
 	return text, nil
 }

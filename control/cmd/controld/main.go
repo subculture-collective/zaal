@@ -254,6 +254,8 @@ func main() {
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		decks.Publish = live.Publish
 		decks.TokenSecret = cfg.ChatTokenSecret
+		decks.Announce = func(ctx context.Context, msg intake.BotReply) error { return intake.Announce(ctx, nc, msg) }
+		handlers["video"] = decks.Video
 		handlers["deck"] = decks.Submit
 		go handlers.Run(ctx, db, js)
 		go points.RunChat(ctx, db, nc, live.Live)

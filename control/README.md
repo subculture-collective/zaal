@@ -1684,6 +1684,14 @@ segment. **Set now playing** marks one link as current. Switching to a new link
 or choosing **Finish** marks the previous link played and removes it from
 the approved list. Expanding a link alone never changes playback.
 
+Anyone in chat can send `!video` to ask Zaal for the current title and link.
+The producer can also choose **Post to chat** next to **Finish**. Both use
+the same 15-second cooldown per channel. Chatd claims an expiring key in
+the `CHAT_VIDEO` JetStream bucket before sending through normal bot
+moderation. A held post waits for review. Commands during the cooldown
+or while nothing is playing get no reply. When a title is missing or too
+long, Zaal keeps the full link and uses as much of the title as fits.
+
 - `GET /api/channels/{channel}/deck` returns approved items and the caller's
   two permissions. Owners and admins have both. Helpers need at least one.
   Chat moderation and triage alone grant neither. The response includes
@@ -1695,6 +1703,9 @@ the approved list. Expanding a link alone never changes playback.
   Stale or foreign items return 409. Writes serialize with triage. The
   active item has `status='approved'` and a non-null `on_screen_at`.
   Finishing preserves that timestamp and sets `played_at` and `status='played'`.
+- Use `post` without a target to send the current item to chat. This requires
+  `can_set_now_playing`, leaves playback unchanged and returns 409 if the
+  item is no longer current. A post during the cooldown returns 429.
 - Each committed change sends `deck.changed` to both feeds. Starting a
   different item also emits one content-free `deck.now_playing` on the
   owner feed for stream-control rules. Repeating play on the current item

@@ -36,7 +36,7 @@ func (s *settings) valid() bool {
 		s.Keyword = "!enter"
 	}
 	return s.Prize != "" && utf8.RuneCountInString(s.Prize) <= 160 && !strings.ContainsFunc(s.Prize, unicode.IsControl) &&
-		keyword.MatchString(s.Keyword) && s.Keyword != "!clip" && s.Keyword != "!points" && s.Keyword != "!submit" &&
+		keyword.MatchString(s.Keyword) && s.Keyword != "!clip" && s.Keyword != "!points" && s.Keyword != "!submit" && s.Keyword != "!video" &&
 		s.Seconds >= 15 && s.Seconds <= 3600 && s.Winners >= 1 && s.Winners <= 50 &&
 		s.Days >= 0 && s.Days <= 36500 && s.Minutes >= 0 && s.Cost >= 0
 }
