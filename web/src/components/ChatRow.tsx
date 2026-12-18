@@ -15,6 +15,7 @@ import { ReplyButton, ReplyQuote } from "./ChatReply.tsx";
 import { ChatText } from "./ChatText.tsx";
 
 export interface Props {
+  level?: string;
   line: ChatLine;
   /** The signed-in account's name; null for a guest. */
   viewer: string | null;
@@ -68,6 +69,7 @@ function VideoTime({ ms, onSeek }: { ms: number; onSeek: (ms: number) => void })
 
 export const ChatRow = memo(function ChatRow({
   line,
+  level,
   viewer,
   emotes,
   words,
@@ -92,6 +94,11 @@ export const ChatRow = memo(function ChatRow({
       ) : (
         <ChatTime ms={line.receivedAtMs} clock={clock} />
       )}{" "}
+      {level && (
+        <span className="chat-badge level" title="Channel level">
+          {level}
+        </span>
+      )}
       <ChatName
         user={line.user}
         color={line.color}

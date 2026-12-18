@@ -13,6 +13,7 @@ import (
 )
 
 type commands struct {
+	Clip   string     `json:"clip,omitempty"`
 	API    []apiValue `json:"api,omitempty"`
 	Prefix string     `json:"prefix"`
 	Lines  string     `json:"lines"`
@@ -26,6 +27,9 @@ var variable = regexp.MustCompile(`\$\((user|query|[1-9]|api:[a-z0-9-]{1,32})\)`
 func (c commands) parse() (map[string]string, error) {
 	if len(c.Prefix) != 1 || !strings.Contains(commandPrefixes, c.Prefix) || len(c.Lines) > 8192 {
 		return nil, &refusal{codeBadRequest, "invalid prefix or commands exceed 8192 bytes"}
+	}
+	if c.Clip != "" && (!commandName.MatchString(c.Clip) || c.Clip == "points" || c.Clip == "submit") {
+		return nil, &refusal{codeBadRequest, "choose a clip command other than points or submit, with 1–32 lowercase letters, digits or hyphens"}
 	}
 	seen := map[string]bool{}
 	for _, v := range c.API {
@@ -87,6 +91,26 @@ func (s *Service) readCommands(ctx context.Context, owner string) (commands, err
 	var c commands
 	err = json.Unmarshal(entry.Value(), &c)
 	return c, err
+}
+
+// Clip submissions use a fixed ! prefix independent of custom commands.
+// Consult the channel's saved name only for possible invocations.
+func (s *Service) commandKind(ctx context.Context, owner, text string) (string, error) {
+	if kind := s.builtin(owner, text); kind != "" || !strings.HasPrefix(text, "!") {
+		return kind, nil
+	}
+	c, err := s.readCommands(ctx, owner)
+	if err != nil {
+		return "", err
+	}
+	name := c.Clip
+	if name == "" {
+		name = "clip"
+	}
+	if strings.EqualFold(strings.Fields(text)[0], "!"+name) {
+		return "clip", nil
+	}
+	return "", nil
 }
 
 // Only scan the template. User input is literal even when it contains variables.

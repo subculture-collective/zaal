@@ -497,7 +497,13 @@ The chatd startup used by both dev.sh and switch-tv-chat.service provisions
 24 hours. No separate NATS CLI setup is needed.
 
 A feature registers a matcher through `chat.Config.Builtin` and a corresponding
-`intake.Handlers` entry in controld. There are no built-ins enabled by default.
+`intake.Handlers` entry in controld. A built-in takes precedence
+over a custom command with the same invocation. For example, `!points`
+uses the viewer’s channel balance. Controld sends the answer on the internal
+NATS subject `intake-reply` to one chatd, which posts through SendAutomation.
+The original command ID deduplicates retries in the chat stream's duplicate
+window. Moderation refusals are final.
+
 An admitted human message, including a moderator-approved hold, publishes to
 `intake.<kind>.<channel>` before live sampling. The channel is the lowercase
 account name. Retrying with the same chat ID uses JetStream's ten-minute
