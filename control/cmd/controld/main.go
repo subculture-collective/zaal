@@ -155,6 +155,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := deck.Prune(ctx, db); err != nil {
+				log.Printf("deck prune: %v", err)
+			}
 			if err := intake.Prune(ctx, db); err != nil {
 				log.Printf("chat intake: prune: %v", err)
 			}
@@ -203,6 +206,7 @@ func main() {
 		}
 		// Register each built-in here when its feature is enabled.
 		handlers := intake.Handlers{}
+		handlers["deck"] = deck.Submit
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
@@ -261,6 +265,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())
+	internalMux.HandleFunc("GET /internal/deck/{channel}/command", deck.CommandSettings(db))
 	follows.InternalRoutes(internalMux)
 	schedule.Routes(public, internalMux, db, service.SessionUser)
 	emotes.InternalRoutes(internalMux)

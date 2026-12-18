@@ -1417,15 +1417,33 @@ Unavailable counts are JSON null. An empty QoE string means unavailable.
 In Account → Channel → Link deck, a streamer can save the submission command
 (default `!submit`, blank for links without a command), restrict submissions to
 followers, allow duplicates and request chapters. Submissions start disabled.
-These settings prepare the deck for the chat intake and chapter features.
 
 `GET /api/me/deck` returns the owner's settings and helpers. `PUT /api/me/deck`
 replaces the settings. `PUT /api/me/deck/helpers/{name}` grants or replaces
 any combination of review, now-playing and curation permissions. `DELETE` on
 the same path revokes them. The API requires a streamer or admin session and
 always uses its own channel. Helper changes require the chat audit log.
-They do not change chat roles. Deleting the channel removes all four deck tables'
+They do not change chat roles. Deleting the channel removes all deck
 rows for that channel.
+
+### Deck submissions from chat
+
+Turn on submissions in Account → Channel. The default command is `!submit`
+followed by links. Set another command or leave it empty to accept links
+anywhere in an admitted message. With followers only enabled, the sender
+must follow the channel. A held message can enter the deck on approval.
+
+Chatd checks the command on the internal API before sending a link message
+through CHAT_INTAKE. If settings are unavailable the message stays in chat
+and skips the deck. Controld checks the current settings again, takes up to
+five HTTP or HTTPS links and drops trailing punctuation. Pending and approved
+items collect additional submitters unless the channel allows duplicates.
+The comparison ignores host case, default ports, fragments, tracking parameters
+and query parameter order. Played or rejected items never absorb submissions.
+
+Each item retains its original chat text and the messages from its submitters.
+The hourly cleanup deletes rejected items and those messages seven days after
+rejection. Changing an item back to pending cancels that expiry.
 
 ### Channel points
 

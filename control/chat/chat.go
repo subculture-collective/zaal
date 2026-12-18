@@ -490,9 +490,16 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 		}
 	}
 	// Both direct sends and approved holds pass here, before live sampling.
-	if s.builtin != nil && msg.RuleID == "" && msg.UserID != botID {
+	if msg.RuleID == "" && msg.UserID != botID {
 		if owner := ownerOf(stream); owner != "" {
-			if kind := s.builtin(owner, msg.Text); kind != "" {
+			var kind string
+			if s.builtin != nil {
+				kind = s.builtin(owner, msg.Text)
+			}
+			if kind == "" && s.control.deckSubmission(ctx, owner, msg.Text) {
+				kind = "deck"
+			}
+			if kind != "" {
 				err := intake.Publish(ctx, s.js, kind, intake.Command{ID: msg.ID, Channel: owner, UserID: msg.UserID, User: msg.User, Text: msg.Text, ReceivedAtMS: msg.ReceivedAtMS})
 				if err != nil {
 					return fmt.Errorf("publish chat command: %w", err)
