@@ -78,7 +78,7 @@ func CheckSend(control string) func(*http.Request) int {
 		if err != nil {
 			return http.StatusServiceUnavailable
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		return res.StatusCode
 	}
 }
