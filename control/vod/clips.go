@@ -77,7 +77,8 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	db := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = db.Close() }()
-	provider, err := goose.NewProvider("", db, files, goose.WithStore(store), goose.WithSessionLocker(locker))
+	// The independent clip-library additions may arrive in either order.
+	provider, err := goose.NewProvider("", db, files, goose.WithStore(store), goose.WithSessionLocker(locker), goose.WithAllowOutofOrder(true))
 	if err != nil {
 		return err
 	}
@@ -121,13 +122,20 @@ func NewClips(vod *Handler, db *pgxpool.Pool, viewer func(*http.Request) (string
 
 // Routes adds the endpoints to mux.
 func (c *Clips) Routes(mux *http.ServeMux) {
+	c.playlistRoutes(mux)
 	// It changes state, so it refuses requests from other sites, as control/auth does.
 	mux.Handle("POST /api/clips", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.create)))
 	mux.Handle("PATCH /api/clips/{id}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.rename)))
 	mux.Handle("DELETE /api/clips/{id}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.remove)))
+	for _, kind := range []string{"vote", "favourite"} {
+		handler := http.NewCrossOriginProtection().Handler(c.react(kind))
+		mux.Handle("PUT /api/clips/{id}/"+kind, handler)
+		mux.Handle("DELETE /api/clips/{id}/"+kind, handler)
+	}
 	mux.HandleFunc("GET /api/clips", c.list)
 	mux.HandleFunc("GET /api/following/videos", c.followingVideos)
 	mux.HandleFunc("GET /api/clips/{id}", c.get)
+	c.tagRoutes(mux)
 	mux.HandleFunc("GET /api/clips/{id}/poster.jpg", c.poster)
 	mux.HandleFunc("GET /api/clips/{id}/index.m3u8", c.multivariant)
 	mux.HandleFunc("GET /api/clips/{id}/{rendition}/index.m3u8", c.media)
@@ -135,10 +143,11 @@ func (c *Clips) Routes(mux *http.ServeMux) {
 
 // Clip is what GET /api/clips/{id} answers.
 type Clip struct {
-	Poster    string `json:"poster"`
-	ID        string `json:"id"`
-	Broadcast string `json:"broadcast"`
-	Recording string `json:"recording"`
+	Reactions *reactions `json:"reactions,omitempty"`
+	Poster    string     `json:"poster"`
+	ID        string     `json:"id"`
+	Broadcast string     `json:"broadcast"`
+	Recording string     `json:"recording"`
 	// By is the display name of the viewer who made it.
 	By string `json:"by"`
 	// StartedAt is the capture time of its first frame, nil without a clock.
@@ -754,10 +763,18 @@ func (c *Clips) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A signed-in viewer who made the clip is told whether they may rename it.
-	if viewer, err := c.viewer(r); err == nil && viewer != "" && viewer == stored.userID {
+	viewer, err := c.viewer(r)
+	if err == nil && !stored.hidden {
+		clip.Reactions, err = c.reactions(r.Context(), clip.ID, viewer)
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if viewer != "" && viewer == stored.userID {
 		clip.CanRename = h.now().Sub(clip.CreatedAt) <= renameWindow
 	}
-	if viewer, err := c.viewer(r); err == nil && viewer != "" {
+	if viewer != "" {
 		if clip.CanDelete, err = c.mayDelete(r.Context(), viewer, clip, stored); err != nil {
 			log.Printf("vod: may %s delete clip %s: %v", viewer, clip.ID, err)
 		}

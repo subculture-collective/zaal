@@ -18,6 +18,12 @@ export const COMMANDS: readonly Command[] = [
     help: "Stop a user sending, for 10 minutes unless you give the seconds.",
     moderator: true,
   },
+  {
+    name: "warn",
+    args: "<name> <reason>",
+    help: "Require a viewer to acknowledge a private warning.",
+    moderator: true,
+  },
   { name: "ban", args: "<name>", help: "Ban a user from this channel.", moderator: true },
   { name: "unban", args: "<name>", help: "Lift a user's ban or time-out.", moderator: true },
   {
@@ -50,6 +56,12 @@ export const COMMANDS: readonly Command[] = [
     help: "Let only followers chat, if you like only those who followed that long ago.",
     moderator: true,
   },
+  {
+    name: "raidmode",
+    args: "[on|off]",
+    help: "Protect chat from a flood of new accounts.",
+    moderator: true,
+  },
   { name: "clear", args: "", help: "Clear chat for everyone.", moderator: true },
 ];
 
@@ -59,18 +71,25 @@ export function commandsFor(moderator: boolean): Command[] {
 }
 
 /** The commands whose first argument is a user's name. */
-export const USER_COMMANDS = ["timeout", "ban", "unban"] as const;
+export const USER_COMMANDS = ["timeout", "ban", "unban", "warn"] as const;
 
 /** The time-out `/timeout` gives without seconds, as on Twitch. */
 export const DEFAULT_TIMEOUT_SECONDS = 600;
 
 export type Parsed =
   | { kind: "help"; commands: Command[] }
-  | { kind: "user"; method: (typeof USER_COMMANDS)[number]; name: string; seconds?: number }
+  | {
+      kind: "user";
+      method: (typeof USER_COMMANDS)[number];
+      name: string;
+      seconds?: number;
+      reason?: string;
+    }
   | { kind: "slow"; seconds: number }
   | { kind: "links"; hold: boolean }
   | { kind: "followers"; on: boolean; seconds: number }
   | { kind: "emoteonly"; on: boolean }
+  | { kind: "raidmode"; on: boolean }
   | { kind: "clear" }
   | { kind: "error"; text: string };
 
@@ -94,7 +113,17 @@ export function parseCommand(text: string, moderator: boolean): Parsed | null {
   const whole = (word: string) => /^\d+$/.test(word);
   const [first, second] = args;
   if (name === "help") return { kind: "help", commands: commandsFor(moderator) };
+  if (name === "raidmode") {
+    const mode = first?.toLowerCase() ?? "on";
+    return args.length <= 1 && (mode === "on" || mode === "off")
+      ? { kind: "raidmode", on: mode === "on" }
+      : usage;
+  }
   if (name === "clear") return args.length === 0 ? { kind: "clear" } : usage;
+  if (name === "warn")
+    return second && bare(first)
+      ? { kind: "user", method: name, name: bare(first), reason: args.slice(1).join(" ") }
+      : usage;
   if (name === "timeout") {
     if (!first || args.length > 2 || (second !== undefined && !whole(second))) return usage;
     const seconds = second === undefined ? DEFAULT_TIMEOUT_SECONDS : Number(second);

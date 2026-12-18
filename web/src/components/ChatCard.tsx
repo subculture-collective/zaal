@@ -203,7 +203,12 @@ export function ChatCard({
         </button>
       )}
       {others && moderation && (
-        <ModerationPanel moderation={moderation} userId={user.id} name={target.name} />
+        <ModerationPanel
+          key={user.id}
+          moderation={moderation}
+          userId={user.id}
+          name={target.name}
+        />
       )}
       {error && (
         <p className="chat-card-note" role="alert">

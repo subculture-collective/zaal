@@ -25,6 +25,7 @@ const (
 // Action is a moderator action as the audit log keeps it: who did what, and
 // when (AtMS).
 type Action struct {
+	Note          string `json:"note,omitempty"`
 	Phrase        string `json:"phrase,omitempty"`
 	WindowSeconds int    `json:"window_seconds,omitempty"`
 	Affected      int    `json:"affected,omitempty"`
@@ -59,16 +60,17 @@ type AuditLog struct {
 }
 
 // AuditWriter lets controld record moderation actions in chatd's audit stream.
-func AuditWriter(nc *nats.Conn) (func(context.Context, Action) error, error) {
-	js, err := jetstream.New(nc)
-	if err != nil {
-		return nil, err
-	}
-	return (&Service{js: js}).record, nil
+func AuditWriter(js jetstream.JetStream) func(context.Context, Action) error {
+	return func(ctx context.Context, a Action) error { return writeAudit(ctx, js, a) }
 }
 
 // record adds a moderator action to the audit log.
 func (s *Service) record(ctx context.Context, done Action) error {
+	return writeAudit(ctx, s.js, done)
+}
+
+// writeAudit lets controld record channel team changes in the same log as chatd.
+func writeAudit(ctx context.Context, js jetstream.JetStream, done Action) error {
 	subject := auditChannelSubject
 	if done.UserID != "" {
 		subject = auditUserSubject + done.UserID
@@ -77,7 +79,7 @@ func (s *Service) record(ctx context.Context, done Action) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.js.Publish(ctx, subject, data); err != nil {
+	if _, err := js.Publish(ctx, subject, data); err != nil {
 		return fmt.Errorf("audit log: %w", err)
 	}
 	return nil
@@ -132,6 +134,9 @@ func (s *Service) userHistory(ctx context.Context, by caller, userID string) (Us
 		if err != nil {
 			return UserHistory{}, err
 		}
+		if action.Type == "note" && (by.id == action.UserID || by.roomGrant == "") {
+			continue
+		}
 		if by.roomGrant != "" && action.Channel != by.roomGrant {
 			continue
 		}
@@ -177,7 +182,7 @@ func (s *Service) auditLog(ctx context.Context, by caller, before uint64) (Audit
 		if err != nil {
 			return AuditLog{}, err
 		}
-		if action.Seq < end {
+		if action.Seq < end && !(action.Type == "note" && by.id == action.UserID) {
 			page.Actions = append(page.Actions, action)
 		}
 	}
@@ -198,4 +203,28 @@ func decodeAction(raw jetstream.Msg) (Action, error) {
 	}
 	action.Seq = meta.Sequence.Stream
 	return action, nil
+}
+
+// ReportRecorder keeps reporter identity and evidence out of the chat log.
+func ReportRecorder(nc *nats.Conn) func(context.Context, string, string, string, string) error {
+	return func(ctx context.Context, broadcast, userID, name, reason string) error {
+		js, err := jetstream.New(nc)
+		if err != nil {
+			return err
+		}
+		return writeAudit(ctx, js, Action{Event: Event{Type: "report", Channel: channelPrefix + broadcast, UserID: userID, AtMS: time.Now().UnixMilli()}, Moderator: "Viewer", User: name, Note: reason})
+	}
+}
+
+// recordForCard scopes even platform moderators to the room on the card.
+func (s *Service) recordForCard(ctx context.Context, from caller, channel, userID string) ([]Action, error) {
+	if !from.moderator() {
+		return nil, &refusal{codeForbidden, "only moderators can do that"}
+	}
+	if _, err := streamFor(channel); err != nil {
+		return nil, err
+	}
+	from.roomGrant = channel
+	history, err := s.userHistory(ctx, from, userID)
+	return history.Actions, err
 }

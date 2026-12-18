@@ -9,6 +9,7 @@ export interface Notification {
   /** Channel and start time: the same session is the same notification. */
   key: string;
   channel: Followed;
+  starts?: string;
 }
 
 /** How many read marks are kept; older sessions have long ended. */
@@ -18,16 +19,20 @@ export function sessionKey(channel: Pick<Followed, "broadcast" | "started_at">):
   return `${channel.broadcast}|${channel.started_at}`;
 }
 
-/** The live sessions of the followed channels that have notifications on, the newest first. */
+/** Schedule reminders have their own opt-in and stay keyed across polls. */
 export function notificationsOf(channels: Followed[]): Notification[] {
-  return channels
-    .filter((channel) => channel.live && channel.started_at && channel.notify !== false)
-    .map((channel) => ({ key: sessionKey(channel), channel }))
-    .sort(
-      (a, b) =>
-        Date.parse(b.channel.started_at ?? "") - Date.parse(a.channel.started_at ?? "") ||
-        a.key.localeCompare(b.key),
-    );
+  const result: Notification[] = [];
+  for (const channel of channels) {
+    if (channel.live && channel.started_at && channel.notify !== false)
+      result.push({ key: sessionKey(channel), channel });
+    for (const starts of channel.upcoming ?? [])
+      result.push({ key: `soon|${channel.broadcast}|${starts}`, channel, starts });
+  }
+  return result.sort(
+    (a, b) =>
+      Date.parse(b.starts ?? b.channel.started_at ?? "") -
+        Date.parse(a.starts ?? a.channel.started_at ?? "") || a.key.localeCompare(b.key),
+  );
 }
 
 export function unreadOf(notifications: Notification[], read: readonly string[]): Notification[] {

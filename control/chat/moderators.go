@@ -10,10 +10,12 @@ import (
 )
 
 type moderatorResult struct {
-	Allowed  bool
-	Names    []string
-	ID, Name string
-	Error    string
+	CreatedMS int64
+	Arrivals  int
+	Allowed   bool
+	Names     []string
+	ID, Name  string
+	Error     string
 }
 
 // Check every call, so a revoked grant cannot survive on an open socket.

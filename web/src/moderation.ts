@@ -14,13 +14,27 @@ export interface Message {
 }
 
 export interface Held extends Message {
-  reason: "link" | "blocked term" | "capitals" | "classifier";
+  reason:
+    | "message rate"
+    | "too many mentions"
+    | "repeated message"
+    | "link"
+    | "blocked term"
+    | "capitals"
+    | "classifier";
   score?: number;
 }
 
 export interface Action {
   type:
     | "automation"
+    | "raidmode"
+    | "log"
+    | "hold"
+    | "note"
+    | "report"
+    | "warn"
+    | "ack"
     | "grant"
     | "remove"
     | "removeSuggestion"
@@ -34,10 +48,13 @@ export interface Action {
     | "links"
     | "screening"
     | "nuke"
+    | "deck_grant"
+    | "deck_remove"
     | "followers"
     | "emoteonly"
     | "clear";
   channel: string;
+  note?: string;
   rule_id?: string;
   id?: string;
   user_id?: string;
@@ -74,6 +91,15 @@ export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
     automation: `posted a message for rule ${action.rule_id}`,
+    hold: `held a message from ${who} for ${action.rule_id}`,
+    raidmode: action.until_ms
+      ? `turned raid mode on until ${time(action.until_ms)}`
+      : "turned raid mode off",
+    log: `logged ${action.rule_id} from ${who}`,
+    note: `added a private note about ${who}: ${action.note}`,
+    report: `reported ${who} for ${action.note}`,
+    warn: `warned ${who}`,
+    ack: "acknowledged a warning",
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,
     removeSuggestion: `removed suggestion ${action.id} from ${who}`,
@@ -87,6 +113,8 @@ export function describeAction(action: Action): string {
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
     screening: "updated channel screening rules",
+    deck_grant: `set deck permissions for ${who} (${action.phrase})`,
+    deck_remove: `removed ${who} from the deck team`,
     nuke: `deleted ${action.affected ?? 0} messages from ${action.users ?? 0} users matching “${action.phrase}” over ${action.window_seconds} seconds`,
     links: action.hold_links ? "held messages with links" : "stopped holding messages with links",
     followers: !action.followers_only
