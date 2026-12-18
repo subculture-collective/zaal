@@ -29,6 +29,7 @@ const pages = [
   "home",
   "following",
   "moderate",
+  "evidence",
   "overlay",
   "goals",
   "poll",

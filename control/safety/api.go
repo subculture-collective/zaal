@@ -30,9 +30,11 @@ type message struct {
 	Actions json.RawMessage `json:"actions"`
 }
 type page struct {
-	Conditions []string  `json:"conditions"`
-	Watching   []string  `json:"watching"`
-	Messages   []message `json:"messages"`
+	Flags      json.RawMessage `json:"flags"`
+	Shares     json.RawMessage `json:"shares"`
+	Conditions []string        `json:"conditions"`
+	Watching   []string        `json:"watching"`
+	Messages   []message       `json:"messages"`
 }
 
 func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) {
@@ -67,6 +69,10 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 			w.WriteHeader(403)
 			return
 		}
+		if r.Method == "POST" {
+			manage(w, r, db, room, actor.ID)
+			return
+		}
 		if r.Method == "PUT" {
 			var change update
 			media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -90,6 +96,8 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 		}
 		_ = response.WriteJSON(w, 200, result)
 	})
+	mux.Handle("POST /api/safety/read", http.NewCrossOriginProtection().Handler(readShare(db)))
+	mux.Handle("POST /api/channels/{channel}/watch", http.NewCrossOriginProtection().Handler(handle))
 	mux.Handle("GET /api/channels/{channel}/watch", handle)
 	mux.Handle("PUT /api/channels/{channel}/watch", http.NewCrossOriginProtection().Handler(handle))
 }
@@ -136,7 +144,7 @@ func list(ctx context.Context, db *pgxpool.Pool, room string) (page, error) {
  COALESCE((SELECT jsonb_agg(jsonb_build_object('at',acted_at,'moderator',moderator,'action',action) ORDER BY acted_at)
  FROM safety_actions WHERE message_id=m.id),'[]'::jsonb)
  FROM safety_messages m JOIN users u ON u.id=m.user_id
- WHERE m.channel_id=$1 AND (m.flag_id IS NOT NULL OR m.sent_at>=now()-interval '720 hours')
+ WHERE m.channel_id=$1 AND `+visible+`
  ORDER BY m.sent_at DESC,m.id LIMIT 100`, room)
 	if err != nil {
 		return out, err
@@ -149,5 +157,16 @@ func list(ctx context.Context, db *pgxpool.Pool, room string) (page, error) {
 		}
 		out.Messages = append(out.Messages, m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	err = db.QueryRow(ctx, `SELECT
+ to_jsonb(ARRAY(SELECT jsonb_build_object('id',f.id,'name',u.name,'category',f.category,'context',f.context,'expires',f.expires_at,
+ 'evidence',ARRAY(SELECT jsonb_build_object('id',m.id,'at',m.sent_at,'text',m.body)
+ FROM chatter_flag_messages e JOIN safety_messages m ON m.id=e.message_id WHERE e.flag_id=f.id ORDER BY m.sent_at,m.id))
+ FROM chatter_flags f JOIN users u ON u.id=f.user_id
+ WHERE f.channel_id=$1 AND withdrawn_at IS NULL AND expires_at>now() ORDER BY f.id DESC)),
+ to_jsonb(ARRAY(SELECT jsonb_build_object('id',s.id,'name',u.name,'label',s.label,'record',s.record,'expires',s.expires_at)
+ FROM safety_shares s JOIN users u ON u.id=s.user_id WHERE s.channel_id=$1 AND expires_at>now() ORDER BY s.id DESC))`, room).Scan(&out.Flags, &out.Shares)
+	return out, err
 }

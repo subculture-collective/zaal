@@ -26,6 +26,7 @@ func TestValidateSend(t *testing.T) {
 		{"channel before text", "bad", "", "", &refusal{codeBadRequest, "invalid channel"}},
 		{"text before sign-in", "chat:a", " ", "", &refusal{codeBadRequest, "invalid text: need 1 to 500 characters on one line"}},
 		{"anonymous", "chat:a", "hello", "", &refusal{codeSignIn, "sign in to send messages"}},
+		{"watch link", "chat:a", "https://example.org/evidence.html#zaal_watch_example", "u", &refusal{codeBlocked, "keep private watch links out of chat"}},
 		{"trimmed", "chat:a", " hello ", "u", nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

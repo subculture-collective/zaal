@@ -660,3 +660,39 @@ The public endpoint `/api/channels/{channel}/watch` accepts GET and JSON PUT
 with a `conditions` array, a `watch` name or a `remove` name. Unflagged
 messages disappear from reads after 30 days. The hourly cleanup deletes
 them and their associated actions. A non-null `flag_id` retains evidence.
+
+#### Flags and private links
+
+Select one or more messages from the same chatter. Choose harassment, hate,
+spam, ban evasion, doxxing or other, add up to 4,000 characters of private
+context and choose **Flag with evidence**. Open **Context and evidence** to
+review the messages later. A flag lasts 90 days. Anyone who can moderate
+this channel can renew an active flag for 90 days from now or withdraw it.
+Ending a flag removes it from active lists and shared categories immediately.
+Hourly cleanup deletes the flag and its evidence 30 days after it ends.
+A message supporting another flag stays until that retention period ends too.
+
+To share, choose **Selected messages only** or **Chatter record**, give the
+link a private label and set a lifetime of 1 to 30 days. Copy the link before
+leaving the page. Share it privately with the intended reader. Anyone who
+receives it can read the channel and chatter names, message times and text.
+A record includes that chatter's latest 100 logged messages in this channel
+and active flag categories at creation. Later messages and flags stay out.
+Context, labels, moderator identities, actions and watch conditions stay
+private. Links never extend retention and stop working when the last shared
+message expires. Deleting the chatter or channel
+account removes the flags, logged messages and links.
+
+Use **Revoke link** to stop future reads immediately. Revocation cannot recall
+a copy someone already made. To read again after a reload, reopen the original
+link and choose **View evidence**. Zaal keeps only a SHA-256 hash of the
+random 256-bit token. The private page removes the fragment from browser
+history and sends the token only in the JSON body of POST
+`/api/safety/read` on request. Keep request and response bodies out of logs.
+Chat rejects watch links and skips their previews.
+
+JSON POST to the watch endpoint takes an `action`. For `flag`, send logged
+`messages` IDs, `category` and `context`. For `messages` or `record`, send
+`messages`, `label` and `days`. A record uses one message ID to identify the
+chatter. Only link creation returns a token. Send `id` for `renew`, `withdraw`
+or `revoke`. GET lists active flags and links alongside the watch log.

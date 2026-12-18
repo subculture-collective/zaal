@@ -122,6 +122,10 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
   async function send(event: FormEvent) {
     event.preventDefault();
     if (block || tooLong || rules.warning) return;
+    if (text.includes("zaal_watch_")) {
+      setNote({ text: "Keep private watch links out of chat.", error: true });
+      return;
+    }
     setNote(null);
     const command = parseCommand(text, rules.moderator);
     if (command) return run(command);
