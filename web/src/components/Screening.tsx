@@ -62,7 +62,7 @@ export function Screening({
     <section className="panel">
       <h2>Chat screening for {owner}</h2>
       <p>
-        The first matching rule wins. Capitals means at least 8 in 10 cased letters are uppercase,
+        The first enforcing rule wins. Capitals means at least 8 in 10 cased letters are uppercase,
         with at least 10 cased letters. Time-outs last 10 minutes. Moderators review held messages.
       </p>
       <form
@@ -109,6 +109,7 @@ export function Screening({
                 {label}{" "}
                 <select name={key} defaultValue={rules[key]}>
                   <option value="">Off</option>
+                  <option value="log">Log only</option>
                   <option value="hold">Hold for review</option>
                   <option value="delete">Delete</option>
                   <option value="timeout">Time out</option>
@@ -118,8 +119,8 @@ export function Screening({
           ))}
           <h3>Spam limits</h3>
           <p>
-            Each limit applies per viewer. The first exceeded limit wins. Log only leaves other
-            screening rules in effect.
+            Each limit applies per viewer. The first enforcing limit wins. See all log-only matches
+            on the <a href="/desk.html">producer desk</a>.
           </p>
           {limits.map(([key, label]) => (
             <p key={key}>

@@ -15,6 +15,11 @@ test("cancel a raid, then move live viewers and announce the count", async ({ pa
     const viewer = await browser.newPage();
     await viewer.goto(`${control.webUrl}/?broadcast=raider.hang`);
     await page.getByLabel("Raid target").selectOption("raided", { timeout: 30000 });
+    const filter = page.getByLabel("Raid history filter");
+    await filter.selectOption("*");
+    await expect(page.getByLabel("Raid target").locator("option")).toHaveCount(1);
+    await filter.selectOption("");
+    await page.getByLabel("Raid target").selectOption("raided");
     const start = page.getByRole("button", { name: "Start 10-second raid" });
     await start.click();
     await page.getByRole("button", { name: "Cancel raid" }).click();
@@ -29,6 +34,13 @@ test("cancel a raid, then move live viewers and announce the count", async ({ pa
     await expect(
       target.getByText("Raid from raider with 1 viewers", { exact: true }),
     ).toBeVisible();
+    await page.getByText("Raid log", { exact: true }).click();
+    await page.getByLabel("Tags for raided").fill("music");
+    await page.getByRole("button", { name: "Save raided" }).click();
+    await filter.selectOption("tag:music");
+    await expect(page.getByLabel("Raid target").locator("option[value=raided]")).toContainText(
+      "last raid",
+    );
   } finally {
     for (const child of publishers) child.kill("SIGKILL");
   }

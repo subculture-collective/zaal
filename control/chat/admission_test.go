@@ -80,7 +80,9 @@ func TestScreeningOrder(t *testing.T) {
 		{"ΑΒΓΔΕΖΗΘΙΚ", "timeout"},
 		{"spammer", ""},
 	} {
-		if got, _ := rules.match(tc.text); got != tc.want {
+		var m matches
+		rules.match(tc.text, &m)
+		if got := m.action; got != tc.want {
 			t.Errorf("match(%q) = %q, want %q", tc.text, got, tc.want)
 		}
 	}
@@ -92,7 +94,9 @@ func TestSpamWindow(t *testing.T) {
 	msg := Message{Channel: "chat:a", UserID: "alice", ReceivedAtMS: 1000}
 	check := func(want string) {
 		t.Helper()
-		if got, _ := l.match(r, msg); got != want {
+		var m matches
+		l.match(r, msg, &m)
+		if got := m.action; got != want {
 			t.Fatalf("got %s, want %s", got, want)
 		}
 	}

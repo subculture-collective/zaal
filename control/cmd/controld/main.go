@@ -41,6 +41,7 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/s3"
 	"github.com/subculture-collective/zaal/control/levels"
 	"github.com/subculture-collective/zaal/control/points"
+	"github.com/subculture-collective/zaal/control/polls"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/raid"
@@ -87,6 +88,9 @@ func main() {
 	}
 	if err == nil {
 		err = levels.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = polls.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -207,7 +211,8 @@ func main() {
 	go deck.RunMetadata(ctx, db, extractor)
 	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
-	commands := streamctl.Handler{DB: db, User: service.SessionUser}
+	commands := streamctl.Handler{DB: db, User: service.SessionUser, Store: images}
+	go commands.CleanMedia(ctx)
 	var audit func(context.Context, chat.Action) error
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
@@ -238,6 +243,7 @@ func main() {
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	levels.Routes(public, db, service.SessionUser, notifyRoom)
+	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	decks.Routes(public)
 	commands.Routes(public)
 	suggestion.Routes(public, db, service.SessionUser, audit)

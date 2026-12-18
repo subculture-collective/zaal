@@ -529,11 +529,21 @@ Send `POST /api/channels/{channel}/commands` with a JSON body such as
 | `scene` | `starting`, `brb`, `ending` | Switch the presentation and enable scenes. Keep the existing title, timer and links. |
 | `scene` | `live` | Clear the presentation. |
 | `show`, `hide` | `names`, `ticker`, `alerts`, `scenes` | Change just this layer. |
-| `play` | A channel emote code | Show the channel’s image over the mix. |
-| `remove` | Omit the value | Clear the image. |
+| `play` | A library file ID or channel emote code | Show the image or muted, looping video over the mix. |
+| `remove` | Omit the value | Clear the media layer. |
 
-Only existing channel emotes are available as media until #626 adds the
-upload library. Commands never fetch a supplied URL.
+Owners upload under **Mix commands**. PUT the raw file to
+`/api/channels/{channel}/media?name=card.png`. Owners and moderators can
+GET the library at the same path and pass a returned `file` to `play`.
+Commands never fetch a supplied URL. A file can be up to 50 MiB and 8192
+pixels on each side. Controld checks the bytes for PNG, JPEG, GIF or WebP,
+or uses ffprobe on stdin to identify H.264 MP4 or VP8/VP9 WebM.
+
+The emote bucket holds `media/<channel>/<file>`. Anyone with the random
+`/api/media/{file}` URL can read the file while its database row exists.
+Deleting the channel immediately removes the rows and queues the objects
+for deletion. Controld checks the queue at startup and every minute, up to
+100 objects per pass. Failed deletions stay queued for retry.
 
 A command starts pending in `streamctl_commands`. The transaction saves the
 mix change and marks it done, or records a failed command with a reason
@@ -1548,3 +1558,15 @@ can DELETE `/{id}`. Deletion includes its votes and requires a successful
 `removeSuggestion` entry in the chat audit log. If the audit service is
 unavailable the suggestion stays visible. The audit write precedes the
 database commit, so a failed commit can leave a record of an attempted removal.
+
+### Raid history
+
+On the desk, choose **Previous raid partners** or a tag to narrow the live
+targets. Open **Raid log** to see counts, last times and the latest 50 raids.
+Each completed handoff records both directions with the target's stream title
+and category. Cancellations and refusals leave no entry.
+
+Only the owner can read the log (GET `/api/channel/raid-log`), add a private
+manual entry (POST with name, direction in or out, viewers, title and category)
+or replace a partner's tags and notes (PUT with name, tags and notes). Manual
+entries count locally and never send viewers or announcements.

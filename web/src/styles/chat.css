@@ -1194,3 +1194,25 @@ button.chat-mention:hover {
   padding: 0 4px;
   color: var(--mint-text);
 }
+.chat-poll {
+  max-height: 35%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 8px;
+}
+.chat-poll summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.chat-poll div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+.chat-poll button.btn {
+  flex-shrink: 0;
+}

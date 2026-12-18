@@ -299,7 +299,7 @@ Limits, in the order a message meets them:
    characters. Look-alike letters from other alphabets get past it.
 6. **Slow mode**, which moderators skip.
 7. **Channel screening** checks blocked terms, links, then capitals. The first
-   enabled match wins. Moderators and admins skip this step and the next.
+   enforcing match wins. Moderators and admins skip this step and the next.
 8. **Review** checks the moderator link rule, then the classifier. See
    [Held for review](#held-for-review).
 
@@ -567,11 +567,25 @@ remains available on the platform console. Older reports are not backfilled.
 its normal retention period. They never appear in public chat or in the
 subject's own record, even when that account has admin access.
 
+### Test rules on the producer desk
+
+Choose **Log only** (`log`) on any screening rule or spam limit, save, then
+open the producer desk and select **Refresh matches**. Each matching test
+rule logs independently. The first enforcing limit or rule still applies,
+as do the moderator link setting and classifier. Saving a new action affects
+the next message.
+
+Only the owner can call `chat:catches` with the channel. The desk groups
+matches by rule. CHAT_CATCHES keeps up to ten references per rule and room
+for 24 hours, up to 64 MiB overall. Text comes from visible chat history.
+Held, removed and expired messages show only the sender and time. The audit
+log records the rule and message ID under its usual retention policy.
+
 ### Spam limits
 
 Under Chat screening, set the maximum messages per viewer over ten seconds,
 identical messages over ten seconds, or mentions in one message. Each accepts
-1–100 and an action. Off disables that limit. The first exceeded limit wins
+1–100 and an action. Off disables that limit. The first exceeded enforcing limit wins
 in the order shown. Hold sends the message for review, delete blocks it,
 time-out stops the sender for ten minutes and log only continues normal
 screening. Each action is audited. Moderators and the channel owner are exempt.

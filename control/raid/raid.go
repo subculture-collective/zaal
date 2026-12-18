@@ -45,8 +45,11 @@ func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error), live fu
 // Routes registers the desk and public watch endpoints.
 func (h *Handler) Routes(m *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
+	for _, method := range []string{"GET", "POST", "PUT"} {
+		m.Handle(method+" /api/channel/raid-log", protect.Handler(h.owner(h.history)))
+	}
 	for _, route := range []string{"GET /api/channel/raid", "PUT /api/channel/raid/settings/{accept}", "POST /api/channel/raid/{target}", "DELETE /api/channel/raid"} {
-		m.Handle(route, protect.Handler(http.HandlerFunc(h.desk)))
+		m.Handle(route, protect.Handler(h.owner(h.desk)))
 	}
 	m.HandleFunc("GET /api/raids/{broadcast}", func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
@@ -61,17 +64,25 @@ func reply(w http.ResponseWriter, status int, body any) {
 	_ = response.WriteJSON(w, status, body)
 }
 
-func (h *Handler) desk(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) owner(next func(http.ResponseWriter, *http.Request, *auth.User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		fail := func(status int, msg string) { reply(w, status, map[string]string{"error": msg}) }
+		u, err := h.user(r)
+		if err != nil {
+			fail(500, "could not check account")
+			return
+		}
+		if u == nil || (u.Role != auth.Streamer && u.Role != auth.Admin) {
+			fail(403, "sign in as the channel owner")
+			return
+		}
+		next(w, r, u)
+	}
+}
+
+func (h *Handler) desk(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	fail := func(status int, msg string) { reply(w, status, map[string]string{"error": msg}) }
-	u, err := h.user(r)
-	if err != nil {
-		fail(500, "could not check account")
-		return
-	}
-	if u == nil || (u.Role != auth.Streamer && u.Role != auth.Admin) {
-		fail(403, "sign in as the channel owner")
-		return
-	}
+	var err error
 	ctx := r.Context()
 	switch r.Method {
 	case "GET":
@@ -103,7 +114,7 @@ func (h *Handler) desk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var to string
-		to, _, err = h.check(ctx, u, target)
+		to, _, _, err = h.check(ctx, u, target)
 		if err == nil {
 			h.mu.Lock()
 			if h.pending[u.ID] != nil {
@@ -145,23 +156,23 @@ func (h *Handler) desk(w http.ResponseWriter, r *http.Request) {
 
 // Recheck both live channels and the target's current policy at the deadline.
 // The target must follow the sender, not the other way around.
-func (h *Handler) check(ctx context.Context, u *auth.User, target string) (string, int, error) {
+func (h *Handler) check(ctx context.Context, u *auth.User, target string) (string, int, directory.Channel, error) {
 	rows, err := h.live(ctx)
 	if err != nil {
-		return "", 0, err
+		return "", 0, directory.Channel{}, err
 	}
 	viewers := -1
-	found := false
+	var dest directory.Channel
 	for _, row := range rows {
 		if row.Broadcast == auth.Broadcast(u.Name) {
 			viewers = row.Viewers
 		}
 		if row.Broadcast == auth.Broadcast(target) {
-			found = true
+			dest = row
 		}
 	}
-	if viewers < 0 || !found {
-		return "", 0, pgx.ErrNoRows
+	if viewers < 0 || dest.Broadcast == "" {
+		return "", 0, directory.Channel{}, pgx.ErrNoRows
 	}
 	var id string
 	err = h.db.QueryRow(ctx, `SELECT t.id FROM users t JOIN users s ON s.id=$1
@@ -170,24 +181,31 @@ func (h *Handler) check(ctx context.Context, u *auth.User, target string) (strin
  AND s.role IN ('streamer','admin') AND t.role IN ('streamer','admin')
  AND (coalesce(r.accept,'all')='all' OR (r.accept='following' AND EXISTS
  (SELECT FROM follows WHERE follower_id=t.id AND channel_id=s.id)))`, u.ID, target, u.Name).Scan(&id)
-	return id, viewers, err
+	return id, viewers, dest, err
 }
 
 func (h *Handler) fire(u *auth.User, to string, c *countdown) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	id, n, err := h.check(ctx, u, c.Target)
+	id, n, dest, err := h.check(ctx, u, c.Target)
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if h.pending[u.ID] != c {
+		h.mu.Unlock()
 		return
 	}
 	delete(h.pending, u.ID)
+	h.mu.Unlock()
 	if err != nil || id != to {
 		return
 	}
+	if err := h.record(ctx, u.ID, to, "out", n, dest.Category, dest.Title, false); err != nil {
+		log.Printf("raid log: %v", err)
+		return
+	}
 	stream := auth.Broadcast(u.Name)
+	h.mu.Lock()
 	h.recent[stream] = c
+	h.mu.Unlock()
 	time.AfterFunc(30*time.Second, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
