@@ -1566,6 +1566,39 @@ Owners create and retire offers at `/api/me/rewards` and read
 goes to the paired alerts source after the debit commits. It includes the
 viewer name and reward title. Viewer messages stay in the private queue.
 
+### Channel predictions
+
+Open one prediction at a time from the producer desk. A moderator can use
+`/desk.html?predictions=arena` for the Arena channel or send
+`/predict 60 300 Who wins? | Red | Blue` in that channel's chat. The first
+number is the betting window in seconds (30–1800), the second is the
+largest stake. Separate 2–10 distinct outcomes with vertical bars. Chat
+commands travel through normal chat admission and the durable intake
+consumer. Controld checks current moderation rights when opening and
+settling predictions.
+
+A viewer can stake once per prediction, on one outcome. The stored birth
+date must show age 18 or older on the current UTC date. Owners, platform
+moderators, administrators and channel moderators cannot bet in channels
+they moderate. A viewer can turn off **Show predictions** under **Chat
+settings → Appearance**. The choice is saved in that browser.
+
+Copy the prediction source URL from the desk into OBS. The source and
+chat read the same public totals every two seconds while a prediction is
+active. Odds show the pool divided by the amount staked on that outcome.
+The server closes betting at the deadline even if a screen is behind.
+Resolve after closing or cancel at any time. The payout includes the
+winner's stake and equals the pool times that stake divided by the total
+winning stake, rounded down per viewer. Any fractional remainder stays
+uncredited. If no one backed the winner, cancel to return all stakes.
+
+GET and POST on `/api/channels/{channel}/prediction` read the current pool
+and open a prediction. POST to `/api/predictions/{id}/stake` with a
+one-based outcome and amount, to `/resolve` with the winning outcome, or
+to `/cancel` for full refunds. Each ledger key includes the prediction
+UUID. A row lock orders bets and settlement, and the final result commits
+in the same transaction as every payout or refund.
+
 ### Live raids
 
 On the producer desk, choose another live channel and start a raid. Cancel

@@ -80,6 +80,13 @@ test("/help lists the commands the viewer may use", () => {
   assert.equal(commandsFor(true).length, COMMANDS.length);
 });
 
+test("predict passes through chat admission only for moderators with arguments", () => {
+  const line = "/predict 60 200 Who wins? | Alice | Bob";
+  assert.equal(mod(line), null);
+  assert.equal(parseCommand(line, false)?.kind, "error");
+  assert.equal(mod("/predict")?.kind, "error");
+});
+
 test("/poll parses an optional extra vote price and refuses viewers", () => {
   assert.deepEqual(mod("/poll 60 25 | Next game? | A | B"), {
     kind: "poll",

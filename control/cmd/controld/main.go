@@ -226,8 +226,9 @@ func main() {
 		}
 		broker = js
 		handlers := intake.Handlers{
-			"points": points.Command(nc),
-			"clip":   cliproom.Command(nc, cfg.PublicURL),
+			"predict": points.PredictCommand,
+			"points":  points.Command(nc),
+			"clip":    cliproom.Command(nc, cfg.PublicURL),
 		}
 		handlers["room"] = cliproom.RoomCommand(nc)
 		go handlers.Run(ctx, db, js)
@@ -285,6 +286,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	clips.Publish = live.Publish
 	clips.Routes(public)
 	points.Routes(public, db, service.SessionUser)
+	points.PredictionRoutes(public, db, service.SessionUser)
 	points.RewardRoutes(public, db, service.SessionUser, live.Publish)
 	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)

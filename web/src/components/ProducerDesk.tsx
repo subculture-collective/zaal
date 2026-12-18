@@ -15,6 +15,7 @@ import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { PollDesk } from "./Polls.tsx";
+import { Predictions } from "./Predictions.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
@@ -24,6 +25,7 @@ import { StreamCommands } from "./StreamCommands.tsx";
 import "../styles/desk.css";
 
 export function ProducerDesk() {
+  const target = new URLSearchParams(location.search).get("predictions");
   const room = new URLSearchParams(location.search).get("channel")?.toLowerCase();
   const [user, setUser] = useState<User | null>();
   useEffect(() => watchViewer(setUser), []);
@@ -32,6 +34,10 @@ export function ProducerDesk() {
       <h1>Producer desk</h1>
       {user === undefined ? (
         <p>Checking access…</p>
+      ) : user && target ? (
+        <div className="producer">
+          <Predictions channel={target} mode="desk" />
+        </div>
       ) : user && room && /^[a-z0-9_]{3,25}$/.test(room) && room !== channelOf(user.name) ? (
         <div className="producer">
           <StreamCommands channel={room} />
@@ -75,6 +81,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <ClipRoom />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
+        <Predictions channel={channel} mode="desk" />
         <RewardDesk channel={channel} />
         <PollDesk channel={channel} />
         <PresentationSettings />
