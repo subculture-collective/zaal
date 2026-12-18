@@ -70,6 +70,26 @@ Made on the host by `install.sh`, root-only (600), never printed:
 
 Email goes to files in `/var/lib/switch-tv-control/mail` until `/etc/switch-tv/control/mail.env` (root, 600) sets `BREVO_API_KEY`; then controld sends through Brevo. Viewers cannot confirm their address before that, so create it before the show and restart `switch-tv-control`. The sender must be one Brevo has verified: the default, `info@subcult.tv`, is not, so Kvant's file also sets `MAIL_FROM=noreply@subcult.tv`.
 
+Deck summaries are off by default. The optional file
+`/etc/switch-tv/control/ai.env` (root, mode 600) selects the provider.
+The installer leaves this file alone. Leave production unconfigured pending
+usage limits (#621) and the owner's provider and budget decision (#633).
+
+- `AI_API` selects `anthropic` (default, Messages) or `openai` (Chat Completions).
+  `AI_MODEL` defaults to `claude-haiku-5-5`. Set it to a model the chosen server supports.
+- `AI_BASE_URL` defaults to `https://api.anthropic.com` or `https://api.openai.com`.
+  Supply the server root, including any proxy prefix. Controld appends
+  `/v1/messages` or `/v1/chat/completions`. Only use a trusted server without
+  browsing tools. An explicit local endpoint can use HTTP and omit the key.
+- `AI_KEY_FILE` points to the key file. Keep the source file root-only (0600).
+  For a keyed provider, a systemd service drop-in can supply
+  `LoadCredential=deck-ai:/etc/switch-tv/control/ai.key` and
+  `Environment=AI_KEY_FILE=%d/deck-ai` under `[Service]`. In that case omit
+  `AI_KEY_FILE` from ai.env so the service reads its private credential copy.
+  Restart controld to load changes, after reloading systemd if the unit changed.
+
+See [deck permissions and failure handling](../../control/README.md#deck-ai-summaries).
+
 Channel emotes need a bucket: until `/etc/switch-tv/control/emote.env` (root, 600) sets `EMOTE_S3_*`, emote uploads and images answer 503. On Kvant it names the R2 bucket `zaal-emotes` ([control/README.md](../../control/README.md#emotes)). Like `mail.env`, `install.sh` never writes it; restart `switch-tv-control` after changing it.
 
 controld reads past broadcasts with the recorder's R2 key. The control plane's README asks for a read-only key instead: put one in `/etc/switch-tv/control/r2-read.env` and point the `EnvironmentFile` line of `switch-tv-control.service` at it.

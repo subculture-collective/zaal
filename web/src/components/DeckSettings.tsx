@@ -15,7 +15,7 @@ const powers = {
 };
 type Settings = Record<keyof typeof flags, boolean> & { command: string };
 type Helper = Record<keyof typeof powers, boolean> & { name: string };
-type Deck = { settings: Settings; helpers: Helper[] };
+type Deck = { ai_granted: boolean; ai_enabled: boolean; settings: Settings; helpers: Helper[] };
 
 export function DeckSettings() {
   const [deck, setDeck] = useState<Deck>();
@@ -120,6 +120,24 @@ export function DeckSettings() {
               <button type="submit">Save deck settings</button>
             </fieldset>
           </form>
+          <h3>AI summaries</h3>
+          {deck.ai_granted ? (
+            <>
+              <p>
+                When on, Zaal sends up to 5,500 characters from each newly approved link to the
+                model provider. Turning this off cancels queued summaries.
+              </p>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void save("PUT", `${base}/ai`, { enabled: !deck.ai_enabled })}
+              >
+                {deck.ai_enabled ? "Turn off AI summaries" : "Turn on AI summaries"}
+              </button>
+            </>
+          ) : (
+            <p>AI summaries are off. An admin must allow them for this channel first.</p>
+          )}
           <h3>Deck helpers</h3>
           <p>Helpers get only the permissions you select. Chat moderation is separate.</p>
           {deck.helpers.map(helperForm)}

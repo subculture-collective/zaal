@@ -1,0 +1,8 @@
+{
+  "type":"message","role":"assistant","stop_reason":"tool_use",
+  "content":[{"type":"tool_use","name":"summarize","id":"tool_1","input":{
+    "summary":"A bridge closed. Repairs began. Buses changed routes.",
+    "credibility":"trade","topics":["bridge","repairs","buses"],"dmca_risk":"medium","content_warning":false
+  }}],
+  "usage":{"input_tokens":73,"output_tokens":42}
+}
