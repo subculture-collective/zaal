@@ -1478,8 +1478,8 @@ balance publicly in chat, addressed to the sender.
 Account → Channel lets a streamer set bonuses for the first follow (300)
 and first admitted chat message in each live broadcast (10). Setting a bonus
 to zero consumes the same one-time credit. Refollowing never earns it again.
-The watch amount (10 per five minutes) and hourly watch cap (200) are saved
-for watch earning in #581. GET and PUT on `/api/me/points` read and replace all
+The watch amount and hourly cap apply only to live playback.
+GET and PUT on `/api/me/points` read and replace all
 four non-negative integer amounts for the signed-in streamer's channel.
 
 `points.Apply` records a signed amount, reason and idempotency key in the
@@ -1492,6 +1492,22 @@ human messages from CHAT_REPLAY before any live sampling matters. The directory
 marks the end of a broadcast when it observes the channel offline. A restart
 during a broadcast keeps the same credit key. If an entire offline interval
 passes unseen, the directory cannot distinguish the two broadcasts.
+
+### Watch credit
+
+The watch page sends a zero sample when visible live playback starts or
+resumes, then reports active milliseconds every 30 seconds to
+`POST /api/points/watch/{broadcast}?played_ms=30000`. Recordings, paused
+pictures, stalls and hidden tabs do not report. The player reports playback
+on trust. The server checks the session, directory and chat moderation
+bucket, and awards nothing if it cannot confirm eligibility.
+
+One locked row per channel and account counts at most the elapsed server
+time across all tabs. Gaps over a minute add nothing. A new live start
+resets partial progress. Every five minutes consumes one interval, even
+at the rolling one-hour cap. The last award can be partial. Defaults are
+10 points per interval and 200 per hour. Follow and chat bonuses do not
+count toward this cap.
 
 ### Live raids
 
