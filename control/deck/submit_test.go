@@ -11,9 +11,10 @@ import (
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/internal/intake"
 	"github.com/subculture-collective/zaal/control/internal/pgtest"
+	"github.com/subculture-collective/zaal/control/vod"
 )
 
-var submitDB = pgtest.NewTemplate(auth.Migrate, follow.Migrate, Migrate, Migrate)
+var submitDB = pgtest.NewTemplate(auth.Migrate, follow.Migrate, vod.Migrate, Migrate, Migrate)
 
 func TestMain(m *testing.M) { submitDB.Run(m) }
 

@@ -212,6 +212,17 @@ SELECT EXISTS(SELECT FROM moved) FROM anchor`, owner, id, a.Target, map[string]i
 	if a.Action == "finish" {
 		return true, nil
 	}
-	_, err := tx.Exec(ctx, "UPDATE deck_items SET on_screen_at=clock_timestamp() WHERE channel_id=$1 AND id=$2 AND status='approved'", owner, id)
+	// Commit the mark with the play. The recorder may still be writing
+	// this frame, so VOD resolves its position outside the channel lock.
+	_, err := tx.Exec(ctx, `WITH opened AS (
+ UPDATE deck_items SET on_screen_at=clock_timestamp()
+ WHERE channel_id=$1 AND id=$2 AND status='approved'
+ RETURNING id,channel_id,on_screen_at,title_override,title
+)
+INSERT INTO vod_chapters(item_id,channel_id,broadcast,played_at,title)
+SELECT i.id,i.channel_id,lower(u.name)||'.hang',i.on_screen_at,
+ coalesce(nullif(trim(i.title_override),''),nullif(trim(i.title),''),'Untitled link')
+FROM opened i JOIN users u ON u.id=i.channel_id JOIN deck_settings s ON s.channel_id=i.channel_id
+WHERE s.chapter_on_open ON CONFLICT (item_id) DO NOTHING`, owner, id)
 	return true, err
 }

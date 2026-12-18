@@ -9,6 +9,7 @@ export interface Recording {
   duration_ms: number;
   playlist: string;
   live?: boolean;
+  chapters?: { title: string; offset_ms: number }[];
   /** How many times the finished recording was played; absent from an older server. */
   views?: number;
   /** The channel's title and category when the server first listed or played the recording. */

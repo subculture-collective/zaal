@@ -29,7 +29,7 @@
 .watch[data-theater] {
   background: var(--player);
 }
-.watch[data-theater] :is(.rail, .channel-bar, .about) {
+.watch[data-theater] :is(.rail, .channel-bar, .about, .watch-chapters) {
   display: none;
 }
 
@@ -238,9 +238,29 @@
   width: 84px;
   accent-color: #fff;
 }
-.player-seek {
+.player-timeline {
+  position: relative;
+  display: flex;
   flex: 1;
   min-width: 100px;
+}
+.chapter-ticks {
+  position: absolute;
+  inset: 50% 8px auto;
+  pointer-events: none;
+}
+.chapter-ticks > span {
+  position: absolute;
+  width: 2px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  background: #fff;
+  box-shadow: 0 0 0 1px #222;
+}
+.player-seek {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
   accent-color: #fff;
   background: linear-gradient(
     90deg,
@@ -474,13 +494,13 @@
     order: -1;
     flex-basis: 100%;
   }
-  .player-seek,
+  .player-timeline,
   .player-live,
   .player-time {
     order: -2;
     margin-inline: 2px;
   }
-  .player-seek {
+  .player-timeline {
     min-width: 0;
     height: 24px;
   }
@@ -882,4 +902,38 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
+}
+
+.watch-chapters {
+  padding: 12px 16px;
+}
+.watch-chapters h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.watch-chapters ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow: auto;
+}
+.watch-chapters button {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.watch-chapters button:hover {
+  background: var(--rule);
+}
+.watch-chapters span {
+  font-family: var(--mono);
+  white-space: nowrap;
 }

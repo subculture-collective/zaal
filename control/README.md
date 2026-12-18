@@ -1713,6 +1713,31 @@ long, Zaal keeps the full link and uses as much of the title as fits.
   producers get the restricted deck feed from
   `POST /api/channels/{channel}/deck/token`. Both refetch on reconnect.
 
+### Recording chapters
+
+Turn on **Start a chapter when opening a link** in Account → Channel →
+Link deck. Each new **Set now playing** action marks the recording. Expanding,
+reordering, repeating play or finishing an item adds nothing. The chapter
+uses the title override, then the extracted title, then “Untitled link”.
+Viewers can select a chapter below the player to rewind a live broadcast
+or seek in a finished recording. Each tick on the seek bar marks a chapter.
+
+The play transaction stores the item's `on_screen_at` in `vod_chapters`.
+Every two seconds controld checks for an uploaded source segment covering
+that instant. It adds the time since the segment's first captured frame to
+the segment's position in the HLS playlist. A mark can take a few seconds
+to appear while the recorder uploads media and the watch page refreshes.
+After 30 seconds without a match, controld discards the mark. Offline plays,
+gaps and segments without capture times produce no chapters.
+
+`GET /api/vods?broadcast=NAME` includes an optional `chapters` array on
+each recording, in playback order. Add `live=1` to include the growing
+recording. Each entry exposes only `title` and `offset_ms`. The Go method
+`(*vod.Handler).Chapters(ctx, broadcast, recordingIDs)` also returns the
+deck item ID for matching show notes to chapters. Recording links use
+`/?broadcast=NAME&recording=ID&t=SECONDS`, with seconds equal to
+`offset_ms / 1000`.
+
 ### Channel points
 
 Signed-in viewers see their own balance beside the chat box and on the
