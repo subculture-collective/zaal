@@ -14,16 +14,12 @@ import (
 // Only approve the links the producer saw. Another curator can append to
 // the shelf while the desk is open, or remove one and invalidate this batch.
 func (h *Handler) sendShelf(ctx context.Context, tx pgx.Tx, owner, channel string, u *auth.User, shelfID string, ids []string) error {
-	if h.Audit == nil {
-		return errors.New("audit unavailable")
-	}
-	rows, err := tx.Query(ctx, `SELECT id,segment,normalized_url FROM deck_shelf_items
+	rows, err := tx.Query(ctx, `SELECT id,segment,normalized_url,url FROM deck_shelf_items
  WHERE shelf_id=$1 AND id::text=ANY($2) ORDER BY position`, shelfID, ids)
 	if err != nil {
 		return err
 	}
-	type link struct{ ID, Segment, Key string }
-	links, err := pgx.CollectRows(rows, pgx.RowToStructByPos[link])
+	links, err := pgx.CollectRows(rows, pgx.RowToStructByPos[approvalLink])
 	if err != nil {
 		return err
 	}
@@ -31,9 +27,20 @@ func (h *Handler) sendShelf(ctx context.Context, tx pgx.Tx, owner, channel strin
 		return pgx.ErrNoRows
 	}
 
+	return h.approveLinks(ctx, tx, owner, channel, u, links)
+}
+
+type approvalLink struct{ ID, Segment, Key, URL string }
+
+// Caller holds the channel lock. Links without a shelf item ID come directly
+// from quick add and still need extraction.
+func (h *Handler) approveLinks(ctx context.Context, tx pgx.Tx, owner, channel string, u *auth.User, links []approvalLink) error {
+	if h.Audit == nil {
+		return errors.New("audit unavailable")
+	}
 	// Chat intake takes this lock when matching active URLs.
 	var duplicates bool
-	err = tx.QueryRow(ctx, "SELECT allow_duplicates FROM deck_settings WHERE channel_id=$1 FOR UPDATE", owner).Scan(&duplicates)
+	err := tx.QueryRow(ctx, "SELECT allow_duplicates FROM deck_settings WHERE channel_id=$1 FOR UPDATE", owner).Scan(&duplicates)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -52,11 +59,17 @@ func (h *Handler) sendShelf(ctx context.Context, tx pgx.Tx, owner, channel strin
 			return err
 		}
 		var id string
-		err = tx.QueryRow(ctx, `INSERT INTO deck_items(channel_id,status,approver_id,approved_at,position,segment_id,moderator_notes,
+		if link.ID == "" {
+			err = tx.QueryRow(ctx, `INSERT INTO deck_items(channel_id,status,approver_id,approved_at,position,url,normalized_url,kind)
+ SELECT $1,'approved',$2,now(),coalesce(max(position)+1,0),$3,$4,'link'
+ FROM deck_items WHERE channel_id=$1 AND status='approved' RETURNING id`, owner, u.ID, link.URL, link.Key).Scan(&id)
+		} else {
+			err = tx.QueryRow(ctx, `INSERT INTO deck_items(channel_id,status,approver_id,approved_at,position,segment_id,moderator_notes,
  url,normalized_url,kind,title,description,extracted_text,publisher,author,thumbnail,published_at,duration_seconds)
  SELECT $1,'approved',$2,now(),(SELECT coalesce(max(position)+1,0) FROM deck_items WHERE channel_id=$1 AND status='approved'),$3,notes,
  url,normalized_url,kind,title,description,extracted_text,publisher,author,thumbnail,published_at,duration_seconds
  FROM deck_shelf_items WHERE id=$4 RETURNING id`, owner, u.ID, segment, link.ID).Scan(&id)
+		}
 		if err != nil {
 			return err
 		}
