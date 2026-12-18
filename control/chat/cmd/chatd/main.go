@@ -40,6 +40,19 @@ func main() {
 		log.Fatal(err)
 	}
 
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for now := range ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 14*time.Second)
+			err := service.RunDueTimers(ctx, now)
+			cancel()
+			if err != nil {
+				log.Printf("scheduled timers: %v", err)
+			}
+		}
+	}()
+
 	// One chatd posts each incoming raid, even with multiple replicas.
 	if _, err := nc.QueueSubscribe("events.*", "chat-raids", func(msg *nats.Msg) {
 		var event events.Event
@@ -67,7 +80,8 @@ func config() (chat.Config, error) {
 	// controld's internal API, which keeps the follows that followers-only chat checks.
 	// It also keeps the channels' emotes, which emote-only chat lets through.
 	control := cmp.Or(os.Getenv("CONTROL_INTERNAL_URL"), "http://127.0.0.1:4485")
-	cfg.Follows = chat.NewFollowClient(control)
+	cfg.Control = chat.NewFollowClient(control)
+	cfg.Follows = cfg.Control
 	cfg.Emotes = chat.NewEmoteClient(control)
 	if path := os.Getenv("CHAT_BLOCKLIST"); path != "" {
 		data, err := os.ReadFile(path)

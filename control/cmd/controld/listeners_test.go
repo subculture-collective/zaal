@@ -12,6 +12,7 @@ import (
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/qoe"
+	"github.com/subculture-collective/zaal/control/report"
 	"github.com/subculture-collective/zaal/control/session"
 	"github.com/subculture-collective/zaal/control/vod"
 )
@@ -23,7 +24,7 @@ func TestListeners(t *testing.T) {
 		DB:           &pgxpool.Pool{}, // Enable search. An empty query needs no database.
 	})
 	recordings := &vod.Handler{}
-	public, internal := listeners(&auth.Service{}, nil, live, http.NotFoundHandler(), &session.Handler{}, &qoe.Collector{}, recordings, vod.NewClips(recordings, nil, nil), nil)
+	public, internal := listeners(&auth.Service{}, nil, live, http.NotFoundHandler(), &session.Handler{}, &qoe.Collector{}, recordings, vod.NewClips(recordings, nil, nil), nil, report.New(nil, (&auth.Service{}).SessionUser))
 
 	// Check the selected pattern before dispatch. A missing poster and an
 	// unregistered route both return 404. Database-backed reads only need matching.

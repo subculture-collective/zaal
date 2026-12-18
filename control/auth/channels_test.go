@@ -1,8 +1,11 @@
 package auth_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/subculture-collective/zaal/control/auth"
@@ -38,4 +41,60 @@ func TestChannelNames(t *testing.T) {
 	if got := names("carol.hang"); len(got) != 0 {
 		t.Fatalf("channels after demotion = %v", got)
 	}
+}
+
+func TestCanModerate(t *testing.T) {
+	e := newEnv(t)
+	account := func(name string, role auth.Role) string { _, u := e.as(t, name, role); return u["id"].(string) }
+	owner, other := account("Alice", auth.Streamer), account("Bob", auth.Streamer)
+	viewer := account("Claire", auth.Viewer)
+	check := func(actor, channel string, want bool) {
+		t.Helper()
+		if got, err := auth.CanModerate(t.Context(), e.db, actor, channel); err != nil || got != want {
+			t.Fatalf("CanModerate=%v,%v want %v", got, err, want)
+		}
+	}
+	check(owner, owner, true)
+	check(owner, other, false)
+	check(account("Tracy", auth.Moderator), other, true)
+	check(account("Dana", auth.Admin), owner, true)
+	check(viewer, owner, false)
+	if _, err := e.db.Exec(t.Context(), "INSERT INTO channel_moderators VALUES ($1,$2)", owner, viewer); err != nil {
+		t.Fatal(err)
+	}
+	check(viewer, owner, true)
+	check(viewer, other, false)
+}
+
+func TestChannelArrivals(t *testing.T) {
+	e := newEnv(t)
+	_, owner := e.as(t, "alice", auth.Streamer)
+	_, bob := e.as(t, "bob", auth.Viewer)
+	_, reader := e.as(t, "reader", auth.Viewer)
+	check := func(user map[string]any, want int) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"actor": user["id"], "channel": "alice", "action": "arrival"})
+		req := httptest.NewRequest("POST", "/internal/moderators", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		e.service.InternalHandler().ServeHTTP(w, req)
+		var result struct {
+			Arrivals  int
+			CreatedMS int64
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Arrivals != want || result.CreatedMS <= 0 {
+			t.Fatalf("expected %d arrivals, got %s", want, w.Body)
+		}
+	}
+	check(bob, 1)
+	check(bob, 1)
+	check(reader, 2)
+	if _, err := e.db.Exec(t.Context(), "UPDATE chat_arrivals SET arrived_at=now()-interval '2 minutes' WHERE channel_id=$1", owner["id"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(t.Context(), "UPDATE users SET created_at=now()-interval '2 days' WHERE id=$1", bob["id"]); err != nil {
+		t.Fatal(err)
+	}
+	check(bob, 0)
+	check(reader, 1)
 }

@@ -12,10 +12,15 @@ import (
 )
 
 type screeningRules struct {
-	Terms    []string `json:"terms"`
-	Blocked  string   `json:"blocked"`
-	Links    string   `json:"links"`
-	Capitals string   `json:"capitals"`
+	RaidThreshold int       `json:"raid_threshold"`
+	RaidSeconds   int       `json:"raid_seconds"`
+	Rate          spamLimit `json:"rate"`
+	Mentions      spamLimit `json:"mentions"`
+	Repeats       spamLimit `json:"repeats"`
+	Terms         []string  `json:"terms"`
+	Blocked       string    `json:"blocked"`
+	Links         string    `json:"links"`
+	Capitals      string    `json:"capitals"`
 }
 
 func (s *Service) rules(ctx context.Context, stream string) (screeningRules, error) {
@@ -41,6 +46,12 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 	}
 	if rules == nil {
 		return s.rules(ctx, stream)
+	}
+	if rules.RaidThreshold < 0 || rules.RaidThreshold > 10000 || rules.RaidSeconds < 0 || rules.RaidSeconds > 86400 {
+		return screeningRules{}, &refusal{codeBadRequest, "invalid raid threshold or duration"}
+	}
+	if !rules.Rate.valid() || !rules.Repeats.valid() || !rules.Mentions.valid() {
+		return screeningRules{}, &refusal{codeBadRequest, "set a limit from 1 to 100 and choose an action"}
 	}
 	for _, action := range []string{rules.Blocked, rules.Links, rules.Capitals} {
 		switch action {
@@ -100,8 +111,8 @@ func (r screeningRules) match(text string) (string, string) {
 
 // A screened message has no history copies to erase. Publish the usual
 // deletion marker or apply the same restriction as a moderator time-out.
-func (s *Service) enforce(ctx context.Context, stream string, msg Message, action string) error {
-	done := Action{Event: Event{Type: action, Channel: msg.Channel, AtMS: msg.ReceivedAtMS, UserID: msg.UserID}, Moderator: "Channel rules", User: msg.User}
+func (s *Service) enforce(ctx context.Context, stream string, msg Message, action, reason string) error {
+	done := Action{RuleID: reason, Event: Event{Type: action, Channel: msg.Channel, AtMS: msg.ReceivedAtMS, UserID: msg.UserID}, Moderator: "Channel rules", User: msg.User}
 	if action == "delete" {
 		done.ID = msg.ID
 		data, err := json.Marshal(done.Event)

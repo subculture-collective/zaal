@@ -8,7 +8,18 @@ const fields = [
   ["links", "Links"],
   ["capitals", "Capitals"],
 ] as const;
-type Rules = Record<(typeof fields)[number][0], string> & { terms: string[] | null };
+const limits = [
+  ["rate", "Messages per 10 seconds"],
+  ["repeats", "Identical messages per 10 seconds"],
+  ["mentions", "Mentions per message"],
+] as const;
+type Limit = { max: number; action: string };
+type Rules = Partial<Record<(typeof limits)[number][0], Limit>> &
+  Record<(typeof fields)[number][0], string> & {
+    terms: string[] | null;
+    raid_threshold: number;
+    raid_seconds: number;
+  };
 
 async function screening(channel: string, rules?: Rules) {
   const { gatewayUrl } = chatConfig(import.meta.env, "");
@@ -66,6 +77,14 @@ export function Screening({
               .map((term) => term.trim())
               .filter(Boolean);
             await screening(channel, {
+              ...Object.fromEntries(
+                limits.map(([key]) => {
+                  const action = String(form.get(key));
+                  return [key, { action, max: action ? Number(form.get(`${key}Max`)) : 0 }];
+                }),
+              ),
+              raid_threshold: Number(form.get("raid_threshold")),
+              raid_seconds: Number(form.get("raid_seconds")),
               terms,
               blocked: String(form.get("blocked")),
               links: String(form.get("links")),
@@ -97,6 +116,65 @@ export function Screening({
               </label>
             </p>
           ))}
+          <h3>Spam limits</h3>
+          <p>
+            Each limit applies per viewer. The first exceeded limit wins. Log only leaves other
+            screening rules in effect.
+          </p>
+          {limits.map(([key, label]) => (
+            <p key={key}>
+              <label>
+                {label}{" "}
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  required
+                  name={`${key}Max`}
+                  defaultValue={rules[key]?.max || 5}
+                />
+              </label>{" "}
+              <select
+                aria-label={`${label} action`}
+                name={key}
+                defaultValue={rules[key]?.action ?? ""}
+              >
+                <option value="">Off</option>
+                <option value="hold">Hold for review</option>
+                <option value="delete">Delete</option>
+                <option value="timeout">Time out</option>
+                <option value="log">Log only</option>
+              </select>
+            </p>
+          ))}
+          <h3>Raid mode</h3>
+          <p>
+            Count distinct first-time chatters and accounts under a day old. Above the threshold,
+            chat requires a follow and a day-old account, with at least ten seconds between
+            messages. Moderators can also use /raidmode and /raidmode off.
+          </p>
+          <label>
+            New chatters per minute (0 disables automatic protection){" "}
+            <input
+              type="number"
+              name="raid_threshold"
+              required
+              min={0}
+              max={10000}
+              defaultValue={rules.raid_threshold ?? 0}
+            />
+          </label>
+          <label>
+            Protection duration in seconds{" "}
+            <input
+              type="number"
+              name="raid_seconds"
+              required
+              min={1}
+              max={86400}
+              defaultValue={rules.raid_seconds || 600}
+            />
+          </label>
           <button type="submit">Save screening rules</button>
         </fieldset>
       </form>
