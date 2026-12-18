@@ -1,0 +1,172 @@
+// Package streamctl applies producer desk commands to the current Stage mix.
+package streamctl
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/internal/channelname"
+	"github.com/subculture-collective/zaal/control/internal/events"
+	"github.com/subculture-collective/zaal/control/internal/response"
+)
+
+// Handler checks live grants on each request.
+type Handler struct {
+	DB      *pgxpool.Pool
+	User    func(*http.Request) (*auth.User, error)
+	Publish events.Publish
+	Audit   func(context.Context, chat.Action) error
+}
+
+// Routes adds the desk command endpoint.
+func (h Handler) Routes(m *http.ServeMux) {
+	m.Handle("POST /api/channels/{channel}/commands", http.NewCrossOriginProtection().Handler(http.HandlerFunc(h.send)))
+}
+
+type command struct {
+	Action string `json:"action"`
+	Value  string `json:"value"`
+}
+
+func (h Handler) send(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	fail := func(status int, reason string) { _ = response.WriteJSON(w, status, map[string]string{"error": reason}) }
+	internal := func(err error) { log.Printf("mix command: %v", err); fail(500, "Could not save the mix command.") }
+	ctx := r.Context()
+	u, err := h.User(r)
+	if err != nil {
+		internal(err)
+		return
+	}
+	if u == nil {
+		fail(401, "Sign in first.")
+		return
+	}
+	name := r.PathValue("channel")
+	if !channelname.Valid(name) {
+		fail(400, "Enter a channel name.")
+		return
+	}
+	var owner string
+	err = h.DB.QueryRow(ctx, "SELECT id FROM users WHERE lower(name)=$1 AND role IN ('streamer','admin')", name).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fail(404, "Channel not found.")
+		return
+	}
+	if err != nil {
+		internal(err)
+		return
+	}
+	allowed, err := auth.CanModerate(ctx, h.DB, u.ID, owner)
+	if err != nil {
+		internal(err)
+		return
+	}
+	if !allowed {
+		fail(403, "Only the channel owner and moderators can send commands.")
+		return
+	}
+	var c command
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&c) != nil || dec.Decode(&struct{}{}) != io.EOF {
+		fail(400, "Send one action and value.")
+		return
+	}
+	tx, err := h.DB.Begin(ctx)
+	if err != nil {
+		internal(err)
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id int64
+	err = tx.QueryRow(ctx, `INSERT INTO streamctl_commands(channel_id,actor_id,action,value)
+ VALUES($1,$2,$3,$4) RETURNING id`, owner, u.ID, c.Action, c.Value).Scan(&id)
+	if err != nil {
+		internal(err)
+		return
+	}
+	reason := ""
+	if h.Publish == nil {
+		reason = "Channel events are unavailable."
+	} else if u.ID != owner {
+		action := chat.Action{ModeratorID: u.ID, Moderator: u.Name, Event: chat.Event{Channel: "chat:" + auth.Broadcast(name), Type: "mix", AtMS: time.Now().UnixMilli()}, Phrase: c.Action + " " + c.Value}
+		if h.Audit == nil || h.Audit(ctx, action) != nil {
+			reason = "Moderator audit is unavailable."
+		}
+	}
+	if reason == "" {
+		reason, err = c.apply(ctx, tx, owner, name)
+		if err != nil {
+			internal(err)
+			return
+		}
+	}
+	status := "done"
+	if reason != "" {
+		status = "failed"
+	}
+	if _, err = tx.Exec(ctx, "UPDATE streamctl_commands SET status=$2, reason=$3 WHERE id=$1", id, status, reason); err != nil {
+		internal(err)
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		internal(err)
+		return
+	}
+	if reason != "" {
+		fail(422, reason)
+		return
+	}
+	h.Publish(owner, "mix.changed", c.Action)
+	_ = response.WriteJSON(w, 200, map[string]any{"id": id, "status": status})
+}
+
+// Change only the requested keys. Concurrent commands must not undo one another.
+func (c command) apply(ctx context.Context, tx pgx.Tx, owner, name string) (string, error) {
+	var err error
+	switch c.Action {
+	case "scene":
+		switch c.Value {
+		case "live":
+			_, err = tx.Exec(ctx, "UPDATE users SET presentation='{}' WHERE id=$1", owner)
+		case "starting", "brb", "ending":
+			_, err = tx.Exec(ctx, `UPDATE users SET presentation=presentation || jsonb_build_object('screen',$2::text),
+ mix_layers=mix_layers || '{"scenes":true}' WHERE id=$1`, owner, c.Value)
+		default:
+			return "Choose a presentation scene.", nil
+		}
+	case "show", "hide":
+		switch c.Value {
+		case "names", "ticker", "alerts", "scenes":
+			_, err = tx.Exec(ctx, `UPDATE users SET mix_layers=mix_layers || jsonb_build_object($2::text,$3::boolean) WHERE id=$1`, owner, c.Value, c.Action == "show")
+		default:
+			return "Choose a mix layer.", nil
+		}
+	case "play":
+		// Until the media library ships, allow only an image from this channel's emotes.
+		var file string
+		err = tx.QueryRow(ctx, "SELECT file FROM emotes WHERE user_id=$1 AND code=$2 FOR SHARE", owner, c.Value).Scan(&file)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "Choose an existing channel emote.", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = tx.Exec(ctx, `UPDATE users SET mix_layers=mix_layers || jsonb_build_object('media',$2::text) WHERE id=$1`, owner, "/api/emotes/"+name+"/"+file)
+	case "remove":
+		_, err = tx.Exec(ctx, "UPDATE users SET mix_layers=mix_layers - 'media' WHERE id=$1", owner)
+	default:
+		return "Unknown mix command.", nil
+	}
+	return "", err
+}
