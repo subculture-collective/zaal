@@ -1,5 +1,5 @@
-// What the channel page's home tab picks from a channel's clips and recordings (#408): its most
-// viewed clips, and the categories it streamed most recently. Plain functions; Channel.tsx draws.
+// What the channel page's home tab picks from a channel's clips and recordings (#408): its highest
+// voted clips, and the categories it streamed most recently. Plain functions; Channel.tsx draws.
 import { categorySlug } from "./category.ts";
 import type { Clip } from "./clips.ts";
 import { type Recording, sortRecordings } from "./past.ts";
@@ -8,14 +8,9 @@ import { type Recording, sortRecordings } from "./past.ts";
 export const homeClips = 4;
 export const homeCategories = 6;
 
-/** The most viewed clips, the newest first among equals; at most `limit`. */
+/** Keep the API's vote ranking, including its tie breakers. */
 export function topClips(clips: Clip[], limit = homeClips): Clip[] {
-  const time = (clip: Clip) => Date.parse(clip.created_at) || 0;
-  return [...clips]
-    .sort(
-      (a, b) => (b.views ?? 0) - (a.views ?? 0) || time(b) - time(a) || a.id.localeCompare(b.id),
-    )
-    .slice(0, limit);
+  return clips.slice(0, limit);
 }
 
 /**

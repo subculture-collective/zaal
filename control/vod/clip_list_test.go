@@ -68,6 +68,19 @@ func TestListsClips(t *testing.T) {
 		}
 		return ids
 	}
+	// Votes, not views or favourites, determine Top. Newer a outranks b on Hot.
+	for _, v := range []struct{ id, user string }{
+		{"aaaaaaaaaaaa", ct.user}, {"bbbbbbbbbbbb", ct.user}, {"bbbbbbbbbbbb", ct.other}, {"cccccccccccc", ct.user},
+	} {
+		if _, err := ct.pool.Exec(ctx, "INSERT INTO clip_reactions VALUES($1,$2,'vote',$3)", v.id, v.user, ct.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := ct.pool.Exec(ctx, `INSERT INTO tags(slug,name) VALUES('win','Win');
+ INSERT INTO clip_tags SELECT id,'win' FROM clips WHERE id<>'bbbbbbbbbbbb';
+ INSERT INTO clip_reactions SELECT id,user_id,'favourite',created_at FROM clips WHERE id='dddddddddddd'`); err != nil {
+		t.Fatal(err)
+	}
 	first := "a"
 	cases := []struct {
 		query string
@@ -75,13 +88,17 @@ func TestListsClips(t *testing.T) {
 	}{
 		{"", []string{first, "b", "c", "d"}},
 		{"?channel=alice.hang", []string{first, "b"}},
-		{"?channel=bob.hang&sort=top", []string{"d", "c"}},
+		{"?channel=bob.hang&sort=top", []string{"c", "d"}},
+		{"?sort=top&window=24h", []string{"a"}},
+		{"?sort=top&window=30d", []string{"b", "a", "c"}},
+		{"?sort=hot&tag=win", []string{"a", "c", "d"}},
+		{"?sort=new&tag=win&channel=alice.hang", []string{"a"}},
 		{"?channel=bob.hang&channel=alice.hang", []string{first, "b", "c", "d"}},
 		{"?channel=bob.hang&channel=carol.hang", []string{"c", "d"}},
 		{"?channel=&channel=alice.hang", []string{first, "b"}},
 		{"?channel=", []string{first, "b", "c", "d"}},
-		{"?category=chess&sort=top", []string{"b", "c", first}},
-		{"?category=CHESS&sort=top", []string{"b", "c", first}},
+		{"?category=chess&sort=top", []string{"b", first, "c"}},
+		{"?category=CHESS&sort=top", []string{"b", first, "c"}},
 		{"?category=nothing", []string{}},
 		{"?window=24h", []string{first}},
 		{"?window=7d&sort=top", []string{"b", first}},
@@ -96,17 +113,37 @@ func TestListsClips(t *testing.T) {
 		}
 	}
 	tooMany := "?channel=a.hang" + strings.Repeat("&channel=a.hang", maxClipChannels)
-	for _, query := range []string{"?window=1y", "?sort=best", "?channel=A..b", "?channel=a.hang&channel=A..b", tooMany, "?limit=0", "?limit=101", "?offset=-1", "?limit=x"} {
+	for _, query := range []string{"?cursor=bad", "?window=1y", "?sort=best", "?channel=A..b", "?channel=a.hang&channel=A..b", tooMany, "?limit=0", "?limit=101", "?offset=-1", "?limit=x"} {
 		if w := ct.do(http.MethodGet, "/api/clips"+query, ""); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d", query, w.Code)
 		}
 	}
 
-	// Opening a clip's page counts a view, which moves it up the top list.
-	for range 60 {
-		ct.do(http.MethodGet, "/api/clips/"+a.ID, "")
-	}
-	if got := list("?channel=alice.hang&sort=top"); got[0] != first {
-		t.Errorf("top after views: %v", got)
+	for sort, want := range map[string]string{"new": "abcd", "top": "bacd", "hot": "abcd"} {
+		cursor, got := "", ""
+		for page := 0; page < 6; page++ {
+			query := "/api/clips?sort=" + sort + "&limit=1" + cursor
+			w := ct.do("GET", query, "")
+			var result clipList
+			if json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result.Clips) != 1 {
+				t.Fatalf("%s: %s", query, w.Body)
+			}
+			got += result.Clips[0].ID[:1]
+			if result.Next == "" {
+				break
+			}
+			cursor = "&cursor=" + result.Next
+			if page == 0 {
+				copyClip("gggggggggggg", "alice.hang", "", 100, -time.Second)
+				ct.now = ct.now.Add(24 * time.Hour)
+			}
+		}
+		if got != want {
+			t.Errorf("%s: got %s want %s", sort, got, want)
+		}
+		if _, err := ct.pool.Exec(ctx, "DELETE FROM clips WHERE id='gggggggggggg'"); err != nil {
+			t.Fatal(err)
+		}
+		ct.now = ct.now.Add(-24 * time.Hour)
 	}
 }

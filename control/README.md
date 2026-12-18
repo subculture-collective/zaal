@@ -798,8 +798,10 @@ the lowercase slug, so "Big Win" and "big-win" select the same tag.
 - `GET /api/clips/{id}/tags` returns the tags and `can_edit`. POST a JSON
   `name` there to attach a tag. DELETE `/api/clips/{id}/tags/{slug}`
   to remove it. A sixth tag or a blocked slug returns 409.
-- Follow a tag to `/tag.html?tag=big-win`. The page reads
-  `GET /api/tags/{slug}?offset=0` in groups of 20 clips, newest first.
+- Follow a tag to `/tag.html?tag=big-win`. The page reads the tag and
+  admin flag from `GET /api/tags/{slug}?metadata=1` and loads clips from
+  `GET /api/clips?tag={slug}`. The older `GET /api/tags/{slug}?offset=0`
+  still returns groups of 20 clips, newest first.
   Hidden clips and clips whose recordings are gone stay out of the list.
 - Admins can open Manage on the tag page. PATCH `/api/tags/{slug}` with
   `name` to rename the display label while keeping links stable, or
@@ -827,7 +829,7 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
 | Method and path | Body | Result |
 |---|---|---|
 | `POST /api/clips` | `broadcast`, `duration_ms` (1,000 to 60,000), and `recording` and `start_ms` (position in its playlist); or, for a live stream, no `recording`, `duration_ms` up to 60,000 and optionally `at_ms`; and optionally `title` (as for a rename: trimmed, at most 100 characters, no control characters; blank is no title) | 201 clip; 400 for a bad length or title, which makes no clip; 401 signed out; 409 when a live stream is not being recorded; 429 after 5 clips, then one every 20 s per user |
-| `GET /api/clips?channel=&category=&window=&sort=&limit=&offset=` | | `{"clips": [...]}`, each as below; see **Clip lists** |
+| `GET /api/clips?channel=&category=&tag=&window=&sort=&limit=&cursor=` | | `{"clips": [...]}`, each as below; see **Clip lists** |
 | `GET /api/clips/{id}` | | `id`, `broadcast`, `recording`, `by` (the viewer's display name), `started_at`, `duration_ms`, `created_at`, `playlist`, `page`, `views`, `category` (when known), `title` (once renamed), `can_rename` (true for the creator within 24 hours), `can_delete` (true for the creator and the channel's streamer); 410 when its recording was deleted, or when it was deleted (`this clip was deleted`). Counts one view |
 | `PATCH /api/clips/{id}` | `title` (trimmed; 1 to 100 characters, no control characters) | the clip; 401 signed out; 403 for anyone but the creator, and for the creator more than 24 hours after making the clip; 400 for a bad title |
 | `DELETE /api/clips/{id}` | | 204 for the viewer who made the clip and for the streamer of its channel (the account named like its broadcast, `alice` for `alice.hang`), at any time; 401 signed out; 403 for anyone else, moderators and admins included; 404 for an unknown clip and for one that reports hid from this viewer; 410 for one already deleted or gone |
@@ -884,9 +886,17 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
   optional: `channel` (a broadcast name such as `alice.hang`; repeat it for
   up to 100 channels), `category`
   (exact match on the category stored with the clip), `window` (`24h`, `7d`,
-  `30d` or `all`, the default; by `created_at`), `sort` (`recent`, the default,
-  or `top`, by `views` then newest), `limit` (1 to 100, default 20) and
-  `offset`. A bad value gets 400. Clips whose recording is gone (`gone_at`) or
+  `30d` or `all`, the default, by clip creation time), `tag` (active slug),
+  `sort` and `limit` (1 to 100, default 20). New (`new` or the default
+  `recent`) shows the newest first. Top (`top`) counts upvotes. Hot (`hot`)
+  divides upvotes by the clip's age in hours plus two. Ties use the newest
+  creation time and then the clip ID. Browse and tag pages open on Hot.
+  Channel Home shows the first four clips from that channel's all-time Top.
+  For the next page, send the response's `next` as `cursor` with the same
+  filters. This fixes the window and age calculation at the first request
+  and excludes newer clips and votes. Removals take effect immediately.
+  Older clients can still use `offset`. A bad value gets 400.
+  Clips whose recording is gone (`gone_at`) or
   that are hidden (`hidden_at` set) are left out. `views` counts requests of
   `GET /api/clips/{id}`. `category` is the category the channel's streamer
   had set in [Channel info](#channel-info) when the clip was made, or null if
