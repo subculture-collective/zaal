@@ -101,6 +101,12 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/stage/front-row/{seat}", s.releaseFrontRowSeat)
 
 	mux.Handle("GET /api/moderation/users/{name}", s.require(Moderator, Admin)(s.lookupUser))
+	mux.Handle("GET /api/admin/address-status", s.require(Admin)(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{
+			"reliable":          s.cfg.Addresses.Reliable(r),
+			"recording_enabled": s.cfg.Addresses.Recording(),
+		})
+	}))
 	mux.Handle("GET /api/admin/users", s.require(Admin)(s.listUsers))
 	mux.Handle("PUT /api/admin/users/{id}/role", s.require(Admin)(s.setRole))
 

@@ -27,6 +27,7 @@ import (
 	"github.com/subculture-collective/zaal/control/deck"
 	"github.com/subculture-collective/zaal/control/deck/ai"
 	"github.com/subculture-collective/zaal/control/deck/extract"
+	"github.com/subculture-collective/zaal/control/internal/address"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/intake"
 
@@ -74,6 +75,9 @@ func main() {
 		time.Sleep(time.Second)
 	}
 	err = auth.Migrate(migrateCtx, db)
+	if err == nil {
+		err = address.Migrate(migrateCtx, db)
+	}
 	if err == nil {
 		err = intake.Migrate(migrateCtx, db)
 	}
@@ -154,6 +158,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	cfg.Addresses, err = address.FromEnv()
+	if err != nil {
+		log.Printf("address verification disabled: %v", err)
+	}
+	if err := address.Prune(ctx, db); err != nil {
+		log.Print("address observation cleanup failed")
+	}
 	service, err := auth.New(db, cfg)
 	if err != nil {
 		log.Fatal(err)
@@ -178,6 +189,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := address.Prune(ctx, db); err != nil {
+				log.Print("address observation cleanup failed")
+			}
 			if err := deck.Prune(ctx, db); err != nil {
 				log.Printf("deck prune: %v", err)
 			}

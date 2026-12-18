@@ -16,6 +16,46 @@ browser ── relay.subcult.tv (MoQ) and stage.subcult.tv (LiveKit), as before
 streamer on the LAN ── SRT or RTMP ── ingest on 10.0.0.50 ── relay
 ```
 
+## Client address verification
+
+The checked-in proxy files support rate limiting. **Leave address recording
+off.** They supply no private proof of a tunnel-only route.
+
+1. Cloudflare supplies `CF-Connecting-IP` on the tunnel path. Almaz Caddy
+   ([zaal.Caddyfile](zaal.Caddyfile)) passes it to Kvant. The site file alone
+   cannot establish that only the tunnel reached Almaz or that Cloudflare
+   replaced a client-supplied value.
+2. Kvant admits Almaz on port 4700. For `/api/*`,
+   [front.Caddyfile](front.Caddyfile) overwrites `X-Forwarded-For` with
+   `CF-Connecting-IP` and forwards to controld on loopback. With `TRUST_PROXY`,
+   auth.ClientIP uses the last XFF entry for rate limits. Without a usable
+   entry it falls back to the socket peer, which can be the front itself.
+   Neither that fallback nor agreement between two copies proves provenance.
+3. `/connection/websocket` uses a separate reverse proxy to Centrifugo on
+   4705 without the API header rewrite. The HTTP diagnostic and chat token
+   cannot verify the socket address, reconnects or existing connections.
+   Treat those paths as unverified until the gateway has its own trusted
+   contract. Never substitute the chat service, MoQ relay or Stage peer.
+
+Before considering [collection](../../control/README.md#private-address-matching),
+verify that the edge replaces spoofed headers, Almaz accepts only that tunnel
+for this route and the hop to Kvant cannot be bypassed or modified. On the
+verified path only, the final front must **overwrite** `X-Zaal-Proxy-Token`
+with the private `ADDRESS_PROXY_TOKEN` on the loopback hop for the diagnostic
+and chat-token endpoints. Strip any incoming token on all other paths. Never
+send the secret to clients, analytics, access logs or the WebSocket gateway.
+Pin `ADDRESS_PROXY_PEER` to the actual socket peer and maintain
+`ADDRESS_EXCLUDE_CIDRS` with every public infrastructure range, including the
+CDN and relay. Keep verification disabled if these guarantees are uncertain.
+
+With recording still off, test with disposable accounts on an isolated copy.
+Check that only the intended route reports `reliable: true`. Both address
+headers must contain one identical IP after normalization. Missing, repeated,
+conflicting or alternative claims, private addresses and excluded networks
+must fail. Confirm that a direct request and a forged client header cannot
+select a match. Recheck after routing or CDN changes. The local regression
+test runs with `cd control && go test -count=1 ./auth -run '^TestAddressProxy$'`.
+
 ## Parts
 
 | Unit | Listens on | What |
@@ -225,7 +265,7 @@ Replays mask every input by default. Anything else that shows a secret takes its
 
 | File | Holds |
 |---|---|
-| `db/zaal-db-<time>.dump.age` | The database, without the rows of `qoe_events` |
+| `db/zaal-db-<time>.dump.age` | The database, without the rows of `qoe_events` and `address_observations` |
 | `config/zaal-config-<time>.tar.zst.age` | `/etc/switch-tv`: every setting and secret, the two-factor key included |
 
 Not backed up: recordings and clips' video (in R2), playback statistics, and chat, whose history and bans are in NATS.

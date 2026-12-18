@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/time/rate"
 
+	"github.com/subculture-collective/zaal/control/internal/address"
 	"github.com/subculture-collective/zaal/control/internal/chattoken"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
@@ -70,7 +71,9 @@ type Config struct {
 	// TrustProxy takes the client address for rate limits from the last
 	// X-Forwarded-For entry. Set it only behind a proxy that appends one.
 	TrustProxy bool
-	Mailer     Mailer
+	// Addresses verifies the HTTP front independently of rate limiting.
+	Addresses address.Verifier
+	Mailer    Mailer
 	// SignupPauseFile, when present, pauses registration without restarting the service.
 	SignupPauseFile string
 	// ChatTokenSecret signs the tokens that connect a signed-in user to chat.
