@@ -5,6 +5,9 @@
 The link classifier in `control/deck/extract` adapts the host and path rules in
 [newsroom's URL helper](https://github.com/mapletakes/newsroom/blob/778ae5ebbd0e8fc20270176cd11a63cab62408fd/lib/url.ts).
 
+The DMCA host list in `control/deck/enrichment.go` adapts
+[newsroom’s host check](https://github.com/mapletakes/newsroom/blob/778ae5ebbd0e8fc20270176cd11a63cab62408fd/lib/enrich.ts).
+
 MIT License
 
 Copyright (c) 2026 The Broadside

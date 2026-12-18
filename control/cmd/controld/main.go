@@ -25,6 +25,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/subculture-collective/zaal/control/deck"
+	"github.com/subculture-collective/zaal/control/deck/ai"
 	"github.com/subculture-collective/zaal/control/deck/extract"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/intake"
@@ -269,6 +270,11 @@ func main() {
 	go giveaway.Run(ctx, db, chatConn)
 	go stills.Run(ctx, live)
 	go decks.RunMetadata(ctx, extractor)
+	provider, err := ai.FromEnv()
+	if err != nil {
+		log.Print("deck AI configuration unavailable")
+	}
+	go decks.RunEnrichment(ctx, provider)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	if broker != nil {
 		points.WatchRoute(public, db, service.SessionUser, live.Live, func(ctx context.Context, broadcast, user string) (bool, error) {
