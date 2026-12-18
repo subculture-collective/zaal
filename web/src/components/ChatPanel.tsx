@@ -49,6 +49,7 @@ import { useReport } from "./ChatReport.tsx";
 import { ChatRulesCard } from "./ChatRules.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { ChatGiveaway } from "./Giveaway.tsx";
 import { ChatPoll } from "./Polls.tsx";
 import { useChatShortcuts } from "./useChatShortcuts.ts";
 import { useFollows } from "./useFollows.ts";
@@ -73,6 +74,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
     dropped,
     levelRevision,
     pollRevision,
+    giveawayRevision,
     canSend,
     viewer,
     room: rules,
@@ -201,6 +203,11 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       {held && room && <HeldQueue held={held} decide={(...args) => void room.decide(...args)} />}
       <MentionList mentions={mentions} jump={jump} />
       <ChatPoll key={channel} channel={channel} signedIn={canSend} revision={pollRevision} />
+      <ChatGiveaway
+        key={`giveaway-${channel}-${giveawayRevision}-${viewer}`}
+        channel={channel}
+        signedIn={canSend}
+      />
       <ChatLog
         levelChannel={channel}
         levelRevision={levelRevision}

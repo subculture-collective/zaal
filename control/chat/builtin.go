@@ -24,7 +24,7 @@ func (s *Service) ServeReplies(nc *nats.Conn) error {
 		// Respect a moderation refusal. Retrying a blocked post would keep
 		// the command pending and could publish it after the block expires.
 		var denied *refusal
-		if err != nil && !errors.As(err, &denied) {
+		if err != nil && (!errors.As(err, &denied) || (reply.RetryRateLimit && denied.code == codeTooFast)) {
 			_ = m.Respond([]byte("retry"))
 			return
 		}
