@@ -110,6 +110,9 @@ export function ClipRoom() {
         </form>
       )}
       {error && <p role="alert">{error}</p>}
+      <a href="/cliproom.html?setup=1" target="_blank" rel="noreferrer">
+        Pair clip room browser source
+      </a>
       <ClipQueue />
     </section>
   );

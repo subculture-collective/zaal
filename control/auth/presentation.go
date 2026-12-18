@@ -5,11 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/subculture-collective/zaal/control/internal/chattoken"
 )
 
 type presentation struct {
@@ -44,20 +42,6 @@ func (s *Service) presentation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, p)
-}
-
-func (s *Service) presentationSource(w http.ResponseWriter, r *http.Request) {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || len(s.cfg.ChatTokenSecret) == 0 {
-		writeError(w, 401, "source authorization required")
-		return
-	}
-	owner, err := chattoken.SourceOwner(s.cfg.ChatTokenSecret, token)
-	if err != nil {
-		writeError(w, 401, "source authorization expired")
-		return
-	}
-	s.readPresentation(w, r, owner)
 }
 
 func (s *Service) readPresentation(w http.ResponseWriter, r *http.Request, owner string) {

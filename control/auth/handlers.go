@@ -83,7 +83,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("PUT /api/channel/mix", streamer(s.mixLayers))
 	mux.Handle("GET /api/channel/presentation", streamer(s.presentation))
 	mux.Handle("PUT /api/channel/presentation", streamer(s.presentation))
-	mux.HandleFunc("GET /api/channel/presentation/source", s.presentationSource)
+	mux.HandleFunc("GET /api/channel/presentation/source", s.SourceHandler(s.readPresentation))
 	mux.Handle("POST /api/channel/events/token", streamer(s.eventToken))
 	mux.Handle("POST /api/channel/events/pair", streamer(s.eventPair))
 	mux.HandleFunc("POST /api/channel/events/source", s.eventSource)

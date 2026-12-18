@@ -1,5 +1,5 @@
 import type { ChildProcess } from "node:child_process";
-import { type Browser, expect, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
 import { publishBarcode, record, stopAll } from "./recording.ts";
 import { control } from "./stack.ts";
@@ -156,6 +156,30 @@ test("review, order and play chat submissions with buttons and keys", async ({ p
   await expect(rows).toHaveCount(0);
 });
 
+async function pairSource(page: Page, browser: Browser) {
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "Pair clip room browser source" }).click();
+  const setup = await popup;
+  const instructions = await setup.locator("#overlay p").textContent();
+  const code = instructions?.trim().split(" ").at(-1) ?? "";
+  await setup.close();
+  const obs = await browser.newPage();
+  const source = `${control.webUrl}/cliproom.html`;
+  const snapshot = `${control.webUrl}/api/channel/cliproom/source`;
+  expect((await page.request.get(snapshot)).status()).toBe(401);
+  await obs.goto(source);
+  await obs.getByLabel("Pairing code").fill(code);
+  const initial = obs.waitForResponse(snapshot);
+  await obs.getByRole("button", { name: "Pair" }).click();
+  expect(await (await initial).json()).toBeNull();
+  await expect(obs).toHaveURL(source);
+  const replay = await obs.request.post(`${control.webUrl}/api/channel/events/source`, {
+    headers: { Authorization: `Bearer ${code}` },
+  });
+  expect(replay.status()).toBe(401);
+  return obs;
+}
+
 test("play a Zaal clip and seek to a submitted recording time", async ({ page, browser }) => {
   test.setTimeout(180000);
   const children: ChildProcess[] = [];
@@ -196,7 +220,7 @@ test("play a Zaal clip and seek to a submitted recording time", async ({ page, b
     expect(made.status()).toBe(201);
     const clip = await made.json();
     const fan = await submit(browser, name, control.webUrl + clip.page);
-    await submit(
+    const second = await submit(
       browser,
       name,
       `${control.webUrl}/?broadcast=${stream}&recording=${recording}&t=6`,
@@ -207,7 +231,14 @@ test("play a Zaal clip and seek to a submitted recording time", async ({ page, b
     await expect(rows.first()).toContainText(/0:0[1-9]/);
     await expect(rows.last()).toContainText("Starts at 0:06");
     await expect(rows.last()).toContainText(/Zaal recording · \d+:\d{2}/, { timeout: 15000 });
+    const obs = await pairSource(page, browser);
+    const overlay = obs.locator("#overlay");
+    const started = performance.now();
     await rows.first().getByText("Play").click();
+    await expect(overlay).toHaveText(`Now showing · Opening · @${fan}`, { timeout: 1000 });
+    expect(performance.now() - started).toBeLessThan(1000);
+    await obs.reload();
+    await expect(overlay).toHaveText(`Now showing · Opening · @${fan}`);
     const video = room.locator("video");
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15000 })
@@ -223,10 +254,48 @@ test("play a Zaal clip and seek to a submitted recording time", async ({ page, b
       );
     });
     await rows.last().getByText("Play").press("Enter");
+    await expect(overlay).toContainText(`@${second}`, { timeout: 1000 });
     await expect(video).toHaveAttribute("data-seek", /^6(\.|$)/, { timeout: 15000 });
     await rows.last().getByText("Skip").click();
     await expect(video).toHaveCount(0);
+    await expect(overlay).toHaveText("", { timeout: 1000 });
+    await obs.close();
   } finally {
     await stopAll(children);
   }
+});
+
+test("a paired clip source recovers a missed change on reconnect", async ({ page }) => {
+  const channel = "events:owner";
+  let connections = 0;
+  let disconnect: (() => Promise<void>) | undefined;
+  await page.route("**/api/channel/events/source", (route) =>
+    route.fulfill({ json: { token: "scoped", channel, credential: "renewable" } }),
+  );
+  await page.route("**/api/channel/cliproom/source", (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer renewable");
+    expect(route.request().headers().cookie).toBeUndefined();
+    return route.fulfill({
+      json: { title: connections < 2 ? "First" : "<b>Second</b>", submitter: "Fan" },
+    });
+  });
+  await page.routeWebSocket("**/connection/websocket", (socket) => {
+    socket.onMessage((message) => {
+      const cmd = JSON.parse(String(message));
+      if (!cmd.connect) return;
+      connections++;
+      disconnect = () => socket.close();
+      socket.send(
+        JSON.stringify({ id: cmd.id, connect: { client: "obs", subs: { [channel]: {} } } }),
+      );
+    });
+  });
+  await page.goto("/cliproom.html");
+  await page.getByLabel("Pairing code").fill("once");
+  await page.getByRole("button", { name: "Pair" }).click();
+  const overlay = page.locator("#overlay");
+  await expect(overlay).toContainText("First");
+  await expect.poll(() => connections).toBe(1);
+  await disconnect?.();
+  await expect(overlay).toHaveText("Now showing · <b>Second</b> · @Fan", { timeout: 4000 });
 });
