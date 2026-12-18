@@ -1183,3 +1183,14 @@ button.chat-mention:hover {
   border-top: 1px solid var(--rule);
   padding-top: 8px;
 }
+.chat-badge.level {
+  width: auto;
+  height: auto;
+  vertical-align: middle;
+  font-size: 0.75em;
+  font-weight: 600;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--mint-text);
+}

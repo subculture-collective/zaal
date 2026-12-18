@@ -140,3 +140,21 @@
     padding: 12px 8px;
   }
 }
+.channel-levels {
+  padding: 12px 0;
+}
+.channel-levels summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.channel-levels form {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.channel-levels form label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: min(100%, 320px);
+}
