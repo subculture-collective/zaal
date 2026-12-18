@@ -144,6 +144,7 @@ export function ClipPage() {
         )}
         {clip && (
           <p className="clip-share">
+            <a href={`/playlist.html?clip=${clip.id}`}>Add to playlist</a>
             <ShareControl
               url={() => location.href}
               label="Copy link"

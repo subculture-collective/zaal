@@ -45,6 +45,7 @@ export default defineConfig({
         "vod.spec.ts",
         "vodinfo.spec.ts",
         "clip.spec.ts",
+        "playlist.spec.ts",
         "chatsync.spec.ts",
       ],
     },
@@ -77,7 +78,12 @@ export default defineConfig({
     // The watch page's row for a recording records a stream too, so it runs after the one above.
     { name: "vodinfo", testMatch: "vodinfo.spec.ts", dependencies: ["vod"] },
     // The same for clips, after them.
-    { name: "clip", testMatch: "clip.spec.ts", dependencies: ["vodinfo"] },
+    {
+      name: "clip",
+      testMatch: ["clip.spec.ts", "playlist.spec.ts"],
+      workers: 1,
+      dependencies: ["vodinfo"],
+    },
     // It records a stream of its own to rewind into, so it runs after the others.
     { name: "chatsync", testMatch: "chatsync.spec.ts", dependencies: ["clip"] },
   ],
