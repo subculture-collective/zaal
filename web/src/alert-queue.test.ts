@@ -25,3 +25,11 @@ test("bounded FIFO discards oldest waiting alerts and remembers recent IDs", () 
   assert.equal(shown.at(-1), "39 followed");
   assert.deepEqual([null, "0", "-1", "6", "3", "1"].map(alertLimit), [2, 2, 2, 2, 3, 1]);
 });
+
+test("show incoming raids only", () => {
+  const shown: string[] = [];
+  const receive = alertQueue(2, (text) => shown.push(text));
+  receive({ type: "raid.out", id: "out", at: 1 });
+  receive({ type: "raid.in", id: "in", at: 2, value: "Raid from Alice with 42 viewers" });
+  assert.deepEqual(shown, ["Raid from Alice with 42 viewers"]);
+});

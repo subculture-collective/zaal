@@ -13,6 +13,8 @@ import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
+import { RaidStatus } from "./RaidStatus.tsx";
+import { Raids } from "./Raids.tsx";
 import { Shell } from "./Shell.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import "../styles/desk.css";
@@ -60,6 +62,7 @@ function Desk({ channel }: { channel: string }) {
       <h2>
         {channel} · {air}
       </h2>
+      <RaidStatus channel={`chat:${broadcast}`} />
       <div className="producer">
         <ObsControls />
         <StreamCommands channel={channel} />
@@ -68,6 +71,7 @@ function Desk({ channel }: { channel: string }) {
         <Goals channel={channel} />
         <PresentationSettings />
         <MixLayers />
+        <Raids broadcast={broadcast} />
         <Activity />
         <BroadcastSummaries broadcast={broadcast} />
       </div>
