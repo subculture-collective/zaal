@@ -189,7 +189,8 @@ func main() {
 	}
 	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
-	commands := streamctl.Handler{DB: db, User: service.SessionUser}
+	commands := streamctl.Handler{DB: db, User: service.SessionUser, Store: images}
+	go commands.CleanMedia(ctx)
 	var audit func(context.Context, chat.Action) error
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))

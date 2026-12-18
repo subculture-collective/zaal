@@ -529,11 +529,21 @@ Send `POST /api/channels/{channel}/commands` with a JSON body such as
 | `scene` | `starting`, `brb`, `ending` | Switch the presentation and enable scenes. Keep the existing title, timer and links. |
 | `scene` | `live` | Clear the presentation. |
 | `show`, `hide` | `names`, `ticker`, `alerts`, `scenes` | Change just this layer. |
-| `play` | A channel emote code | Show the channel’s image over the mix. |
-| `remove` | Omit the value | Clear the image. |
+| `play` | A library file ID or channel emote code | Show the image or muted, looping video over the mix. |
+| `remove` | Omit the value | Clear the media layer. |
 
-Only existing channel emotes are available as media until #626 adds the
-upload library. Commands never fetch a supplied URL.
+Owners upload under **Mix commands**. PUT the raw file to
+`/api/channels/{channel}/media?name=card.png`. Owners and moderators can
+GET the library at the same path and pass a returned `file` to `play`.
+Commands never fetch a supplied URL. A file can be up to 50 MiB and 8192
+pixels on each side. Controld checks the bytes for PNG, JPEG, GIF or WebP,
+or uses ffprobe on stdin to identify H.264 MP4 or VP8/VP9 WebM.
+
+The emote bucket holds `media/<channel>/<file>`. Anyone with the random
+`/api/media/{file}` URL can read the file while its database row exists.
+Deleting the channel immediately removes the rows and queues the objects
+for deletion. Controld checks the queue at startup and every minute, up to
+100 objects per pass. Failed deletions stay queued for retry.
 
 A command starts pending in `streamctl_commands`. The transaction saves the
 mix change and marks it done, or records a failed command with a reason
