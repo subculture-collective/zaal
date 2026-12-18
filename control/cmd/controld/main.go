@@ -220,6 +220,7 @@ func main() {
 			"points": points.Command(nc),
 			"clip":   cliproom.Command(nc, cfg.PublicURL),
 		}
+		handlers["room"] = cliproom.RoomCommand(nc)
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
@@ -236,6 +237,7 @@ func main() {
 	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	decks.Routes(public)
 	commands.Routes(public)
+	cliproom.Routes(public, db, service.SessionUser)
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}

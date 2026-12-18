@@ -82,6 +82,17 @@ func main() {
 func config() (chat.Config, error) {
 	var cfg chat.Config
 	cfg.Builtin = func(_ string, text string) string {
+		// Keep !room <link> usable for channels that chose room as their clip command.
+		if !strings.HasPrefix(text, "!") {
+			return ""
+		}
+		fields := strings.Fields(text)
+		if len(fields) >= 2 && strings.EqualFold(fields[0], "!room") {
+			switch strings.ToLower(fields[1]) {
+			case "open", "close":
+				return "room"
+			}
+		}
 		if strings.EqualFold(text, "!points") {
 			return "points"
 		}
