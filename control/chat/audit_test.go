@@ -3,7 +3,6 @@ package chat_test
 import (
 	"context"
 	"fmt"
-	"github.com/nats-io/nats.go/jetstream"
 	"reflect"
 	"slices"
 	"strings"
