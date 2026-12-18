@@ -200,13 +200,16 @@ func (d *Directory) fill(ctx context.Context, result *SearchResult, needle strin
 }
 
 // clips returns the newest clips that are of a channel, or were made by a
-// viewer, whose name contains needle. Exclude hidden clips and those marked
+// viewer, whose name contains needle, or have a matching tag. Exclude hidden clips and those marked
 // gone because the recording expired or the clip was deleted.
 func (d *Directory) clips(ctx context.Context, needle string, limit int) ([]ClipMatch, error) {
 	rows, err := d.cfg.DB.Query(ctx, `SELECT c.id, c.broadcast, u.name, c.duration_ms, c.created_at, c.title, coalesce(c.category, ''), c.views
 		FROM clips c JOIN users u ON u.id = c.user_id
 		WHERE c.gone_at IS NULL AND c.hidden_at IS NULL
-		AND (strpos(lower(regexp_replace(c.broadcast, '\.hang$', '')), $1) > 0 OR strpos(lower(u.name), $1) > 0)
+		AND (strpos(lower(regexp_replace(c.broadcast, '\.hang$', '')), $1) > 0 OR strpos(lower(u.name), $1) > 0
+        OR EXISTS (SELECT FROM clip_tags ct JOIN tags t USING (slug)
+                   WHERE ct.clip_id=c.id AND NOT t.blocked
+                   AND (strpos(t.slug,$1)>0 OR strpos(lower(t.name),$1)>0)))
 		ORDER BY c.created_at DESC, c.id LIMIT $2`, needle, limit)
 	if err != nil {
 		return nil, err

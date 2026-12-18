@@ -34,6 +34,7 @@ import (
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
+	"github.com/subculture-collective/zaal/control/points"
 
 	"github.com/subculture-collective/zaal/control/internal/events"
 )
@@ -358,6 +359,9 @@ func (h *Handler) add(ctx context.Context, follower, name string, notify *bool) 
 		return err
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO follows (follower_id, channel_id, notify) VALUES ($1, $2, coalesce($3, true))", follower, id, notify); err != nil {
+		return err
+	}
+	if err := points.Follow(ctx, tx, id, follower); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

@@ -36,3 +36,10 @@ func New(nc *nats.Conn) Publish {
 		}
 	}
 }
+
+// Raid is the JSON value shared by raid.in and raid.out.
+type Raid struct {
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Viewers int    `json:"viewers"`
+}

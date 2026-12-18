@@ -60,6 +60,7 @@ var (
 
 // moderation is the arguments of a moderator's call.
 type moderation struct {
+	Reason  string `json:"reason"`
 	Channel string `json:"channel"`
 	ID      string `json:"id"`
 	UserID  string `json:"user_id"`
@@ -86,6 +87,14 @@ func (s *Service) moderate(ctx context.Context, action string, by caller, args m
 	done := Action{Event: Event{Type: action, Channel: args.Channel, AtMS: at.UnixMilli()}, ModeratorID: by.id, Moderator: by.name}
 
 	switch action {
+	case "note":
+		if !userIDPattern.MatchString(args.UserID) || args.UserID == by.id {
+			return Event{}, &refusal{codeBadRequest, "choose another user"}
+		}
+		done.UserID, done.User = args.UserID, s.userName(ctx, args.UserID)
+		done.Note, err = cleanText(args.Reason)
+	case "warn":
+		err = s.warn(ctx, stream, by, args, &done)
 	case "delete":
 		err = s.delete(ctx, stream, args, &done)
 	case "slow":
@@ -310,7 +319,7 @@ func (s *Service) setSlowMode(ctx context.Context, stream string, seconds int, e
 	if _, err := s.state.Put(ctx, slowKey(stream), strconv.AppendInt(nil, int64(seconds), 10)); err != nil {
 		return fmt.Errorf("set slow mode: %w", err)
 	}
-	return s.publish(stream, event)
+	return s.publishMode(ctx, stream, true)
 }
 
 // publish sends a moderator action to the channel's clients.
@@ -327,6 +336,11 @@ func (s *Service) publish(stream string, event *Event) error {
 
 // checkRestrictions refuses a user who is banned from the channel or timed out.
 func (s *Service) checkRestrictions(ctx context.Context, stream, userID string, now time.Time) error {
+	if _, err := s.state.Get(ctx, warningKey(stream, userID)); err == nil {
+		return &refusal{codeWarned, "acknowledge your warning before chatting"}
+	} else if !errors.Is(err, jetstream.ErrKeyNotFound) {
+		return err
+	}
 	if _, found, err := s.get(ctx, banKey(stream, userID)); err != nil || found {
 		if found {
 			return &refusal{codeBanned, "you are banned from this channel"}
@@ -346,7 +360,7 @@ func (s *Service) checkRestrictions(ctx context.Context, stream, userID string, 
 // checkSlowMode refuses a message sent too soon after the user's last one, and
 // otherwise counts this one.
 func (s *Service) checkSlowMode(ctx context.Context, stream, userID string, now time.Time) error {
-	seconds, _, err := s.get(ctx, slowKey(stream))
+	seconds, _, err := s.mode(ctx, stream, true)
 	if err != nil || seconds <= 0 {
 		return err
 	}
@@ -360,7 +374,7 @@ func (s *Service) checkSlowMode(ctx context.Context, stream, userID string, now 
 // room reads the channel's rules and the caller's standing at now.
 func (s *Service) room(ctx context.Context, stream string, from caller, now time.Time) (Room, error) {
 	room := Room{UserID: from.id, Moderator: from.moderator()}
-	seconds, _, err := s.get(ctx, slowKey(stream))
+	seconds, _, err := s.mode(ctx, stream, true)
 	if err != nil {
 		return Room{}, err
 	}
