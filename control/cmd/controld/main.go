@@ -25,6 +25,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/subculture-collective/zaal/control/deck"
+	"github.com/subculture-collective/zaal/control/deck/extract"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/intake"
 
@@ -190,6 +191,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	extractor, err := extract.New(db, cfg.PublicURL, os.Getenv("YOUTUBE_API_KEY"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	go deck.RunMetadata(ctx, db, extractor)
 	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
 	commands := streamctl.Handler{DB: db, User: service.SessionUser}

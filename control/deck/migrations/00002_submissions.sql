@@ -1,4 +1,7 @@
 -- +goose Up
+ALTER TABLE deck_items ADD COLUMN extracted_text text;
+CREATE INDEX deck_unread ON deck_items (submitted_at, id)
+    WHERE kind='link' AND status IN ('pending','approved');
 ALTER TABLE deck_items ADD COLUMN rejected_at timestamptz;
 CREATE INDEX deck_rejected ON deck_items (rejected_at) WHERE status = 'rejected';
 -- A 500-character URL can expand past the btree entry limit when escaped.
@@ -31,6 +34,8 @@ CREATE TRIGGER stamp_deck_rejection BEFORE INSERT OR UPDATE OF status ON deck_it
 UPDATE deck_items SET rejected_at=now() WHERE status='rejected';
 
 -- +goose Down
+DROP INDEX deck_unread;
+ALTER TABLE deck_items DROP COLUMN extracted_text;
 DROP TRIGGER stamp_deck_rejection ON deck_items;
 DROP FUNCTION deck_rejection_time();
 DROP TABLE deck_submitters;

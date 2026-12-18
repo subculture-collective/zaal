@@ -1441,6 +1441,12 @@ items collect additional submitters unless the channel allows duplicates.
 The comparison ignores host case, default ports, fragments, tracking parameters
 and query parameter order. Played or rejected items never absorb submissions.
 
+After the transaction commits, one worker reads metadata and plain text from
+pending or approved links. It uses the [shared extractor](deck/extract/README.md)
+and never calls a model. A failed lookup leaves the URL available without a
+retry. An interrupted lookup resumes after restart. Set `YOUTUBE_API_KEY` on
+controld to enable YouTube Data API lookups and public captions.
+
 Each item retains its original chat text and the messages from its submitters.
 The hourly cleanup deletes rejected items and those messages seven days after
 rejection. Changing an item back to pending cancels that expiry.
