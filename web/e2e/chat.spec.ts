@@ -322,6 +322,7 @@ test("a draft survives a reload, and Up recalls sent messages", async ({ browser
   await box.press("Enter");
   await expect(page.getByRole("listitem")).toHaveText([/: one$/, /: two$/]);
   await page.reload();
+  await expect(box).toBeEnabled();
   await expect(box).toHaveValue("");
 
   await box.press("ArrowUp");
