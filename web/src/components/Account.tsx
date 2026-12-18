@@ -26,6 +26,7 @@ import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { Passkeys } from "./Passkeys.tsx";
+import { PointSettings } from "./PointSettings.tsx";
 import { Preferences } from "./Preferences.tsx";
 import { Profile, SignInDetails } from "./Profile.tsx";
 import { Sessions } from "./Sessions.tsx";
@@ -212,6 +213,7 @@ function SignedIn({ user, onUser, onProfile, onStatus, onSignedOut }: SignedInPr
           channel: (
             <>
               <StreamKeySection onUser={onUser} />
+              <PointSettings key={channel} />
               <ChannelInfoSection channel={channel} />
               <ChatCommands channel={channel} />
               <EmotesSection channel={channel} />
