@@ -190,6 +190,7 @@ type Config struct {
 
 // Service sends and moderates messages and reads history.
 type Service struct {
+	spam               spamWindowLog
 	apiClient          *http.Client
 	apiSlots           chan struct{}
 	nc                 *nats.Conn
@@ -411,7 +412,7 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 		msg.Badges = []string{"bot"}
 	}
 	// Moderators are the reviewers, so their messages are not held.
-	if !from.moderator() {
+	if !from.moderator() && !(from.role == "streamer" && exempt(stream, from)) {
 		held, hold, err := s.screen(ctx, stream, msg)
 		if err != nil {
 			return Message{}, err
