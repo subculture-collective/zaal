@@ -49,6 +49,21 @@
 .console input[type="checkbox"] {
   accent-color: var(--mint);
 }
+.console textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.console.evidence {
+  max-width: 42rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
 .console.triage {
   grid-template-columns: minmax(0, 1fr);
 }

@@ -17,6 +17,7 @@ export function loadPreview(
   href: string,
   get: (path: string) => Promise<Response> = fetch,
 ): Promise<LinkPreview | null> {
+  if (href.includes("zaal_watch_")) return Promise.resolve(null);
   const before = asked.get(href);
   if (before) return before;
   const answer = read(href, get);

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -73,6 +74,17 @@ func record(ctx context.Context, db *pgxpool.Pool, e event) error {
 }
 
 func Prune(ctx context.Context, db *pgxpool.Pool) error {
-	_, err := db.Exec(ctx, "DELETE FROM safety_messages WHERE flag_id IS NULL AND sent_at < now()-interval '720 hours'")
-	return err
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		// A message can support several flags. Move the marker to a surviving
+		// flag before dropping ended flags and their evidence associations.
+		_, err := tx.Exec(ctx, `UPDATE safety_messages m SET flag_id=(
+ SELECT max(f.id) FROM chatter_flag_messages e JOIN chatter_flags f ON e.flag_id=f.id
+ WHERE e.message_id=m.id AND COALESCE(f.withdrawn_at,f.expires_at)>now()-interval '720 hours')
+ WHERE m.flag_id IN (SELECT id FROM chatter_flags WHERE COALESCE(withdrawn_at,expires_at)<=now()-interval '720 hours');
+ DELETE FROM chatter_flags WHERE COALESCE(withdrawn_at,expires_at)<=now()-interval '720 hours';
+ DELETE FROM safety_messages WHERE flag_id IS NULL AND sent_at<now()-interval '720 hours';
+ DELETE FROM safety_shares s WHERE expires_at<=now()
+ OR NOT EXISTS (SELECT FROM safety_share_messages WHERE share_id=s.id)`)
+		return err
+	})
 }

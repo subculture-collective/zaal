@@ -792,3 +792,76 @@ test("streamers choose what the watch log keeps and see moderation follow-up", a
   await owner.close();
   await fan.close();
 });
+
+test("watch log flags and private links use only the chosen evidence", async ({ browser }) => {
+  const run = unique(),
+    host = `host_${run}`,
+    viewer = `fan_${run}`;
+  const owner = await account(browser, host, "streamer");
+  const fan = await account(browser, viewer);
+  await join(fan, `${host}.hang`, viewer);
+  await send(fan, "sample one");
+  await send(fan, "sample two");
+  await expect(fan.getByRole("listitem")).toHaveCount(2);
+  await send(fan, "https://example.com/evidence.html#zaal_watch_example");
+  await expect(fan.getByText("Keep private watch links out of chat.")).toBeVisible();
+  await owner.goto(`${control.webUrl}/moderate.html?tab=watch`);
+  const log = owner.getByRole("list", { name: "Watched messages" });
+  const first = log.getByRole("listitem").filter({ hasText: "sample one" }).getByRole("checkbox");
+  await first.check();
+  await owner.getByRole("combobox", { name: "Category" }).selectOption("spam");
+  await owner.getByLabel(/Private context/).fill("moderators only");
+  await owner.getByRole("button", { name: "Flag with evidence" }).click();
+  await owner.getByText("Context and evidence (1)").click();
+  await expect(owner.getByText("moderators only", { exact: true })).toBeVisible();
+  await owner.getByRole("button", { name: "Renew for 90 days" }).click();
+  await expect(owner.getByText("Flag renewed for 90 days.")).toBeVisible();
+
+  const guest = await browser.newPage();
+  let reads = 0,
+    leaked = false;
+  guest.on("request", (req) => {
+    const read = req.url().endsWith("/api/safety/read") && req.method() === "POST";
+    if (read) reads++;
+    if (
+      req.url().includes("zaal_watch_") ||
+      JSON.stringify(req.headers()).includes("zaal_watch_") ||
+      (!read && req.postData()?.includes("zaal_watch_"))
+    )
+      leaked = true;
+  });
+  for (const scope of ["messages", "record"]) {
+    await first.check();
+    await owner.getByRole("combobox", { name: "Share" }).selectOption(scope);
+    await owner.getByLabel("Private label").fill("internal reference");
+    await owner.getByRole("button", { name: "Create link" }).click();
+    const link = await owner.getByLabel("Private link", { exact: true }).inputValue();
+    await owner.getByRole("button", { name: "Hide link" }).click();
+    const before = reads;
+    await guest.goto(link);
+    const view = guest.getByRole("button", { name: "View evidence" });
+    await expect(view).toBeVisible();
+    expect(new URL(guest.url()).hash.length).toBe(0);
+    expect(reads).toBe(before);
+    await view.click();
+    await expect(guest.getByText("sample one")).toBeVisible();
+    expect(reads).toBe(before + 1);
+    await expect(guest.getByText("sample two")).toHaveCount(scope === "messages" ? 0 : 1);
+    await expect(guest.getByText(/spam/)).toHaveCount(scope === "messages" ? 0 : 1);
+    await expect(guest.locator("body")).not.toContainText(/moderators only|internal reference/);
+    await owner.getByRole("button", { name: "Revoke link" }).click();
+    await expect(owner.getByRole("button", { name: "Revoke link" })).toHaveCount(0);
+    await guest.goto("about:blank");
+    await guest.goto(link);
+    await view.click();
+    await expect(guest.getByRole("status")).toContainText("unavailable");
+    expect(leaked).toBe(false);
+  }
+  await owner.getByRole("button", { name: "Withdraw flag" }).click();
+  await expect(owner.getByRole("list", { name: "Active flags" }).getByRole("listitem")).toHaveCount(
+    0,
+  );
+  await guest.close();
+  await owner.context().close();
+  await fan.context().close();
+});
