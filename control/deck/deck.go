@@ -24,6 +24,7 @@ import (
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
@@ -86,9 +87,11 @@ func HelperPowers(ctx context.Context, db *pgxpool.Pool, channelID, userID strin
 }
 
 type Handler struct {
-	db    *pgxpool.Pool
-	user  func(*http.Request) (*auth.User, error)
-	Audit func(context.Context, chat.Action) error
+	db          *pgxpool.Pool
+	user        func(*http.Request) (*auth.User, error)
+	Publish     events.Publish
+	TokenSecret []byte
+	Audit       func(context.Context, chat.Action) error
 }
 
 func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handler {
@@ -97,6 +100,9 @@ func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handle
 
 func (h *Handler) Routes(mux *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
+	for _, path := range []string{"GET /api/channels/{channel}/triage", "POST /api/channels/{channel}/triage/token", "PUT /api/channels/{channel}/triage/{id}"} {
+		mux.Handle(path, protect.Handler(http.HandlerFunc(h.triage)))
+	}
 	for _, path := range []string{"GET /api/me/deck", "PUT /api/me/deck", "PUT /api/me/deck/helpers/{name}", "DELETE /api/me/deck/helpers/{name}"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.serve)))
 	}

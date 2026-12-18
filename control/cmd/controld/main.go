@@ -216,7 +216,6 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	go deck.RunMetadata(ctx, db, extractor)
 	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
 	commands := streamctl.Handler{DB: db, User: service.SessionUser, Store: images}
@@ -240,9 +239,11 @@ func main() {
 			"clip":    cliproom.Command(nc, cfg.PublicURL),
 		}
 		handlers["room"] = cliproom.RoomCommand(nc)
-		handlers["deck"] = deck.Submit
-		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
+		decks.Publish = live.Publish
+		decks.TokenSecret = cfg.ChatTokenSecret
+		handlers["deck"] = decks.Submit
+		go handlers.Run(ctx, db, js)
 		go points.RunChat(ctx, db, nc, live.Live)
 		commands.Publish = live.Publish
 		if err := commands.Subscribe(ctx, nc); err != nil {
@@ -254,6 +255,7 @@ func main() {
 		commands.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
+	go decks.RunMetadata(ctx, extractor)
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	if broker != nil {

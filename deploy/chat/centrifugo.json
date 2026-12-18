@@ -23,7 +23,7 @@
     "namespaces": [
       {
         "name": "events",
-        "channel_regex": "^[a-f0-9-]{36}$",
+        "channel_regex": "^(deck-)?[a-f0-9-]{36}$",
         "publication_data_format": "json_object"
       },
       {

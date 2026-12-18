@@ -21,6 +21,17 @@ type Event struct {
 
 type Publish func(owner, kind, value string)
 
+// DeckFeed receives only invalidations. A triage grant must never expose
+// the owner's activity stream.
+func DeckFeed(owner string) string { return "deck-" + owner }
+
+func (publish Publish) DeckChanged(owner string) {
+	if publish != nil {
+		publish(owner, "deck.changed", "")
+		publish(DeckFeed(owner), "deck.changed", "")
+	}
+}
+
 func New(nc *nats.Conn) Publish {
 	var mu sync.Mutex
 	var last int64

@@ -1527,6 +1527,42 @@ Each item retains its original chat text and the messages from its submitters.
 The hourly cleanup deletes rejected items and those messages seven days after
 rejection. Changing an item back to pending cancels that expiry.
 
+### Triage submitted links
+
+Open Triage on the moderation page. For another channel, use
+`/moderate.html?broadcast=alice.hang&tab=triage` with its broadcast name.
+The streamer, admins, platform moderators, that channel's moderators and
+helpers with **Review submissions** can use it. Helpers with only deck
+permissions see Triage alone.
+
+Tab through the link, notes, trigger warning and segment. Pick a segment
+or type a new name. With either decision button focused, press **A** to
+approve or **R** to reject. Enter or Space activates the focused button.
+Edits stay in the tab until the decision saves them together. Refresh queue
+checks for changes without dropping edits on items still in the list.
+
+- `HEAD /api/channels/{channel}/triage` checks access. `GET` returns the
+  newest 100 pending items and the channel's segment names. Each decision
+  frees a place for an older item. Chat text, extracted bodies and thumbnails
+  stay off this page.
+- `PUT /api/channels/{channel}/triage/{id}` accepts JSON with `action`
+  (`approve` or `reject`) and optional `notes` (1,000 characters),
+  `trigger_warning` (200) and `segment` (80). Names match within the channel
+  ignoring case. The first decision wins. A stale or foreign item returns
+  409. Approvals append in `position` order with `approver_id` and
+  `approved_at`. The audit log records the reviewer and action.
+- `POST /api/channels/{channel}/triage/token` grants five minutes on
+  `events:deck-<owner UUID>` alone. Every API call checks the current session
+  and permissions, including renewal. A revoked grant can still receive empty
+  notifications until expiry. A refused refresh clears the queue.
+
+After a submission commits, a metadata result saves or a decision commits,
+`events.Publish.DeckChanged(owner)` sends `deck.changed` to both the deck
+feed and the existing owner feed. Each event has only `id`, `at` and `type`.
+The ID identifies the event. Refetch authorized state on connection,
+reconnection and each change. Notifications have no replay. The gateway
+needs the updated events channel pattern in `deploy/chat/centrifugo.json`.
+
 ### Channel points
 
 Signed-in viewers see their own balance beside the chat box and on the

@@ -51,6 +51,8 @@ export interface Action {
     | "links"
     | "screening"
     | "nuke"
+    | "deck_approve"
+    | "deck_reject"
     | "deck_grant"
     | "deck_remove"
     | "followers"
@@ -119,6 +121,8 @@ export function describeAction(action: Action): string {
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
     screening: "updated channel screening rules",
+    deck_approve: "approved a deck submission",
+    deck_reject: "rejected a deck submission",
     deck_grant: `set deck permissions for ${who} (${action.phrase})`,
     deck_remove: `removed ${who} from the deck team`,
     nuke: `deleted ${action.affected ?? 0} messages from ${action.users ?? 0} users matching “${action.phrase}” over ${action.window_seconds} seconds`,
