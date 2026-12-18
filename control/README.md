@@ -1453,3 +1453,19 @@ start the in-app bell shows one entry keyed by channel and time, with read
 marks kept in the browser. No push notification is sent. Chatd claims one
 due post at a time from the internal API and sends it as Zaal. A failed
 send after reservation is not retried.
+
+### Channel suggestions
+
+On a channel's Home tab, signed-in viewers can post suggestions and vote
+once per suggestion. Everyone can read the vote count, status and owner's
+note. The owner can mark an idea planned, done or declined with a public
+note. Suggestions and notes can each contain up to 500 characters.
+
+GET or POST `/api/channels/{channel}/suggestions` to read the board or submit
+`{"body":"More interviews"}`. PUT `/{id}/vote` under that path to vote.
+The owner can PATCH `/{id}` with `{"status":"planned","note":"Next week"}`.
+The owner, a moderator for this channel, a platform moderator or an admin
+can DELETE `/{id}`. Deletion includes its votes and requires a successful
+`removeSuggestion` entry in the chat audit log. If the audit service is
+unavailable the suggestion stays visible. The audit write precedes the
+database commit, so a failed commit can leave a record of an attempted removal.

@@ -37,6 +37,7 @@ export interface Action {
     | "ack"
     | "grant"
     | "remove"
+    | "removeSuggestion"
     | "delete"
     | "timeout"
     | "ban"
@@ -101,6 +102,7 @@ export function describeAction(action: Action): string {
     ack: "acknowledged a warning",
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,
+    removeSuggestion: `removed suggestion ${action.id} from ${who}`,
     delete: `deleted a message from ${who || "someone"}`,
     timeout: `timed out ${who} until ${time(action.until_ms ?? 0)}`,
     ban: `banned ${who}`,

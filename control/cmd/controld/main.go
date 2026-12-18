@@ -45,6 +45,7 @@ import (
 	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/session"
 	"github.com/subculture-collective/zaal/control/still"
+	"github.com/subculture-collective/zaal/control/suggestion"
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
@@ -88,6 +89,9 @@ func main() {
 	}
 	if err == nil {
 		err = deck.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = suggestion.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = follow.Migrate(migrateCtx, db)
@@ -205,6 +209,7 @@ func main() {
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	decks.Routes(public)
+	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
