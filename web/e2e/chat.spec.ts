@@ -1620,3 +1620,28 @@ test("channel commands reply as the badged zaal bot", async ({ browser }) => {
   await viewer.context().close();
   await owner.context().close();
 });
+
+test("chat waits for the owner's room permissions before accepting commands", async ({ page }) => {
+  const owner = `host_${unique()}`;
+  await signUp(page, owner, "streamer");
+  const history = Promise.withResolvers<() => void>();
+  await page.routeWebSocket(chat.gatewayUrl, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((frame) => {
+      if (String(frame).includes('"chat:history"')) {
+        history.resolve(() => server.send(frame));
+      } else {
+        server.send(frame);
+      }
+    });
+  });
+  await page.goto(`${control.webUrl}/chat.html?broadcast=${owner}.hang`);
+  const release = await history.promise;
+  const box = page.getByLabel("Message", { exact: true });
+  await expect(box).toBeDisabled();
+  release();
+  await expect(box).toBeEnabled();
+  await box.fill("/help");
+  await box.press("Enter");
+  await expect(page.getByRole("listitem").filter({ hasText: "/predict" })).toBeVisible();
+});

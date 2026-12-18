@@ -53,7 +53,7 @@ export interface ChatState {
   lines: readonly ChatLine[];
   /** How many messages a busy channel's batches left out. */
   dropped: number;
-  /** Signed in, so this viewer can send. */
+  /** Signed in and the room has supplied the permissions used to parse commands. */
   canSend: boolean;
   /** The signed-in account's name; null for a guest. */
   viewer: string | null;
@@ -231,7 +231,7 @@ export class ChatRoom {
     this.#client = client;
     const sub = client.newSubscription(channel);
     this.#sub = sub;
-    this.#set({ canSend: Boolean(name), viewer: name });
+    this.#set({ viewer: name });
 
     const report = (what: string) => (event: { error: { message: string } }) => {
       this.#set({ status: `${what}: ${event.error.message}` });
@@ -241,7 +241,7 @@ export class ChatRoom {
     sub.on("error", report("channel error"));
     sub.on("subscribing", () => {
       this.#apply({ type: "reconnect" });
-      this.#set({ status: "connecting" });
+      this.#set({ status: "connecting", canSend: false });
     });
     // A publication is a batch of messages or a moderator's action. A busy channel's batches
     // are samples; `dropped` counts what they left out.
@@ -268,6 +268,7 @@ export class ChatRoom {
         this.#apply({ type: "history", data });
         this.#joinedRoom(data.room as RoomReply);
         this.#set({
+          canSend: Boolean(name),
           status: name ? `joined ${channel} as ${name}` : `reading ${channel}; sign in to send`,
         });
       } catch (error) {
