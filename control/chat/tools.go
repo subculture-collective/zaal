@@ -18,6 +18,8 @@ type channelTools struct {
 }
 
 type toolRequest struct {
+	Local   string `json:"local"`
+	Zone    string `json:"zone"`
 	Action  string `json:"action"`
 	Name    string `json:"name"`
 	Text    string `json:"text"`
@@ -71,7 +73,7 @@ func (s *Service) manageTools(ctx context.Context, channel string, from caller, 
 		switch req.Action {
 		case "list":
 			return false, nil
-		case "timer", "removeTimer":
+		case "once", "weekly", "timer", "removeTimer":
 			return true, d.editTimer(req, now)
 		case "counter", "increment", "removeCounter":
 			return true, d.editCounter(req)
