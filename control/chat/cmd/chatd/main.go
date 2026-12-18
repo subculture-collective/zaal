@@ -18,6 +18,7 @@ import (
 	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/events"
+	"github.com/subculture-collective/zaal/control/internal/ipban"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 )
 
@@ -104,6 +105,11 @@ func config() (chat.Config, error) {
 	// controld's internal API, which keeps the follows that followers-only chat checks.
 	// It also keeps the channels' emotes, which emote-only chat lets through.
 	control := cmp.Or(os.Getenv("CONTROL_INTERNAL_URL"), "http://127.0.0.1:4485")
+	if enabled, err := ipban.Enabled(); err != nil {
+		return cfg, err
+	} else if enabled {
+		cfg.CheckSend = ipban.CheckSend(strings.TrimSuffix(control, "/"))
+	}
 	cfg.Control = chat.NewFollowClient(control)
 	previous := cfg.Builtin
 	cfg.Builtin = func(channel string, text string) string {

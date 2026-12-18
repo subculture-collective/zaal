@@ -186,6 +186,17 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	var data any
 	var err error
 	method := methods[req.Method]
+	if method == methodSend && s.checkSend != nil {
+		switch s.checkSend(r) {
+		case http.StatusNoContent:
+		case http.StatusForbidden:
+			reply(w, proxyReply{Error: &proxyError{codeForbidden, "Chat sending is temporarily restricted on this network. Appeal at info@subcult.tv"}})
+			return
+		default:
+			reply(w, proxyReply{Error: &proxyError{503, "Network check unavailable. Try reconnecting."}})
+			return
+		}
+	}
 	switch method {
 	case methodInbox, methodRaid, methodRecord, methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
 		stream, _ := streamFor(req.Data.Channel)

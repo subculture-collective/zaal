@@ -56,6 +56,43 @@ must fail. Confirm that a direct request and a forged client header cannot
 select a match. Recheck after routing or CDN changes. The local regression
 test runs with `cd control && go test -count=1 ./auth -run '^TestAddressProxy$'`.
 
+### Temporary ban ingress
+
+**Leave IP bans off.** The checked-in routes do not satisfy this contract.
+Before activation, get owner approval for the
+[scope, 5-minute to 24-hour limit and recovery](../../control/README.md#temporary-ip-bans).
+Qualify both paths independently on a disposable stack.
+
+1. Apply the tunnel and peer checks above to every covered HTTP endpoint,
+   admin preview and confirmation, and every WebSocket upgrade. On the
+   authenticated ingress strip client `Forwarded`, `X-Real-IP`, `True-Client-IP`,
+   `CF-Connecting-IPv6`, `CF-Pseudo-IPv4`, `X-Zaal-Socket-Proof` and proxy token.
+   Disable pseudo IPv4 rewriting. Require one authoritative edge address,
+   overwrite CF and XFF with it and replace the token on the final private hop.
+   Never use a supplied chain or proxy fallback. Unverifiable actions fail
+   closed. Keep body, header, SQL parameter and gateway trace logging off.
+2. Route `/connection/websocket` through **controld** on the same trusted peer
+   as HTTP. Set `IP_BAN_GATEWAY` to Centrifugo's private loopback address and
+   port on controld. Keep Centrifugo, chatd and the internal API inaccessible
+   to clients. Set `CENTRIFUGO_RPC_PROXY_HTTP_HEADERS=X-Zaal-Socket-Proof`
+   on Centrifugo. Leave emulated headers disabled. Only the server creates
+   this signed header, from the current upgrade. The gateway retains it for
+   that connection and forwards it privately on RPCs. Neither the chat token
+   nor an earlier HTTP observation supplies the address.
+3. Set the same independent random 32-byte hex `IP_BAN_KEY` on all controld
+   instances. Set `IP_BANS=true` on every controld and chatd together.
+   Ensure chatd reaches the private `CONTROL_INTERNAL_URL`. Drain old sockets
+   on activation. A connection without proof can read and appeal but sends
+   fail until a verified reconnect. Keep keys consistent through restarts.
+   Before key rotation let active bans and previews end, disable enforcement,
+   replace the key everywhere and reconnect clients. Old codes cannot match
+   under a new key.
+4. Test a forged header, an existing socket, reconnects, a shared address,
+   another network, expiry, revocation and a channel appeal. Run
+   `cd control && go test -count=1 ./auth ./chat -run 'TestTemporaryIPBans|TestSocketBan'`
+   with the pinned chat binaries. These tests use local proxies and gateways.
+   They cannot establish trust in the deployed tunnel or front.
+
 ## Parts
 
 | Unit | Listens on | What |
@@ -257,7 +294,7 @@ Not checked: anything through the tunnel (the Almaz site was not installed yet),
 
 Almaz's Caddy adds Rybbit to every page of `zaal.subcult.tv` (the `rybbit_*` snippets in [zaal.Caddyfile](zaal.Caddyfile)), as site `c97ba037dff7` of the Rybbit on NUC: page views, web vitals, errors, clicks, copies and session replays. Pages loaded from Kvant directly, such as the mixer's compositor, do not load it.
 
-Replays mask every input by default. Anything else that shows a secret takes its props from `secret()` in `web/src/components/secret.ts`: replays leave the element out, and a copy from it is not tracked. Today that is the stream key, the two-factor key, its QR code and the backup codes, and the Stage invite link. Addresses that carry a secret drop it as the page reads it: Stage invites (kept in the page's history entry for a reload) and emailed sign-in links. The one exception is a link that confirms a new email address, opened while signed out: it stays in the address, and only its signed-in owner can use it.
+Replays mask every input by default. Anything else that shows a secret takes its props from `secret()` in `web/src/components/secret.ts`: replays leave the element out, and a copy from it is not tracked. Today that is the stream key, the two-factor key, its QR code and the backup codes, the temporary IP ban panel and the Stage invite link. Addresses that carry a secret drop it as the page reads it: Stage invites (kept in the page's history entry for a reload) and emailed sign-in links. The one exception is a link that confirms a new email address, opened while signed out: it stays in the address, and only its signed-in owner can use it.
 
 ## Backup
 
@@ -265,7 +302,7 @@ Replays mask every input by default. Anything else that shows a secret takes its
 
 | File | Holds |
 |---|---|
-| `db/zaal-db-<time>.dump.age` | The database, without the rows of `qoe_events` and `address_observations` |
+| `db/zaal-db-<time>.dump.age` | The database, without the rows of `qoe_events`, `address_observations` and `ip_bans` |
 | `config/zaal-config-<time>.tar.zst.age` | `/etc/switch-tv`: every setting and secret, the two-factor key included |
 
 Not backed up: recordings and clips' video (in R2), playback statistics, and chat, whose history and bans are in NATS.
