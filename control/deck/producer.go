@@ -2,6 +2,7 @@ package deck
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/internal/intake"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
@@ -125,10 +127,17 @@ func (h *Handler) producer(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
+			if a.Action == "post" {
+				return h.postVideo(ctx, tx, owner, id, rand.Text())
+			}
 			var err error
 			changed, err = a.apply(ctx, tx, owner, id)
 			return err
 		})
+		if errors.Is(err, intake.ErrVideoCooldown) {
+			fail(429, "Wait 15 seconds between now-playing posts.")
+			return
+		}
 		if errors.Is(err, errDeckAccess) {
 			fail(403, "Deck permission required.")
 			return
@@ -155,7 +164,7 @@ var errDeckAccess = errors.New("deck permission required")
 
 func (a deckAction) valid(id string) bool {
 	switch a.Action {
-	case "play", "finish":
+	case "play", "finish", "post":
 		return a.Target == ""
 	case "before", "after":
 		source, err := uuid.Parse(id)
@@ -203,6 +212,17 @@ SELECT EXISTS(SELECT FROM moved) FROM anchor`, owner, id, a.Target, map[string]i
 	if a.Action == "finish" {
 		return true, nil
 	}
-	_, err := tx.Exec(ctx, "UPDATE deck_items SET on_screen_at=clock_timestamp() WHERE channel_id=$1 AND id=$2 AND status='approved'", owner, id)
+	// Commit the mark with the play. The recorder may still be writing
+	// this frame, so VOD resolves its position outside the channel lock.
+	_, err := tx.Exec(ctx, `WITH opened AS (
+ UPDATE deck_items SET on_screen_at=clock_timestamp()
+ WHERE channel_id=$1 AND id=$2 AND status='approved'
+ RETURNING id,channel_id,on_screen_at,title_override,title
+)
+INSERT INTO vod_chapters(item_id,channel_id,broadcast,played_at,title)
+SELECT i.id,i.channel_id,lower(u.name)||'.hang',i.on_screen_at,
+ coalesce(nullif(trim(i.title_override),''),nullif(trim(i.title),''),'Untitled link')
+FROM opened i JOIN users u ON u.id=i.channel_id JOIN deck_settings s ON s.channel_id=i.channel_id
+WHERE s.chapter_on_open ON CONFLICT (item_id) DO NOTHING`, owner, id)
 	return true, err
 }

@@ -419,54 +419,71 @@ export function PlayerFrame({
           onChange={(event) => setVolume(Number(event.currentTarget.value))}
         />
         {recording || liveRecording ? (
-          <input
-            className="player-seek"
-            type="range"
-            min="0"
-            max={Math.max(recording ? mediaDuration : (liveRecording?.duration_ms ?? 0) / 1000, 0)}
-            step="0.1"
-            value={
-              recording
-                ? Math.min(mediaPosition, mediaDuration)
-                : (liveRecording?.duration_ms ?? 0) / 1000
-            }
-            aria-label="Seek"
-            aria-valuetext={seekTime(recording ? Math.min(mediaPosition, mediaDuration) : seekEnd)}
-            onPointerMove={(event) => seekLabel.move(event, seekEnd)}
-            onPointerLeave={seekLabel.leave}
-            style={
-              {
-                "--buffered": `${
-                  mediaDuration
-                    ? (bufferedEnd / mediaDuration) * 100
-                    : liveRecording?.duration_ms
-                      ? 100
-                      : 0
-                }%`,
-              } as CSSProperties
-            }
-            onChange={(event) => {
-              const position = Number(event.currentTarget.value);
-              if (!recording && liveRecording) {
-                const edge = liveRecording.duration_ms / 1000;
-                if (position >= edge - 1) onLive?.();
-                else onRewind?.(position);
-                return;
+          <span className="player-timeline">
+            <input
+              className="player-seek"
+              type="range"
+              min="0"
+              max={Math.max(
+                recording ? mediaDuration : (liveRecording?.duration_ms ?? 0) / 1000,
+                0,
+              )}
+              step="0.1"
+              value={
+                recording
+                  ? Math.min(mediaPosition, mediaDuration)
+                  : (liveRecording?.duration_ms ?? 0) / 1000
               }
-              const video = container.current?.querySelector("video");
-              if (video) {
-                video.currentTime = position;
+              aria-label="Seek"
+              aria-valuetext={seekTime(
+                recording ? Math.min(mediaPosition, mediaDuration) : seekEnd,
+              )}
+              onPointerMove={(event) => seekLabel.move(event, seekEnd)}
+              onPointerLeave={seekLabel.leave}
+              style={
+                {
+                  "--buffered": `${
+                    mediaDuration
+                      ? (bufferedEnd / mediaDuration) * 100
+                      : liveRecording?.duration_ms
+                        ? 100
+                        : 0
+                  }%`,
+                } as CSSProperties
               }
-              if (
-                recording?.live &&
-                liveRecording &&
-                position >= liveRecording.duration_ms / 1000 - 1
-              ) {
-                onLive?.();
-              }
-              changed();
-            }}
-          />
+              onChange={(event) => {
+                const position = Number(event.currentTarget.value);
+                if (!recording && liveRecording) {
+                  const edge = liveRecording.duration_ms / 1000;
+                  if (position >= edge - 1) onLive?.();
+                  else onRewind?.(position);
+                  return;
+                }
+                const video = container.current?.querySelector("video");
+                if (video) {
+                  video.currentTime = position;
+                }
+                if (
+                  recording?.live &&
+                  liveRecording &&
+                  position >= liveRecording.duration_ms / 1000 - 1
+                ) {
+                  onLive?.();
+                }
+                changed();
+              }}
+            />
+            {seekEnd > 0 && (
+              <span className="chapter-ticks" aria-hidden="true">
+                {(recording ?? liveRecording)?.chapters?.map(
+                  ({ offset_ms }) =>
+                    offset_ms <= seekEnd * 1000 && (
+                      <span key={offset_ms} style={{ left: `${offset_ms / (seekEnd * 10)}%` }} />
+                    ),
+                )}
+              </span>
+            )}
+          </span>
         ) : (
           <span className="player-live" data-live={live || undefined}>
             LIVE

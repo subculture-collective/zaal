@@ -78,7 +78,7 @@ export function DeckPanel({
 
   async function change(
     id: string,
-    action: "play" | "finish" | "before" | "after",
+    action: "play" | "finish" | "post" | "before" | "after",
     target?: string,
   ) {
     if (busy || id === target) return;
@@ -193,6 +193,16 @@ export function DeckPanel({
                             Move down
                           </button>
                         </>
+                      )}
+                      {deck.can_set_now_playing && item.playing && (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={busy}
+                          onClick={() => void change(item.id, "post")}
+                        >
+                          Post to chat
+                        </button>
                       )}
                       {deck.can_set_now_playing && (
                         <button

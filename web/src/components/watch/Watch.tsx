@@ -22,7 +22,7 @@ import {
   matureWarning,
   preferencesHref,
 } from "../../mature.ts";
-import { liveBroadcastRecording, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
+import { formatDuration, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
 import { watchPoints } from "../../player-points.ts";
 import { relaySession } from "../../session.ts";
 import { tabTitleOfPage } from "../../tab-title.ts";
@@ -192,13 +192,25 @@ export function Watch() {
     [config.broadcast, heartbeat],
   );
 
+  // Keep following the same recording through the last upload, even when a
+  // new broadcast starts or the viewer opened the growing playlist directly.
+  const rewound = recording?.live ? recording.id : undefined;
+  const finished = isFinished(recording);
   useEffect(() => {
-    if (!live || requestedRecording) return;
+    if (!rewound && (!live || recordingLoading || finished)) {
+      setLiveRecording(null);
+      return;
+    }
     let current = true;
     const poll = () => {
-      void liveBroadcastRecording(stream)
-        .then((found) => {
-          if (current) setLiveRecording(found ?? null);
+      void pastBroadcasts(stream, { live: true })
+        .then((items) => {
+          if (!current || !items) return;
+          setLiveRecording(items.find((item) => item.live) ?? null);
+          if (rewound) {
+            const updated = items.find((item) => item.id === rewound);
+            if (updated) setRecording(updated);
+          }
         })
         .catch(() => undefined);
     };
@@ -208,10 +220,14 @@ export function Watch() {
       current = false;
       clearInterval(timer);
     };
-  }, [live, requestedRecording, stream]);
-  useEffect(() => {
-    if (recording?.live && liveRecording) setRecording(liveRecording);
-  }, [liveRecording, recording?.live]);
+  }, [live, recordingLoading, finished, rewound, stream]);
+  const chapters = (recording ?? liveRecording)?.chapters;
+  const rewind = (position: number) => {
+    if (liveRecording) {
+      setRewindPosition(position);
+      setRecording(liveRecording);
+    }
+  };
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     params.set("broadcast", config.broadcast);
@@ -282,12 +298,7 @@ export function Watch() {
               recording={recording ?? undefined}
               liveRecording={liveRecording ?? undefined}
               rewindPosition={rewindPosition}
-              onRewind={(position) => {
-                if (liveRecording) {
-                  setRewindPosition(position);
-                  setRecording(liveRecording);
-                }
-              }}
+              onRewind={rewind}
               onLive={() => setRecording(null)}
               onMedia={setMedia}
               onStats={setStats}
@@ -327,6 +338,28 @@ export function Watch() {
             }
             actions={<FrontRowButton player={player} status={status} actions={actions} />}
           />
+          {!gated && !card && !!chapters?.length && (
+            <section className="watch-chapters" aria-label="Chapters">
+              <h2>Chapters</h2>
+              <ol>
+                {chapters.map(({ title, offset_ms }) => (
+                  <li key={offset_ms}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const seconds = offset_ms / 1000;
+                        if (!recording) rewind(seconds);
+                        else if (mediaRef.current) mediaRef.current.currentTime = seconds;
+                      }}
+                    >
+                      <span>{formatDuration(offset_ms)}</span>
+                      {title}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           <ClipStatus clip={clip} />
           <Rewards channel={name} />
           <About name={name} info={info} />
