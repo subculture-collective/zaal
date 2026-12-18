@@ -33,6 +33,7 @@ import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { ChannelLevels } from "./Levels.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
 import { Shell } from "./Shell.tsx";
 import { About } from "./watch/About.tsx";
@@ -129,6 +130,7 @@ export function Channel() {
             <ShareButton />
           </div>
         </header>
+        <ChannelLevels key={name} channel={name} />
         <nav className="channel-tabs" aria-label="Channel">
           {tabs.map((id) => (
             <a
