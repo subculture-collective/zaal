@@ -21,6 +21,8 @@ export interface Held extends Message {
 export interface Action {
   type:
     | "automation"
+    | "note"
+    | "report"
     | "warn"
     | "ack"
     | "grant"
@@ -41,6 +43,7 @@ export interface Action {
     | "emoteonly"
     | "clear";
   channel: string;
+  note?: string;
   rule_id?: string;
   id?: string;
   user_id?: string;
@@ -77,6 +80,8 @@ export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
     automation: `posted a message for rule ${action.rule_id}`,
+    note: `added a private note about ${who}: ${action.note}`,
+    report: `reported ${who} for ${action.note}`,
     warn: `warned ${who}`,
     ack: "acknowledged a warning",
     grant: `appointed ${who} as moderator`,

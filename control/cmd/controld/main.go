@@ -176,6 +176,7 @@ func main() {
 		log.Fatal(err)
 	}
 	decks := deck.New(db, service.SessionUser)
+	reports := report.New(db, service.SessionUser)
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
 		if err != nil {
@@ -193,9 +194,10 @@ func main() {
 		go points.RunChat(ctx, db, nc, live.Live)
 		recordings.ReplayCount = chat.ReplayCount(nc)
 		decks.Audit = func(ctx context.Context, a chat.Action) error { return chat.WriteAudit(ctx, js, a) }
+		reports.RecordChat = chat.ReportRecorder(nc)
 	}
 	go stills.Run(ctx, live)
-	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images)
+	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	decks.Routes(public)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
@@ -209,7 +211,7 @@ func main() {
 
 func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Directory,
 	stills http.Handler, sessions *session.Handler, collector *qoe.Collector, recordings *vod.Handler,
-	clips *vod.Clips, images emote.Store) (public, internalMux *http.ServeMux) {
+	clips *vod.Clips, images emote.Store, reports *report.Handler) (public, internalMux *http.ServeMux) {
 	channels := live.Handler()
 	public = http.NewServeMux()
 	public.Handle("/api/stills", stills)
@@ -231,7 +233,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	info := channel.New(db, images, service.SessionUser)
 	info.Publish = live.Publish
 	info.Routes(public)
-	report.New(db, service.SessionUser).Routes(public)
+	reports.Routes(public)
 	follows := follow.New(db, service.SessionUser, live.Live)
 	follows.Publish = live.Publish
 	follows.Routes(public)

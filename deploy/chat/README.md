@@ -546,3 +546,17 @@ clients check on join, every five seconds and after a send refusal (431).
 Chatd refuses messages until `chat:ack` names the pending warning ID. The
 warning survives reconnects. The audit log records both actions with the same
 ID and omits the private text.
+
+### Private records on user cards
+
+Open a chatter's card and expand **Channel history and private notes**.
+`chat:record` reads the latest 50 actions for this account in the room,
+including warnings, time-outs, bans, deletions and new chat reports. Reports
+show the reason without the reporter or message evidence. Controld and chatd
+must use the same NATS server. If the audit write fails, the original report
+remains available on the platform console. Older reports are not backfilled.
+
+`chat:note` accepts a user ID and a one-line note of up to 500 characters in
+`reason`. Only the channel team can read it. Notes stay in the audit log for
+its normal retention period. They never appear in public chat or in the
+subject's own record, even when that account has admin access.

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -24,6 +25,7 @@ const (
 // Action is a moderator action as the audit log keeps it: who did what, and
 // when (AtMS).
 type Action struct {
+	Note          string `json:"note,omitempty"`
 	Phrase        string `json:"phrase,omitempty"`
 	WindowSeconds int    `json:"window_seconds,omitempty"`
 	Affected      int    `json:"affected,omitempty"`
@@ -127,6 +129,9 @@ func (s *Service) userHistory(ctx context.Context, by caller, userID string) (Us
 		if err != nil {
 			return UserHistory{}, err
 		}
+		if action.Type == "note" && (by.id == action.UserID || by.roomGrant == "") {
+			continue
+		}
 		if by.roomGrant != "" && action.Channel != by.roomGrant {
 			continue
 		}
@@ -172,7 +177,7 @@ func (s *Service) auditLog(ctx context.Context, by caller, before uint64) (Audit
 		if err != nil {
 			return AuditLog{}, err
 		}
-		if action.Seq < end {
+		if action.Seq < end && !(action.Type == "note" && by.id == action.UserID) {
 			page.Actions = append(page.Actions, action)
 		}
 	}
@@ -193,4 +198,28 @@ func decodeAction(raw jetstream.Msg) (Action, error) {
 	}
 	action.Seq = meta.Sequence.Stream
 	return action, nil
+}
+
+// ReportRecorder keeps reporter identity and evidence out of the chat log.
+func ReportRecorder(nc *nats.Conn) func(context.Context, string, string, string, string) error {
+	return func(ctx context.Context, broadcast, userID, name, reason string) error {
+		js, err := jetstream.New(nc)
+		if err != nil {
+			return err
+		}
+		return WriteAudit(ctx, js, Action{Event: Event{Type: "report", Channel: channelPrefix + broadcast, UserID: userID, AtMS: time.Now().UnixMilli()}, Moderator: "Viewer", User: name, Note: reason})
+	}
+}
+
+// recordForCard scopes even platform moderators to the room on the card.
+func (s *Service) recordForCard(ctx context.Context, from caller, channel, userID string) ([]Action, error) {
+	if !from.moderator() {
+		return nil, &refusal{codeForbidden, "only moderators can do that"}
+	}
+	if _, err := streamFor(channel); err != nil {
+		return nil, err
+	}
+	from.roomGrant = channel
+	history, err := s.userHistory(ctx, from, userID)
+	return history.Actions, err
 }

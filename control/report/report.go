@@ -99,7 +99,8 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 
 // Handler serves the report endpoints.
 type Handler struct {
-	db *pgxpool.Pool
+	RecordChat func(context.Context, string, string, string, string) error
+	db         *pgxpool.Pool
 	// user returns the user signed in on the request, or nil.
 	user  func(*http.Request) (*auth.User, error)
 	limit *ratelimit.Limiter
@@ -305,13 +306,18 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	// A repeat of a report still open is accepted and dropped. The answer is
 	// the same either way: it never says what became of a report.
-	_, err = h.db.Exec(r.Context(),
+	inserted, err := h.db.Exec(r.Context(),
 		`INSERT INTO reports (reporter_id, target_type, target_id, reason, note, chat) VALUES ($1, $2, $3, $4, $5, $6)
 		 ON CONFLICT (reporter_id, target_type, target_id) WHERE status = 'open' DO NOTHING`,
 		u.ID, req.TargetType, target, req.Reason, req.Note, chat)
 	if err != nil {
 		h.fail(w, err)
 		return
+	}
+	if chat != nil && inserted.RowsAffected() == 1 && h.RecordChat != nil {
+		if err := h.RecordChat(r.Context(), chat.Channel, chat.UserID, chat.User, req.Reason); err != nil {
+			log.Printf("report: could not audit chat report: %v", err)
+		}
 	}
 	if req.TargetType == TargetClip {
 		// Hidden until moderators have reviewed it; the answer to the reporter is unchanged.
