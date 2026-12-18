@@ -31,6 +31,7 @@ import (
 
 //go:embed related/*.sql
 //go:embed migrations/*.sql shelf_migrations/*.sql quick_add_migrations/*.sql
+//go:embed notes_migrations/*.sql
 var migrations embed.FS
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
@@ -43,7 +44,10 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := migrate(ctx, pool, "shelf_migrations", "deck_shelf_db_version"); err != nil {
 		return err
 	}
-	return migrate(ctx, pool, "quick_add_migrations", "deck_quick_add_db_version")
+	if err := migrate(ctx, pool, "quick_add_migrations", "deck_quick_add_db_version"); err != nil {
+		return err
+	}
+	return migrate(ctx, pool, "notes_migrations", "deck_notes_db_version")
 }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool, dir, table string) error {
@@ -103,6 +107,7 @@ func HelperPowers(ctx context.Context, db *pgxpool.Pool, channelID, userID strin
 
 type Handler struct {
 	budget      *aiBudget
+	notes       *showNotes
 	db          *pgxpool.Pool
 	user        func(*http.Request) (*auth.User, error)
 	Search      Searcher
@@ -121,6 +126,11 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	h.shelfRoutes(mux, protect)
 	for _, route := range []string{"GET " + quickPath, "POST " + quickPath, "DELETE " + quickPath, "POST " + quickPath + "/add"} {
 		mux.Handle(route, protect.Handler(http.HandlerFunc(h.quickAdd)))
+	}
+	if h.notes != nil {
+		for _, path := range []string{"GET /api/channels/{channel}/deck/notes", "PUT /api/me/deck/discord", "DELETE /api/me/deck/discord", "POST /api/channels/{channel}/deck/notes/discord"} {
+			mux.Handle(path, protect.Handler(http.HandlerFunc(h.serveNotes)))
+		}
 	}
 	for _, path := range []string{"GET /api/channels/{channel}/deck/ai", "PUT /api/channels/{channel}/deck/ai", "PUT /api/me/deck/ai"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.aiAccess)))
