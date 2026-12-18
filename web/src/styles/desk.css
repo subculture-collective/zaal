@@ -58,3 +58,34 @@
   border: 1px solid var(--rule);
   border-radius: var(--radius);
 }
+
+.clip-room {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.clip-room :is(iframe, video) {
+  display: block;
+  width: min(100%, 54rem);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--player);
+}
+.clip-queues {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 16px;
+}
+.clip-queues ul {
+  max-height: 28rem;
+  overflow-y: auto;
+}
+.clip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.clip-queues li[aria-current="true"] {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 10px;
+}

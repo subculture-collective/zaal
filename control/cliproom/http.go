@@ -2,6 +2,7 @@ package cliproom
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -13,7 +14,7 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) {
+func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error), cards *Cards) {
 	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		fail := func(code int, msg string) { _ = response.WriteJSON(w, code, map[string]string{"error": msg}) }
@@ -29,6 +30,43 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 		}
 		if u.Role != auth.Streamer && u.Role != auth.Admin {
 			fail(403, "channel owner required")
+			return
+		}
+		if r.URL.Path == "/api/me/cliproom/items" {
+			var c change
+			if r.Method == "POST" {
+				d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+				d.DisallowUnknownFields()
+				if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || c.ID <= 0 || c.Action == "" {
+					fail(400, invalidAction.Error())
+					return
+				}
+			}
+			ctx := r.Context()
+			var items []item
+			err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+				if c.ID != 0 {
+					if err := review(ctx, tx, u.ID, c); err != nil {
+						return err
+					}
+				}
+				var err error
+				items, err = list(ctx, tx, u.ID)
+				return err
+			})
+			switch {
+			case errors.Is(err, stale):
+				fail(409, stale.Error())
+			case errors.Is(err, invalidAction):
+				fail(400, invalidAction.Error())
+			case err != nil:
+				internal(err)
+			default:
+				for j := range items {
+					items[j].card = cards.lookup(items[j].URL)
+				}
+				_ = response.WriteJSON(w, 200, items)
+			}
 			return
 		}
 		var update struct {
@@ -72,6 +110,8 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 		_ = response.WriteJSON(w, 200, result)
 	})
 	protected := http.NewCrossOriginProtection().Handler(serve)
+	mux.Handle("GET /api/me/cliproom/items", protected)
+	mux.Handle("POST /api/me/cliproom/items", protected)
 	mux.Handle("GET /api/me/cliproom", protected)
 	mux.Handle("PUT /api/me/cliproom", protected)
 }

@@ -1,5 +1,7 @@
-import { expect, test } from "@playwright/test";
+import type { ChildProcess } from "node:child_process";
+import { type Browser, expect, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
+import { publishBarcode, record, stopAll } from "./recording.ts";
 import { control } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
 
@@ -82,4 +84,149 @@ test("only the owner controls the window in chat, even when the clip command is 
   await expect(fan.locator("#log")).toContainText("the clip room is closed.");
   await expect(page.getByLabel("Clip approval")).toHaveValue("auto");
   await fan.close();
+});
+
+async function submit(browser: Browser, channel: string, url: string) {
+  const viewer = `fan_${unique()}`;
+  const fan = await browser.newPage();
+  try {
+    await signUp(fan, viewer);
+    await fan.goto(`${control.webUrl}/chat.html?broadcast=${channel}.hang`);
+    const box = fan.getByLabel("Message", { exact: true });
+    await box.fill(`!clip ${url}`);
+    await box.press("Enter");
+    await expect(fan.locator("#log")).toContainText(`@${viewer} queued your link.`);
+    return viewer;
+  } finally {
+    await fan.close();
+  }
+}
+
+test("review, order and play chat submissions with buttons and keys", async ({ page, browser }) => {
+  const name = `room_${unique()}`;
+  await signUpStreamer(page, name);
+  await page.goto(`${control.webUrl}/desk.html`);
+  const room = page.getByRole("region", { name: "Clip room" });
+  const pending = room.getByRole("list", { name: "Pending" });
+  const approved = room.getByRole("list", { name: "Approved" });
+  await room.getByRole("button", { name: "Open room" }).click();
+  await expect(room.getByText("Open until you close it.")).toBeVisible();
+  const yt = await submit(browser, name, "https://youtu.be/abcdefghijk");
+  const twitch = await submit(browser, name, "https://clips.twitch.tv/ExampleSlug");
+  const rejected = await submit(browser, name, "https://clips.twitch.tv/OtherSlug");
+  await expect(pending.getByRole("listitem")).toHaveCount(3, { timeout: 10000 });
+  await pending
+    .getByRole("listitem")
+    .filter({ hasText: rejected })
+    .getByText("Reject")
+    .press("Enter");
+  await expect(pending).not.toContainText(rejected);
+  await pending.getByText("Approve").first().click();
+  await expect(approved).toContainText(yt);
+  await pending.getByText("Approve").press("Space");
+  await expect(approved).toContainText(twitch);
+  const rows = approved.getByRole("listitem");
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(rows.last().getByText("Play")).toBeFocused();
+  await rows.last().getByText("Move up").press("Enter");
+  await expect(rows.first()).toContainText(twitch);
+  await page.reload();
+  await expect(rows.first()).toContainText(twitch);
+  await rows.first().getByText("Move down").click();
+  await expect(rows.first()).toContainText(yt);
+  await expect(room.locator("iframe")).toHaveCount(0);
+  // Verify the provider and parameters without relying on a live provider player.
+  await page.route("https://www.youtube-nocookie.com/**", (r) => r.fulfill({ body: "" }));
+  await page.route("https://clips.twitch.tv/**", (r) => r.fulfill({ body: "" }));
+  await rows.first().getByText("Play").press("Enter");
+  await expect(room.locator("iframe")).toHaveAttribute(
+    "src",
+    "https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1",
+  );
+  await rows.last().getByText("Play").click();
+  await expect(room.locator("iframe")).toHaveAttribute(
+    "src",
+    `https://clips.twitch.tv/embed?clip=ExampleSlug&parent=${new URL(page.url()).hostname}&autoplay=true`,
+  );
+  await rows.last().getByText("Skip").press("Space");
+  await expect(room.locator("iframe")).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
+  await rows.first().getByText("Skip").click();
+  await expect(rows).toHaveCount(0);
+});
+
+test("play a Zaal clip and seek to a submitted recording time", async ({ page, browser }) => {
+  test.setTimeout(180000);
+  const children: ChildProcess[] = [];
+  try {
+    const name = `room_${unique()}`;
+    const stream = `${name}.hang`;
+    const recorder = record(stream, children);
+    const publisher = publishBarcode(stream, children);
+    await expect.poll(recorder.started, { timeout: 30000 }).toBe(true);
+    await signUpStreamer(page, name);
+    await page.goto(`${control.webUrl}/desk.html`);
+    const room = page.getByRole("region", { name: "Clip room" });
+    await room.getByLabel("Clip approval").selectOption("auto");
+    await room.getByRole("button", { name: "Open room" }).click();
+    await expect(room.getByText("Open until you close it.")).toBeVisible();
+    const vod = `${control.webUrl}/api/vods?broadcast=${stream}`;
+    let recording = "";
+    await expect
+      .poll(
+        async () => {
+          const current = (await (await page.request.get(`${vod}&live=1`)).json()).recordings?.[0];
+          recording = current?.id;
+          return current?.duration_ms ?? 0;
+        },
+        { timeout: 60000, intervals: [1000] },
+      )
+      .toBeGreaterThan(10000);
+    publisher.kill("SIGINT");
+    await expect
+      .poll(async () => (await (await page.request.get(vod)).json()).recordings?.[0]?.id, {
+        timeout: 60000,
+        intervals: [1000],
+      })
+      .toBe(recording);
+    const made = await page.request.post(`${control.webUrl}/api/clips`, {
+      data: { broadcast: stream, recording, start_ms: 0, duration_ms: 5000, title: "Opening" },
+    });
+    expect(made.status()).toBe(201);
+    const clip = await made.json();
+    const fan = await submit(browser, name, control.webUrl + clip.page);
+    await submit(
+      browser,
+      name,
+      `${control.webUrl}/?broadcast=${stream}&recording=${recording}&t=6`,
+    );
+    const rows = room.getByRole("list", { name: "Approved" }).getByRole("listitem");
+    await expect(rows.first()).toContainText("Opening", { timeout: 20000 });
+    await expect(rows.first()).toContainText(`@${fan}`);
+    await expect(rows.first()).toContainText(/0:0[1-9]/);
+    await expect(rows.last()).toContainText("Starts at 0:06");
+    await expect(rows.last()).toContainText(/Zaal recording · \d+:\d{2}/, { timeout: 15000 });
+    await rows.first().getByText("Play").click();
+    const video = room.locator("video");
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15000 })
+      .toBeGreaterThan(0);
+    await page.evaluate(() => {
+      document.addEventListener(
+        "seeked",
+        (e) => {
+          if (e.target instanceof HTMLVideoElement)
+            e.target.dataset.seek = String(e.target.currentTime);
+        },
+        true,
+      );
+    });
+    await rows.last().getByText("Play").press("Enter");
+    await expect(video).toHaveAttribute("data-seek", /^6(\.|$)/, { timeout: 15000 });
+    await rows.last().getByText("Skip").click();
+    await expect(video).toHaveCount(0);
+  } finally {
+    await stopAll(children);
+  }
 });

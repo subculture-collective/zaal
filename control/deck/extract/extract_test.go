@@ -225,3 +225,53 @@ func TestUntrustedPage(t *testing.T) {
 		}
 	}
 }
+
+func TestVideo(t *testing.T) {
+	e := reader(t, "unused", func(r *http.Request) *http.Response {
+		switch r.URL.Path {
+		case "/oembed":
+			return reply("application/json", `{"title":"Show","thumbnail_url":"https://img.example/show"}`)
+		case "/watch":
+			return reply("text/html", `<title>Website</title><script>{"lengthSeconds":"125"}</script>`)
+		case "/Clip":
+			return reply("text/html", `<title>Highlight</title><meta content="18" property="video:duration" />`)
+		default:
+			t.Fatalf("unexpected request %s", r.URL)
+		}
+		return nil
+	})
+	for _, tc := range []struct {
+		url, title string
+		seconds    int
+	}{
+		{"https://www.youtube.com/watch?v=abcdefghijk", "Show", 125},
+		{"https://clips.twitch.tv/Clip", "Highlight", 18},
+	} {
+		m, err := e.Video(t.Context(), tc.url)
+		if err != nil || m.Title != tc.title || m.DurationSeconds == nil || *m.DurationSeconds != tc.seconds || m.Text != "" {
+			t.Fatalf("%+v %v", m, err)
+		}
+	}
+	if _, err := e.Video(t.Context(), "https://example.com/video.mp4"); err == nil {
+		t.Fatal("accepted unrelated host")
+	}
+}
+
+type forbiddenBody struct{ t *testing.T }
+
+func (b forbiddenBody) Read([]byte) (int, error) {
+	b.t.Fatal("read a video body")
+	return 0, io.EOF
+}
+func (forbiddenBody) Close() error { return nil }
+
+func TestVideoIgnoresMediaBody(t *testing.T) {
+	e := reader(t, "", func(*http.Request) *http.Response {
+		resp := reply("video/mp4", "")
+		resp.Body = forbiddenBody{t}
+		return resp
+	})
+	if _, err := e.Video(t.Context(), "https://clips.twitch.tv/Media"); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
+	}
+}

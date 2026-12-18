@@ -811,6 +811,36 @@ one vote per account, even if all 200 places are taken. An invalid link
 does not consume the cooldown. Replies follow the same moderation rules as
 other Zaal bot messages.
 
+### Review and play the clip queue
+
+On the producer desk, **Pending** lists submissions for manual review.
+**Approve** moves an item to **Approved** in submission order. **Reject**
+removes it and its votes. Automatic submissions go straight to **Approved**.
+Use **Move up** and **Move down** to swap adjacent approved items.
+Click a button or tab to it and press Enter or Space.
+
+**Play** selects one approved item and starts its player on this desk.
+Playing another item leaves the previous one in the queue. **Skip** removes
+an approved item and its votes, stopping its player if selected. The desk
+keeps the current selection across reloads. Press **Play** again to load the
+player after a reload. The browser may require a click to start audio.
+
+The desk shows the submitter and vote count while the server looks up
+the title and length. When metadata is missing the desk shows the URL or
+“Length unavailable”. The server caches display metadata in memory. It
+reads Zaal clip metadata from PostgreSQL and recording lengths from the
+source index. Zaal’s HLS player plays the clip range or seeks to the
+recording link’s `t` in seconds. External playback opens a YouTube
+privacy-enhanced frame or a Twitch clip frame with the desk hostname as
+`parent`. Zaal never downloads or stores the external video.
+
+Owners can GET `/api/me/cliproom/items` to read their queue or POST
+`{"id":42,"action":"approve"}` to edit it. Pending items accept `approve`
+and `reject`. Approved items accept `play`, `skip`, `up` and `down`.
+Both methods return the ordered list with `approved` and `playing` flags.
+A missing item or an action that no longer applies returns HTTP 409.
+The desk refreshes every five seconds even after submissions close.
+
 ### Clip tags
 
 On a visible clip, its maker, the streamer and moderators can add or remove
