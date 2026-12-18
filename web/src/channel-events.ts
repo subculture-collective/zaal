@@ -16,6 +16,7 @@ export interface ChannelEvent {
     | "title"
     | "category"
     | "clip"
+    | "cliproom.changed"
     | "redemption"
     | "poll"
     | "raid.in"
@@ -63,6 +64,7 @@ export async function channelEvents(
         "title",
         "category",
         "clip",
+        "cliproom.changed",
         "redemption",
         "poll",
         "raid.in",

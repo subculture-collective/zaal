@@ -11,10 +11,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error), cards *Cards) {
+func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error), cards *Cards, publish events.Publish) {
 	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		fail := func(code int, msg string) { _ = response.WriteJSON(w, code, map[string]string{"error": msg}) }
@@ -62,6 +63,9 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 			case err != nil:
 				internal(err)
 			default:
+				if publish != nil && (c.Action == "play" || c.Action == "skip") {
+					publish(u.ID, "cliproom.changed", "")
+				}
 				for j := range items {
 					items[j].card = cards.lookup(items[j].URL)
 				}

@@ -22,6 +22,7 @@ const pages = [
   "channel",
   "chat",
   "clip",
+  "cliproom",
   "playlist",
   "compositor",
   "directory",
