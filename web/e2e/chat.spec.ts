@@ -176,15 +176,18 @@ test("accounts chat in a stream's channel, guests read it, and moderators delete
   const late = await watch(browser, broadcast);
   // Pages that had the message on screen keep a placeholder, which a reload drops.
   await expect(late.getByRole("listitem")).toHaveText([/bob_\w+: hello alice$/]);
-  for (const page of [alice, bob, guest]) {
+  for (const page of [bob, guest]) {
     await expect(page.getByRole("listitem")).toHaveText([
       /alice_\w+: message deleted$/,
       /bob_\w+: hello alice$/,
     ]);
   }
-  await expect(moderator.getByRole("listitem").first()).toHaveText(
-    /alice_\w+: hello bob \(deleted\)$/,
-  );
+  // The channel owner and platform moderator both see the deleted text.
+  for (const page of [alice, moderator]) {
+    await expect(page.getByRole("listitem").first()).toHaveText(
+      /alice_\w+: hello bob \(deleted\)$/,
+    );
+  }
   for (const page of [alice, bob, guest, moderator]) {
     await page.reload();
     await expect(page.getByRole("listitem")).toHaveText([/bob_\w+: hello alice$/]);
@@ -348,7 +351,7 @@ test("the picker puts an emote and an emoji into the send box, and remembers the
   await alice.reload();
   await expect(alice.getByRole("status")).toHaveText(`joined chat:${broadcast} as ${name}`);
 
-  const box = alice.getByLabel("Message");
+  const box = alice.getByLabel("Message", { exact: true });
   const open = alice.getByRole("button", { name: "Emoji and emotes" });
   const picker = alice.getByRole("dialog", { name: "Emoji and emotes" });
   const search = picker.getByRole("searchbox", { name: "Search emoji and emotes" });
@@ -440,7 +443,7 @@ test("Tab completes names, emoji and emotes without sending, and cycles through 
   await alice.reload();
   await expect(alice.getByRole("listitem")).toHaveText([/: hi all$/, /: me too$/]);
 
-  const box = alice.getByLabel("Message");
+  const box = alice.getByLabel("Message", { exact: true });
   const options = alice.getByRole("option");
   const items = alice.getByRole("listitem");
 
