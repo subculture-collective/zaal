@@ -20,7 +20,7 @@ export function alertQueue(limit: number, show: (label: string, done: () => void
     }
   }
   return (event: ChannelEvent) => {
-    if (event.type !== "follow" && event.type !== "clip") return;
+    if (event.type !== "follow" && event.type !== "clip" && event.type !== "redemption") return;
     if (seen.has(event.id)) return;
     seen.add(event.id);
     if (seen.size > 256) {
@@ -28,7 +28,13 @@ export function alertQueue(limit: number, show: (label: string, done: () => void
       if (oldest !== undefined) seen.delete(oldest);
     }
     if (waiting.length === 32) waiting.shift();
-    waiting.push(event.type === "clip" ? "New clip" : `${event.value || "Someone"} followed`);
+    waiting.push(
+      event.type === "redemption"
+        ? event.value || "New redemption"
+        : event.type === "clip"
+          ? "New clip"
+          : `${event.value || "Someone"} followed`,
+    );
     drain();
   };
 }

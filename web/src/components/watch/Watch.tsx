@@ -42,6 +42,7 @@ import {
   statusText,
   usePlayerStatus,
 } from "../player/usePlayerStatus.ts";
+import { Rewards } from "../Rewards.tsx";
 import { Shell } from "../Shell.tsx";
 import { About } from "./About.tsx";
 import { ChannelBar } from "./ChannelBar.tsx";
@@ -325,6 +326,7 @@ export function Watch() {
             actions={<FrontRowButton player={player} status={status} actions={actions} />}
           />
           <ClipStatus clip={clip} />
+          <Rewards channel={name} />
           <About name={name} info={info} />
         </div>
         {!chatOpen && (

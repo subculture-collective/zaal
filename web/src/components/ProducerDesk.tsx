@@ -14,6 +14,7 @@ import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
+import { RewardDesk } from "./Rewards.tsx";
 import { Shell } from "./Shell.tsx";
 import "../styles/desk.css";
 
@@ -61,6 +62,7 @@ function Desk({ channel }: { channel: string }) {
         <Metadata channel={channel} />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
+        <RewardDesk channel={channel} />
         <PresentationSettings />
         <MixLayers />
         <Activity />
