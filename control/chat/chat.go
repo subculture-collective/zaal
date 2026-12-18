@@ -454,6 +454,7 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 				return Message{}, err
 			}
 			msg.Pending = true
+			s.watch(ctx, msg, "", "")
 			return msg, nil
 		}
 	}
@@ -461,6 +462,7 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 		return Message{}, err
 	}
 	if from.ruleID == "" {
+		s.watch(ctx, msg, "", "")
 		s.runCommand(ctx, stream, msg)
 	}
 	return msg, nil

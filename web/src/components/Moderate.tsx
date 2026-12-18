@@ -8,13 +8,15 @@ import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
 import "../styles/moderate.css";
-import { broadcastOf } from "../channel.ts";
+import "../styles/channel.css";
+import { broadcastOf, channelOf } from "../channel.ts";
 import { AppealInbox } from "./Appeals.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Screening } from "./Screening.tsx";
 import { Shell } from "./Shell.tsx";
 import { useDesk } from "./useDesk.ts";
+import { WatchLog } from "./WatchLog.tsx";
 
 interface Access {
   admin: boolean;
@@ -59,7 +61,10 @@ export function Moderate() {
             client.disconnect();
           }
         }
-        if (!controller.signal.aborted) setAccess({ admin: role === "admin", platform });
+        if (!controller.signal.aborted) {
+          setStatus("");
+          setAccess({ admin: role === "admin", platform });
+        }
       } catch (error) {
         if (!controller.signal.aborted) {
           setStatus(`account check failed: ${(error as Error).message}`);
@@ -70,16 +75,38 @@ export function Moderate() {
     return () => controller.abort();
   }, []);
 
+  const params = new URLSearchParams(location.search);
+  const watching = params.get("tab") === "watch";
+  const room = owner || channelOf(chatConfig(import.meta.env, location.search).channel.slice(5));
+  params.delete("tab");
+  const main = `/moderate.html?${params}`;
+  params.set("tab", "watch");
   return (
     <Shell>
       <h1>Zaal moderation</h1>
       <p role="status" className="quiet">
         {status}
       </p>
-      {owner && <AppealInbox channel={`chat:${broadcastOf(owner)}`} />}
-      {owner && <Screening owner={owner} setStatus={setStatus} />}
-      {access && <Desk admin={access.admin} setStatus={setStatus} />}
-      {access?.platform && <ReportList />}
+      {(owner || access) && (
+        <nav aria-label="Moderation" className="channel-tabs">
+          <a aria-current={!watching ? "page" : undefined} href={main}>
+            Moderation
+          </a>
+          <a aria-current={watching ? "page" : undefined} href={`/moderate.html?${params}`}>
+            Watch log
+          </a>
+        </nav>
+      )}
+      {watching ? (
+        (owner || access) && <WatchLog channel={room} />
+      ) : (
+        <>
+          {owner && <AppealInbox channel={`chat:${broadcastOf(owner)}`} />}
+          {owner && <Screening owner={owner} setStatus={setStatus} />}
+          {access && <Desk admin={access.admin} setStatus={setStatus} />}
+          {access?.platform && <ReportList />}
+        </>
+      )}
     </Shell>
   );
 }

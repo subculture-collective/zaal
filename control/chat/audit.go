@@ -62,6 +62,7 @@ type AuditLog struct {
 
 // record adds a moderator action to the audit log.
 func (s *Service) record(ctx context.Context, done Action) error {
+	s.watchAction(ctx, done)
 	return record(ctx, s.js, done)
 }
 

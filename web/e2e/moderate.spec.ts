@@ -747,3 +747,46 @@ test("a moderator starts and stops raid mode from chat", async ({ browser }) => 
   await helper.context().close();
   await owner.context().close();
 });
+
+test("streamers choose what the watch log keeps and see moderation follow-up", async ({
+  browser,
+}) => {
+  const run = unique(),
+    name = `host_${run}`,
+    viewer = `fan_${run}`,
+    broadcast = `${name}.hang`;
+  const owner = await account(browser, name, "streamer");
+  const fan = await account(browser, viewer);
+  await owner.goto(`${control.webUrl}/moderate.html`);
+  await owner.getByRole("link", { name: "Watch log" }).click();
+  await owner.getByLabel("Account name", { exact: true }).fill(viewer);
+  await owner.getByRole("button", { name: "Watch account" }).click();
+  await expect(owner.getByRole("button", { name: `Stop watching ${viewer}` })).toBeVisible();
+  await owner.getByLabel("First message in this channel").uncheck();
+  await owner.getByRole("button", { name: "Save conditions" }).click();
+  await expect
+    .poll(
+      async () =>
+        (await (await owner.request.get(`${control.webUrl}/api/channels/${name}/watch`)).json())
+          .conditions,
+    )
+    .not.toContain("first");
+  await join(fan, broadcast, viewer);
+  await send(fan, "watch me");
+  await expect(fan.getByText("watch me", { exact: false }).first()).toBeVisible();
+  const id = await fan.evaluate(async () => (await (await fetch("/api/me")).json()).id);
+  expect(
+    await callAs(owner, "chat:ban", { channel: `chat:${broadcast}`, user_id: id }),
+  ).toBeUndefined();
+  await owner.getByRole("button", { name: "Refresh watch log" }).click();
+  const log = owner.getByRole("list", { name: "Watched messages" });
+  await expect(log).toContainText("watch me");
+  await expect(log).toContainText("Marked as watching");
+  await expect(log).not.toContainText("First message");
+  await expect(log).toContainText("ban");
+  expect((await fan.request.get(`${control.webUrl}/api/channels/${name}/watch`)).status()).toBe(
+    403,
+  );
+  await owner.close();
+  await fan.close();
+});
