@@ -14,13 +14,22 @@ export interface Message {
 }
 
 export interface Held extends Message {
-  reason: "link" | "blocked term" | "capitals" | "classifier";
+  reason:
+    | "message rate"
+    | "too many mentions"
+    | "repeated message"
+    | "link"
+    | "blocked term"
+    | "capitals"
+    | "classifier";
   score?: number;
 }
 
 export interface Action {
   type:
     | "automation"
+    | "log"
+    | "hold"
     | "note"
     | "report"
     | "warn"
@@ -78,6 +87,8 @@ export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
     automation: `posted a message for rule ${action.rule_id}`,
+    hold: `held a message from ${who} for ${action.rule_id}`,
+    log: `logged ${action.rule_id} from ${who}`,
     note: `added a private note about ${who}: ${action.note}`,
     report: `reported ${who} for ${action.note}`,
     warn: `warned ${who}`,

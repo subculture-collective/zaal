@@ -92,12 +92,20 @@ func (s *Service) screen(ctx context.Context, stream string, msg Message) (Held,
 	if err != nil {
 		return Held{}, false, err
 	}
-	action, reason := rules.match(msg.Text)
+	action, reason := s.spam.match(rules, msg)
+	if action == "hold" || action == "log" {
+		if err := s.record(ctx, Action{Event: Event{Type: action, Channel: msg.Channel, UserID: msg.UserID, ID: msg.ID, AtMS: msg.ReceivedAtMS}, Moderator: "Channel rules", User: msg.User, RuleID: reason}); err != nil {
+			return Held{}, false, err
+		}
+	}
+	if action == "" || action == "log" {
+		action, reason = rules.match(msg.Text)
+	}
 	if action == "hold" {
 		return Held{Message: msg, Reason: reason}, true, nil
 	}
 	if action != "" {
-		return Held{}, false, s.enforce(ctx, stream, msg, action)
+		return Held{}, false, s.enforce(ctx, stream, msg, action, reason)
 	}
 	if hasLink(msg.Text) {
 		_, hold, err := s.get(ctx, linksKey(stream))
