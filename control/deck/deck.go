@@ -29,14 +29,17 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-//go:embed migrations/*.sql shelf_migrations/*.sql
+//go:embed migrations/*.sql shelf_migrations/*.sql quick_add_migrations/*.sql
 var migrations embed.FS
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := migrate(ctx, pool, "migrations", "deck_db_version"); err != nil {
 		return err
 	}
-	return migrate(ctx, pool, "shelf_migrations", "deck_shelf_db_version")
+	if err := migrate(ctx, pool, "shelf_migrations", "deck_shelf_db_version"); err != nil {
+		return err
+	}
+	return migrate(ctx, pool, "quick_add_migrations", "deck_quick_add_db_version")
 }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool, dir, table string) error {
@@ -110,6 +113,9 @@ func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handle
 func (h *Handler) Routes(mux *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
 	h.shelfRoutes(mux, protect)
+	for _, route := range []string{"GET " + quickPath, "POST " + quickPath, "DELETE " + quickPath, "POST " + quickPath + "/add"} {
+		mux.Handle(route, protect.Handler(http.HandlerFunc(h.quickAdd)))
+	}
 	for _, path := range []string{"GET /api/channels/{channel}/deck/ai", "PUT /api/channels/{channel}/deck/ai", "PUT /api/me/deck/ai"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.aiAccess)))
 	}

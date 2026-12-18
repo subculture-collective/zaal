@@ -1581,6 +1581,42 @@ always uses its own channel. Helper changes require the chat audit log.
 They do not change chat roles. Deleting the channel removes all deck
 rows for that channel.
 
+### Quick add from a bookmark
+
+In **Account → Channel → Quick add**, choose **Create quick-add token**.
+Zaal shows the token once and saves it in this browser. Keep it private.
+Drag **Add to Zaal** to the bookmarks bar. Stay signed in as the channel
+owner. On a public page, click the bookmark, check the address, remove
+private query parameters and choose **Deck** or one of your
+[link shelves](deck/SHELVES.md). Only **Add link** saves the page.
+
+Deck links are approved immediately. The usual duplicate and AI settings
+apply. Shelf links get metadata only and appear on any active share link.
+If a site blocks bookmarklets or pop-ups, open `/account.html?quick-add`
+directly and paste the link.
+
+**Replace quick-add token** enables this browser and invalidates the old
+token. **Revoke quick-add token** disables quick add. Neither action resets
+the limit of 20 successful adds per rolling minute, shared across the
+channel’s deck and shelves. The next add returns HTTP 429 until a slot opens.
+
+All calls under `/api/me/deck/quick-add` require a streamer or admin session
+and act only on that account’s channel.
+
+- `POST` issues a random 256-bit `zq_` token and sets a Secure, HttpOnly,
+  SameSite=Strict cookie scoped to this API path for one year. The server
+  stores only its SHA-256 hash. `DELETE` revokes it and clears the cookie.
+- `GET` returns the channel name, whether a token is active and whether
+  this browser has it. The bookmark itself contains no credentials. It
+  opens Zaal without an opener or referrer. The page address travels in a
+  fragment, which Zaal clears before rendering the confirmation.
+- `POST /add` also needs the matching cookie. Send JSON such as
+  `{"channel":"Alice","url":"https://example.org/news"}` for the deck.
+  Include a `shelf` ID to save there instead. Success returns 204.
+- The separate goose history `deck_quick_add_db_version` creates
+  `deck_quick_add`. It holds the hash and the last 20 add times. Deleting
+  the channel removes the row.
+
 ### Deck AI summaries
 
 Summaries start off. An admin opens Moderation for the channel and chooses
