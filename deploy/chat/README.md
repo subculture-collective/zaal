@@ -489,3 +489,21 @@ sender sees a held message, also after a reload, and approves and rejects one
   set the gateway's allowed origins and endpoints for the real hosts.
 - A role change reaches the console and its calls within 5 minutes, when the
   chat token is renewed ([Identity](#identity)).
+
+### Built-in command delivery
+
+The chatd startup used by both dev.sh and switch-tv-chat.service provisions
+`CHAT_INTAKE` with the other JetStream streams. It retains up to 256 MiB for
+24 hours. No separate NATS CLI setup is needed.
+
+A feature registers a matcher through `chat.Config.Builtin` and a corresponding
+`intake.Handlers` entry in controld. There are no built-ins enabled by default.
+An admitted human message, including a moderator-approved hold, publishes to
+`intake.<kind>.<channel>` before live sampling. The channel is the lowercase
+account name. Retrying with the same chat ID uses JetStream's ten-minute
+duplicate window.
+
+The durable consumer `controld` acknowledges after the handler commits. A
+handler must write through the supplied transaction so a redelivery after a
+crash finds its receipt and skips the change. The hourly sweep removes receipts
+older than two days. Failed handlers retry after five seconds.
