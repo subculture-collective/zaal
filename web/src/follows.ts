@@ -22,6 +22,7 @@ export interface Followed {
   avatar_url: string;
   /** Whether the bell announces this channel going live; the viewer's choice, on at first. */
   notify: boolean;
+  upcoming?: string[];
 }
 
 /** What a page knows of a channel it offers to follow; the list fills in the rest. */

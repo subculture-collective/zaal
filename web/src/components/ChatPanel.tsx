@@ -33,6 +33,7 @@ import { channelOf } from "../channel.ts";
 import type { ChatConfig } from "../config.ts";
 import { isFollowing } from "../follows.ts";
 import type { Held } from "../moderation.ts";
+import { PointBalance } from "./PointBalance.tsx";
 import "../styles/chat.css";
 import { useChatRules } from "../chat-rules.ts";
 import { sessionChanged } from "../viewer.ts";
@@ -242,6 +243,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         </p>
       )}
       {replyTo && <ReplyingTo line={replyTo} cancel={() => setReplyTo(null)} />}
+      {viewer && <PointBalance channel={channelOf(config.channel.replace(/^chat:/, ""))} />}
       <form id={id("send")} className="chat-send" onSubmit={send}>
         <input
           ref={box}

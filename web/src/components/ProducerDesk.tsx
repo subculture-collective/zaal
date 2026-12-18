@@ -14,11 +14,14 @@ import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
+import { Raids } from "./Raids.tsx";
 import { RewardDesk } from "./Rewards.tsx";
 import { Shell } from "./Shell.tsx";
+import { StreamCommands } from "./StreamCommands.tsx";
 import "../styles/desk.css";
 
 export function ProducerDesk() {
+  const room = new URLSearchParams(location.search).get("channel")?.toLowerCase();
   const [user, setUser] = useState<User | null>();
   useEffect(() => watchViewer(setUser), []);
   return (
@@ -26,6 +29,10 @@ export function ProducerDesk() {
       <h1>Producer desk</h1>
       {user === undefined ? (
         <p>Checking access…</p>
+      ) : user && room && /^[a-z0-9_]{3,25}$/.test(room) && room !== channelOf(user.name) ? (
+        <div className="producer">
+          <StreamCommands channel={room} />
+        </div>
       ) : user && tabsFor(user.role).includes("channel") ? (
         <Desk key={user.name} channel={channelOf(user.name)} />
       ) : (
@@ -59,12 +66,14 @@ function Desk({ channel }: { channel: string }) {
       <RaidStatus channel={`chat:${broadcast}`} />
       <div className="producer">
         <ObsControls />
+        <StreamCommands channel={channel} />
         <Metadata channel={channel} />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
         <RewardDesk channel={channel} />
         <PresentationSettings />
         <MixLayers />
+        <Raids broadcast={broadcast} />
         <Activity />
         <BroadcastSummaries broadcast={broadcast} />
       </div>

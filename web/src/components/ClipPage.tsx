@@ -154,7 +154,7 @@ export function ClipPage() {
             <ReportMenu target={{ type: "clip", id: clip.id }} subject="this clip" />
           </p>
         )}
-        {clip && <ClipTags id={clip.id} />}
+        {clip && <ClipTags key={clip.title} id={clip.id} />}
         {clip && (
           <dl className="clip-details">
             <dt>Channel</dt>
