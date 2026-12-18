@@ -45,6 +45,7 @@ import (
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/raid"
 	"github.com/subculture-collective/zaal/control/report"
+	"github.com/subculture-collective/zaal/control/safety"
 	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/session"
 	"github.com/subculture-collective/zaal/control/still"
@@ -102,6 +103,9 @@ func main() {
 	}
 	if err == nil {
 		err = report.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = safety.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = deck.Migrate(migrateCtx, db)
@@ -167,6 +171,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := safety.Prune(ctx, db); err != nil {
+				log.Printf("watch log prune: %v", err)
+			}
 			if err := intake.Prune(ctx, db); err != nil {
 				log.Printf("chat intake: prune: %v", err)
 			}
@@ -284,6 +291,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	info.Publish = live.Publish
 	info.Routes(public)
 	reports.Routes(public)
+	safety.Routes(public, db, service.SessionUser)
 	follows := follow.New(db, service.SessionUser, live.Live)
 	follows.Publish = live.Publish
 	follows.Routes(public)
@@ -292,6 +300,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())
+	internalMux.HandleFunc("POST /internal/safety", safety.Internal(db))
 	follows.InternalRoutes(internalMux)
 	schedule.Routes(public, internalMux, db, service.SessionUser)
 	emotes.InternalRoutes(internalMux)
