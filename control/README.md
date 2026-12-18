@@ -1498,3 +1498,15 @@ can DELETE `/{id}`. Deletion includes its votes and requires a successful
 `removeSuggestion` entry in the chat audit log. If the audit service is
 unavailable the suggestion stays visible. The audit write precedes the
 database commit, so a failed commit can leave a record of an attempted removal.
+
+### Raid history
+
+On the desk, choose **Previous raid partners** or a tag to narrow the live
+targets. Open **Raid log** to see counts, last times and the latest 50 raids.
+Each completed handoff records both directions with the target's stream title
+and category. Cancellations and refusals leave no entry.
+
+Only the owner can read the log (GET `/api/channel/raid-log`), add a private
+manual entry (POST with name, direction in or out, viewers, title and category)
+or replace a partner's tags and notes (PUT with name, tags and notes). Manual
+entries count locally and never send viewers or announcements.
