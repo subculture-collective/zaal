@@ -92,15 +92,20 @@ func (s *Service) screen(ctx context.Context, stream string, msg Message) (Held,
 	if err != nil {
 		return Held{}, false, err
 	}
-	action, reason := s.spam.match(rules, msg)
-	if action == "hold" || action == "log" {
-		if err := s.record(ctx, Action{Event: Event{Type: action, Channel: msg.Channel, UserID: msg.UserID, ID: msg.ID, AtMS: msg.ReceivedAtMS}, Moderator: "Channel rules", User: msg.User, RuleID: reason}); err != nil {
+	var m matches
+	s.spam.match(rules, msg, &m)
+	if m.action == "hold" {
+		if err := s.record(ctx, ruleAction(msg, m.action, m.reason)); err != nil {
 			return Held{}, false, err
 		}
 	}
-	if action == "" || action == "log" {
-		action, reason = rules.match(msg.Text)
+	rules.match(msg.Text, &m)
+	for _, reason := range m.logged {
+		if err := s.logCatch(ctx, stream, msg, reason); err != nil {
+			log.Printf("chat: log catch %s: %v", msg.ID, err)
+		}
 	}
+	action, reason := m.action, m.reason
 	if action == "hold" {
 		return Held{Message: msg, Reason: reason}, true, nil
 	}

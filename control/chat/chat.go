@@ -201,7 +201,7 @@ type Service struct {
 	js                 jetstream.JetStream
 	history, deletions jetstream.Stream
 	// users holds each user's latest messages, and audit every moderator action.
-	users, audit jetstream.Stream
+	users, audit, catches jetstream.Stream
 	// replay holds every channel's messages for ReplayAge.
 	replays jetstream.Stream
 	// cards holds each user's latest cardKept messages in each channel.
@@ -293,6 +293,12 @@ func New(ctx context.Context, nc *nats.Conn, cfg Config) (*Service, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create stream %s: %w", cardStream, err)
+	}
+	s.catches, err = s.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name: "CHAT_CATCHES", Subjects: []string{"chatcatch.>"}, MaxMsgsPerSubject: 10, MaxAge: 24 * time.Hour, MaxBytes: 64 << 20,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create catches: %w", err)
 	}
 	s.audit, err = s.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:     auditStream,

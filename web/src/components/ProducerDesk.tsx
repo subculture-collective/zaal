@@ -4,6 +4,7 @@ import { tabsFor } from "../account-tabs.ts";
 import { broadcastOf } from "../channel.ts";
 import { type ChannelEvent, channelEvents } from "../channel-events.ts";
 import { type ChannelInfo, infoPath } from "../channel-info.ts";
+import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
@@ -26,7 +27,7 @@ export function ProducerDesk() {
       {user === undefined ? (
         <p>Checking access…</p>
       ) : user && tabsFor(user.role).includes("channel") ? (
-        <Desk key={user.name} channel={channelOf(user.name)} />
+        <Desk streamer={user.role === "streamer"} key={user.name} channel={channelOf(user.name)} />
       ) : (
         <p>Sign in as a channel owner or administrator to use the desk.</p>
       )}
@@ -34,7 +35,7 @@ export function ProducerDesk() {
   );
 }
 
-function Desk({ channel }: { channel: string }) {
+function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
   const broadcast = broadcastOf(channel);
   const [air, setAir] = useState("Checking stream…");
   useEffect(
@@ -63,6 +64,7 @@ function Desk({ channel }: { channel: string }) {
         <Goals channel={channel} />
         <PresentationSettings />
         <MixLayers />
+        {streamer && <Catches channel={`chat:${broadcast}`} />}
         <Activity />
         <BroadcastSummaries broadcast={broadcast} />
       </div>
@@ -198,6 +200,62 @@ function Activity() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+type Catch = { id: string; rule: string; user: string; at_ms: number; text?: string };
+function Catches({ channel }: { channel: string }) {
+  const [hits, setHits] = useState<Catch[]>([]);
+  const [status, setStatus] = useState("");
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let live = true;
+    async function refresh() {
+      setStatus(revision ? "Refreshing matches…" : "Loading matches…");
+      try {
+        const { client } = await openSession(chatConfig(import.meta.env, "").gatewayUrl);
+        try {
+          client.connect();
+          const { data } = await client.rpc("chat:catches", { channel });
+          if (!live) return;
+          setHits(data);
+          setStatus(data.length ? "" : "No matches in the past day.");
+        } finally {
+          client.disconnect();
+        }
+      } catch {
+        if (live) setStatus("Could not load matches. Try again.");
+      }
+    }
+    void refresh();
+    return () => {
+      live = false;
+    };
+  }, [channel, revision]);
+  return (
+    <section className="panel">
+      <h3>Log-only matches</h3>
+      <p>
+        Last ten per rule in the past day. <a href="/moderate.html">Change screening rules</a>
+      </p>
+      <button type="button" onClick={() => setRevision(revision + 1)}>
+        Refresh matches
+      </button>
+      <p role="status">{status}</p>
+      {Object.entries(Object.groupBy(hits, (hit) => hit.rule)).map(([rule, rows]) => (
+        <div key={rule}>
+          <h4>{rule}</h4>
+          <ul>
+            {rows?.map((hit) => (
+              <li key={hit.id}>
+                {new Date(hit.at_ms).toLocaleString()} · {hit.user} —{" "}
+                {hit.text ?? "Text unavailable"}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }
