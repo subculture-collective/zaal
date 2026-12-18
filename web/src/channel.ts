@@ -4,7 +4,7 @@
 export const tabs = ["home", "videos", "clips", "about"] as const;
 export type Tab = (typeof tabs)[number];
 export type VideoSort = "recent" | "popular";
-export type ClipSort = "recent" | "top";
+export type ClipSort = "recent" | "top" | "hot";
 export const clipWindows = ["all", "24h", "7d", "30d"] as const;
 export type ClipWindow = (typeof clipWindows)[number];
 /** How the clips tab lists clips; the default is recent, of all time. */
@@ -67,7 +67,12 @@ export function parseClipView(search: string, fallback: ClipView = channelClips)
   const query = new URLSearchParams(search);
   const sort = query.get("sort");
   return {
-    sort: sort === "top" || sort === "recent" ? sort : fallback.sort,
+    sort:
+      sort === "new"
+        ? "recent"
+        : sort === "top" || sort === "recent" || sort === "hot"
+          ? sort
+          : fallback.sort,
     window: clipWindows.find((id) => id === query.get("window")) ?? fallback.window,
   };
 }

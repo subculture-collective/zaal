@@ -29,6 +29,7 @@ export interface Action {
   type:
     | "mix"
     | "automation"
+    | "poll"
     | "raidmode"
     | "log"
     | "hold"
@@ -93,6 +94,7 @@ export function describeAction(action: Action): string {
   const what = {
     mix: `requested mix command ${action.phrase}`,
     automation: `posted a message for rule ${action.rule_id}`,
+    poll: `started a poll about ${action.note}`,
     hold: `held a message from ${who} for ${action.rule_id}`,
     raidmode: action.until_ms
       ? `turned raid mode on until ${time(action.until_ms)}`

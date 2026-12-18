@@ -33,9 +33,11 @@ const (
 	methodWarning
 	methodRecord
 	methodRaid
+	methodCatches
 )
 
 var methods = map[string]chatMethod{
+	"chat:catches":    methodCatches,
 	"chat:note":       methodModerate,
 	"chat:record":     methodRecord,
 	"chat:raidmode":   methodRaid,
@@ -222,6 +224,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.review(r.Context(), req.Data.Channel, from)
 	case methodNuke:
 		data, err = s.nuke(r.Context(), from, req.Method, req.Data.Channel, req.Data.Phrase, req.Data.Preview, receivedAt)
+	case methodCatches:
+		data, err = s.recentCatches(r.Context(), req.Data.Channel, from)
 	case methodScreening:
 		data, err = s.screening(r.Context(), req.Data.Channel, from, req.Data.Rules, receivedAt)
 	case methodAudit:

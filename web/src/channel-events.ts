@@ -17,6 +17,7 @@ export interface ChannelEvent {
     | "category"
     | "clip"
     | "redemption"
+    | "poll"
     | "raid.in"
     | "raid.out"
     | "mix.changed";
@@ -62,6 +63,7 @@ export async function channelEvents(
         "category",
         "clip",
         "redemption",
+        "poll",
         "raid.in",
         "raid.out",
         "mix.changed",

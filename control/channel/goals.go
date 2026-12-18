@@ -1,15 +1,20 @@
 package channel
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/subculture-collective/zaal/control/internal/events"
 )
 
 type goals struct {
@@ -100,10 +105,31 @@ func (h *Handler) putGoals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, err = h.db.Exec(r.Context(), `INSERT INTO channel_goals(user_id,settings) VALUES($1,$2)
- ON CONFLICT(user_id) DO UPDATE SET settings=excluded.settings`, id, g)
+ ON CONFLICT(user_id) DO UPDATE SET settings=excluded.settings,
+ reached=channel_goals.reached AND (channel_goals.settings - 'items' - 'current')=(excluded.settings - 'items' - 'current')
+ AND ($3::boolean)`, id, g, g.Kind == "followers" || g.Current >= g.Target)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
+	if h.Publish != nil && g.Kind != "" {
+		PublishGoal(r.Context(), h.db, h.Publish, id)
+	}
 	h.getGoals(w, r)
+}
+
+// PublishGoal claims the crossing once, even if concurrent follows both
+// see a completed goal. Editing only ticker text keeps the same goal.
+func PublishGoal(ctx context.Context, db *pgxpool.Pool, publish events.Publish, owner string) {
+	var level int
+	err := db.QueryRow(ctx, `UPDATE channel_goals SET reached=true WHERE user_id=$1 AND NOT reached
+ AND (settings->>'target')::int <= CASE settings->>'kind'
+ WHEN 'custom' THEN (settings->>'current')::int
+ WHEN 'followers' THEN (SELECT count(*) FROM follows WHERE channel_id=$1) END
+ RETURNING (settings->>'target')::int`, owner).Scan(&level)
+	if err == nil {
+		publish(owner, "goal.reached", strconv.Itoa(level))
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		log.Printf("goal crossing: %v", err)
+	}
 }

@@ -41,6 +41,8 @@ test("the live list's address is the old one, or ?tab=live when nothing is chose
 });
 
 test("the tab addresses", () => {
+  assert.equal(browseTabPage("clips"), "/directory.html?tab=clips");
+  assert.equal(parseBrowseTab("?tab=clips&sort=hot"), "clips");
   assert.equal(browseTabPage("categories"), "/directory.html");
   assert.equal(browseTabPage("live"), "/directory.html?tab=live");
 });

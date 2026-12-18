@@ -1,6 +1,7 @@
 package vod
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -31,11 +32,20 @@ var clipWindows = map[string]time.Duration{
 // clipList is what GET /api/clips answers.
 type clipList struct {
 	Clips []Clip `json:"clips"`
+	Next  string `json:"next,omitempty"`
 }
 
-// list answers GET /api/clips: clips of some channels or a category, newest or
-// most viewed, made within a time window. Clips whose recording is gone or that
-// a report hid are left out.
+// Keep the age calculation and window fixed across pages. The last item's
+// rank and tie breakers still work when that item has been removed.
+type clipCursor struct {
+	AsOf    time.Time
+	Score   float64
+	Created time.Time
+	ID      string
+	Sort    string
+}
+
+// list ranks visible clips across the site or within a channel, category or tag.
 func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 	h := c.vod
 	q := r.URL.Query()
@@ -66,8 +76,8 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 		err = &httpError{http.StatusBadRequest, "category: too long"}
 	case !knownWindow:
 		err = &httpError{http.StatusBadRequest, "window: need 24h, 7d, 30d or all"}
-	case sort != "top" && sort != "recent":
-		err = &httpError{http.StatusBadRequest, "sort: need top or recent"}
+	case sort != "top" && sort != "recent" && sort != "new" && sort != "hot":
+		err = &httpError{http.StatusBadRequest, "sort: need hot, top or new"}
 	}
 	if err == nil && q.Has("limit") {
 		if limit, err = strconv.Atoi(q.Get("limit")); err != nil || limit < 1 || limit > maxClipList {
@@ -83,6 +93,19 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	now := h.now()
+	var cursor clipCursor
+	if q.Has("cursor") {
+		raw, decodeErr := base64.RawURLEncoding.DecodeString(q.Get("cursor"))
+		if decodeErr != nil || len(raw) > 512 || json.Unmarshal(raw, &cursor) != nil ||
+			cursor.Sort != sort || cursor.ID == "" || cursor.AsOf.After(now) || cursor.AsOf.IsZero() ||
+			cursor.Created.IsZero() || cursor.Created.After(cursor.AsOf) || offset != 0 {
+			h.fail(w, r, &httpError{400, "invalid cursor"})
+			return
+		}
+	} else {
+		cursor = clipCursor{AsOf: now, Sort: sort}
+	}
 	var favouriteOf *string
 	if q.Has("favourites") {
 		id, err := c.requireViewer(r)
@@ -94,21 +117,25 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 	}
 	var since *time.Time
 	if span > 0 {
-		t := h.now().Add(-span)
+		t := cursor.AsOf.Add(-span)
 		since = &t
 	}
-	order := "c.created_at DESC, c.id"
-	if sort == "top" {
-		order = "c.views DESC, c.created_at DESC, c.id"
-	}
-	rows, err := c.db.Query(r.Context(), `SELECT c.id, c.broadcast, c.recording, u.name, c.started_at, c.duration_ms,
-		c.created_at, c.views, c.category, c.title FROM clips c JOIN users u ON u.id = c.user_id
-		WHERE c.gone_at IS NULL AND c.hidden_at IS NULL
-		AND ($1::text[] IS NULL OR c.broadcast = ANY($1)) AND ($2 = '' OR regexp_replace(lower(btrim(c.category)), '[[:space:]-]+', '-', 'g') = $2)
-		AND ($3::timestamptz IS NULL OR c.created_at >= $3)
-		AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM clip_reactions
- WHERE clip_id=c.id AND user_id=$6 AND kind='favourite'))
- ORDER BY `+order+` LIMIT $4 OFFSET $5`, channels, categorySlug(category), since, limit, offset, favouriteOf)
+	rows, err := c.db.Query(r.Context(), `WITH ranked AS (
+ SELECT c.id,c.broadcast,c.recording,u.name,c.started_at,c.duration_ms,c.created_at,c.views,c.category,c.title,
+ CASE WHEN $9 IN ('top','hot') THEN
+   (SELECT count(*) FROM clip_reactions WHERE clip_id=c.id AND kind='vote' AND created_at <= $8)::float8 /
+   CASE WHEN $9='hot' THEN 2+extract(epoch FROM ($8::timestamptz-c.created_at))/3600 ELSE 1 END
+ ELSE 0 END AS score
+ FROM clips c JOIN users u ON u.id=c.user_id
+ WHERE c.gone_at IS NULL AND c.hidden_at IS NULL AND c.deleted_at IS NULL
+ AND ($1::text[] IS NULL OR c.broadcast = ANY($1)) AND ($2 = '' OR regexp_replace(lower(btrim(c.category)), '[[:space:]-]+', '-', 'g') = $2)
+ AND ($3::timestamptz IS NULL OR c.created_at >= $3) AND c.created_at <= $8
+ AND ($6::uuid IS NULL OR EXISTS (SELECT FROM clip_reactions WHERE clip_id=c.id AND user_id=$6 AND kind='favourite'))
+ AND ($7='' OR EXISTS (SELECT FROM clip_tags JOIN tags USING(slug) WHERE clip_id=c.id AND slug=$7 AND NOT blocked))
+ )
+ SELECT * FROM ranked
+ WHERE $10='' OR (score,created_at)<($11,$12) OR (score=$11 AND created_at=$12 AND id>$10)
+ ORDER BY score DESC,created_at DESC,id LIMIT $4 OFFSET $5`, channels, categorySlug(category), since, limit+1, offset, favouriteOf, q.Get("tag"), cursor.AsOf, sort, cursor.ID, cursor.Score, cursor.Created)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -116,10 +143,19 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	list := clipList{Clips: []Clip{}}
 	for rows.Next() {
+		if len(list.Clips) == limit {
+			raw, err := json.Marshal(cursor)
+			if err != nil {
+				h.fail(w, r, err)
+				return
+			}
+			list.Next = base64.RawURLEncoding.EncodeToString(raw)
+			break
+		}
 		var clip Clip
 		var cat *string
 		if err := rows.Scan(&clip.ID, &clip.Broadcast, &clip.Recording, &clip.By, &clip.StartedAt, &clip.DurationMS,
-			&clip.CreatedAt, &clip.Views, &cat, &clip.Title); err != nil {
+			&clip.CreatedAt, &clip.Views, &cat, &clip.Title, &cursor.Score); err != nil {
 			h.fail(w, r, err)
 			return
 		}
@@ -129,6 +165,7 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 		clip.Playlist = "/api/clips/" + clip.ID + "/index.m3u8"
 		clip.Page = "/clip.html?id=" + clip.ID
 		clip.Poster = "/api/clips/" + clip.ID + "/poster.jpg"
+		cursor.Created, cursor.ID = clip.CreatedAt, clip.ID
 		list.Clips = append(list.Clips, clip)
 	}
 	if err := rows.Err(); err != nil {

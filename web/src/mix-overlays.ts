@@ -15,6 +15,7 @@ interface Snapshot {
 export function mixOverlays(read: (grant: boolean) => Promise<Snapshot & Partial<EventGrant>>) {
   let state: Snapshot | undefined;
   let subscription: AbortController | undefined;
+  let video: HTMLVideoElement | undefined;
   let image: HTMLImageElement | undefined;
   let timer: ReturnType<typeof setTimeout>;
   let revision = 0;
@@ -60,9 +61,23 @@ export function mixOverlays(read: (grant: boolean) => Promise<Snapshot & Partial
     if (request !== revision) return;
     if (next?.media !== state?.media) {
       image = undefined;
-      if (next?.media?.startsWith("/api/emotes/")) {
+      if (video) {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        video = undefined;
+      }
+      const src = next?.media;
+      if (src?.startsWith("/api/media/") && /\.(mp4|webm)$/.test(src)) {
+        video = document.createElement("video");
+        video.muted = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.src = src;
+        void video.play().catch(() => {});
+      } else if (src?.startsWith("/api/emotes/") || src?.startsWith("/api/media/")) {
         image = new Image();
-        image.src = next.media;
+        image.src = src;
       }
     }
     if (state?.channel !== next?.channel) {
@@ -108,6 +123,10 @@ export function mixOverlays(read: (grant: boolean) => Promise<Snapshot & Partial
         ctx.font = "26px system-ui";
         if (scene.next) ctx.fillText(`Up next · ${scene.next}`, 640, 450, 1200);
         if (scene.link) ctx.fillText(scene.link, 640, 500, 1200);
+      }
+      if (video && video.readyState >= 2 && video.videoWidth) {
+        const scale = 240 / Math.max(video.videoWidth, video.videoHeight);
+        ctx.drawImage(video, 40, 40, video.videoWidth * scale, video.videoHeight * scale);
       }
       if (image?.complete && image.naturalWidth) {
         const scale = 240 / Math.max(image.naturalWidth, image.naturalHeight);

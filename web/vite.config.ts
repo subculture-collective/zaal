@@ -32,6 +32,7 @@ const pages = [
   "overlay",
   "goals",
   "prediction",
+  "poll",
   "presentation",
   "search",
   "stage",
