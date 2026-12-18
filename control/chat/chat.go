@@ -190,6 +190,7 @@ type Config struct {
 
 // Service sends and moderates messages and reads history.
 type Service struct {
+	spam               spamWindowLog
 	apiClient          *http.Client
 	apiSlots           chan struct{}
 	nc                 *nats.Conn
@@ -311,6 +312,9 @@ func New(ctx context.Context, nc *nats.Conn, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create bucket %s: %w", pendingBucket, err)
 	}
+	if err = s.resumeRaids(ctx); err != nil {
+		return nil, err
+	}
 	go s.deliver(s.batchInterval)
 	return s, nil
 }
@@ -374,6 +378,11 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	if err := s.checkRestrictions(ctx, stream, from.id, receivedAt); err != nil {
 		return Message{}, err
 	}
+	if ownerOf(stream) != "" && !from.moderator() && from.ruleID == "" {
+		if err := s.raidAdmission(ctx, stream, from, receivedAt); err != nil {
+			return Message{}, err
+		}
+	}
 	if err := s.checkFollowers(ctx, stream, from, receivedAt); err != nil {
 		return Message{}, err
 	}
@@ -411,7 +420,7 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 		msg.Badges = []string{"bot"}
 	}
 	// Moderators are the reviewers, so their messages are not held.
-	if !from.moderator() {
+	if !from.moderator() && !(from.role == "streamer" && exempt(stream, from)) {
 		held, hold, err := s.screen(ctx, stream, msg)
 		if err != nil {
 			return Message{}, err

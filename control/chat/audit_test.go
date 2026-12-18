@@ -145,3 +145,38 @@ func TestModeratorConsole(t *testing.T) {
 		}
 	})
 }
+
+func TestCardRecordIsPrivateAndScoped(t *testing.T) {
+	ctx := t.Context()
+	stack := startStack(ctx, t, unlimited)
+	const room = "chat:alice.hang"
+	viewer1 := join(ctx, t, stack.gateways[0], viewer("reader"), room)
+	mod := join(ctx, t, stack.gateways[1], moderator("helper"), room)
+	boss := join(ctx, t, stack.gateways[0], admin("boss"), room)
+	note := map[string]any{"user_id": boss.id, "reason": "private text"}
+	viewer1.refused(ctx, t, "chat:note", note, 403, "moderators")
+	viewer1.refused(ctx, t, "chat:record", note, 403, "moderators")
+	mod.rpc(ctx, t, "chat:note", note, nil)
+	if err := chat.ReportRecorder(stack.nc)(ctx, "alice.hang", boss.id, boss.name, "spam"); err != nil {
+		t.Fatal(err)
+	}
+	var actions []chat.Action
+	mod.rpc(ctx, t, "chat:record", note, &actions)
+	if len(actions) != 2 || actions[0].Type != "report" || actions[1].Note != "private text" || actions[1].ModeratorID != mod.id {
+		t.Fatal(actions)
+	}
+	boss.rpc(ctx, t, "chat:record", note, &actions)
+	if len(actions) != 1 || actions[0].Type != "report" {
+		t.Fatal("own note visible")
+	}
+	var audit chat.AuditLog
+	boss.rpc(ctx, t, "chat:audit", nil, &audit)
+	if len(audit.Actions) != 1 || audit.Actions[0].Type != "report" {
+		t.Fatal("own note in audit")
+	}
+	note["channel"] = "chat:other.hang"
+	mod.rpc(ctx, t, "chat:record", note, &actions)
+	if len(actions) != 0 {
+		t.Fatal("cross-channel history")
+	}
+}

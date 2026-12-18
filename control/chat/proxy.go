@@ -30,10 +30,19 @@ const (
 	methodAudit
 	methodCommands
 	methodModerators
+	methodWarning
+	methodRecord
+	methodRaid
 )
 
 var methods = map[string]chatMethod{
+	"chat:note":       methodModerate,
+	"chat:record":     methodRecord,
+	"chat:raidmode":   methodRaid,
 	"chat:moderators": methodModerators,
+	"chat:warn":       methodModerate,
+	"chat:warning":    methodWarning,
+	"chat:ack":        methodWarning,
 	"chat:tools":      methodTools,
 	"chat:send":       methodSend,
 	"chat:history":    methodHistory,
@@ -106,6 +115,7 @@ type rpcRequest struct {
 type caller struct {
 	id, name, role string
 	roomGrant      string
+	createdMS      int64
 	ruleID         string // Set only by SendAutomation, never from gateway metadata.
 }
 
@@ -131,6 +141,7 @@ const (
 	codeFollowWait     = 428
 	codeTooFast        = 429 // rate limit or slow mode
 	codeScreened       = 430
+	codeWarned         = 431
 )
 
 // refusal is why the service will not carry out a call. The gateway passes it
@@ -170,16 +181,23 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	var err error
 	method := methods[req.Method]
 	switch method {
-	case methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
+	case methodRaid, methodRecord, methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
 		stream, _ := streamFor(req.Data.Channel)
 		if owner := ownerOf(stream); owner != "" && stream == owner+".hang" && s.control != nil && from.id != "" && !from.moderator() {
 			result, checkErr := s.control.moderators(r.Context(), owner, from.id, "check", "")
+			from.createdMS = result.CreatedMS
 			if checkErr == nil && result.Allowed {
 				from.roomGrant = req.Data.Channel
 			}
 		}
 	}
 	switch method {
+	case methodRaid:
+		data, err = s.raidMode(r.Context(), from, req.Data.Channel, req.Data.On, receivedAt)
+	case methodRecord:
+		data, err = s.recordForCard(r.Context(), from, req.Data.Channel, req.Data.UserID)
+	case methodWarning:
+		data, err = s.warning(r.Context(), req.Data.Channel, from, req.Method == "chat:ack", req.Data.ID, receivedAt)
 	case methodModerators:
 		data, err = s.manageModerators(r.Context(), from, req.Data.Channel, req.Data.Action, req.Data.Name, receivedAt)
 	case methodTools:

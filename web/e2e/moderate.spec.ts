@@ -438,7 +438,7 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   await expect(note(bob).getByRole("listitem")).toHaveText([/^\/help List the commands/]);
   await expect(bob.locator("#log li")).toHaveText([/: hello$/]);
   await send(mod, "/help");
-  await expect(note(mod).getByRole("listitem")).toHaveCount(10);
+  await expect(note(mod).getByRole("listitem")).toHaveCount(12);
 
   // Tab completes the command and then the name.
   await box(mod).pressSequentially("/ti");
@@ -703,4 +703,47 @@ test("a streamer can grant and revoke moderation in just their room", async ({ b
   expect(await callAs(viewer, "chat:clear", { channel })).toBe(403);
   await owner.context().close();
   await viewer.context().close();
+});
+
+test("a private warning blocks chat until acknowledged", async ({ browser }) => {
+  const run = unique(),
+    broadcast = `warn-${run}.hang`,
+    channel = `chat:${broadcast}`;
+  const modName = `mod_${run}`,
+    viewerName = `viewer_${run}`;
+  const mod = await account(browser, modName, "moderator");
+  const viewer = await account(browser, viewerName);
+  await join(mod, broadcast, modName);
+  await join(viewer, broadcast, viewerName);
+  await send(viewer, "hello");
+  await expect(mod.locator("#log li")).toHaveCount(1);
+  await send(mod, `/warn ${viewerName} no spoilers`);
+  const ack = viewer.getByRole("button", { name: "Acknowledge warning" });
+  await expect(ack).toBeVisible({ timeout: 15000 });
+  await expect(viewer.getByText(/Private warning: no spoilers/)).toBeVisible();
+  await expect(mod.getByText(/Private warning/)).toHaveCount(0);
+  expect(await callAs(viewer, "chat:send", { channel, text: "blocked" })).toBe(431);
+  await ack.click();
+  await expect(ack).toBeHidden();
+  await send(viewer, "thanks");
+  await expect(mod.locator("#log li")).toHaveCount(2);
+  await mod.context().close();
+  await viewer.context().close();
+});
+
+test("a moderator starts and stops raid mode from chat", async ({ browser }) => {
+  const run = unique(),
+    name = `owner_${run}`,
+    broadcast = `${name}.hang`;
+  const owner = await account(browser, name, "streamer");
+  const helper = await account(browser, `mod_${run}`, "moderator");
+  await owner.goto(`${control.webUrl}/desk.html`);
+  await expect(owner.getByText("Raid mode off.")).toBeVisible();
+  await join(helper, broadcast, `mod_${run}`);
+  await send(helper, "/raidmode");
+  await expect(owner.getByText(/Raid mode on until/)).toBeVisible();
+  await send(helper, "/raidmode off");
+  await expect(owner.getByText("Raid mode off.")).toBeVisible();
+  await helper.context().close();
+  await owner.context().close();
 });

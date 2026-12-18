@@ -83,6 +83,15 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	var favouriteOf *string
+	if q.Has("favourites") {
+		id, err := c.requireViewer(r)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		favouriteOf = &id
+	}
 	var since *time.Time
 	if span > 0 {
 		t := h.now().Add(-span)
@@ -97,7 +106,9 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 		WHERE c.gone_at IS NULL AND c.hidden_at IS NULL
 		AND ($1::text[] IS NULL OR c.broadcast = ANY($1)) AND ($2 = '' OR regexp_replace(lower(btrim(c.category)), '[[:space:]-]+', '-', 'g') = $2)
 		AND ($3::timestamptz IS NULL OR c.created_at >= $3)
-		ORDER BY `+order+` LIMIT $4 OFFSET $5`, channels, categorySlug(category), since, limit, offset)
+		AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM clip_reactions
+ WHERE clip_id=c.id AND user_id=$6 AND kind='favourite'))
+ ORDER BY `+order+` LIMIT $4 OFFSET $5`, channels, categorySlug(category), since, limit, offset, favouriteOf)
 	if err != nil {
 		h.fail(w, r, err)
 		return

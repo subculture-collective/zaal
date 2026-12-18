@@ -85,3 +85,24 @@ func TestScreeningOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestSpamWindow(t *testing.T) {
+	var l spamWindowLog
+	r := screeningRules{Rate: spamLimit{1, "hold"}}
+	msg := Message{Channel: "chat:a", UserID: "alice", ReceivedAtMS: 1000}
+	check := func(want string) {
+		t.Helper()
+		if got, _ := l.match(r, msg); got != want {
+			t.Fatalf("got %s, want %s", got, want)
+		}
+	}
+	check("")
+	msg.Channel = "chat:b"
+	check("")
+	msg.Channel = "chat:a"
+	msg.ReceivedAtMS += spamWindow
+	check("")
+	check("hold")
+	msg.UserID = "bob"
+	check("")
+}

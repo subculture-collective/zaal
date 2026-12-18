@@ -43,8 +43,21 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "check moderator", err)
 		return
 	}
-	if req.Action == "check" {
-		writeJSON(w, 200, map[string]bool{"allowed": allowed})
+	if req.Action == "arrival" || req.Action == "check" {
+		var created int64
+		if err = s.db.QueryRow(ctx, "SELECT (extract(epoch from created_at)*1000)::bigint FROM users WHERE id=$1", req.Actor).Scan(&created); err != nil {
+			s.internal(w, "read account age", err)
+			return
+		}
+		var count int
+		if req.Action == "arrival" && !allowed {
+			count, err = s.arrivals(ctx, owner, req.Actor)
+			if err != nil {
+				s.internal(w, "count arrivals", err)
+				return
+			}
+		}
+		writeJSON(w, 200, map[string]any{"allowed": allowed, "createdMS": created, "arrivals": count})
 		return
 	}
 	if !allowed || req.Actor != owner {
@@ -88,4 +101,30 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"names": names, "id": id, "name": name})
+}
+
+// Count accounts once per room. Only accounts under a day old refresh their
+// arrival time on repeat attempts. Older accounts count on their first attempt.
+func (s *Service) arrivals(ctx context.Context, owner, user string) (int, error) {
+	if owner == "" {
+		return 0, nil
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, owner); err != nil {
+		return 0, err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO chat_arrivals(channel_id,user_id) VALUES ($1,$2)
+ ON CONFLICT (channel_id,user_id) DO UPDATE SET arrived_at=now()
+ WHERE EXISTS(SELECT FROM users WHERE id=$2 AND created_at>now()-interval '1 day')`, owner, user); err != nil {
+		return 0, err
+	}
+	var count int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM chat_arrivals WHERE channel_id=$1 AND arrived_at>now()-interval '1 minute'`, owner).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, tx.Commit(ctx)
 }
