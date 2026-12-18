@@ -1,6 +1,7 @@
 package cliproom
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,10 +12,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error), cards *Cards) {
+func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error), cards *Cards, audit func(context.Context, chat.Action) error) {
 	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		fail := func(code int, msg string) { _ = response.WriteJSON(w, code, map[string]string{"error": msg}) }
@@ -46,7 +48,7 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 			var items []item
 			err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 				if c.ID != 0 {
-					if err := review(ctx, tx, u.ID, c); err != nil {
+					if err := review(ctx, tx, u, c, audit); err != nil {
 						return err
 					}
 				}
@@ -55,6 +57,8 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 				return err
 			})
 			switch {
+			case errors.Is(err, auditUnavailable):
+				fail(503, auditUnavailable.Error())
 			case errors.Is(err, stale):
 				fail(409, stale.Error())
 			case errors.Is(err, invalidAction):

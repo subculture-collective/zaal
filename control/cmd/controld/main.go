@@ -252,6 +252,7 @@ func main() {
 		handlers["room"] = cliproom.RoomCommand(nc)
 		handlers["deck"] = deck.Submit
 		go handlers.Run(ctx, db, js)
+		go cliproom.RunModeration(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
 		commands.Publish = live.Publish
@@ -282,7 +283,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	cliproom.Routes(public, db, service.SessionUser, cliproom.NewCards(ctx, reader, recordings.Duration))
+	cliproom.Routes(public, db, service.SessionUser, cliproom.NewCards(ctx, reader, recordings.Duration), audit)
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
