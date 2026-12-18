@@ -678,3 +678,29 @@ test("moderator confirms only previewed deletions", async ({ browser }) => {
   await viewer.context().close();
   await mod.context().close();
 });
+
+test("a streamer can grant and revoke moderation in just their room", async ({ browser }) => {
+  const run = unique();
+  const ownerName = `owner_${run}`,
+    name = `helper_${run}`;
+  const broadcast = `${ownerName.toLowerCase()}.hang`;
+  const channel = `chat:${broadcast}`;
+  const owner = await account(browser, ownerName, "streamer");
+  const viewer = await account(browser, name);
+  await owner.goto(`${control.webUrl}/account.html`);
+  await owner.getByRole("tab", { name: "Channel" }).click();
+  await owner.getByLabel("Moderator name").fill(name);
+  await owner.getByRole("button", { name: "Add moderator" }).click();
+  const remove = owner.getByRole("button", { name: `Remove ${name}` });
+  await expect(remove).toBeVisible();
+  await viewer.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await expect(viewer.getByRole("status")).toHaveText(`moderating ${channel} as ${name}`);
+  expect(await callAs(viewer, "chat:slow", { channel, seconds: 2 })).toBeUndefined();
+  expect(await callAs(viewer, "chat:clear", { channel: "chat:other.hang" })).toBe(403);
+  expect(await callAs(viewer, "chat:moderators", { channel, action: "list" })).toBe(403);
+  await remove.click();
+  await expect(remove).toBeHidden();
+  expect(await callAs(viewer, "chat:clear", { channel })).toBe(403);
+  await owner.context().close();
+  await viewer.context().close();
+});
