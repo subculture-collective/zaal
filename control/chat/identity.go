@@ -1,6 +1,12 @@
 package chat
 
-import "hash/fnv"
+import (
+	"encoding/json"
+	"hash/fnv"
+	"log"
+
+	"github.com/nats-io/nats.go"
+)
 
 // nameColors are the colours a sender's name can have. A message carries the
 // colour's name, as no one value reads on both the light and the dark themes:
@@ -28,5 +34,20 @@ func badgesFor(role string) []string {
 func (m *Message) complete() {
 	if m.Color == "" {
 		m.Color, m.Badges = colorFor(m.UserID), []string{}
+	}
+}
+
+// NotifyRoom tells connected clients to reread channel data. Only a hint
+// travels over the public room subject, never viewer-specific data.
+func NotifyRoom(nc *nats.Conn) func(string, string) {
+	return func(name, kind string) {
+		stream, err := streamFor(channelPrefix + name + ".hang")
+		if err != nil {
+			return
+		}
+		data, _ := json.Marshal(map[string]string{"type": kind})
+		if err := nc.Publish(liveSubject+stream, data); err != nil {
+			log.Print("chat: room update failed")
+		}
 	}
 }
