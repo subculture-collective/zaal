@@ -245,15 +245,19 @@ approved article. It starts on a free source and keeps the source behind an
 interface (`Search(ctx, query) ([]Hit, error)`), so a paid API such as Brave
 can be added later without touching the deck.
 
-The first source is the [GDELT DOC 2.0
-API](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/): free, no key,
-and built for news (`mode=artlist`, JSON, filters by time span and language).
-The query is the item's title, or its topics when the model ran. Results are
-cached per item for 24 hours, and calls are paced to one a second
-platform-wide. Before C2 starts, recheck GDELT's terms of use and rate limits;
-if they rule it out, fall back to a self-hosted SearXNG instance.
+**Decision on 2026-12-18 (#632).** Use self-hosted SearXNG.
+[GDELT's terms](https://gdeltproject.org/about.html) permit free reuse with
+attribution and a link. The [DOC 2.0 introduction](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/)
+describes article search. GDELT [describes historical ten-second spacing](https://blog.gdeltproject.org/using-web-ngrams-3-0-custom-media-catalogs-to-segment-by-country-state-ownership-partisanship-or-other-attributes/).
+More recently, [DOC 2.0 HTTP 429 responses recorded on December 11](https://hyperresearch.ai/guides/gdelt-api)
+asked callers to wait five seconds. That rules out our one-request-per-second
+pace without a separate agreement.
 
-Related coverage is on only where AI is on, and it sends link titles to GDELT.
+With both AI switches on and a trusted [SearXNG endpoint](https://docs.searxng.org/dev/search_api.html)
+configured, the producer can request related reports under an approved article.
+Zaal sends words from the original headline to SearXNG, which can pass them to
+its news providers. Results are cached per item for 24 hours. See the
+[API and privacy details](../control/README.md#related-reports).
 
 ### 3.7 Chapters and show notes
 
@@ -391,7 +395,7 @@ e2e specs stay green.
 | B5 | `!video` and "post to chat" from the Zaal bot | S | B3 |
 | C1 | AI clients (Anthropic and OpenAI formats), admin grant per channel, enrichment on approve | M | B2 |
 | C2 | Usage meter, platform and channel budgets, admin spend view | S | C1 |
-| C3 | Related coverage through GDELT | S | C1 |
+| C3 | Related coverage through self-hosted SearXNG | S | C1 |
 | D1 | Chapters on recordings, live and after | M | B3 |
 | D2 | Show notes and Discord export | S | D1 |
 | E1 | Questions and on-screen question | M | B4 |
@@ -438,7 +442,8 @@ entries, watch-log messages, and flags with their evidence.
   raid log, rules and media go with it (`ON DELETE CASCADE`). Flags they made
   in the network go too.
 - With AI on, link text goes to the configured model provider. With related
-  coverage on, link titles go to GDELT. The viewer guide's privacy section and
+  coverage on, requested headlines go to SearXNG and its news providers.
+  The viewer guide's privacy section and
   the site docs say so before the feature ships, and both are off by default.
 - The flag network shares evidence about a viewer with other channels. The
   viewer guide and terms say so before F3 ships.
@@ -468,7 +473,7 @@ Recorded 2026-12-17:
 6. Budgets: a platform-wide monthly budget and a per-channel monthly budget;
    the first one reached stops enrichment (3.5).
 7. AI is available only to channels an admin turns on (3.5).
-8. Related coverage starts on a free source, GDELT, behind an interface that
+8. Related coverage uses self-hosted SearXNG behind an interface that
    can take a paid API later (3.6).
 9. Zaal gains per-channel chat moderators (3.1, A0).
 

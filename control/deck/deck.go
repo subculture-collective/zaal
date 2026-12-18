@@ -28,11 +28,18 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-//go:embed migrations/*.sql
+//go:embed migrations/*.sql related/*.sql
 var migrations embed.FS
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	files, err := fs.Sub(migrations, "migrations")
+	if err := migrate(ctx, pool, "migrations", "deck_db_version"); err != nil {
+		return err
+	}
+	return migrate(ctx, pool, "related", "deck_reports_db_version")
+}
+
+func migrate(ctx context.Context, pool *pgxpool.Pool, dir, table string) error {
+	files, err := fs.Sub(migrations, dir)
 	if err != nil {
 		return err
 	}
@@ -40,7 +47,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	store, err := database.NewStore(database.DialectPostgres, "deck_db_version")
+	store, err := database.NewStore(database.DialectPostgres, table)
 	if err != nil {
 		return err
 	}
@@ -89,6 +96,7 @@ func HelperPowers(ctx context.Context, db *pgxpool.Pool, channelID, userID strin
 type Handler struct {
 	db          *pgxpool.Pool
 	user        func(*http.Request) (*auth.User, error)
+	Search      Searcher
 	Publish     events.Publish
 	TokenSecret []byte
 	Audit       func(context.Context, chat.Action) error
@@ -103,7 +111,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	for _, path := range []string{"GET /api/channels/{channel}/deck/ai", "PUT /api/channels/{channel}/deck/ai", "PUT /api/me/deck/ai"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.aiAccess)))
 	}
-	for _, path := range []string{"GET /api/channels/{channel}/deck", "POST /api/channels/{channel}/deck/token", "PUT /api/channels/{channel}/deck/{id}"} {
+	for _, path := range []string{"GET /api/channels/{channel}/deck", "POST /api/channels/{channel}/deck/token", "POST /api/channels/{channel}/deck/{id}/related", "PUT /api/channels/{channel}/deck/{id}"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.producer)))
 	}
 	for _, path := range []string{"GET /api/channels/{channel}/triage", "POST /api/channels/{channel}/triage/token", "PUT /api/channels/{channel}/triage/{id}"} {

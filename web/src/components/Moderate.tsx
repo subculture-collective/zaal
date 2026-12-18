@@ -416,8 +416,9 @@ function DeckGrant({ channel }: { channel: string }) {
     <section>
       <h2>Deck AI access for {channel}</h2>
       <p>
-        The owner must also turn on summaries in deck settings. Revoking access turns them off and
-        cancels queued summaries.
+        The owner must also turn on summaries in deck settings. This allows the deck team to search
+        approved headlines through SearXNG and its news providers when configured. Revoking access
+        stops searches and cancels queued summaries.
       </p>
       {enabled !== undefined && (
         <button type="button" disabled={busy} onClick={() => void change()}>

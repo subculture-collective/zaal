@@ -1609,6 +1609,31 @@ Revocation clears the owner's opt-in, so a later grant needs fresh consent.
   `deck.changed` so connected clients can refresh. The fixtures in
   `deck/ai/testdata` exercise both wire formats offline.
 
+### Related reports
+
+On the producer desk, expand an approved article and choose **Find related
+reports**. The button requires a configured search service, an extracted title
+and both AI switches. Anyone with producer deck access can use it. Opening the
+deck or expanding an item sends nothing to search.
+
+`POST /api/channels/{channel}/deck/{id}/related` takes no input. Controld checks
+the channel, approval, article kind and both switches before serving cached
+reports, before search and before saving results. It sends only words from the
+first 240 characters of the extracted headline to the operator's SearXNG news
+search. The query excludes title overrides, URL fields, page text, account
+details, chat and notes. Turning AI off cannot recall a request already sent.
+
+A successful response lists up to five other outlets, one link per domain.
+Controld never fetches those links. PostgreSQL caches titles and URLs per item
+for 24 hours, including empty results. The hourly cleanup removes expired
+entries. Deleting the item also deletes its cache. One shared slot admits one
+search at a time across all channels and processes, with at least one second
+between calls. A busy slot returns 429. A failed search returns 502 without
+caching the failure. After a crash the slot reopens within ten seconds.
+
+See the [provider decision](../docs/newsroom-integration-plan.md#36-related-coverage)
+and [operator setup](../deploy/tv/README.md#related-reports).
+
 ### Deck submissions from chat
 
 Turn on submissions in Account → Channel. The default command is `!submit`

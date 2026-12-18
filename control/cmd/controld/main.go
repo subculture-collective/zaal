@@ -226,6 +226,12 @@ func main() {
 		log.Fatal(err)
 	}
 	decks := deck.New(db, service.SessionUser)
+	if endpoint := os.Getenv("DECK_SEARXNG_URL"); endpoint != "" {
+		decks.Search, err = deck.NewSearXNG(endpoint)
+		if err != nil {
+			log.Print("deck related search configuration unavailable")
+		}
+	}
 	reports := report.New(db, service.SessionUser)
 	commands := streamctl.Handler{DB: db, User: service.SessionUser, Store: images}
 	go commands.CleanMedia(ctx)
