@@ -10,6 +10,15 @@ const reasons = {
 };
 type Condition = keyof typeof reasons;
 type Log = {
+  flags: {
+    id: number;
+    name: string;
+    category: string;
+    context: string;
+    expires: string;
+    evidence: { id: string; at: string; text: string }[];
+  }[];
+  shares: { id: number; label: string; name: string; record: boolean; expires: string }[];
   conditions: Condition[];
   watching: string[];
   messages: {
@@ -27,6 +36,9 @@ export function WatchLog({ channel }: { channel: string }) {
   const [log, setLog] = useState<Log>();
   const [status, show] = useState("Loading watch log…");
   const [busy, setBusy] = useState(false);
+  const [selected, select] = useState<string[]>([]);
+  const chatter = log?.messages.find((m) => selected.includes(m.id))?.name;
+  const [link, setLink] = useState("");
   useEffect(() => {
     let live = true;
     api<Log>("GET", path).then(
@@ -44,7 +56,25 @@ export function WatchLog({ channel }: { channel: string }) {
       live = false;
     };
   }, [path]);
+  async function manage(body: object, success: string) {
+    setBusy(true);
+    setLink("");
+    try {
+      const { token } = await api<{ token?: string }>("POST", path, body);
+      if (token) setLink(`${location.origin}/evidence.html#${token}`);
+      select([]);
+      show(success);
+      setLog(await api<Log>("GET", path));
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 400)) setLog(undefined);
+      show(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function update(body?: object) {
+    select([]);
+    setLink("");
     setBusy(true);
     try {
       setLog(await api<Log>(body ? "PUT" : "GET", path, body));
@@ -71,7 +101,20 @@ export function WatchLog({ channel }: { channel: string }) {
         <ul aria-label="Watched messages">
           {log?.messages.map((m) => (
             <li key={m.id}>
-              <strong>{m.name}</strong> · {new Date(m.at).toLocaleString()}
+              <label>
+                <input
+                  type="checkbox"
+                  aria-label={`Select message from ${m.name}`}
+                  checked={selected.includes(m.id)}
+                  disabled={busy || (!!chatter && chatter !== m.name)}
+                  onChange={(e) =>
+                    select(
+                      e.target.checked ? [...selected, m.id] : selected.filter((id) => id !== m.id),
+                    )
+                  }
+                />{" "}
+                <strong>{m.name}</strong> · {new Date(m.at).toLocaleString()}
+              </label>
               <p>{m.text}</p>
               <p className="quiet">{m.matched.map((key) => reasons[key]).join(" · ")}</p>
               {m.actions.map((a) => (
@@ -85,6 +128,158 @@ export function WatchLog({ channel }: { channel: string }) {
       </div>
       {log && (
         <div>
+          <h2>Flags and links</h2>
+          {!chatter && (
+            <p>Select messages from one chatter to flag them or create a private link.</p>
+          )}
+          {chatter && (
+            <div key={chatter}>
+              <p>
+                {selected.length} selected from <strong>{chatter}</strong>.{" "}
+                <button type="button" disabled={busy} onClick={() => select([])}>
+                  Clear selection
+                </button>
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  const context = String(data.get("context"));
+                  if (Array.from(context).length > 4000) {
+                    show("Shorten private context to 4,000 characters or fewer.");
+                    return;
+                  }
+                  void manage(
+                    {
+                      action: "flag",
+                      messages: selected,
+                      category: data.get("category"),
+                      context,
+                    },
+                    "Flag saved for 90 days.",
+                  );
+                }}
+              >
+                <label>
+                  Category{" "}
+                  <select name="category">
+                    {["harassment", "hate", "spam", "ban evasion", "doxxing", "other"].map(
+                      (category) => (
+                        <option key={category}>{category}</option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  Private context (up to 4,000 characters) <textarea name="context" rows={4} />
+                </label>
+                <button type="submit" disabled={busy}>
+                  Flag with evidence
+                </button>
+              </form>
+              <h3>Create a read-only link</h3>
+              <p>
+                Anyone with the link can see the channel, chatter, message text and times. A record
+                includes up to 100 recent matches and current flag categories. New activity stays
+                private.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  const action = data.get("scope");
+                  void manage(
+                    {
+                      action,
+                      messages: action === "record" ? selected.slice(0, 1) : selected,
+                      label: data.get("label"),
+                      days: Number(data.get("days")),
+                    },
+                    "Link created.",
+                  );
+                }}
+              >
+                <label>
+                  Share{" "}
+                  <select name="scope">
+                    <option value="messages">Selected messages only</option>
+                    <option value="record">Chatter record</option>
+                  </select>
+                </label>
+                <label>
+                  Private label <input name="label" maxLength={100} required />
+                </label>
+                <label>
+                  Days until expiry{" "}
+                  <input name="days" type="number" required min={1} max={30} defaultValue={7} />
+                </label>
+                <button type="submit" disabled={busy}>
+                  Create link
+                </button>
+              </form>
+            </div>
+          )}
+          {link && (
+            <div>
+              <p>Copy this link now. It appears only once. Keep it out of chat.</p>
+              <label>
+                Private link <input readOnly value={link} onFocus={(e) => e.target.select()} />
+              </label>
+              <button type="button" onClick={() => setLink("")}>
+                Hide link
+              </button>
+            </div>
+          )}
+          <h3>Active flags</h3>
+          <ul aria-label="Active flags">
+            {log.flags.map((f) => (
+              <li key={f.id}>
+                <strong>
+                  {f.name} · {f.category}
+                </strong>{" "}
+                · expires {new Date(f.expires).toLocaleString()}
+                <details>
+                  <summary>Context and evidence ({f.evidence.length})</summary>
+                  <p>{f.context}</p>
+                  {f.evidence.map((m) => (
+                    <p key={m.id}>
+                      {new Date(m.at).toLocaleString()} · {m.text}
+                    </p>
+                  ))}
+                </details>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => manage({ action: "renew", id: f.id }, "Flag renewed for 90 days.")}
+                >
+                  Renew for 90 days
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => manage({ action: "withdraw", id: f.id }, "Flag withdrawn.")}
+                >
+                  Withdraw flag
+                </button>
+              </li>
+            ))}
+          </ul>
+          <h3>Active links</h3>
+          <ul aria-label="Active links">
+            {log.shares.map((s) => (
+              <li key={s.id}>
+                <strong>{s.label}</strong> · {s.name} · {s.record ? "record" : "messages"} · expires{" "}
+                {new Date(s.expires).toLocaleString()}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => manage({ action: "revoke", id: s.id }, "Link revoked.")}
+                >
+                  Revoke link
+                </button>
+              </li>
+            ))}
+          </ul>
           <h2>What to log</h2>
           <form
             key={log.conditions.join(",")}

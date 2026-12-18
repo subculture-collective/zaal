@@ -34,3 +34,12 @@ test("asks again after an error", async () => {
   await assert.rejects(loadPreview("https://example.com/busy", get));
   assert.deepEqual(await loadPreview("https://example.com/busy", get), { site: "example.com" });
 });
+
+test("keeps watch links out of preview requests", async () => {
+  const { paths, get } = server();
+  assert.equal(
+    await loadPreview("https://example.com/evidence.html#zaal_watch_example", get),
+    null,
+  );
+  assert.deepEqual(paths, []);
+});

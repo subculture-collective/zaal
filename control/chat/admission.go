@@ -13,6 +13,9 @@ func validateSend(channel, text string, from caller) (string, string, error) {
 	if text, err = cleanText(text); err != nil {
 		return "", "", err
 	}
+	if strings.Contains(text, "zaal_watch_") {
+		return "", "", &refusal{codeBlocked, "keep private watch links out of chat"}
+	}
 	if from.id == "" {
 		return "", "", &refusal{codeSignIn, "sign in to send messages"}
 	}
