@@ -14,6 +14,7 @@ import {
   channelPage,
   clipWindows,
   parseChannelQuery,
+  parseClipView,
   type Tab,
   tabs,
   type VideoSort,
@@ -380,7 +381,7 @@ function VideoRow({ broadcast, recording }: { broadcast: string; recording: Reco
   );
 }
 
-const clipSortLabels: Record<ClipSort, string> = { top: "Top", recent: "Recent" };
+const clipSortLabels: Record<ClipSort, string> = { hot: "Hot", top: "Top", recent: "New" };
 const windowLabels: Record<ClipWindow, string> = {
   "24h": "Last 24 hours",
   "7d": "Last 7 days",
@@ -389,7 +390,7 @@ const windowLabels: Record<ClipWindow, string> = {
 };
 
 /**
- * The clips tab: clips sorted top or recent within a time window, kept in the address. `filter` is
+ * The clips tab: Hot, Top or New within a time window, kept in the address. `filter` is
  * what /api/clips is asked for (a channel or a category) and `href` the address of a view.
  */
 export function ClipsTab({
@@ -401,7 +402,7 @@ export function ClipsTab({
   filter: Record<string, string>;
   href: (view: ClipView) => string;
   view: ClipView;
-  onView: (view: ClipView) => void;
+  onView?: (view: ClipView) => void;
 }) {
   const link = (label: string, next: ClipView, current: boolean) => (
     <a
@@ -410,6 +411,7 @@ export function ClipsTab({
       aria-current={current ? "true" : undefined}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+        if (!onView) return;
         event.preventDefault();
         onView(next);
       }}
@@ -429,44 +431,65 @@ export function ClipsTab({
           link(windowLabels[id], { ...view, window: id }, id === view.window),
         )}
       </nav>
-      <Clips filter={filter} view={view} />
+      <Clips key={JSON.stringify([filter, view])} filter={filter} view={view} />
     </>
   );
 }
 
-function Clips({ filter, view }: { filter: Record<string, string>; view: ClipView }) {
-  const state = useLoaded<Clip>(
-    async (signal) => {
-      const query = new URLSearchParams({
-        ...filter,
-        sort: view.sort,
-        window: view.window,
-        limit: "20",
-      });
-      const response = await fetch(`/api/clips?${query}`, { signal });
-      if (!response.ok) throw new Error(`clips: ${response.status}`);
-      return ((await response.json()) as { clips: Clip[] }).clips;
-    },
-    `${JSON.stringify(filter)}/${view.sort}/${view.window}`,
-  );
+/** Browse and tag pages use ordinary links so reload and Back keep the feed. */
+export function ClipFeed({ base, tag }: { base: string; tag?: string }) {
   return (
-    <List state={state} empty="No clips yet.">
-      {(clips) => (
-        <ul className="channel-list cards">
-          {clips.map((clip) => (
-            <ClipCard onChannel key={clip.id} clip={clip} />
-          ))}
-        </ul>
-      )}
-    </List>
+    <ClipsTab
+      filter={tag ? { tag } : {}}
+      view={parseClipView(location.search, { sort: "hot", window: "all" })}
+      href={({ sort, window }) => `${base}&sort=${sort}&window=${window}`}
+    />
   );
 }
 
-/** One clip in a list: the clips tab and the home tab show it the same way. */
-/**
- * The home tab's most viewed clips, linking to the clips tab sorted top. Hidden until it has a
- * clip to show, and when the clips cannot be loaded.
- */
+type FeedPage = { clips: Clip[]; next?: string };
+function Clips({ filter, view }: { filter: Record<string, string>; view: ClipView }) {
+  const [cursors, setCursors] = useState<string[]>([]);
+  const cursor = cursors.at(-1) ?? "";
+  const state = useLoaded<FeedPage>(async (signal) => {
+    const query = new URLSearchParams({ ...filter, ...view, limit: "20" });
+    if (cursor) query.set("cursor", cursor);
+    const response = await fetch(`/api/clips?${query}`, { signal });
+    if (!response.ok) throw new Error(`clips: ${response.status}`);
+    return [await response.json()];
+  }, cursor);
+  const page = state.kind === "ready" ? state.items[0] : undefined;
+  const next = page?.next;
+  return (
+    <>
+      {!page ? (
+        <p className="quiet">
+          {state.kind === "loading" ? "Loading…" : "Cannot load clips right now."}
+        </p>
+      ) : !page.clips.length ? (
+        <p className="quiet">No clips yet.</p>
+      ) : (
+        <ul className="channel-list cards">
+          {page.clips.map((clip) => (
+            <ClipCard onChannel={!!filter.channel} key={clip.id} clip={clip} />
+          ))}
+        </ul>
+      )}
+      {cursor && (
+        <button type="button" onClick={() => setCursors(cursors.slice(0, -1))}>
+          Previous
+        </button>
+      )}
+      {next && (
+        <button type="button" onClick={() => setCursors([...cursors, next])}>
+          Next
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The channel's four highest voted clips, in feed order. */
 function TopClips({ broadcast }: { broadcast: string }) {
   const state = useLoaded<Clip>(async (signal) => {
     const query = new URLSearchParams({

@@ -152,7 +152,7 @@ test("the clips tab lists the category's clips, sorted top or recent within a ti
     "aria-current",
     "true",
   );
-  await sort.getByRole("link", { name: "Recent" }).click();
+  await sort.getByRole("link", { name: "New" }).click();
   await from.getByRole("link", { name: "All time" }).click();
   await expect(page).toHaveURL(
     "/category.html?name=just-chatting&tab=clips&sort=recent&window=all",
@@ -162,7 +162,7 @@ test("the clips tab lists the category's clips, sorted top or recent within a ti
 
   // An explicit choice survives a reload, and back undoes the last step.
   await page.reload();
-  await expect(sort.getByRole("link", { name: "Recent" })).toHaveAttribute("aria-current", "true");
+  await expect(sort.getByRole("link", { name: "New" })).toHaveAttribute("aria-current", "true");
   await expect(from.getByRole("link", { name: "All time" })).toHaveAttribute(
     "aria-current",
     "true",

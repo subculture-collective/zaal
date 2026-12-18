@@ -1,25 +1,23 @@
 import { type FormEvent, StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { type Clip, clipTitle, type Tag, tagLink } from "./clips.ts";
+import { type Tag, tagLink } from "./clips.ts";
+import { ClipFeed } from "./components/Channel.tsx";
 import { Shell } from "./components/Shell.tsx";
 
 type Result = {
   tag: Tag;
   admin: boolean;
-  clips: Pick<Clip, "id" | "by" | "title" | "broadcast">[];
-  more: boolean;
 };
 const query = new URLSearchParams(location.search);
 const slug = query.get("tag") ?? "";
 const path = `/api/tags/${encodeURIComponent(slug)}`;
-const offset = Math.max(0, Number(query.get("offset")) || 0);
 
 function TagPage() {
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${path}?offset=${offset}`, { signal: controller.signal })
+    fetch(`${path}?metadata=1`, { signal: controller.signal })
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
@@ -94,18 +92,7 @@ function TagPage() {
               </button>
             </details>
           )}
-          {!result.clips.length && <p>No clips to show.</p>}
-          <ul>
-            {result.clips.map((clip) => (
-              <li key={clip.id}>
-                <a href={`/clip.html?id=${clip.id}`}>{clipTitle(clip)}</a> · {clip.broadcast}
-              </li>
-            ))}
-          </ul>
-          {offset > 0 && (
-            <a href={`${tagLink(slug)}&offset=${Math.max(0, offset - 20)}`}>Previous</a>
-          )}{" "}
-          {result.more && <a href={`${tagLink(slug)}&offset=${offset + 20}`}>Next</a>}
+          <ClipFeed base={tagLink(slug)} tag={slug} />
         </>
       )}
     </Shell>
