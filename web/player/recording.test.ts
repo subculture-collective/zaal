@@ -20,12 +20,15 @@ function fixture(supported = false) {
     load: () => calls.push("load"),
     remove: () => calls.push("remove"),
   }) as unknown as HTMLVideoElement;
+  let report: (event: string, data: { fatal: boolean }) => void;
   class FakeHls {
     static isSupported() {
       return supported;
     }
-    static Events = {};
-    on() {}
+    static Events = { ERROR: "error" };
+    on(event: string, listener: typeof report) {
+      if (event === FakeHls.Events.ERROR) report = listener;
+    }
     loadSource(url: string) {
       calls.push(url);
     }
@@ -43,12 +46,13 @@ function fixture(supported = false) {
       playlist: "recording.m3u8",
       start: 12,
       sound: { muted: false, volume: 0.4 },
+      onError: () => calls.push("error"),
       onSound: ({ volume }) => calls.push(`volume ${volume}`),
       onProgress: ({ position, bufferedEnd }) => calls.push(`${position}/${bufferedEnd}`),
     },
     async () => FakeHls as unknown as typeof Hls,
   );
-  return { video, calls, playback };
+  return { video, calls, playback, hlsError: (fatal: boolean) => report("error", { fatal }) };
 }
 
 test("native playback restores sound, seeks once and reports the range around the viewer", async () => {
@@ -93,4 +97,24 @@ test("closing HLS releases it once and ignores late metadata, audio and progress
     "load",
     "remove",
   ]);
+});
+
+test("native media errors reach the queue only while the recording is active", async () => {
+  const { video, calls, playback } = fixture();
+  await Promise.resolve();
+  video.dispatchEvent(new Event("error"));
+  assert.equal(calls.at(-1), "error");
+  playback.close();
+  video.dispatchEvent(new Event("error"));
+  assert.equal(calls.at(-1), "remove");
+});
+
+test("only fatal HLS errors tell the queue to skip a recording", async () => {
+  const { calls, playback, hlsError } = fixture(true);
+  await Promise.resolve();
+  hlsError(false);
+  assert.equal(calls.at(-1), "play");
+  hlsError(true);
+  assert.equal(calls.at(-1), "error");
+  playback.close();
 });
