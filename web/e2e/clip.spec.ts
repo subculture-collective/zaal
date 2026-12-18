@@ -156,6 +156,16 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   expect(media).toContain(`/api/vods/${stream}/${recording?.id}/source/`);
   await playThrough(page, past);
 
+  // The maker can tag a clip and find it again through the tag and search.
+  await page.getByLabel("Tag", { exact: true }).fill("Close call");
+  await page.getByRole("button", { name: "Add tag" }).click();
+  await page.getByRole("link", { name: "#Close call" }).click();
+  await expect(page.getByRole("heading", { name: "#Close call" })).toBeVisible();
+  await expect(page.locator(`a[href="${past.page}"]`)).toBeVisible();
+  const hits = await page.request.get("/api/search?q=close-call");
+  expect((await hits.json()).clips.map((clip: Clip) => clip.id)).toContain(past.id);
+  await page.goto(`${control.webUrl}${past.page}`);
+
   // The creator renames it; another viewer is offered no rename, and sees the new title.
   const clipUrl = page.url();
   await expect(page.locator("#clip-title")).toHaveText("Opening play");
@@ -168,11 +178,19 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   await expect(page.locator("#clip-title")).toHaveText("The save");
   await expect(page.locator("#clip-rename")).toBeVisible();
   const other = await (await browser.newContext()).newPage();
+  await other.goto(clipUrl);
+  await expect(other.getByText("Sign in to vote or favourite")).toBeVisible();
   await signUp(other, `other_${run}`);
   await other.goto(clipUrl);
   await expect(other.locator("#clip-title")).toHaveText("The save");
   await expect(other.locator("#clip-views")).toHaveText(/^[1-9]/);
   await expect(other.locator("#clip-rename")).toHaveCount(0);
+  await other.getByRole("button", { name: "Vote up" }).click();
+  await expect(other.getByText("1 vote", { exact: true })).toBeVisible();
+  await other.getByRole("button", { name: "Favourite", exact: true }).click();
+  await expect(other.getByRole("button", { name: "Remove favourite" })).toBeVisible();
+  await other.getByText("My favourites").click();
+  await expect(other.locator(`a[href="${past.page}"]`)).toBeVisible();
   await other.close();
   const listed = await page.request.get(`/api/clips?channel=${stream}`);
   expect((await listed.json()).clips.map((c: { title?: string }) => c.title)).toContain("The save");

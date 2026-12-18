@@ -278,7 +278,7 @@ every list always present. Matching ignores case and finds `q` anywhere in a nam
 that start with it first. `channels` are users with the streamer or admin role
 (`name`, `broadcast`, `live`, `viewers`, `avatar_url`); `live` is the live streams that match, in the
 directory's shape; `clips` are the newest clips, whose recording still exists and which are neither hidden nor deleted, of a matching
-channel or made by a matching viewer (`id`, `broadcast`, `by`, `duration_ms`, `created_at`,
+channel, made by a matching viewer or with a matching tag name or slug (`id`, `broadcast`, `by`, `duration_ms`, `created_at`,
 `page`, `poster`, `views`, and optional `title` and `category`).
 `categories` are the categories a channel has set or a recording was made under, once each however case, spaces or hyphens differ (`name`, `slug`, and `channels` and `viewers` live in it now, 0 when none). A one-character `q`
 answers `suggestions` only, the channel names that start with it, from one small query and
@@ -705,6 +705,52 @@ Unfinished recordings, hidden or removed clips and generation failures return
 404 with `no-store`. Even moderators cannot fetch hidden posters. A public
 cache may still serve an earlier response for up to an hour after a hide.
 
+### Playlists
+
+Open Playlists from Following, or choose Add to playlist on a clip.
+Choose a title and visibility. A private playlist opens only for its
+owner. An unlisted playlist opens for anyone with its random link.
+Public playlists also appear in the playlist index. To add a recording
+moment, paste its watch link and enter start and end times in seconds.
+A start time in the link is used if you leave Start blank. Playback pauses
+at the end. Use Move up, Move down or Remove to edit the order.
+
+- `GET /api/playlists` lists public playlists and your own.
+  `GET /api/playlists/{list}` returns a list with its items in order.
+  Both skip private data you cannot read. Hidden and deleted clips drop
+  out of playback, and the next addition frees their slots.
+- POST a `title` and `visibility` (`private`, `unlisted` or `public`) to
+  `/api/playlists`. PATCH the same fields on `/api/playlists/{list}`
+  to edit them or DELETE that URL to remove the playlist.
+- POST a `clip_id` or a finished recording's `broadcast`, `recording`,
+  `start_ms` and `end_ms` to `/api/playlists/{list}/items`. The server
+  checks the recording duration and refuses a 501st item with 409.
+  PATCH `/api/playlists/{list}/items/{item}` with `direction` set to
+  `up` or `down`, or DELETE the item. Only the owner can edit. Deleting
+  the owner's account deletes the playlists and their items.
+
+### Clip tags
+
+On a visible clip, its maker, the streamer and moderators can add or remove
+up to five tags. The server checks the current channel grant on each edit.
+Names use up to 40 characters. Spaces and punctuation become hyphens in
+the lowercase slug, so "Big Win" and "big-win" select the same tag.
+
+- `GET /api/clips/{id}/tags` returns the tags and `can_edit`. POST a JSON
+  `name` there to attach a tag. DELETE `/api/clips/{id}/tags/{slug}`
+  to remove it. A sixth tag or a blocked slug returns 409.
+- Follow a tag to `/tag.html?tag=big-win`. The page reads
+  `GET /api/tags/{slug}?offset=0` in groups of 20 clips, newest first.
+  Hidden clips and clips whose recordings are gone stay out of the list.
+- Admins can open Manage on the tag page. PATCH `/api/tags/{slug}` with
+  `name` to rename the display label while keeping links stable, or
+  `parent` to set a parent slug. An empty parent clears it. A parent
+  cannot point back to the tag through its descendants.
+- Send `merge_into` with another active slug to move the clips there
+  without duplicating tags. Send `block` set to true to remove the tag
+  from every clip. Both actions retire the original slug and clear
+  references to it as a parent.
+
 ### Clips
 
 On the watch page, signed-in viewers open **Create clip** from the player's **Clip** button
@@ -789,6 +835,15 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
   is set by clip reports ([Reports](#reports)); a hidden clip is also left out
   of `GET /api/clips/{id}` and its playlists, which answer 404 unless the
   viewer made the clip or is a moderator or admin.
+- **Votes and favourites.** On a visible clip, sign in and choose Vote up or
+  Favourite. Following links to your favourites at `/clip.html?favourites`.
+  `GET /api/clips?favourites=1` lists only your saved clips with the usual
+  filters and pagination. It requires a session. The clip detail includes
+  `reactions` with the public vote count and your own choices. Use
+  `PUT /api/clips/{id}/vote` or `PUT /api/clips/{id}/favourite` to set a
+  choice and DELETE to undo it. Repeating a request has no additional effect.
+  Hidden and gone clips refuse both actions. Removing an account or clip
+  deletes its reactions.
 - Clips are deleted with the account that made them. Nothing yet lets a viewer
   delete one clip.
 
@@ -1342,3 +1397,23 @@ the same path revokes them. The API requires a streamer or admin session and
 always uses its own channel. Helper changes require the chat audit log.
 They do not change chat roles. Deleting the channel removes all four deck tables'
 rows for that channel.
+
+### Channel points
+
+Account → Channel lets a streamer set bonuses for the first follow (300)
+and first admitted chat message in each live broadcast (10). Setting a bonus
+to zero consumes the same one-time credit. Refollowing never earns it again.
+The watch amount (10 per five minutes) and hourly watch cap (200) are saved
+for watch earning in #581. GET and PUT on `/api/me/points` read and replace all
+four non-negative integer amounts for the signed-in streamer's channel.
+
+`points.Apply` records a signed amount, reason and idempotency key in the
+caller's transaction. The same key can be used independently in another
+channel or by another viewer. Spends serialize per account and channel and
+fail if the sum would go negative. Corrections require new entries.
+
+Follows credit in the follow transaction. A durable consumer reads admitted
+human messages from CHAT_REPLAY before any live sampling matters. The directory
+marks the end of a broadcast when it observes the channel offline. A restart
+during a broadcast keeps the same credit key. If an entire offline interval
+passes unseen, the directory cannot distinguish the two broadcasts.

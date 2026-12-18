@@ -22,6 +22,7 @@ const pages = [
   "channel",
   "chat",
   "clip",
+  "playlist",
   "compositor",
   "directory",
   "desk",
@@ -33,6 +34,7 @@ const pages = [
   "presentation",
   "search",
   "stage",
+  "tag",
   "vod",
 ];
 const input = Object.fromEntries(

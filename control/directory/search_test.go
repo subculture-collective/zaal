@@ -475,3 +475,16 @@ func TestCategoriesFoldCaseAndCountLive(t *testing.T) {
 		t.Errorf("search ch limit 1 = %+v", got)
 	}
 }
+
+func TestSearchByTag(t *testing.T) {
+	e := newSearchEnv(t)
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO tags (slug,name) VALUES ('big-win','Big Win');
+ INSERT INTO clip_tags (clip_id,slug) SELECT id,'big-win' FROM clips WHERE broadcast='alice.hang'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"big-win", "Big Win"} {
+		if got := clipIDs(e.search(q)); !slices.Equal(got, []string{"clip-alice-3", "clip-alice-1"}) {
+			t.Fatalf("%s: %v", q, got)
+		}
+	}
+}
