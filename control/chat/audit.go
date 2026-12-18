@@ -67,6 +67,7 @@ func AuditWriter(js jetstream.JetStream) func(context.Context, Action) error {
 
 // record adds a moderator action to the audit log.
 func (s *Service) record(ctx context.Context, done Action) error {
+	s.watchAction(ctx, done)
 	return writeAudit(ctx, s.js, done)
 }
 

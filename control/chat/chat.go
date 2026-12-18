@@ -454,11 +454,15 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 				return Message{}, err
 			}
 			msg.Pending = true
+			s.watch(ctx, msg, "", "")
 			return msg, nil
 		}
 	}
 	if err := s.fanOut(ctx, stream, msg, true); err != nil {
 		return Message{}, err
+	}
+	if from.ruleID == "" {
+		s.watch(ctx, msg, "", "")
 	}
 	return msg, nil
 }
