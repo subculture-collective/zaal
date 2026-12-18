@@ -705,6 +705,30 @@ Unfinished recordings, hidden or removed clips and generation failures return
 404 with `no-store`. Even moderators cannot fetch hidden posters. A public
 cache may still serve an earlier response for up to an hour after a hide.
 
+### Playlists
+
+Open Playlists from Following, or choose Add to playlist on a clip.
+Choose a title and visibility. A private playlist opens only for its
+owner. An unlisted playlist opens for anyone with its random link.
+Public playlists also appear in the playlist index. To add a recording
+moment, paste its watch link and enter start and end times in seconds.
+A start time in the link is used if you leave Start blank. Playback pauses
+at the end. Use Move up, Move down or Remove to edit the order.
+
+- `GET /api/playlists` lists public playlists and your own.
+  `GET /api/playlists/{list}` returns a list with its items in order.
+  Both skip private data you cannot read. Hidden and deleted clips drop
+  out of playback, and the next addition frees their slots.
+- POST a `title` and `visibility` (`private`, `unlisted` or `public`) to
+  `/api/playlists`. PATCH the same fields on `/api/playlists/{list}`
+  to edit them or DELETE that URL to remove the playlist.
+- POST a `clip_id` or a finished recording's `broadcast`, `recording`,
+  `start_ms` and `end_ms` to `/api/playlists/{list}/items`. The server
+  checks the recording duration and refuses a 501st item with 409.
+  PATCH `/api/playlists/{list}/items/{item}` with `direction` set to
+  `up` or `down`, or DELETE the item. Only the owner can edit. Deleting
+  the owner's account deletes the playlists and their items.
+
 ### Clips
 
 On the watch page, signed-in viewers open **Create clip** from the player's **Clip** button

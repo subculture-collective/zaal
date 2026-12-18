@@ -121,6 +121,7 @@ func NewClips(vod *Handler, db *pgxpool.Pool, viewer func(*http.Request) (string
 
 // Routes adds the endpoints to mux.
 func (c *Clips) Routes(mux *http.ServeMux) {
+	c.playlistRoutes(mux)
 	// It changes state, so it refuses requests from other sites, as control/auth does.
 	mux.Handle("POST /api/clips", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.create)))
 	mux.Handle("PATCH /api/clips/{id}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.rename)))
