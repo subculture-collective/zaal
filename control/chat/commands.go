@@ -21,6 +21,7 @@ type commands struct {
 
 const commandPrefixes = "!?#.$%+-~"
 
+var giveawayPrice = regexp.MustCompile(`^[0-9]{1,10}$`)
 var commandName = regexp.MustCompile("^[a-z0-9-]{1,32}$")
 var variable = regexp.MustCompile(`\$\((user|query|[1-9]|api:[a-z0-9-]{1,32})\)`)
 
@@ -107,8 +108,17 @@ func (s *Service) commandKind(ctx context.Context, owner, text string) (string, 
 	if name == "" {
 		name = "clip"
 	}
-	if strings.EqualFold(strings.Fields(text)[0], "!"+name) {
+	words := strings.Fields(text)
+	if strings.EqualFold(words[0], "!"+name) {
 		return "clip", nil
+	}
+	// Giveaway keywords are per draw. Forward only unclaimed candidates,
+	// leaving built-ins, renamed clip commands and custom replies intact.
+	if len(words) <= 2 && commandName.MatchString(strings.ToLower(words[0][1:])) &&
+		(len(words) == 1 || giveawayPrice.MatchString(words[1])) {
+		if _, body, _ := c.match(text); body == "" {
+			return "giveaway", nil
+		}
 	}
 	return "", nil
 }
@@ -193,4 +203,20 @@ func (s *Service) runCommand(ctx context.Context, stream string, msg Message) {
 		}
 		return
 	}
+}
+
+// CommandTaken checks the owner's saved clip command and custom replies
+// before the desk advertises a giveaway keyword.
+func CommandTaken(ctx context.Context, js jetstream.JetStream, owner, keyword string) (bool, error) {
+	state, err := js.KeyValue(ctx, stateBucket)
+	if err != nil {
+		return false, err
+	}
+	s := Service{state: state}
+	c, err := s.readCommands(ctx, owner)
+	if err != nil {
+		return false, err
+	}
+	_, body, _ := c.match(keyword)
+	return keyword == "!"+c.Clip || body != "", nil
 }

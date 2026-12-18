@@ -14,13 +14,19 @@ import (
 const ReplySubject = "intake-reply"
 
 type BotReply struct {
-	Channel string
-	ID      string
-	Text    string
+	Channel        string
+	ID             string
+	Text           string
+	RetryRateLimit bool
 }
 
 func Reply(ctx context.Context, nc *nats.Conn, c Command, text string) error {
-	data, err := json.Marshal(BotReply{c.Channel, c.ID, fmt.Sprintf("@%s %s", c.User, text)})
+	return Announce(ctx, nc, BotReply{Channel: c.Channel, ID: c.ID, Text: fmt.Sprintf("@%s %s", c.User, text)})
+}
+
+// Announce posts a room-wide message through the same moderated Zaal sender.
+func Announce(ctx context.Context, nc *nats.Conn, reply BotReply) error {
+	data, err := json.Marshal(reply)
 	if err != nil {
 		return err
 	}

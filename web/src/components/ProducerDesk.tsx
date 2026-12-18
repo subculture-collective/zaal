@@ -11,6 +11,7 @@ import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
+import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
@@ -84,6 +85,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <Predictions channel={channel} mode="desk" />
         <RewardDesk channel={channel} />
         <PollDesk channel={channel} />
+        <GiveawayDesk channel={channel} />
         <PresentationSettings />
         <MixLayers />
         {streamer && <Catches channel={`chat:${broadcast}`} />}

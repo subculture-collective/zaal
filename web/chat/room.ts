@@ -49,6 +49,7 @@ export interface SendError {
 export interface ChatState {
   levelRevision?: number;
   pollRevision?: number;
+  giveawayRevision?: number;
   status: string;
   lines: readonly ChatLine[];
   /** How many messages a busy channel's batches left out. */
@@ -246,6 +247,8 @@ export class ChatRoom {
     // A publication is a batch of messages or a moderator's action. A busy channel's batches
     // are samples; `dropped` counts what they left out.
     sub.on("publication", ({ data }) => {
+      if (data.type === "giveaway")
+        return this.#set({ giveawayRevision: (this.#state.giveawayRevision ?? 0) + 1 });
       if (data.type === "poll")
         return this.#set({ pollRevision: (this.#state.pollRevision ?? 0) + 1 });
       if (data.type === "levels")

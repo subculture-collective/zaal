@@ -36,6 +36,7 @@ import (
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
 	"github.com/subculture-collective/zaal/control/follow"
+	"github.com/subculture-collective/zaal/control/giveaway"
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
@@ -92,6 +93,9 @@ func main() {
 	}
 	if err == nil {
 		err = polls.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = giveaway.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -178,6 +182,9 @@ func main() {
 			if err := safety.Prune(ctx, db); err != nil {
 				log.Printf("watch log prune: %v", err)
 			}
+			if err := giveaway.Prune(ctx, db); err != nil {
+				log.Printf("giveaway: prune: %v", err)
+			}
 			if err := intake.Prune(ctx, db); err != nil {
 				log.Printf("chat intake: prune: %v", err)
 			}
@@ -211,6 +218,7 @@ func main() {
 		log.Fatal(err)
 	}
 	var broker jetstream.JetStream
+	var chatConn *nats.Conn
 	var notifyRoom func(string, string)
 	extractor, err := extract.New(db, cfg.PublicURL, os.Getenv("YOUTUBE_API_KEY"))
 	if err != nil {
@@ -233,12 +241,14 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		chatConn = nc
 		broker = js
 		handlers := intake.Handlers{
 			"predict": points.PredictCommand,
 			"points":  points.Command(nc),
 			"clip":    cliproom.Command(nc, cfg.PublicURL),
 		}
+		handlers["giveaway"] = giveaway.Command(nc)
 		handlers["room"] = cliproom.RoomCommand(nc)
 		handlers["deck"] = deck.Submit
 		go handlers.Run(ctx, db, js)
@@ -254,6 +264,7 @@ func main() {
 		commands.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
+	go giveaway.Run(ctx, db, chatConn)
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	if broker != nil {
@@ -263,6 +274,7 @@ func main() {
 	}
 	levels.Routes(public, db, service.SessionUser, notifyRoom)
 	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
+	giveaway.Handler{DB: db, User: service.SessionUser, Broker: broker, Notify: notifyRoom, Audit: audit}.Routes(public)
 	decks.Routes(public)
 	commands.Routes(public)
 	reader, err := extract.New(db, cfg.PublicURL, "")
