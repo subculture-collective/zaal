@@ -489,3 +489,17 @@ sender sees a held message, also after a reload, and approves and rejects one
   set the gateway's allowed origins and endpoints for the real hosts.
 - A role change reaches the console and its calls within 5 minutes, when the
   chat token is renewed ([Identity](#identity)).
+
+### Scheduled announcements
+
+In Chat settings → Channel tools, owners can choose a one-off or weekly
+announcement. Enter the first local date and time and an IANA zone such as
+`America/Chicago`. Use the same name to replace a timer or Remove to cancel.
+Weekly posts keep the local time across daylight saving changes. A missing
+spring-forward time skips that week. An ambiguous fall-back time fires once.
+
+Chatd checks saved timers every 15 seconds even in quiet rooms. The oldest due
+announcement shares the room's one-post-per-minute limit with interval timers.
+After downtime a weekly timer catches up once. Chatd reserves the occurrence
+in JetStream before sending through the usual Zaal bot checks. A crash or
+rejected send after reservation can lose that post. It is never retried.

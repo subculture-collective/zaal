@@ -38,6 +38,18 @@ func main() {
 		log.Fatal(err)
 	}
 
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for now := range ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 14*time.Second)
+			err := service.RunDueTimers(ctx, now)
+			cancel()
+			if err != nil {
+				log.Printf("scheduled timers: %v", err)
+			}
+		}
+	}()
 	metrics.Serve(os.Getenv("CHAT_METRICS_ADDR"))
 	server := &http.Server{Addr: addr, Handler: service.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("chat service on %s with %d blocked terms", addr, len(cfg.Blocklist))
