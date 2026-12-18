@@ -760,9 +760,36 @@ at the end. Use Move up, Move down or Remove to edit the order.
 
 ### Clip room submissions
 
+Rooms start closed with manual approval. On the producer desk, choose
+**Clip room**, select an approval mode and click **Open room**. Enter a
+local end time to close automatically or leave it blank to stay open.
+**Update room** changes an open window. **Close room** stops submissions
+without clearing the queue.
+
+The channel owner can also use chat.
+
+- `!room open` opens until closed and keeps the last approval mode.
+- `!room open 30m auto` opens for 30 minutes and approves new items
+  immediately. Use a positive duration such as `90s`, `15m` or `1h30m`.
+- `!room open manual` leaves new items pending until reviewed.
+- `!room close` closes immediately.
+
 Send `!clip <link>` in chat. Owners can change the word after the exclamation
 mark in Account → Channel → Chat commands. The default is independent of the
-custom reply prefix. `!points` and `!submit` are reserved.
+custom reply prefix. `!points` and `!submit` are reserved. If the command is
+`!room`, viewers can still send `!room <link>`.
+
+Chat checks followers-only mode, minimum follow time and the raid-mode
+account age requirement before forwarding commands. A submission that
+reaches a closed room gets one closed reply and costs no cooldown or vote.
+A message sent before the window opened cannot enter the queue later.
+
+Owners can GET or PUT `/api/me/cliproom`. PUT requires `open` and accepts
+`automatic` (omit to keep the current mode) and `ends_at` (a future RFC 3339
+timestamp, or null for no deadline). Both return the effective settings.
+The server checks expiry on each read and submission. The desk refreshes
+every five seconds. New items copy the mode into `cliproom_items.approved`.
+Existing items and duplicate votes keep their original approval state.
 
 The Zaal bot accepts links to clips on the configured public origin and
 recording links with a broadcast, recording ID and time in seconds (`t`).

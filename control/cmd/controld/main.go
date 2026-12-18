@@ -208,6 +208,7 @@ func main() {
 		handlers := intake.Handlers{
 			"points": points.Command(nc),
 			"clip":   cliproom.Command(nc, cfg.PublicURL),
+			"room":   cliproom.RoomCommand(nc),
 		}
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
@@ -221,6 +222,7 @@ func main() {
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	cliproom.Routes(public, db, service.SessionUser)
 	decks.Routes(public)
 	commands.Routes(public)
 	suggestion.Routes(public, db, service.SessionUser, audit)
