@@ -210,3 +210,10 @@ func shorten(text string, limit int) string {
 	}
 	return text
 }
+
+// PageMetadata reads Open Graph and fallback tags from UTF-8 HTML. The image
+// is an untrusted URL reference, not a downloaded preview.
+func PageMetadata(body io.Reader) (title, description, image string) {
+	p := parsePage(body)
+	return p.title, p.description, p.image
+}
