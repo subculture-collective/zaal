@@ -272,6 +272,7 @@ func main() {
 			return chat.CanEarn(ctx, broker, broadcast, user)
 		})
 	}
+	points.Moderation{DB: db, User: service.SessionUser, Audit: audit}.Routes(public)
 	levels.Routes(public, db, service.SessionUser, notifyRoom)
 	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	giveaway.Handler{DB: db, User: service.SessionUser, Broker: broker, Notify: notifyRoom, Audit: audit}.Routes(public)

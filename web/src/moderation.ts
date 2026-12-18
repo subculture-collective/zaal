@@ -30,6 +30,9 @@ export interface Action {
     | "appeal"
     | "mix"
     | "automation"
+    | "points_grant"
+    | "points_remove"
+    | "points_reset"
     | "poll"
     | "raidmode"
     | "log"
@@ -96,6 +99,9 @@ export function describeAction(action: Action): string {
     appeal: `decided the appeal from ${who} (${action.rule_id})`,
     mix: `requested mix command ${action.phrase}`,
     automation: `posted a message for rule ${action.rule_id}`,
+    points_grant: `granted ${action.affected} points to ${who}`,
+    points_remove: `removed ${action.affected} points from ${who}`,
+    points_reset: `reset channel points for ${action.users ?? 0} ${action.users === 1 ? "viewer" : "viewers"}`,
     poll: `started a poll about ${action.note}`,
     hold: `held a message from ${who} for ${action.rule_id}`,
     raidmode: action.until_ms

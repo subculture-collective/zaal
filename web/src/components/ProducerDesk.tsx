@@ -15,6 +15,7 @@ import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
+import { PointDesk } from "./PointDesk.tsx";
 import { PollDesk } from "./Polls.tsx";
 import { Predictions } from "./Predictions.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
@@ -42,6 +43,7 @@ export function ProducerDesk() {
       ) : user && room && /^[a-z0-9_]{3,25}$/.test(room) && room !== channelOf(user.name) ? (
         <div className="producer">
           <StreamCommands channel={room} />
+          <PointDesk channel={room} />
           <PollDesk channel={room} owner={false} />
         </div>
       ) : user && tabsFor(user.role).includes("channel") ? (
@@ -84,6 +86,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <Goals channel={channel} />
         <Predictions channel={channel} mode="desk" />
         <RewardDesk channel={channel} />
+        <PointDesk channel={channel} />
         <PollDesk channel={channel} />
         <GiveawayDesk channel={channel} />
         <PresentationSettings />
