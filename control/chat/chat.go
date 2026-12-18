@@ -481,7 +481,12 @@ func (s *Service) SendAutomation(ctx context.Context, channel, ruleID, text stri
 func (s *Service) fanOut(ctx context.Context, stream string, msg Message, runCustom bool) error {
 	owner := ownerOf(stream)
 	var kind string
-	if s.builtin != nil && msg.RuleID == "" && msg.UserID != botID && owner != "" {
+	// Claim questions before numeric giveaway entries and custom replies.
+	question := intake.QuestionText(msg.Text) != ""
+	viewer := msg.RuleID == "" && msg.UserID != botID && owner != ""
+	if viewer && question && s.control.deckSubmission(ctx, owner, msg.Text) {
+		kind = "deck"
+	} else if viewer && s.builtin != nil {
 		var err error
 		kind, err = s.commandKind(ctx, owner, msg.Text)
 		if err != nil {
@@ -529,7 +534,7 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message, runCus
 	// Both direct sends and approved holds pass here, before live sampling.
 	// A channel can collect all links. Keep custom commands active in that mode.
 	intakeKind := kind
-	if intakeKind == "" && msg.RuleID == "" && msg.UserID != botID && owner != "" && s.control.deckSubmission(ctx, owner, msg.Text) {
+	if viewer && !question && intakeKind == "" && s.control.deckSubmission(ctx, owner, msg.Text) {
 		intakeKind = "deck"
 	}
 	if intakeKind != "" {
@@ -539,7 +544,7 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message, runCus
 		}
 	}
 	s.batches.add(stream, msg, time.Now())
-	if msg.RuleID == "" && msg.UserID != botID && ownerOf(stream) != "" {
+	if viewer {
 		if err := s.timerActivity(ctx, stream, time.Now()); err != nil {
 			log.Printf("timer activity: %v", err)
 		}

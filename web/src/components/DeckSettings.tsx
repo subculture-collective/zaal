@@ -112,6 +112,10 @@ export function DeckSettings() {
                 <input name="command" maxLength={33} defaultValue={deck.settings.command} />
               </label>
               <p>Leave the command blank to accept links without a command.</p>
+              <p>
+                Deck submissions also enable <code>!question</code>. Each viewer can ask one
+                question every 20 seconds.
+              </p>
               {(Object.keys(flags) as (keyof typeof flags)[]).map((k) => (
                 <label key={k}>
                   <input type="checkbox" name={k} defaultChecked={deck.settings[k]} /> {flags[k]}

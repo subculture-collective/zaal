@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, messageOf } from "../account-api.ts";
 import { denied, useDeckFeed } from "../deck-feed.ts";
+import { type Question, Questions } from "./Questions.tsx";
 import { Shelves } from "./Shelves.tsx";
 import "../styles/deck.css";
 
@@ -23,6 +24,7 @@ interface Item {
 
 interface Deck {
   ai_pause?: string;
+  questions: Question[] | null;
   items: Item[];
   can_curate: boolean;
   can_set_now_playing: boolean;
@@ -121,6 +123,14 @@ export function DeckPanel({
       </div>
       {error && <p role="alert">{error}</p>}
       {deck?.ai_pause && <p>AI summaries paused. {deck.ai_pause}</p>}
+      {deck?.questions && (
+        <Questions
+          channel={channel}
+          questions={deck.questions}
+          refresh={refresh}
+          canShow={deck.can_set_now_playing}
+        />
+      )}
       {playing && (
         <p role="status">
           <strong>Now playing</strong> · {playing.title || playing.url}

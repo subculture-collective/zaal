@@ -15,9 +15,10 @@ import (
 func (h *Handler) Source(w http.ResponseWriter, r *http.Request, owner string) {
 	w.Header().Set("Cache-Control", "no-store")
 	var item struct {
-		Title   *string `json:"title"`
-		Warning *string `json:"trigger_warning,omitempty"`
-		Next    *string `json:"up_next,omitempty"`
+		Title    *string `json:"title,omitempty"`
+		Warning  *string `json:"trigger_warning,omitempty"`
+		Next     *string `json:"up_next,omitempty"`
+		Question *string `json:"question,omitempty"`
 	}
 	err := h.db.QueryRow(r.Context(), `WITH approved AS (
  SELECT coalesce(nullif(i.title_override,''),i.title,'') AS title,i.trigger_warning,i.on_screen_at,
@@ -29,16 +30,17 @@ func (h *Handler) Source(w http.ResponseWriter, r *http.Request, owner string) {
  CASE WHEN $2 THEN lead(title) OVER (ORDER BY segment_position,segment_id,position,id) END AS up_next
  FROM approved
 )
-SELECT o.title,nullif(o.trigger_warning,''),nullif(o.up_next,'')
+SELECT o.title,nullif(o.trigger_warning,''),nullif(o.up_next,''),q.body
  FROM users u LEFT JOIN ordered o ON o.on_screen_at IS NOT NULL
- WHERE u.id=$1 AND u.role IN ('streamer','admin')`, owner, r.URL.Query().Get("next") == "1").Scan(&item.Title, &item.Warning, &item.Next)
+ LEFT JOIN deck_questions q ON q.channel_id=u.id AND q.showing AND q.status='approved'
+ WHERE u.id=$1 AND u.role IN ('streamer','admin')`, owner, r.URL.Query().Get("next") == "1").Scan(&item.Title, &item.Warning, &item.Next, &item.Question)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		_ = response.WriteJSON(w, 403, map[string]string{"error": "channel access ended"})
 	case err != nil:
 		log.Printf("deck source: %v", err)
 		_ = response.WriteJSON(w, 500, map[string]string{"error": "could not read deck"})
-	case item.Title == nil:
+	case item.Title == nil && item.Question == nil:
 		_ = response.WriteJSON(w, 200, nil)
 	default:
 		_ = response.WriteJSON(w, 200, item)

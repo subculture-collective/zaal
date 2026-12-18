@@ -59,6 +59,10 @@ export interface Action {
     | "deck_ai_budget"
     | "deck_ai_grant"
     | "deck_ai_revoke"
+    | "deck_question_approve"
+    | "deck_question_show"
+    | "deck_question_hide"
+    | "deck_question_answered"
     | "deck_approve"
     | "deck_reject"
     | "deck_grant"
@@ -137,6 +141,10 @@ export function describeAction(action: Action): string {
     deck_ai_budget: "changed the monthly AI limits",
     deck_ai_grant: "allowed AI summaries",
     deck_ai_revoke: "revoked access to AI summaries",
+    deck_question_approve: "approved a viewer question",
+    deck_question_show: "showed a viewer question on the overlay",
+    deck_question_hide: "hid a viewer question from the overlay",
+    deck_question_answered: "marked a viewer question answered",
     deck_approve: "approved a deck submission",
     deck_reject: "rejected a deck submission",
     deck_grant: `set deck permissions for ${who} (${action.phrase})`,

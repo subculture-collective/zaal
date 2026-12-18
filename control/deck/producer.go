@@ -107,7 +107,15 @@ func (h *Handler) producer(w http.ResponseWriter, r *http.Request) {
 		if !usage.enabled {
 			usage.Pause = ""
 		}
-		_ = response.WriteJSON(w, 200, map[string]any{"items": items, "can_curate": p.Curate, "can_set_now_playing": p.NowPlaying, "ai_pause": usage.Pause})
+		var questions []question
+		if p.NowPlaying {
+			questions, err = h.questions(ctx, owner, false)
+			if err != nil {
+				internal()
+				return
+			}
+		}
+		_ = response.WriteJSON(w, 200, map[string]any{"items": items, "can_curate": p.Curate, "can_set_now_playing": p.NowPlaying, "ai_pause": usage.Pause, "questions": questions})
 	case "PUT":
 		id := r.PathValue("id")
 		var a deckAction

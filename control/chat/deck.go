@@ -17,7 +17,8 @@ func (c *FollowClient) deckSubmission(ctx context.Context, channel, text string)
 		return false
 	}
 	lower := strings.ToLower(text)
-	if !strings.Contains(lower, "https://") && !strings.Contains(lower, "http://") {
+	question := intake.QuestionText(text) != ""
+	if !question && !strings.Contains(lower, "https://") && !strings.Contains(lower, "http://") {
 		return false
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", c.base+"/internal/deck/"+url.PathEscape(channel)+"/command", nil)
@@ -30,5 +31,5 @@ func (c *FollowClient) deckSubmission(ctx context.Context, channel, text string)
 	}
 	defer resp.Body.Close()
 	var prefix string
-	return resp.StatusCode == 200 && json.NewDecoder(resp.Body).Decode(&prefix) == nil && intake.MatchesPrefix(text, prefix)
+	return resp.StatusCode == 200 && json.NewDecoder(resp.Body).Decode(&prefix) == nil && (question || intake.MatchesPrefix(text, prefix))
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/subculture-collective/zaal/control/preview"
 )
 
-// CommandSettings is internal. Chatd asks only for link-bearing messages and
+// CommandSettings is internal. Chatd asks for links and questions and
 // sends no message content to this endpoint.
 func CommandSettings(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +74,9 @@ func (h *Handler) Submit(ctx context.Context, tx pgx.Tx, c intake.Command) error
 	}
 	if err != nil {
 		return err
+	}
+	if text := intake.QuestionText(c.Text); text != "" {
+		return h.submitQuestion(ctx, tx, owner, c, text)
 	}
 	if !intake.MatchesPrefix(c.Text, command) {
 		return nil
