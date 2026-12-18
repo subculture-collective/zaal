@@ -31,6 +31,7 @@ import { Passkeys } from "./Passkeys.tsx";
 import { PointSettings } from "./PointSettings.tsx";
 import { Preferences } from "./Preferences.tsx";
 import { Profile, SignInDetails } from "./Profile.tsx";
+import { QuickAddSettings } from "./QuickAdd.tsx";
 import { Sessions } from "./Sessions.tsx";
 import { Shell } from "./Shell.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
@@ -221,6 +222,7 @@ function SignedIn({ user, onUser, onProfile, onStatus, onSignedOut }: SignedInPr
               <ChatCommands channel={channel} />
               <EmotesSection channel={channel} />
               <DeckSettings key={channel} />
+              <QuickAddSettings key={`quick-${channel}`} />
             </>
           ),
         }}

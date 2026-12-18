@@ -227,9 +227,6 @@ func main() {
 		log.Fatal(err)
 	}
 	decks := deck.New(db, service.SessionUser)
-	if err := decks.ConfigureNotes(recordings, cfg.PublicURL, os.Getenv("DECK_DISCORD_KEY_FILE")); err != nil {
-		log.Fatal(err)
-	}
 	reports := report.New(db, service.SessionUser)
 	commands := streamctl.Handler{DB: db, User: service.SessionUser, Store: images}
 	go commands.CleanMedia(ctx)
@@ -291,6 +288,9 @@ func main() {
 	levels.Routes(public, db, service.SessionUser, notifyRoom)
 	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	giveaway.Handler{DB: db, User: service.SessionUser, Broker: broker, Notify: notifyRoom, Audit: audit}.Routes(public)
+	if err := decks.ConfigureNotes(recordings, cfg.PublicURL, os.Getenv("DECK_DISCORD_KEY_FILE")); err != nil {
+		log.Fatal(err)
+	}
 	decks.Routes(public)
 	commands.Routes(public)
 	reader, err := extract.New(db, cfg.PublicURL, "")
