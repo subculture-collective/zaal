@@ -15,6 +15,7 @@ const budgets = [
   { page: "overlay.html", limit: 60 * 1024 },
   { page: "alerts.html", limit: 60 * 1024 },
   { page: "cliproom.html", limit: 60 * 1024 },
+  { page: "deck-overlay.html", limit: 60 * 1024 },
 ];
 
 const out = mkdtempSync(path.join(tmpdir(), "zaal-budget-"));

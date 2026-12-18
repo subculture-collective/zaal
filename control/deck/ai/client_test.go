@@ -110,7 +110,7 @@ func TestProviders(t *testing.T) {
 				return &http.Response{StatusCode: status, Header: http.Header{"Location": {"http://other.invalid"}}, Body: io.NopCloser(strings.NewReader(response))}, nil
 			})
 			got, usage, err := provider.Enrich(t.Context(), input)
-			if err != nil || got.Credibility != "trade" || got.Risk != "medium" || len(got.Topics) != 3 || *got.Warning || usage != (Usage{73, 42}) {
+			if err != nil || got.Credibility != "trade" || got.Risk != "medium" || len(got.Topics) != 3 || *got.Warning || usage != (Usage{InputTokens: 73, OutputTokens: 42}) {
 				t.Fatalf("%+v %+v %v", got, usage, err)
 			}
 			invalid := func(name string) {
@@ -146,7 +146,13 @@ func TestProviders(t *testing.T) {
 			invalid("incomplete")
 			status = 429
 			response = string(fixture)
-			invalid("rate limit")
+			if _, bill, err := provider.Enrich(t.Context(), input); err == nil || bill != usage {
+				t.Fatal("lost usage on provider error")
+			}
+			response = strings.Replace(string(fixture), ":42}", ":null}", 1)
+			if _, bill, _ := provider.Enrich(t.Context(), input); !bill.Incomplete || bill.InputTokens != 73 {
+				t.Fatal("missing output count was treated as free")
+			}
 			status = 307
 			before := calls
 			invalid("redirect")
