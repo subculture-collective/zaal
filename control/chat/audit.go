@@ -59,6 +59,11 @@ type AuditLog struct {
 
 // record adds a moderator action to the audit log.
 func (s *Service) record(ctx context.Context, done Action) error {
+	return WriteAudit(ctx, s.js, done)
+}
+
+// WriteAudit lets controld record channel team changes in the same log as chatd.
+func WriteAudit(ctx context.Context, js jetstream.JetStream, done Action) error {
 	subject := auditChannelSubject
 	if done.UserID != "" {
 		subject = auditUserSubject + done.UserID
@@ -67,7 +72,7 @@ func (s *Service) record(ctx context.Context, done Action) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.js.Publish(ctx, subject, data); err != nil {
+	if _, err := js.Publish(ctx, subject, data); err != nil {
 		return fmt.Errorf("audit log: %w", err)
 	}
 	return nil

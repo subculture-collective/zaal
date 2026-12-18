@@ -24,6 +24,7 @@ import { AccountTabs } from "./AccountTabs.tsx";
 import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
+import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { Passkeys } from "./Passkeys.tsx";
 import { Preferences } from "./Preferences.tsx";
@@ -215,6 +216,7 @@ function SignedIn({ user, onUser, onProfile, onStatus, onSignedOut }: SignedInPr
               <ChannelInfoSection channel={channel} />
               <ChatCommands channel={channel} />
               <EmotesSection channel={channel} />
+              <DeckSettings key={channel} />
             </>
           ),
         }}
