@@ -62,6 +62,12 @@ export const COMMANDS: readonly Command[] = [
     help: "Protect chat from a flood of new accounts.",
     moderator: true,
   },
+  {
+    name: "predict",
+    args: "<seconds> <limit> <question> | <A> | <B>",
+    help: "Open a points prediction.",
+    moderator: true,
+  },
   { name: "clear", args: "", help: "Clear chat for everyone.", moderator: true },
 ];
 
@@ -119,6 +125,9 @@ export function parseCommand(text: string, moderator: boolean): Parsed | null {
       ? { kind: "raidmode", on: mode === "on" }
       : usage;
   }
+  // Pass through normal chat admission so only accepted commands reach controld.
+  if (name === "predict")
+    return /^\d+ +\d+ +[^|]+\|[^|]+\|.+$/.test(match[2].trim()) ? null : usage;
   if (name === "clear") return args.length === 0 ? { kind: "clear" } : usage;
   if (name === "warn")
     return second && bare(first)

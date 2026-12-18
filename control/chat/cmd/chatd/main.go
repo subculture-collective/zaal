@@ -50,6 +50,16 @@ func config() (chat.Config, error) {
 	// It also keeps the channels' emotes, which emote-only chat lets through.
 	control := cmp.Or(os.Getenv("CONTROL_INTERNAL_URL"), "http://127.0.0.1:4485")
 	cfg.Control = chat.NewFollowClient(control)
+	previous := cfg.Builtin
+	cfg.Builtin = func(channel string, text string) string {
+		if strings.HasPrefix(strings.ToLower(text), "/predict ") {
+			return "predict"
+		}
+		if previous != nil {
+			return previous(channel, text)
+		}
+		return ""
+	}
 	cfg.Follows = cfg.Control
 	cfg.Emotes = chat.NewEmoteClient(control)
 	if path := os.Getenv("CHAT_BLOCKLIST"); path != "" {

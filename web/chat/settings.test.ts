@@ -34,6 +34,7 @@ test("saved settings are read back, and wrong kinds fall back one by one", () =>
     clock: "auto",
     badges: true,
     emoteAnimations: null,
+    predictions: true,
     linkPreviews: true,
     compact: true,
     striped: false,
@@ -95,6 +96,7 @@ test("settings saved before the display settings existed keep their choices and 
     clock: "auto",
     badges: true,
     emoteAnimations: null,
+    predictions: true,
     linkPreviews: true,
   });
 });

@@ -182,6 +182,7 @@ func main() {
 		broker = js
 		// Register each built-in here when its feature is enabled.
 		handlers := intake.Handlers{}
+		handlers["predict"] = points.PredictCommand
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
@@ -224,6 +225,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	clips.Publish = live.Publish
 	clips.Routes(public)
 	points.Routes(public, db, service.SessionUser)
+	points.PredictionRoutes(public, db, service.SessionUser)
 	points.RewardRoutes(public, db, service.SessionUser, live.Publish)
 	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)

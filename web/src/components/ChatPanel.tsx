@@ -33,6 +33,7 @@ import { channelOf } from "../channel.ts";
 import type { ChatConfig } from "../config.ts";
 import { isFollowing } from "../follows.ts";
 import type { Held } from "../moderation.ts";
+import { ChatPrediction } from "./Predictions.tsx";
 import "../styles/chat.css";
 import { useChatRules } from "../chat-rules.ts";
 import { sessionChanged } from "../viewer.ts";
@@ -191,6 +192,10 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         {status}
       </p>
       {held && room && <HeldQueue held={held} decide={(...args) => void room.decide(...args)} />}
+      <ChatPrediction
+        channel={channelOf(config.channel.replace(/^chat:/, ""))}
+        moderator={rules.moderator}
+      />
       <MentionList mentions={mentions} jump={jump} />
       <ChatLog
         id={id("log")}

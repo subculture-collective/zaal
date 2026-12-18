@@ -35,7 +35,14 @@ import { ChatTime } from "./ChatRow.tsx";
 import { ChatText } from "./ChatText.tsx";
 import { useChatShortcuts } from "./useChatShortcuts.ts";
 
-type FlagName = "timestamps" | "badges" | "compact" | "striped" | "colors" | "linkPreviews";
+type FlagName =
+  | "timestamps"
+  | "badges"
+  | "compact"
+  | "striped"
+  | "colors"
+  | "linkPreviews"
+  | "predictions";
 
 const SIZES: Record<TextSize, string> = {
   small: "Small",
@@ -372,6 +379,7 @@ function Appearance({ settings }: { settings: Settings }) {
       </label>
       <Flag name="compact" label="Compact rows" settings={settings} />
       <Flag name="striped" label="Alternate row backgrounds" settings={settings} />
+      <Flag name="predictions" label="Show predictions" settings={settings} />
       <Flag name="linkPreviews" label="Link previews" settings={settings} />
     </>
   );

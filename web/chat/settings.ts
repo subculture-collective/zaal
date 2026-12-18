@@ -32,6 +32,8 @@ export interface ChatSettings {
   emoteAnimations: boolean | null;
   /** A card about a link, on resting the pointer on it; off asks the service for nothing. */
   linkPreviews: boolean;
+  /** Show the channel prediction above the chat log. */
+  predictions: boolean;
   /** Rows with no space between them. */
   compact: boolean;
   /** Every other row on a tinted background. */
@@ -55,6 +57,7 @@ export const defaultSettings: ChatSettings = {
   clock: "auto",
   badges: true,
   emoteAnimations: null,
+  predictions: true,
   linkPreviews: true,
   compact: false,
   striped: false,
@@ -96,6 +99,7 @@ export function parseSettings(raw: string | null): ChatSettings {
     name:
       | "timestamps"
       | "badges"
+      | "predictions"
       | "linkPreviews"
       | "compact"
       | "striped"
@@ -113,6 +117,7 @@ export function parseSettings(raw: string | null): ChatSettings {
       typeof saved.emoteAnimations === "boolean"
         ? saved.emoteAnimations
         : defaultSettings.emoteAnimations,
+    predictions: flag("predictions"),
     linkPreviews: flag("linkPreviews"),
     compact: flag("compact"),
     striped: flag("striped"),

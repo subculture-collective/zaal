@@ -6,12 +6,13 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // CanModerate checks current roles and grants. Both IDs are users.id UUIDs.
 // A channel belongs to a streamer or admin.
-func CanModerate(ctx context.Context, db *pgxpool.Pool, userID, channelID string) (bool, error) {
+func CanModerate(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, userID, channelID string) (bool, error) {
 	if userID == "" || channelID == "" {
 		return false, nil
 	}

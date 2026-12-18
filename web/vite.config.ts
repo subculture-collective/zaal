@@ -31,6 +31,7 @@ const pages = [
   "moderate",
   "overlay",
   "goals",
+  "prediction",
   "presentation",
   "search",
   "stage",

@@ -1,0 +1,27 @@
+.prediction {
+  overflow-wrap: anywhere;
+}
+.prediction p,
+.prediction ol {
+  margin: 0.4em 0;
+}
+.chat-panel .prediction {
+  max-height: 38%;
+  overflow: auto;
+  border-bottom: 1px solid var(--rule);
+  padding: 8px;
+}
+.chat-panel .prediction :is(input, select) {
+  max-width: 100%;
+  box-sizing: border-box;
+  display: block;
+  margin-bottom: 6px;
+}
+#overlay .prediction {
+  color: white;
+  background: #18142eee;
+  padding: 0.7em 1em;
+  border-radius: 0.5em;
+  font: 600 clamp(16px, 3vw, 34px) / 1.35 system-ui;
+  width: fit-content;
+}
