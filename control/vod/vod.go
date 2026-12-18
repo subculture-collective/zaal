@@ -413,6 +413,18 @@ func (h *Handler) index(ctx context.Context, broadcast, recording, rendition str
 	return &index, finished, nil
 }
 
+// Duration reads only a finished recording's source index for the clip room.
+func (h *Handler) Duration(ctx context.Context, broadcast, recording string) time.Duration {
+	if h.store == nil || !session.ValidBroadcast(broadcast) || !recordingName.MatchString(recording) {
+		return 0
+	}
+	index, err := h.finishedIndex(ctx, broadcast, recording, sourceRendition)
+	if err != nil {
+		return 0
+	}
+	return playable(index.Segments)
+}
+
 // finishedIndex is index, refusing a recording that is not over or a
 // rendition with no segments.
 func (h *Handler) finishedIndex(ctx context.Context, broadcast, recording, rendition string) (*Index, error) {

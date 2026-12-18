@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../account-api.ts";
+import { ClipQueue } from "./ClipQueue.tsx";
 
 interface Room {
   open: boolean;
@@ -75,7 +76,7 @@ export function ClipRoom() {
   }
 
   return (
-    <section>
+    <section className="clip-room" aria-label="Clip room">
       <h2>Clip room</h2>
       <p role="status">{offline ? "Clip room status unavailable." : status(room)}</p>
       {room && (
@@ -109,6 +110,7 @@ export function ClipRoom() {
         </form>
       )}
       {error && <p role="alert">{error}</p>}
+      <ClipQueue />
     </section>
   );
 }

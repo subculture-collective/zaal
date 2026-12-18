@@ -265,7 +265,11 @@ func main() {
 	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	decks.Routes(public)
 	commands.Routes(public)
-	cliproom.Routes(public, db, service.SessionUser)
+	reader, err := extract.New(db, cfg.PublicURL, "")
+	if err != nil {
+		log.Fatal(err)
+	}
+	cliproom.Routes(public, db, service.SessionUser, cliproom.NewCards(ctx, reader, recordings.Duration))
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}

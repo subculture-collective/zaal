@@ -9,7 +9,10 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	readability "codeberg.org/readeck/go-readability/v2"
 	"golang.org/x/net/html"
@@ -38,14 +41,18 @@ func (e *Extractor) get(ctx context.Context, target, apiKey string) ([]byte, *ur
 	if resp.StatusCode != http.StatusOK {
 		return nil, nil
 	}
+	contentType := resp.Header.Get("Content-Type")
+	media, _, _ := mime.ParseMediaType(contentType)
+	switch media {
+	case "text/html", "application/xhtml+xml", "application/json", "application/json+oembed", "text/json", "text/plain":
+	default:
+		return nil, nil
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes))
 	if err != nil {
 		return nil, nil
 	}
-	contentType := resp.Header.Get("Content-Type")
-	media, _, _ := mime.ParseMediaType(contentType)
-	switch media {
-	case "text/html", "application/xhtml+xml":
+	if media == "text/html" || media == "application/xhtml+xml" {
 		reader, err := charset.NewReader(bytes.NewReader(body), contentType)
 		if err != nil {
 			return nil, nil
@@ -54,11 +61,74 @@ func (e *Extractor) get(ctx context.Context, target, apiKey string) ([]byte, *ur
 		if err != nil {
 			return nil, nil
 		}
-	case "application/json", "application/json+oembed", "text/json", "text/plain":
-	default:
-		return nil, nil
 	}
 	return body, resp.Request.URL
+}
+
+// Video reads the clip room's four supported kinds without requesting captions.
+// YouTube oEmbed has no length, so also check the watch page for a duration.
+func (e *Extractor) Video(ctx context.Context, raw string) (Metadata, error) {
+	u, err := preview.ParseURL(raw)
+	if err != nil {
+		return Metadata{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	m := Metadata{Kind: e.kind(u)}
+	switch m.Kind {
+	case "zaal_clip", "zaal_recording":
+		return e.local(ctx, u, m)
+	case "youtube":
+		e.oembed(ctx, u, &m)
+	case "twitch_clip":
+	default:
+		return m, errUnavailable
+	}
+	e.page(ctx, u, &m)
+	if m.Title == "" && m.DurationSeconds == nil {
+		return m, errUnavailable
+	}
+	return m, nil
+}
+
+var lengthSeconds = regexp.MustCompile(`"lengthSeconds"\s*:\s*"([0-9]+)"`)
+
+func videoDuration(data []byte) *int {
+	seconds := func(raw string) *int {
+		n, err := strconv.ParseInt(raw, 10, 32)
+		if err != nil || n <= 0 {
+			return nil
+		}
+		value := int(n)
+		return &value
+	}
+	if match := lengthSeconds.FindSubmatch(data); match != nil {
+		return seconds(string(match[1]))
+	}
+	z := html.NewTokenizer(bytes.NewReader(data))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return nil
+		case html.StartTagToken, html.SelfClosingTagToken:
+			tag := z.Token()
+			if tag.Data != "meta" {
+				continue
+			}
+			var property, content string
+			for _, attr := range tag.Attr {
+				switch attr.Key {
+				case "property", "name":
+					property = attr.Val
+				case "content":
+					content = attr.Val
+				}
+			}
+			if property == "video:duration" || property == "og:video:duration" {
+				return seconds(content)
+			}
+		}
+	}
 }
 
 func (e *Extractor) page(ctx context.Context, u *url.URL, m *Metadata) {
@@ -67,7 +137,10 @@ func (e *Extractor) page(ctx context.Context, u *url.URL, m *Metadata) {
 		return
 	}
 	title, description, image := preview.PageMetadata(bytes.NewReader(data))
-	m.Title, m.Description = title, cmp.Or(m.Description, description)
+	m.Title, m.Description = cmp.Or(m.Title, title), cmp.Or(m.Description, description)
+	if m.DurationSeconds == nil && (m.Kind == "youtube" || m.Kind == "twitch_clip") {
+		m.DurationSeconds = videoDuration(data)
+	}
 	m.Publisher = cmp.Or(m.Publisher, final.Hostname())
 	m.Thumbnail = cmp.Or(m.Thumbnail, thumbnail(final, image))
 	if m.Kind != "article" {
