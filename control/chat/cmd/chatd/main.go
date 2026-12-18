@@ -38,10 +38,10 @@ func main() {
 		log.Fatal(err)
 	}
 
+	metrics.Serve(os.Getenv("CHAT_METRICS_ADDR"))
 	if err := service.ServeReplies(nc); err != nil {
 		log.Fatal(err)
 	}
-	metrics.Serve(os.Getenv("CHAT_METRICS_ADDR"))
 	server := &http.Server{Addr: addr, Handler: service.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("chat service on %s with %d blocked terms", addr, len(cfg.Blocklist))
 	log.Fatal(server.ListenAndServe())
