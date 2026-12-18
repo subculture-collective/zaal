@@ -73,13 +73,15 @@ export function playRecording(
       );
     if (HlsClass.isSupported()) {
       hls = new HlsClass();
-      hls.on(HlsClass.Events.ERROR, (_, data) => {
-        if (data.fatal && !signal.aborted) options.onError?.();
-      });
+      if (options.onError)
+        hls.on(HlsClass.Events.ERROR, (_, data) => {
+          if (data.fatal) options.onError?.();
+        });
       endAtLastFragments(hls, HlsClass.Events, video, signal);
       hls.loadSource(playlist);
       hls.attachMedia(video);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      if (options.onError) video.addEventListener("error", options.onError, { signal });
       video.src = playlist;
     } else {
       options.onError?.();

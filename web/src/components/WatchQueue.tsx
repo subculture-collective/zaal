@@ -73,7 +73,6 @@ export function WatchQueue({
       setTitle(track.title);
       const video = document.createElement("video");
       video.controls = true;
-      video.addEventListener("error", unavailable, { signal });
       function finish() {
         if (done || signal.aborted) return;
         done = ended();
