@@ -76,6 +76,7 @@ wait_for() {
 pids+=("$!")
 wait_for nats-server "$!" listening "$nats_port"
 
+# chatd provisions CHAT_INTAKE and the other streams before serving.
 CHAT_ADDR="127.0.0.1:$service_port" NATS_URL="$nats_url" "$chatd" &
 pids+=("$!")
 wait_for "the chat service" "$!" curl -fs -o /dev/null "$service_url/healthz"

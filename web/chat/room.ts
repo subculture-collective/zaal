@@ -5,13 +5,14 @@
 import type { Centrifuge, Subscription } from "centrifuge";
 import { guestSession, openSession } from "../src/chat-session.ts";
 import type { ChatConfig } from "../src/config.ts";
-import { type Action, type Held, QUEUE_POLL_MS, type UserHistory } from "../src/moderation.ts";
+import { type Action, type Held, QUEUE_POLL_MS } from "../src/moderation.ts";
 import { type Card, type CardTarget, lookupCard } from "./card.ts";
 import { type ChatLine, emptyLog, type LogEvent, reduceLog } from "./message-log.ts";
 
 export type { ChatLine } from "./message-log.ts";
 /** The room's rules as this viewer meets them. Deadlines are in local `Date.now()` time. */
 export interface RoomRules {
+  warning?: { id: string; reason: string };
   /** Slow mode's interval; 0 is off. */
   slowSeconds: number;
   /** Messages with links wait for a moderator. */
@@ -164,6 +165,34 @@ export class ChatRoom {
   // Reads the review queue again, as viewers are not told a message was held.
   #heldTimer: ReturnType<typeof setInterval> | undefined;
   #stopped = false;
+  #warningTimer: ReturnType<typeof setInterval> | undefined;
+  #warningRead = 0;
+
+  async acknowledge() {
+    const warning = this.#state.room.warning;
+    if (!warning || !this.#client) return;
+    try {
+      await this.#client.rpc("chat:ack", { channel: this.config.channel, id: warning.id });
+      this.#warningRead++;
+      this.#set({ room: { ...this.#state.room, warning: undefined }, sendError: null });
+    } catch {
+      this.#set({ sendError: { code: 431, text: "Could not acknowledge warning. Try again." } });
+    }
+    void this.#readWarning();
+  }
+
+  async #readWarning() {
+    const read = ++this.#warningRead;
+    if (!this.#client || !this.#userId) return;
+    try {
+      const { data } = await this.#client.rpc("chat:warning", { channel: this.config.channel });
+      const room = this.#state.room;
+      if (!this.#stopped && read === this.#warningRead && (room.warning?.id ?? "") !== data.id)
+        this.#set({ room: { ...room, warning: data.id ? data : undefined }, sendError: null });
+    } catch {
+      /* A reconnect or the next poll retries. Sending checks on the server. */
+    }
+  }
 
   readonly config: ChatConfig;
   // A guest never asks for a token, even where a login cookie exists (the overlay).
@@ -246,6 +275,7 @@ export class ChatRoom {
   /** Leaves the channel; the room cannot be started again. */
   stop(): void {
     this.#stopped = true;
+    clearInterval(this.#warningTimer);
     clearInterval(this.#heldTimer);
     this.#sub?.removeAllListeners();
     this.#client?.removeAllListeners();
@@ -269,6 +299,7 @@ export class ChatRoom {
       this.#set({ sendError: null, room: { ...room, nextSendAt } });
     } catch (error) {
       const refusal = error as { code?: number; message?: string };
+      if (refusal.code === 431) void this.#readWarning();
       this.#set(refusedSend(this.#state.room, refusal.code ?? 0, refusal.message ?? String(error)));
       throw error;
     }
@@ -282,6 +313,9 @@ export class ChatRoom {
   async moderate(
     method:
       | "delete"
+      | "raidmode"
+      | "note"
+      | "warn"
       | "timeout"
       | "ban"
       | "unban"
@@ -290,7 +324,14 @@ export class ChatRoom {
       | "followers"
       | "emoteonly"
       | "clear",
-    args: { id?: string; user_id?: string; seconds?: number; hold?: boolean; on?: boolean },
+    args: {
+      reason?: string;
+      id?: string;
+      user_id?: string;
+      seconds?: number;
+      hold?: boolean;
+      on?: boolean;
+    },
   ): Promise<void> {
     const client = this.#client;
     if (!client) throw new Error("not connected");
@@ -313,8 +354,11 @@ export class ChatRoom {
   async userActions(userId: string): Promise<Action[]> {
     const client = this.#client;
     if (!client) throw new Error("not connected");
-    const { data } = await client.rpc("chat:user", { user_id: userId });
-    return (data as UserHistory).actions;
+    const { data } = await client.rpc("chat:record", {
+      channel: this.config.channel,
+      user_id: userId,
+    });
+    return data as Action[];
   }
 
   /** Approves or rejects a held message, for moderators. */
@@ -360,7 +404,12 @@ export class ChatRoom {
         emoteOnly: reply.emote_only,
       },
     });
+    clearInterval(this.#warningTimer);
     clearInterval(this.#heldTimer);
+    if (reply.user_id) {
+      void this.#readWarning();
+      this.#warningTimer = setInterval(() => void this.#readWarning(), 5000);
+    }
     if (reply.moderator) {
       void this.#readHeld();
       this.#heldTimer = setInterval(() => void this.#readHeld(), QUEUE_POLL_MS);

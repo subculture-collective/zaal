@@ -64,13 +64,13 @@ export function useDesk(
     const open = userRef.current;
     if (!client || !open) return;
     try {
-      const { data } = await client.rpc("chat:user", { user_id: open.id });
+      const { data } = await client.rpc("chat:user", { channel, user_id: open.id });
       if (userRef.current !== open) return;
       setHistory(data as UserHistory);
     } catch (error) {
       setStatus(failed("user history", error));
     }
-  }, [setStatus]);
+  }, [channel, setStatus]);
 
   /** Shows the audit log's latest page, or the page before an entry. */
   const readAudit = useCallback(

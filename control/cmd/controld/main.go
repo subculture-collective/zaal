@@ -23,7 +23,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+	"github.com/subculture-collective/zaal/control/deck"
 	"github.com/subculture-collective/zaal/control/internal/events"
+	"github.com/subculture-collective/zaal/control/internal/intake"
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
@@ -34,6 +37,7 @@ import (
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/report"
@@ -60,10 +64,16 @@ func main() {
 	}
 	err = auth.Migrate(migrateCtx, db)
 	if err == nil {
+		err = intake.Migrate(migrateCtx, db)
+	}
+	if err == nil {
 		err = qoe.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = vod.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = points.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -73,6 +83,9 @@ func main() {
 	}
 	if err == nil {
 		err = report.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = deck.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = follow.Migrate(migrateCtx, db)
@@ -126,6 +139,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := intake.Prune(ctx, db); err != nil {
+				log.Printf("chat intake: prune: %v", err)
+			}
 			if err := service.PruneExpired(ctx); err != nil {
 				log.Print(err)
 			}
@@ -155,17 +171,32 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	decks := deck.New(db, service.SessionUser)
+	reports := report.New(db, service.SessionUser)
+	var audit func(context.Context, chat.Action) error
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
 		if err != nil {
 			log.Fatal("invalid channel event broker configuration")
 		}
 		defer nc.Close()
-		live.Publish = events.New(nc)
+		js, err := jetstream.New(nc)
+		if err != nil {
+			log.Fatal(err)
+		}
+		// Register each built-in here when its feature is enabled.
+		handlers := intake.Handlers{}
+		go handlers.Run(ctx, db, js)
+		live.Publish = points.TrackStreams(db, events.New(nc))
+		go points.RunChat(ctx, db, nc, live.Live)
+		audit = chat.AuditWriter(js)
 		recordings.ReplayCount = chat.ReplayCount(nc)
+		decks.Audit = audit
+		reports.RecordChat = chat.ReportRecorder(nc)
 	}
 	go stills.Run(ctx, live)
-	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images)
+	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	decks.Routes(public)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
@@ -178,7 +209,7 @@ func main() {
 
 func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Directory,
 	stills http.Handler, sessions *session.Handler, collector *qoe.Collector, recordings *vod.Handler,
-	clips *vod.Clips, images emote.Store) (public, internalMux *http.ServeMux) {
+	clips *vod.Clips, images emote.Store, reports *report.Handler) (public, internalMux *http.ServeMux) {
 	channels := live.Handler()
 	public = http.NewServeMux()
 	public.Handle("/api/stills", stills)
@@ -194,12 +225,13 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.HandleFunc("GET /api/vods/{broadcast}/{recording}/summary", recordings.Summary(service.SessionUser))
 	clips.Publish = live.Publish
 	clips.Routes(public)
+	points.Routes(public, db, service.SessionUser)
 	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)
 	info := channel.New(db, images, service.SessionUser)
 	info.Publish = live.Publish
 	info.Routes(public)
-	report.New(db, service.SessionUser).Routes(public)
+	reports.Routes(public)
 	follows := follow.New(db, service.SessionUser, live.Live)
 	follows.Publish = live.Publish
 	follows.Routes(public)

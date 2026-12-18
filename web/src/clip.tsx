@@ -2,6 +2,7 @@
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { ClipLibrary } from "./components/ClipLibrary.tsx";
 import { ClipPage } from "./components/ClipPage.tsx";
 
 const root = document.getElementById("root");
@@ -9,6 +10,6 @@ if (!root) throw new Error("page has no #root element");
 
 createRoot(root).render(
   <StrictMode>
-    <ClipPage />
+    {new URLSearchParams(location.search).has("favourites") ? <ClipLibrary /> : <ClipPage />}
   </StrictMode>,
 );

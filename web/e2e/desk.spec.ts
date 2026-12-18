@@ -68,6 +68,8 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
       return;
     }
     await expect(page.getByText("alice · On air")).toBeVisible();
+    // The chat token endpoint is unavailable. The rest of the desk still works.
+    await expect(page.getByText("Raid mode status unavailable.")).toBeVisible();
     await expect(
       page.getByText(role === "streamer" ? /title Opening set/ : /Events unavailable/),
     ).toBeVisible();
