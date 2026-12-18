@@ -86,10 +86,25 @@ export function Watch() {
     return requestedRecording && Number.isFinite(t) && t > 0 ? t : undefined;
   });
   const [recordingLoading, setRecordingLoading] = useState(requestedRecording !== null);
+  // Playlist moments use the same player and maturity gate as a full recording.
+  const [end] = useState(() => Number(new URLSearchParams(location.search).get("end")));
   const mediaRef = useRef<HTMLVideoElement | null>(null);
-  const setMedia = useCallback((video: HTMLVideoElement | null) => {
-    mediaRef.current = video;
-  }, []);
+  const setMedia = useCallback(
+    (video: HTMLVideoElement | null) => {
+      mediaRef.current = video;
+      if (!video || !requestedRecording || !Number.isFinite(end) || end <= (rewindPosition ?? 0))
+        return;
+      const stop = () => {
+        if (video.currentTime >= end) {
+          video.pause();
+          video.removeEventListener("timeupdate", stop);
+          video.currentTime = end;
+        }
+      };
+      video.addEventListener("timeupdate", stop);
+    },
+    [requestedRecording, end, rewindPosition],
+  );
   const getVideo = useCallback(() => mediaRef.current, []);
   const [stats, setStats] = useState(false);
   // The live chat's room, for the chat settings menu's channel modes.
