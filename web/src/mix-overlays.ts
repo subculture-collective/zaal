@@ -6,6 +6,7 @@ import { type Presentation, screens } from "./presentation-state.ts";
 interface Snapshot {
   channel: string;
   names: boolean;
+  media?: string;
   alerts?: boolean;
   items?: string[];
   scene?: Presentation;
@@ -14,6 +15,9 @@ interface Snapshot {
 export function mixOverlays(read: (grant: boolean) => Promise<Snapshot & Partial<EventGrant>>) {
   let state: Snapshot | undefined;
   let subscription: AbortController | undefined;
+  let image: HTMLImageElement | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  let revision = 0;
   const rows = new Set<{ label: string }>();
   async function subscribe(channel: string, signal: AbortSignal) {
     const receive = alertQueue(2, (label, done) => {
@@ -30,11 +34,15 @@ export function mixOverlays(read: (grant: boolean) => Promise<Snapshot & Partial
     try {
       const client = await channelEvents(
         chatConfig(import.meta.env, "").gatewayUrl,
-        receive,
+        (event) => {
+          if (signal.aborted) return;
+          if (event.type === "mix.changed") void refresh();
+          else if (state?.alerts) receive(event);
+        },
         async () => {
           const grant = await read(true);
           if (signal.aborted || grant.channel !== channel || !grant.token || !grant.expires_at)
-            throw new Error("Mix alerts disabled");
+            throw new Error("Mix events unavailable");
           return { channel, token: grant.token, expires_at: grant.expires_at };
         },
       );
@@ -46,18 +54,29 @@ export function mixOverlays(read: (grant: boolean) => Promise<Snapshot & Partial
     }
   }
   async function refresh() {
+    clearTimeout(timer);
+    const request = ++revision;
     const next = await read(false).catch(() => undefined);
-    if (!next?.alerts || state?.channel !== next.channel) {
+    if (request !== revision) return;
+    if (next?.media !== state?.media) {
+      image = undefined;
+      if (next?.media?.startsWith("/api/emotes/")) {
+        image = new Image();
+        image.src = next.media;
+      }
+    }
+    if (state?.channel !== next?.channel) {
       subscription?.abort();
       subscription = undefined;
       rows.clear();
     }
+    if (!next?.alerts) rows.clear();
     state = next;
-    if (next?.alerts && !subscription) {
+    if (next && !subscription) {
       subscription = new AbortController();
       void subscribe(next.channel, subscription.signal);
     }
-    setTimeout(refresh, 2000);
+    timer = setTimeout(refresh, 1000);
   }
   void refresh();
   return {
@@ -89,6 +108,10 @@ export function mixOverlays(read: (grant: boolean) => Promise<Snapshot & Partial
         ctx.font = "26px system-ui";
         if (scene.next) ctx.fillText(`Up next · ${scene.next}`, 640, 450, 1200);
         if (scene.link) ctx.fillText(scene.link, 640, 500, 1200);
+      }
+      if (image?.complete && image.naturalWidth) {
+        const scale = 240 / Math.max(image.naturalWidth, image.naturalHeight);
+        ctx.drawImage(image, 40, 40, image.naturalWidth * scale, image.naturalHeight * scale);
       }
       ctx.textAlign = "left";
       ctx.font = "bold 26px system-ui";

@@ -35,7 +35,9 @@ import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { ChannelLevels } from "./Levels.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
+import { Schedule } from "./Schedule.tsx";
 import { Shell } from "./Shell.tsx";
+import { Suggestions } from "./Suggestions.tsx";
 import { About } from "./watch/About.tsx";
 import { viewers } from "./watch/ChannelRail.tsx";
 import { ReportMenu } from "./watch/ReportMenu.tsx";
@@ -156,6 +158,7 @@ export function Channel() {
               offline={channels !== undefined && listed === undefined}
             />
           )}
+          {tab === "home" && <Schedule key={name} owner={owner} name={name} />}
           {tab === "videos" && (
             <VideosTab
               broadcast={broadcast}
@@ -177,6 +180,7 @@ export function Channel() {
               }}
             />
           )}
+          {tab === "home" && <Suggestions key={`suggestions-${name}`} name={name} />}
           {tab === "about" && <AboutTab owner={owner} name={name} shownName={shownName} />}
         </section>
       </div>

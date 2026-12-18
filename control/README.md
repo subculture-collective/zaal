@@ -513,6 +513,35 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
 - Without `LIVEKIT_API_KEY` the stage endpoints answer 503. Invites and tokens
   are not logged; making and revoking invites are logged with the user ID.
 
+### Producer desk mix commands
+
+Owners use **Mix commands** on the producer desk. Moderators can open the
+same panel from the channel’s moderation page or use
+`/desk.html?channel=alice`. That view omits owner settings. Controld checks
+the current owner, platform role and channel grant for every command.
+Moderator requests go to the chat audit log.
+
+Send `POST /api/channels/{channel}/commands` with a JSON body such as
+`{"action":"scene","value":"brb"}`.
+
+| Action | Value | Effect |
+| --- | --- | --- |
+| `scene` | `starting`, `brb`, `ending` | Switch the presentation and enable scenes. Keep the existing title, timer and links. |
+| `scene` | `live` | Clear the presentation. |
+| `show`, `hide` | `names`, `ticker`, `alerts`, `scenes` | Change just this layer. |
+| `play` | A channel emote code | Show the channel’s image over the mix. |
+| `remove` | Omit the value | Clear the image. |
+
+Only existing channel emotes are available as media until #626 adds the
+upload library. Commands never fetch a supplied URL.
+
+A command starts pending in `streamctl_commands`. The transaction saves the
+mix change and marks it done, or records a failed command with a reason
+the desk displays. Done means the mix state was saved. It does not confirm
+that a Stage room is broadcasting. A `mix.changed` channel event tells the
+compositor to read the new state even with alerts off. The compositor also
+refreshes every second to recover missed events.
+
 ### Muting and removing guests
 
 The host can mute a guest's microphone or remove a guest, from buttons on the
@@ -1383,6 +1412,21 @@ shorten replay history. Chat is unavailable outside the replay retention period,
 when the broker is unavailable or when the read exceeds three seconds.
 Unavailable counts are JSON null. An empty QoE string means unavailable.
 
+### Link deck settings
+
+In Account → Channel → Link deck, a streamer can save the submission command
+(default `!submit`, blank for links without a command), restrict submissions to
+followers, allow duplicates and request chapters. Submissions start disabled.
+These settings prepare the deck for the chat intake and chapter features.
+
+`GET /api/me/deck` returns the owner's settings and helpers. `PUT /api/me/deck`
+replaces the settings. `PUT /api/me/deck/helpers/{name}` grants or replaces
+any combination of review, now-playing and curation permissions. `DELETE` on
+the same path revokes them. The API requires a streamer or admin session and
+always uses its own channel. Helper changes require the chat audit log.
+They do not change chat roles. Deleting the channel removes all four deck tables'
+rows for that channel.
+
 ### Channel points
 
 Account → Channel lets a streamer set bonuses for the first follow (300)
@@ -1402,3 +1446,55 @@ human messages from CHAT_REPLAY before any live sampling matters. The directory
 marks the end of a broadcast when it observes the channel offline. A restart
 during a broadcast keeps the same credit key. If an entire offline interval
 passes unseen, the directory cannot distinguish the two broadcasts.
+
+### Live raids
+
+On the producer desk, choose another live channel and start a raid. Cancel
+within ten seconds to keep viewers here. Under **Accept raids from**, choose
+everyone (the default), only channels you follow, or nobody. The desk uses
+`GET /api/channel/raid`, `PUT /api/channel/raid/settings/{all|following|none}`,
+`POST /api/channel/raid/{target}` and `DELETE /api/channel/raid`.
+
+At the deadline controld checks both channels and the target's policy again.
+It sends `raid.out` and `raid.in` with the same JSON value containing `from`,
+`to` and the source directory count in `viewers`. The alerts overlay shows
+incoming raids. One chatd posts the announcement as Zaal under normal chat
+rules. Both services must use the same NATS broker.
+
+Live watch pages check `GET /api/raids/{broadcast}` every two seconds, even
+with chat closed. They ignore a handoff already present on arrival and open
+the target's normal watch page for a new one. Past recordings stay put.
+Handoffs expire after 30 seconds. Like the directory's live counts, countdowns
+and handoffs live in one controld process and disappear on restart.
+
+### Stream schedule
+
+Channel owners can add or cancel upcoming starts on the channel Home tab.
+The form uses the owner's local time. Each viewer sees their own local time.
+The public calendar is `GET /api/channels/{channel}/schedule`. Owners POST
+`{"starts_at":"2035-07-10T13:00:00Z"}` there or DELETE `/schedule/{id}` under
+the same channel. A channel can list up to 50 upcoming starts.
+
+Followers can check the reminder box on Home. PUT or DELETE
+`/api/channels/{channel}/reminders` toggles it separately from live alerts.
+Unfollowing removes the preference. During the ten minutes before each
+start the in-app bell shows one entry keyed by channel and time, with read
+marks kept in the browser. No push notification is sent. Chatd claims one
+due post at a time from the internal API and sends it as Zaal. A failed
+send after reservation is not retried.
+
+### Channel suggestions
+
+On a channel's Home tab, signed-in viewers can post suggestions and vote
+once per suggestion. Everyone can read the vote count, status and owner's
+note. The owner can mark an idea planned, done or declined with a public
+note. Suggestions and notes can each contain up to 500 characters.
+
+GET or POST `/api/channels/{channel}/suggestions` to read the board or submit
+`{"body":"More interviews"}`. PUT `/{id}/vote` under that path to vote.
+The owner can PATCH `/{id}` with `{"status":"planned","note":"Next week"}`.
+The owner, a moderator for this channel, a platform moderator or an admin
+can DELETE `/{id}`. Deletion includes its votes and requires a successful
+`removeSuggestion` entry in the chat audit log. If the audit service is
+unavailable the suggestion stays visible. The audit write precedes the
+database commit, so a failed commit can leave a record of an attempted removal.

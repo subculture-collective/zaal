@@ -46,3 +46,26 @@ func TestElapsedTimerWaitsForMessages(t *testing.T) {
 		t.Fatal("activity was not reset")
 	}
 }
+
+func TestWeeklyLocalTime(t *testing.T) {
+	for _, tc := range []struct{ local, next string }{
+		{"2026-03-01T10:00", "2026-03-08T15:00:00Z"},
+		{"2026-10-25T10:00", "2026-11-01T16:00:00Z"},
+		{"2026-03-01T02:30", "2026-03-15T07:30:00Z"},
+	} {
+		d := channelTools{Timers: map[string]timerRule{}}
+		if err := d.editTimer(toolRequest{Action: "weekly", Zone: "America/Chicago", Local: tc.local, Name: "news", Text: "hello"}, time.Unix(0, 0)); err != nil {
+			t.Fatal(err)
+		}
+		due := d.Timers["news"].Due
+		if name, _ := d.activity(due); name != "" {
+			t.Fatal("activity triggered scheduled timer")
+		}
+		if name, _, err := d.scheduled(due); err != nil || name != "news" {
+			t.Fatal(name, err)
+		}
+		if got := d.Timers["news"].Due.UTC().Format(time.RFC3339); got != tc.next {
+			t.Errorf("after %s got %s, want %s", tc.local, got, tc.next)
+		}
+	}
+}

@@ -42,7 +42,7 @@ export function NotificationBell() {
       {menu.open && (
         <div className="account-menu bell-menu" role="menu" aria-label="Notifications">
           {all.length === 0 && <p className="quiet bell-empty">No one you follow is live.</p>}
-          {all.map(({ key, channel }) => (
+          {all.map(({ key, channel, starts }) => (
             <a
               key={key}
               role="menuitem"
@@ -53,9 +53,13 @@ export function NotificationBell() {
             >
               <Avatar name={channel.name} url={channel.avatar_url} />
               <span className="bell-text">
-                <span className="bell-title">{channel.name} is live</span>
+                <span className="bell-title">
+                  {channel.name} {starts ? "is going live soon" : "is live"}
+                </span>
                 <span className="quiet">
-                  {[channel.category, viewers(channel.viewers)].filter(Boolean).join(" · ")}
+                  {starts
+                    ? new Date(starts).toLocaleString()
+                    : [channel.category, viewers(channel.viewers)].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </a>
