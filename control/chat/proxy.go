@@ -31,9 +31,12 @@ const (
 	methodCommands
 	methodModerators
 	methodWarning
+	methodRecord
 )
 
 var methods = map[string]chatMethod{
+	"chat:note":       methodModerate,
+	"chat:record":     methodRecord,
 	"chat:moderators": methodModerators,
 	"chat:warn":       methodModerate,
 	"chat:warning":    methodWarning,
@@ -175,7 +178,7 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	var err error
 	method := methods[req.Method]
 	switch method {
-	case methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
+	case methodRecord, methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
 		stream, _ := streamFor(req.Data.Channel)
 		if owner := ownerOf(stream); owner != "" && stream == owner+".hang" && s.control != nil && from.id != "" && !from.moderator() {
 			result, checkErr := s.control.moderators(r.Context(), owner, from.id, "check", "")
@@ -185,6 +188,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch method {
+	case methodRecord:
+		data, err = s.recordForCard(r.Context(), from, req.Data.Channel, req.Data.UserID)
 	case methodWarning:
 		data, err = s.warning(r.Context(), req.Data.Channel, from, req.Method == "chat:ack", req.Data.ID, receivedAt)
 	case methodModerators:

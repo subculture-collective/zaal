@@ -5,7 +5,15 @@
 // web/src/moderation.ts.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ChatLine, ChatRoom } from "../../chat/room.ts";
-import { customTimeout, restriction, TIMEOUT_PRESETS, TIMEOUT_UNITS, time } from "../moderation.ts";
+import {
+  type Action,
+  customTimeout,
+  describeAction,
+  restriction,
+  TIMEOUT_PRESETS,
+  TIMEOUT_UNITS,
+  time,
+} from "../moderation.ts";
 
 /** What a room gives a moderator to act with. */
 export type Moderation = Pick<ChatRoom, "moderate" | "userActions" | "config">;
@@ -62,6 +70,8 @@ export function ModerationPanel({
 }) {
   const heading = useId();
   const [standing, setStanding] = useState<Standing>(null);
+  const [actions, setActions] = useState<Action[]>([]);
+  const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,6 +85,7 @@ export function ModerationPanel({
   async function read(): Promise<void> {
     try {
       const actions = await moderation.userActions(userId);
+      setActions(actions);
       setStanding(restriction(actions, channel, Date.now()));
     } catch (failure) {
       setStanding({ error: (failure as Error).message });
@@ -85,6 +96,8 @@ export function ModerationPanel({
   // biome-ignore lint/correctness/useExhaustiveDependencies: read is the same for the same user
   useEffect(() => {
     setStanding(null);
+    setActions([]);
+    setDraft("");
     setNote("");
     setError("");
     setConfirming(false);
@@ -120,6 +133,45 @@ export function ModerationPanel({
   return (
     <section className="chat-card-mod" aria-labelledby={heading}>
       <h4 id={heading}>Moderation</h4>
+      <details>
+        <summary>Channel history and private notes</summary>
+        <ul>
+          {actions.map((action) => (
+            <li key={action.seq}>
+              {new Date(action.at_ms).toLocaleDateString()} {describeAction(action)}
+            </li>
+          ))}
+        </ul>
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setBusy(true);
+            setError("");
+            try {
+              await moderation.moderate("note", { user_id: userId, reason: draft });
+              setDraft("");
+              await read();
+            } catch (failure) {
+              setError((failure as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label>
+            Private team note{" "}
+            <input
+              value={draft}
+              required
+              maxLength={500}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+          </label>
+          <button className="btn" disabled={busy || !draft.trim()} type="submit">
+            Save note
+          </button>
+        </form>
+      </details>
       {standing === null && <p className="chat-card-note">Reading their record…</p>}
       {standing && "error" in standing && (
         <p className="chat-card-note" role="alert">
