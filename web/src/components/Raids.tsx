@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, messageOf } from "../account-api.ts";
 import { channelOf } from "../channel.ts";
+import { useRaidLog } from "./RaidLog.tsx";
 import { useLiveChannels } from "./watch/useLiveChannels.ts";
 
 interface Countdown {
@@ -14,6 +15,8 @@ interface Settings {
 const path = "/api/channel/raid";
 
 export function Raids({ broadcast }: { broadcast: string }) {
+  const { channels, refresh, details } = useRaidLog();
+  const [filter, setFilter] = useState("");
   const rows = useLiveChannels();
   const [state, setState] = useState<Settings>();
   const [target, setTarget] = useState("");
@@ -30,11 +33,12 @@ export function Raids({ broadcast }: { broadcast: string }) {
       setNow(Date.now());
       if (Date.now() > Date.parse(pending.at) + 500) {
         clearInterval(timer);
+        void refresh();
         setState((old) => old && { ...old, pending: null });
       }
     }, 250);
     return () => clearInterval(timer);
-  }, [pending]);
+  }, [pending, refresh]);
   async function change(method: string, suffix = "", accept?: string) {
     if (!state) return;
     setBusy(true);
@@ -50,7 +54,15 @@ export function Raids({ broadcast }: { broadcast: string }) {
       setBusy(false);
     }
   }
-  const others = rows?.filter((row) => row.broadcast !== broadcast);
+  const peers = new Map(channels.map((p) => [p.name, p]));
+  const tags = [...new Set(channels.flatMap((p) => p.tags))].sort();
+  const others = rows?.filter((row) => {
+    const peer = peers.get(channelOf(row.broadcast));
+    return (
+      row.broadcast !== broadcast &&
+      (!filter || (filter === "*" ? !!peer : peer?.tags.includes(filter.slice(4))))
+    );
+  });
   return (
     <section>
       <h2>Raids</h2>
@@ -86,12 +98,32 @@ export function Raids({ broadcast }: { broadcast: string }) {
           ) : (
             <>
               <label>
+                Raid history filter
+                <select
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value);
+                    setTarget("");
+                  }}
+                >
+                  <option value="">All live channels</option>
+                  <option value="*">Previous raid partners</option>
+                  {tags.map((tag) => (
+                    <option key={tag} value={`tag:${tag}`}>
+                      {tag}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
                 Raid target
                 <select value={target} onChange={(e) => setTarget(e.target.value)}>
                   <option value="">Choose a live channel</option>
                   {others?.map((row) => (
                     <option key={row.broadcast} value={channelOf(row.broadcast)}>
                       {row.name}
+                      {peers.has(channelOf(row.broadcast)) &&
+                        ` · last raid ${new Date(peers.get(channelOf(row.broadcast))?.last ?? "").toLocaleString()}`}
                     </option>
                   ))}
                 </select>
@@ -112,6 +144,7 @@ export function Raids({ broadcast }: { broadcast: string }) {
           )}
         </>
       )}
+      {state && details}
       <p role="status">{message}</p>
     </section>
   );
