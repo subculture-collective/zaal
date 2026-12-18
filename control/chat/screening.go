@@ -12,13 +12,15 @@ import (
 )
 
 type screeningRules struct {
-	Rate     spamLimit `json:"rate"`
-	Mentions spamLimit `json:"mentions"`
-	Repeats  spamLimit `json:"repeats"`
-	Terms    []string  `json:"terms"`
-	Blocked  string    `json:"blocked"`
-	Links    string    `json:"links"`
-	Capitals string    `json:"capitals"`
+	RaidThreshold int       `json:"raid_threshold"`
+	RaidSeconds   int       `json:"raid_seconds"`
+	Rate          spamLimit `json:"rate"`
+	Mentions      spamLimit `json:"mentions"`
+	Repeats       spamLimit `json:"repeats"`
+	Terms         []string  `json:"terms"`
+	Blocked       string    `json:"blocked"`
+	Links         string    `json:"links"`
+	Capitals      string    `json:"capitals"`
 }
 
 func (s *Service) rules(ctx context.Context, stream string) (screeningRules, error) {
@@ -44,6 +46,9 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 	}
 	if rules == nil {
 		return s.rules(ctx, stream)
+	}
+	if rules.RaidThreshold < 0 || rules.RaidThreshold > 10000 || rules.RaidSeconds < 0 || rules.RaidSeconds > 86400 {
+		return screeningRules{}, &refusal{codeBadRequest, "invalid raid threshold or duration"}
 	}
 	if !rules.Rate.valid() || !rules.Repeats.valid() || !rules.Mentions.valid() {
 		return screeningRules{}, &refusal{codeBadRequest, "set a limit from 1 to 100 and choose an action"}

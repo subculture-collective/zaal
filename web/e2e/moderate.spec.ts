@@ -438,7 +438,7 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   await expect(note(bob).getByRole("listitem")).toHaveText([/^\/help List the commands/]);
   await expect(bob.locator("#log li")).toHaveText([/: hello$/]);
   await send(mod, "/help");
-  await expect(note(mod).getByRole("listitem")).toHaveCount(11);
+  await expect(note(mod).getByRole("listitem")).toHaveCount(12);
 
   // Tab completes the command and then the name.
   await box(mod).pressSequentially("/ti");
@@ -729,4 +729,21 @@ test("a private warning blocks chat until acknowledged", async ({ browser }) => 
   await expect(mod.locator("#log li")).toHaveCount(2);
   await mod.context().close();
   await viewer.context().close();
+});
+
+test("a moderator starts and stops raid mode from chat", async ({ browser }) => {
+  const run = unique(),
+    name = `owner_${run}`,
+    broadcast = `${name}.hang`;
+  const owner = await account(browser, name, "streamer");
+  const helper = await account(browser, `mod_${run}`, "moderator");
+  await owner.goto(`${control.webUrl}/desk.html`);
+  await expect(owner.getByText("Raid mode off.")).toBeVisible();
+  await join(helper, broadcast, `mod_${run}`);
+  await send(helper, "/raidmode");
+  await expect(owner.getByText(/Raid mode on until/)).toBeVisible();
+  await send(helper, "/raidmode off");
+  await expect(owner.getByText("Raid mode off.")).toBeVisible();
+  await helper.context().close();
+  await owner.context().close();
 });

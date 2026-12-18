@@ -8,6 +8,7 @@ import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
 import "../styles/moderate.css";
+import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Screening } from "./Screening.tsx";
 import { Shell } from "./Shell.tsx";
@@ -103,6 +104,7 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
         >
           Open mix commands
         </a>
+        <RaidStatus channel={channel} />
         <details>
           <summary>Delete messages by phrase</summary>
           <p>

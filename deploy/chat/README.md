@@ -570,3 +570,21 @@ in the order shown. Hold sends the message for review, delete blocks it,
 time-out stops the sender for ten minutes and log only continues normal
 screening. Each action is audited. Moderators and the channel owner are exempt.
 Each chatd counts its own traffic. Restarting it clears the ten-second windows.
+
+### Raid mode
+
+This protects chat from floods. It does not send viewers to another channel.
+On Chat screening, choose a threshold (0 disables automatic activation) and
+a duration in seconds (default 600). When detection is enabled, controld
+counts distinct first attempts in the room over the last minute. Accounts
+less than 24 hours old also count on repeat attempts, once per account in
+the window. Counting starts when the feature is enabled. The additive
+`chat_arrivals` table keeps one timestamp per channel and account and deletes
+the row with either account.
+
+Above the threshold, or on `/raidmode`, only followers with accounts at least
+24 hours old can chat, at most once per ten seconds. Moderators are exempt.
+Stricter rules still apply. The owner and moderation desks show the deadline.
+Use `/raidmode off` to end it early. Chatd keeps the deadline in JetStream
+and resumes the timer on restart. The temporary restrictions expire together
+without overwriting the normal settings. Both transitions enter the audit log.
