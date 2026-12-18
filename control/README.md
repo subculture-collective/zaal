@@ -729,6 +729,22 @@ at the end. Use Move up, Move down or Remove to edit the order.
   `up` or `down`, or DELETE the item. Only the owner can edit. Deleting
   the owner's account deletes the playlists and their items.
 
+### Clip room submissions
+
+Send `!clip <link>` in chat. Owners can change the word after the exclamation
+mark in Account → Channel → Chat commands. The default is independent of the
+custom reply prefix. `!points` and `!submit` are reserved.
+
+The Zaal bot accepts links to clips on the configured public origin and
+recording links with a broadcast, recording ID and time in seconds (`t`).
+YouTube watch, Shorts and youtu.be links share one canonical video URL.
+Twitch clip pages and clips.twitch.tv links share one canonical clip URL.
+The queue stores the link, kind and submitting account without fetching media.
+Each viewer can submit once per 30 seconds per channel. A repeat link adds
+one vote per account, even if all 200 places are taken. An invalid link
+does not consume the cooldown. Replies follow the same moderation rules as
+other Zaal bot messages.
+
 ### Clip tags
 
 On a visible clip, its maker, the streamer and moderators can add or remove
@@ -1408,19 +1424,3 @@ human messages from CHAT_REPLAY before any live sampling matters. The directory
 marks the end of a broadcast when it observes the channel offline. A restart
 during a broadcast keeps the same credit key. If an entire offline interval
 passes unseen, the directory cannot distinguish the two broadcasts.
-
-### Clip room submissions
-
-Send `!clip <link>` in chat. Owners can change the word after the exclamation
-mark in Account → Channel → Chat commands. The default is independent of the
-custom reply prefix. `!points` and `!submit` are reserved.
-
-The Zaal bot accepts links to clips on the configured public origin and
-recording links with a broadcast, recording ID and time in seconds (`t`).
-YouTube watch, Shorts and youtu.be links share one canonical video URL.
-Twitch clip pages and clips.twitch.tv links share one canonical clip URL.
-The queue stores the link, kind and submitting account without fetching media.
-Each viewer can submit once per 30 seconds per channel. A repeat link adds
-one vote per account, even if all 200 places are taken. An invalid link
-does not consume the cooldown. Replies follow the same moderation rules as
-other Zaal bot messages.
