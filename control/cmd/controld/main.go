@@ -26,6 +26,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/subculture-collective/zaal/control/deck"
 	"github.com/subculture-collective/zaal/control/internal/events"
+	"github.com/subculture-collective/zaal/control/internal/intake"
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
@@ -61,6 +62,9 @@ func main() {
 		time.Sleep(time.Second)
 	}
 	err = auth.Migrate(migrateCtx, db)
+	if err == nil {
+		err = intake.Migrate(migrateCtx, db)
+	}
 	if err == nil {
 		err = qoe.Migrate(migrateCtx, db)
 	}
@@ -131,6 +135,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := intake.Prune(ctx, db); err != nil {
+				log.Printf("chat intake: prune: %v", err)
+			}
 			if err := service.PruneExpired(ctx); err != nil {
 				log.Print(err)
 			}
@@ -167,12 +174,15 @@ func main() {
 			log.Fatal("invalid channel event broker configuration")
 		}
 		defer nc.Close()
-		live.Publish = events.New(nc)
-		recordings.ReplayCount = chat.ReplayCount(nc)
 		js, err := jetstream.New(nc)
 		if err != nil {
 			log.Fatal(err)
 		}
+		// Register each built-in here when its feature is enabled.
+		handlers := intake.Handlers{}
+		go handlers.Run(ctx, db, js)
+		live.Publish = events.New(nc)
+		recordings.ReplayCount = chat.ReplayCount(nc)
 		decks.Audit = func(ctx context.Context, a chat.Action) error { return chat.WriteAudit(ctx, js, a) }
 	}
 	go stills.Run(ctx, live)
