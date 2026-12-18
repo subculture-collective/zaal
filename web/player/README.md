@@ -38,6 +38,7 @@ sized to its width, and starts playing.
 | Event      | Value                                                                                                                                                                                                                                                       |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tier`     | `{ tier, reason }`: `"live"` (MoQ), `"fallback"` (LL-HLS) or `"stage"` (the front row), and why; once at start and at every change. See [Tiers](#tiers)                                                                                                     |
+| `transport` | The active connection. See [Checking the transport](#checking-the-transport).                                                                                                                                                                              |
 | `frontRow` | `{ available }`: whether the stream's Stage room is live with a seat free, while not in the front row. Only with a `frontRow` option                                                                                                                        |
 | `rung`     | `{ id, width, height, bitrate }` of the video on screen; before the first picture, of the one selected. Fields the stream does not declare are `undefined`                                                                                                  |
 | `latency`  | `{ ms, targetMs }`, twice a second while playing and on screen. See [Latency](#latency)                                                                                                                                                                     |
@@ -93,8 +94,23 @@ the start. With the relay cut off mid-stream it switches to LL-HLS (3.9 s after
 the cut on Kvant on 2026-12-05, in one run), and back to MoQ at the first retry
 once the relay returns.
 
-`@moq/watch` can also reach the relay over WebSocket, but issue #22 sends browsers
-without WebTransport to LL-HLS. MoQ over WebSocket is not used yet.
+### Checking the transport
+
+On the watch page, open **Settings → Stats for nerds**. For the network
+checks in #14, record the UTC time, network, transport and delay after the
+first picture and again after any tier change. The QoE report groups both
+MoQ transports under `live`, so its tier alone cannot distinguish them.
+
+`player.transport` and the `transport` event report `webtransport` or
+`websocket` from the active MoQ connection, including after renewal or
+reconnection. They report `ll-hls` during fallback and `unknown` while a
+connection opens or a Stage room is active. A retry stays hidden until its
+first picture replaces the previous engine.
+
+Browsers without WebTransport or VideoDecoder start on LL-HLS when a fallback
+playlist is available. In supported browsers the bundled MoQ client gives
+WebTransport a head start and then tries WebSocket too. Its WebKit path
+tries WebSocket alone.
 
 ### LL-HLS engine
 

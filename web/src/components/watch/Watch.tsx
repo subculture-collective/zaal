@@ -290,7 +290,7 @@ export function Watch() {
               card
                 ? "offline"
                 : stats
-                  ? `Tier ${status.tier ?? "—"} · ${status.rung?.height ? `${status.rung.height}p` : "rung —"} · ${
+                  ? `Tier ${status.tier ?? "—"} · transport ${status.transport} · ${status.rung?.height ? `${status.rung.height}p` : "rung —"} · ${
                       status.latency
                         ? `${(status.latency.ms / 1000).toFixed(2)} s behind live`
                         : "latency —"

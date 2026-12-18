@@ -19,6 +19,7 @@ export type {
   Tier,
   TierChange,
   TierReason,
+  Transport,
 } from "./player.ts";
 export { type QoEBatch, type QoEEvent, type QoEOptions, reportQoE } from "./qoe.ts";
 

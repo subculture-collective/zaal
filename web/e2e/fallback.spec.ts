@@ -89,6 +89,7 @@ for (const api of ["WebTransport", "VideoDecoder"]) {
     await mount(page);
     await expectHlsPlaying(page);
     expect(await tiers(page)).toEqual([{ tier: "fallback", reason: "unsupported" }]);
+    expect(await page.evaluate(() => window.fallbackProbe.player.transport)).toBe("ll-hls");
     // The playlist's dates are capture times, so the wall clock works on this tier too.
     const behind = await page.evaluate(
       () => Date.now() - (window.fallbackProbe.player.wallClock?.getTime() ?? 0),
@@ -136,6 +137,9 @@ test("switches to LL-HLS when the relay is cut off mid-stream, and back once it 
     .poll(async () => (await tiers(page)).at(-1), { timeout: 30_000 })
     .toEqual({ tier: "live", reason: "retry" });
   expect(await page.locator("#probe video").count()).toBe(0);
+  expect(await page.evaluate(() => window.fallbackProbe.player.transport)).toMatch(
+    /^(webtransport|websocket)$/,
+  );
   const before = await latencies(page);
   await expect.poll(() => latencies(page)).toBeGreaterThan(before + 2);
 });

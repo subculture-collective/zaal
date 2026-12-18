@@ -143,6 +143,37 @@ test("delivers events, repeating the latest one to a late listener", () => {
   assert.equal(player.latency, undefined);
 });
 
+test("reports the negotiated transport, preserving a connected trial through promotion", (t) => {
+  const tick = clock(t);
+  const { player, engines, last } = play(withFallback);
+  const seen: string[] = [];
+  player.on("transport", (transport) => seen.push(transport));
+  assert.equal(player.transport, "unknown");
+  last().emit("transport", "websocket");
+  assert.equal(player.transport, "websocket");
+
+  tick(1_500);
+  assert.equal(player.transport, "ll-hls");
+  tick(10_000);
+  assert.equal(engines.at(-1)?.tier, "live");
+  engines.at(-1)?.emit("transport", "websocket");
+  // A hidden retry must not overwrite the LL-HLS readout before it is on screen.
+  assert.equal(player.transport, "ll-hls");
+  engines.at(-1)?.options.playback("playing");
+  assert.equal(player.transport, "websocket");
+  last().emit("transport", "unknown");
+  engines.at(-1)?.emit("transport", "webtransport");
+  assert.equal(player.transport, "webtransport");
+  assert.deepEqual(seen, [
+    "unknown",
+    "websocket",
+    "ll-hls",
+    "websocket",
+    "unknown",
+    "webtransport",
+  ]);
+});
+
 test("gives the engine's wall clock as a date until closed", () => {
   const { player } = play();
   assert.equal(player.wallClock?.toISOString(), "2024-12-04T00:00:00.000Z");

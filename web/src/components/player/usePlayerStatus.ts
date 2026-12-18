@@ -1,9 +1,10 @@
 // The player's state that the watch page shows, kept up to date from its events.
 import { useEffect, useState } from "react";
-import type { Latency, Player, Rung, Tier } from "../../../player/index.ts";
+import type { Latency, Player, Rung, Tier, Transport } from "../../../player/index.ts";
 
 export interface PlayerStatus {
   tier: Tier | undefined;
+  transport: Transport;
   rung: Rung | undefined;
   rungs: Rung[];
   latency: Latency | undefined;
@@ -35,6 +36,7 @@ export function usePlayerStatus(player: Player | null): [PlayerStatus, StatusAct
         if (tier !== "stage") setFrontRow(false);
         update();
       }),
+      player.on("transport", update),
       player.on("rung", update),
       player.on("rungs", update),
       player.on("frontRow", ({ available }) => setFrontRow(available)),
@@ -53,6 +55,7 @@ export function usePlayerStatus(player: Player | null): [PlayerStatus, StatusAct
   return [
     {
       tier: player?.tier,
+      transport: player?.transport ?? "unknown",
       rung: player?.rung,
       rungs: player?.rungs ?? [],
       latency: player?.latency,
