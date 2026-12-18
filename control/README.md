@@ -879,6 +879,26 @@ Both methods return the ordered list with `approved` and `playing` flags.
 A missing item or an action that no longer applies returns HTTP 409.
 The desk refreshes every five seconds even after submissions close.
 
+### Show the playing item in OBS
+
+On the desk, choose **Pair clip room browser source**. In OBS, add
+`/cliproom.html` on the same Zaal site as a browser source. While off air,
+choose **Interact**, paste the single-use code within five minutes and
+click **Pair**. Keep the code out of the URL. Sources in the same browser
+profile share the pairing for that site.
+
+**Play** shows the title and submitter on a transparent background.
+If the provider has no title yet, the source shows “Title unavailable”
+and retries. **Skip** on the selected item clears the source. The source
+shows text only. Keep using the desk for playback.
+
+The source sends its renewal credential as a bearer without cookies to
+`GET /api/channel/cliproom/source`. The response is `null` or the selected
+item’s `title` and `submitter`. A committed play or skip sends
+`cliproom.changed` without item data on the paired channel. The source
+reads the selection on load, on every connection and on that event.
+It also checks every five seconds to recover missed changes.
+
 ### Clip tags
 
 On a visible clip, its maker, the streamer and moderators can add or remove

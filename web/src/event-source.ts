@@ -8,7 +8,8 @@ export async function startEventSource(
   root: HTMLElement,
   receive: (event: ChannelEvent) => void,
   fail: (message: string) => void,
-  ready?: (channel: string) => void,
+  ready?: (channel: string, credential: () => string) => void,
+  connected?: () => void,
 ) {
   if (new URLSearchParams(location.search).get("setup") === "1") {
     try {
@@ -63,7 +64,7 @@ export async function startEventSource(
       localStorage.setItem(key, credential);
       if (!granted) {
         granted = true;
-        ready?.(next.channel);
+        ready?.(next.channel, () => credential);
       }
       return next;
     }
@@ -73,6 +74,7 @@ export async function startEventSource(
         receive,
         grant,
       );
+      if (connected) client.on("connected", connected);
       client.connect();
     } catch (error) {
       if (!(error instanceof UnauthorizedError))

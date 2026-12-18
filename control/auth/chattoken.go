@@ -136,3 +136,21 @@ func (s *Service) takeEventPair(code string) (string, bool) {
 	delete(s.pairs, hash)
 	return pair.owner, ok && pair.expires.After(time.Now())
 }
+
+// SourceHandler authenticates a paired browser source. The reader must check
+// the owner's current role when loading the channel state.
+func (s *Service) SourceHandler(read func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || len(s.cfg.ChatTokenSecret) == 0 {
+			writeError(w, 401, "source authorization required")
+			return
+		}
+		owner, err := chattoken.SourceOwner(s.cfg.ChatTokenSecret, token)
+		if err != nil {
+			writeError(w, 401, "source authorization expired")
+			return
+		}
+		read(w, r, owner)
+	}
+}

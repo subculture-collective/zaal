@@ -285,7 +285,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	cliproom.Routes(public, db, service.SessionUser, cliproom.NewCards(ctx, reader, recordings.Duration), audit)
+	cards := cliproom.NewCards(ctx, reader, recordings.Duration)
+	cliproom.Routes(public, db, service.SessionUser, cards, live.Publish, audit)
+	public.HandleFunc("GET /api/channel/cliproom/source", service.SourceHandler(cliproom.Source(db, cards)))
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
