@@ -126,3 +126,12 @@ func Prune(ctx context.Context, db *pgxpool.Pool) error {
 	_, err := db.Exec(ctx, "DELETE FROM chat_intake_receipts WHERE handled_at < $1", time.Now().Add(-2*retention))
 	return err
 }
+
+// MatchesPrefix treats an empty command as automatic link collection.
+func MatchesPrefix(text, prefix string) bool {
+	if prefix == "" {
+		return true
+	}
+	words := strings.Fields(text)
+	return len(words) > 0 && strings.EqualFold(words[0], prefix)
+}

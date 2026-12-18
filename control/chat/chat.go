@@ -526,8 +526,13 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message, runCus
 		}
 	}
 	// Both direct sends and approved holds pass here, before live sampling.
-	if kind != "" {
-		err := intake.Publish(ctx, s.js, kind, intake.Command{ID: msg.ID, Channel: owner, UserID: msg.UserID, User: msg.User, Text: msg.Text, ReceivedAtMS: msg.ReceivedAtMS})
+	// A channel can collect all links. Keep custom commands active in that mode.
+	intakeKind := kind
+	if intakeKind == "" && msg.RuleID == "" && msg.UserID != botID && owner != "" && s.control.deckSubmission(ctx, owner, msg.Text) {
+		intakeKind = "deck"
+	}
+	if intakeKind != "" {
+		err := intake.Publish(ctx, s.js, intakeKind, intake.Command{ID: msg.ID, Channel: owner, UserID: msg.UserID, User: msg.User, Text: msg.Text, ReceivedAtMS: msg.ReceivedAtMS})
 		if err != nil {
 			return fmt.Errorf("publish chat command: %w", err)
 		}

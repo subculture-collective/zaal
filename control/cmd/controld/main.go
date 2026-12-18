@@ -25,6 +25,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/subculture-collective/zaal/control/deck"
+	"github.com/subculture-collective/zaal/control/deck/extract"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/intake"
 
@@ -171,6 +172,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := deck.Prune(ctx, db); err != nil {
+				log.Printf("deck prune: %v", err)
+			}
 			if err := safety.Prune(ctx, db); err != nil {
 				log.Printf("watch log prune: %v", err)
 			}
@@ -208,6 +212,11 @@ func main() {
 	}
 	var broker jetstream.JetStream
 	var notifyRoom func(string, string)
+	extractor, err := extract.New(db, cfg.PublicURL, os.Getenv("YOUTUBE_API_KEY"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	go deck.RunMetadata(ctx, db, extractor)
 	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
 	commands := streamctl.Handler{DB: db, User: service.SessionUser, Store: images}
@@ -231,6 +240,7 @@ func main() {
 			"clip":    cliproom.Command(nc, cfg.PublicURL),
 		}
 		handlers["room"] = cliproom.RoomCommand(nc)
+		handlers["deck"] = deck.Submit
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
@@ -303,6 +313,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())
+	internalMux.HandleFunc("GET /internal/deck/{channel}/command", deck.CommandSettings(db))
 	internalMux.HandleFunc("POST /internal/safety", safety.Internal(db))
 	follows.InternalRoutes(internalMux)
 	schedule.Routes(public, internalMux, db, service.SessionUser)
