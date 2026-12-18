@@ -13,7 +13,10 @@ import (
 // chatd, which applies the same moderation rules as other Zaal messages.
 const ReplySubject = "intake-reply"
 
+var ErrVideoCooldown = errors.New("now-playing link on cooldown")
+
 type BotReply struct {
+	NowPlaying     bool
 	Channel        string
 	ID             string
 	Text           string
@@ -33,6 +36,9 @@ func Announce(ctx context.Context, nc *nats.Conn, reply BotReply) error {
 	response, err := nc.RequestWithContext(ctx, ReplySubject, data)
 	if err != nil {
 		return err
+	}
+	if string(response.Data) == "cooldown" {
+		return ErrVideoCooldown
 	}
 	if string(response.Data) != "ok" {
 		return errors.New("chat reply failed")

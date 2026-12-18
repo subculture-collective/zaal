@@ -2,6 +2,7 @@ package deck
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/internal/intake"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
@@ -125,10 +127,17 @@ func (h *Handler) producer(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
+			if a.Action == "post" {
+				return h.postVideo(ctx, tx, owner, id, rand.Text())
+			}
 			var err error
 			changed, err = a.apply(ctx, tx, owner, id)
 			return err
 		})
+		if errors.Is(err, intake.ErrVideoCooldown) {
+			fail(429, "Wait 15 seconds between now-playing posts.")
+			return
+		}
 		if errors.Is(err, errDeckAccess) {
 			fail(403, "Deck permission required.")
 			return
@@ -155,7 +164,7 @@ var errDeckAccess = errors.New("deck permission required")
 
 func (a deckAction) valid(id string) bool {
 	switch a.Action {
-	case "play", "finish":
+	case "play", "finish", "post":
 		return a.Target == ""
 	case "before", "after":
 		source, err := uuid.Parse(id)

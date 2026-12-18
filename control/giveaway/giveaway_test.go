@@ -30,6 +30,7 @@ func TestLimits(t *testing.T) {
 	for _, s := range []settings{
 		{Prize: " ", Seconds: 15, Winners: 1}, {Prize: "x", Seconds: 14, Winners: 1}, {Prize: "x", Seconds: 3601, Winners: 1},
 		{Prize: "x", Seconds: 15, Winners: 0}, {Prize: "x", Seconds: 15, Winners: 51}, {Prize: "x", Seconds: 15, Winners: 1, Cost: -1},
+		{Prize: "x", Seconds: 15, Winners: 1, Keyword: "!video"},
 		{Prize: "x", Seconds: 15, Winners: 1, Keyword: "!points"}, {Prize: "x", Seconds: 15, Winners: 1, Keyword: "!clip"}, {Prize: "x", Seconds: 15, Winners: 1, Keyword: "!submit"},
 	} {
 		if s.valid() {

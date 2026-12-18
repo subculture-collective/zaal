@@ -25,6 +25,7 @@ import (
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/events"
+	"github.com/subculture-collective/zaal/control/internal/intake"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
@@ -92,6 +93,7 @@ type Handler struct {
 	Publish     events.Publish
 	TokenSecret []byte
 	Audit       func(context.Context, chat.Action) error
+	Announce    func(context.Context, intake.BotReply) error
 }
 
 func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handler {
