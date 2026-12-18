@@ -249,6 +249,7 @@ func main() {
 		}
 		handlers["giveaway"] = giveaway.Command(nc)
 		handlers["room"] = cliproom.RoomCommand(nc)
+		go cliproom.RunModeration(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		decks.Publish = live.Publish
 		decks.TokenSecret = cfg.ChatTokenSecret
@@ -285,7 +286,7 @@ func main() {
 		log.Fatal(err)
 	}
 	cards := cliproom.NewCards(ctx, reader, recordings.Duration)
-	cliproom.Routes(public, db, service.SessionUser, cards, live.Publish)
+	cliproom.Routes(public, db, service.SessionUser, cards, live.Publish, audit)
 	public.HandleFunc("GET /api/channel/cliproom/source", service.SourceHandler(cliproom.Source(db, cards)))
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")

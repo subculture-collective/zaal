@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/chat"
 )
 
 type item struct {
@@ -26,8 +30,9 @@ type change struct {
 }
 
 var (
-	invalidAction = errors.New("invalid clip room action")
-	stale         = errors.New("item missing or no longer eligible for that action")
+	invalidAction    = errors.New("invalid clip room action")
+	auditUnavailable = errors.New("clip room audit unavailable")
+	stale            = errors.New("item missing or no longer eligible for that action")
 )
 
 func list(ctx context.Context, tx pgx.Tx, owner string) ([]item, error) {
@@ -48,7 +53,8 @@ func list(ctx context.Context, tx pgx.Tx, owner string) ([]item, error) {
 
 // Serialize edits with submissions. Never accept a channel, playback URL or
 // absolute position from the desk. Moving swaps two adjacent approved slots.
-func review(ctx context.Context, tx pgx.Tx, owner string, c change) error {
+func review(ctx context.Context, tx pgx.Tx, actor *auth.User, c change, audit func(context.Context, chat.Action) error) error {
+	owner := actor.ID
 	if err := lockRoom(ctx, tx, owner); err != nil {
 		return err
 	}
@@ -56,10 +62,31 @@ func review(ctx context.Context, tx pgx.Tx, owner string, c change) error {
 	switch c.Action {
 	case "approve":
 		query = "UPDATE cliproom_items SET approved=true WHERE channel_id=$1 AND id=$2 AND NOT approved"
-	case "reject":
-		query = "DELETE FROM cliproom_items WHERE channel_id=$1 AND id=$2 AND NOT approved"
-	case "skip":
-		query = "DELETE FROM cliproom_items WHERE channel_id=$1 AND id=$2 AND approved"
+	case "reject", "skip":
+		if audit == nil {
+			return auditUnavailable
+		}
+		action := chat.Action{
+			Event:       chat.Event{Type: "clip_" + c.Action, ID: strconv.FormatInt(c.ID, 10), Channel: "chat:" + auth.Broadcast(actor.Name), AtMS: time.Now().UnixMilli()},
+			ModeratorID: actor.ID, Moderator: actor.Name,
+		}
+		// RETURNING captures the original submission. A failed audit rolls
+		// back the deletion and its cascading vote deletions together.
+		err := tx.QueryRow(ctx, `DELETE FROM cliproom_items i USING users u
+ WHERE i.channel_id=$1 AND i.id=$2 AND i.approved=$3 AND u.id=i.submitter
+ RETURNING i.url, i.submitter, u.name`, owner, c.ID, c.Action == "skip").Scan(&action.Note, &action.UserID, &action.User)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return stale
+		}
+		if err != nil {
+			return err
+		}
+		auditCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if err := audit(auditCtx, action); err != nil {
+			return auditUnavailable
+		}
+		return nil
 	case "play":
 		// If the target isn't approved in this room the transaction rolls back,
 		// including this update, leaving the current selection in place.

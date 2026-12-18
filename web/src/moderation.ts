@@ -43,6 +43,8 @@ export interface Action {
     | "ack"
     | "grant"
     | "remove"
+    | "clip_reject"
+    | "clip_skip"
     | "removeSuggestion"
     | "delete"
     | "timeout"
@@ -116,6 +118,8 @@ export function describeAction(action: Action): string {
     ack: "acknowledged a warning",
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,
+    clip_reject: `rejected clip room item #${action.id} from ${who} (${action.note})`,
+    clip_skip: `skipped clip room item #${action.id} from ${who} (${action.note})`,
     removeSuggestion: `removed suggestion ${action.id} from ${who}`,
     delete: `deleted a message from ${who || "someone"}`,
     timeout: `timed out ${who} until ${time(action.until_ms ?? 0)}`,

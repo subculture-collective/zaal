@@ -849,6 +849,20 @@ an approved item and its votes, stopping its player if selected. The desk
 keeps the current selection across reloads. Press **Play** again to load the
 player after a reload. The browser may require a click to start audio.
 
+**Reject** and **Skip** record the owner, channel, submitter, item ID,
+canonical URL and time in the chat audit log. Admins can read the log in
+the moderator console. Moderators can also see these actions in the
+submitter’s history for that channel. If the audit write fails, the desk
+request returns HTTP 503 and the item and its votes stay in the queue.
+
+A chat ban or timeout removes that viewer’s pending items and their votes
+in this channel, even when submissions are closed. Approved items and
+other channels stay intact. The desk shows the change on its next refresh.
+Controld consumes the same JetStream deletion records as chat history
+and retries failed database writes while those records remain available.
+It compares chat receive times so a delayed command cannot restore a
+removed item and a repeated restriction cannot erase a later submission.
+
 The desk shows the submitter and vote count while the server looks up
 the title and length. When metadata is missing the desk shows the URL or
 “Length unavailable”. The server caches display metadata in memory. It

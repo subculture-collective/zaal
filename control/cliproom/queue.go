@@ -48,20 +48,28 @@ func submit(ctx context.Context, tx pgx.Tx, public string, c intake.Command) (st
 	if err != nil {
 		return err.Error(), nil
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO cliproom_last_submission VALUES($1,$2,$3)
+	tag, err := tx.Exec(ctx, `INSERT INTO cliproom_last_submission(channel_id,viewer_id,submitted_at) VALUES($1,$2,$3)
  ON CONFLICT(channel_id,viewer_id) DO UPDATE SET submitted_at=excluded.submitted_at
- WHERE cliproom_last_submission.submitted_at <= excluded.submitted_at - interval '30 seconds'`, owner, c.UserID, received)
+ WHERE cliproom_last_submission.submitted_at <= excluded.submitted_at - interval '30 seconds'
+ AND cliproom_last_submission.cleared_through < excluded.submitted_at`, owner, c.UserID, received)
 	if err != nil {
 		return "", err
 	}
 	if tag.RowsAffected() == 0 {
+		// Silently discard retries of commands cleared by moderation.
+		var cleared bool
+		err := tx.QueryRow(ctx, `SELECT cleared_through >= $3 FROM cliproom_last_submission
+ WHERE channel_id=$1 AND viewer_id=$2`, owner, c.UserID, received).Scan(&cleared)
+		if err != nil || cleared {
+			return "", err
+		}
 		return "wait 30 seconds between submissions.", nil
 	}
 	var id int64
 	err = tx.QueryRow(ctx, "SELECT id FROM cliproom_items WHERE channel_id=$1 AND url=$2", owner, url).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		tag, err = tx.Exec(ctx, `INSERT INTO cliproom_items(channel_id,url,kind,submitter,approved)
- SELECT $1,$2,$3,$4,$5 WHERE (SELECT count(*) FROM cliproom_items WHERE channel_id=$1)<200`, owner, url, kind, c.UserID, w.Automatic)
+		tag, err = tx.Exec(ctx, `INSERT INTO cliproom_items(channel_id,url,kind,submitter,approved,submitted_at)
+ SELECT $1,$2,$3,$4,$5,$6 WHERE (SELECT count(*) FROM cliproom_items WHERE channel_id=$1)<200`, owner, url, kind, c.UserID, w.Automatic, received)
 		if err != nil {
 			return "", err
 		}

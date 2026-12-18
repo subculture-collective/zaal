@@ -156,6 +156,50 @@ test("review, order and play chat submissions with buttons and keys", async ({ p
   await expect(rows).toHaveCount(0);
 });
 
+test("the audit log identifies desk removals and restrictions clear pending clips", async ({
+  page,
+  browser,
+}) => {
+  const name = `room_${unique()}`;
+  await signUpStreamer(page, name);
+  await page.goto(`${control.webUrl}/desk.html`);
+  const room = page.getByRole("region", { name: "Clip room" });
+  const pending = room.getByRole("list", { name: "Pending" });
+  await room.getByRole("button", { name: "Open room" }).click();
+  await expect(room.getByText("Open until you close it.")).toBeVisible();
+  const rejected = await submit(browser, name, "https://clips.twitch.tv/Rejected");
+  await pending.getByRole("button", { name: "Reject" }).click();
+  const skipped = await submit(browser, name, "https://clips.twitch.tv/Skipped");
+  await pending.getByText("Approve").click();
+  await room.getByText("Skip", { exact: true }).click();
+  await expect(room).not.toContainText(skipped);
+
+  const timed = await submit(browser, name, "https://clips.twitch.tv/Timed");
+  const banned = await submit(browser, name, "https://clips.twitch.tv/Banned");
+  await expect(pending.getByRole("listitem")).toHaveCount(2, { timeout: 10000 });
+  const admin = await browser.newPage();
+  await signUp(admin, `admin_${unique()}`, "admin");
+  await admin.goto(`${control.webUrl}/moderate.html?broadcast=${name}.hang`);
+  const log = admin.getByRole("list", { name: "Audit log" });
+  await expect(log).toContainText(`${name} rejected clip room item #`);
+  await expect(log).toContainText(
+    `from ${rejected} (https://clips.twitch.tv/Rejected) in chat:${name}.hang`,
+  );
+  await expect(log).toContainText(`${name} skipped clip room item #`);
+  await expect(log).toContainText(
+    `from ${skipped} (https://clips.twitch.tv/Skipped) in chat:${name}.hang`,
+  );
+  const messages = admin.getByRole("list", { name: "Messages", exact: true });
+  await messages.getByRole("button", { name: timed, exact: true }).click();
+  await admin.getByRole("button", { name: "Time out" }).click();
+  await expect(pending).not.toContainText(timed, { timeout: 10000 });
+  await expect(pending).toContainText(banned);
+  await messages.getByRole("button", { name: banned, exact: true }).click();
+  await admin.getByRole("button", { name: "Ban", exact: true }).click();
+  await expect(pending.getByRole("listitem")).toHaveCount(0, { timeout: 10000 });
+  await admin.close();
+});
+
 async function pairSource(page: Page, browser: Browser) {
   const popup = page.waitForEvent("popup");
   await page.getByRole("link", { name: "Pair clip room browser source" }).click();
