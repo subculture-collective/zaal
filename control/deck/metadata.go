@@ -37,10 +37,16 @@ func (h *Handler) RunMetadata(ctx context.Context, e *extract.Extractor) {
 }
 
 func (h *Handler) readNext(ctx context.Context, read func(context.Context, string) (extract.Metadata, error)) (bool, error) {
-	var id, raw, owner string
-	err := h.db.QueryRow(ctx, `SELECT id,url,channel_id FROM deck_items
+	var id, raw string
+	var owner *string
+	// Drain live deck work ahead of shelf preparation.
+	err := h.db.QueryRow(ctx, `(SELECT id,url,channel_id FROM deck_items
  WHERE kind='link' AND status IN ('pending','approved')
- ORDER BY submitted_at,id LIMIT 1`).Scan(&id, &raw, &owner)
+ ORDER BY submitted_at,id LIMIT 1)
+ UNION ALL
+ (SELECT id,url,NULL FROM deck_shelf_items WHERE kind='link'
+ ORDER BY submitted_at,id LIMIT 1)
+ ORDER BY channel_id NULLS LAST LIMIT 1`).Scan(&id, &raw, &owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -58,13 +64,18 @@ func (h *Handler) readNext(ctx context.Context, read func(context.Context, strin
 	clean := func(s string) string {
 		return strings.ReplaceAll(strings.ToValidUTF8(s, "�"), "\x00", "")
 	}
-	result, err := h.db.Exec(ctx, `UPDATE deck_items SET kind=$2,title=$3,description=$4,
+	// Shelf extraction never publishes a deck event or queues enrichment.
+	table, filter := "deck_items", " AND status IN ('pending','approved')"
+	if owner == nil {
+		table, filter = "deck_shelf_items", ""
+	}
+	result, err := h.db.Exec(ctx, `UPDATE `+table+` SET kind=$2,title=$3,description=$4,
  extracted_text=$5,publisher=$6,author=$7,thumbnail=$8,published_at=$9,duration_seconds=$10
- WHERE id=$1 AND kind='link' AND status IN ('pending','approved')`,
+ WHERE id=$1 AND kind='link'`+filter,
 		id, cmp.Or(m.Kind, "unknown"), clean(m.Title), clean(m.Description), clean(m.Text),
 		clean(m.Publisher), clean(m.Author), clean(m.Thumbnail), m.PublishedAt, m.DurationSeconds)
-	if err == nil && result.RowsAffected() == 1 {
-		h.Publish.DeckChanged(owner)
+	if owner != nil && err == nil && result.RowsAffected() == 1 {
+		h.Publish.DeckChanged(*owner)
 	}
 	return true, err
 }
