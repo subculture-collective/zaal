@@ -18,6 +18,11 @@ type userPlaylist struct {
 	Title      string         `json:"title"`
 	Visibility string         `json:"visibility"`
 	Owner      bool           `json:"owner"`
+	Editor     bool           `json:"editor"`
+	Editors    []string       `json:"editors,omitempty"`
+	Likes      int            `json:"likes"`
+	Liked      bool           `json:"liked"`
+	SignedIn   bool           `json:"signed_in"`
 	Items      []playlistItem `json:"items,omitempty"`
 }
 
@@ -34,7 +39,12 @@ type playlistItem struct {
 func (c *Clips) playlistRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/playlists", c.playlists)
 	mux.HandleFunc("GET /api/playlists/{list}", c.playlists)
-	write := http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.changePlaylist))
+	protect := http.NewCrossOriginProtection()
+	for _, method := range []string{"PUT", "DELETE"} {
+		mux.Handle(method+" /api/playlists/{list}/editors/{name}", protect.Handler(http.HandlerFunc(c.playlistEditor)))
+		mux.Handle(method+" /api/playlists/{list}/like", protect.Handler(http.HandlerFunc(c.playlistLike)))
+	}
+	write := protect.Handler(http.HandlerFunc(c.changePlaylist))
 	for _, route := range []string{"POST /api/playlists", "PATCH /api/playlists/{list}", "DELETE /api/playlists/{list}",
 		"POST /api/playlists/{list}/items", "PATCH /api/playlists/{list}/items/{item}", "DELETE /api/playlists/{list}/items/{item}"} {
 		mux.Handle(route, write)
@@ -51,17 +61,23 @@ func (c *Clips) playlists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A direct link also admits unlisted lists. The index includes public
-	// playlists and the viewer's own lists, even if they are private.
-	rows, err := c.db.Query(ctx, `SELECT id,title,visibility,owner_id::text=$1 FROM playlists
- WHERE ($2='' OR id=$2) AND (owner_id::text=$1 OR visibility='public'
- OR ($2<>'' AND visibility='unlisted')) ORDER BY created_at DESC,id`, viewer, id)
+	// playlists and those the viewer owns or edits, even if private.
+	rows, err := c.db.Query(ctx, `SELECT p.id,p.title,p.visibility,p.owner_id::text=$1,e.user_id IS NOT NULL,
+ (SELECT count(*) FROM playlist_likes WHERE playlist_id=p.id),
+ EXISTS(SELECT FROM playlist_likes WHERE playlist_id=p.id AND user_id=NULLIF($1,'')::uuid),
+ CASE WHEN $2<>'' AND p.owner_id::text=$1 THEN ARRAY(
+ SELECT u.name FROM playlist_editors pe JOIN users u ON u.id=pe.user_id WHERE pe.playlist_id=p.id ORDER BY lower(u.name)) END
+ FROM playlists p LEFT JOIN playlist_editors e ON e.playlist_id=p.id AND e.user_id=NULLIF($1,'')::uuid
+ WHERE ($2='' OR p.id=$2) AND (p.owner_id::text=$1 OR e.user_id IS NOT NULL OR p.visibility='public'
+ OR ($2<>'' AND p.visibility='unlisted')) ORDER BY p.created_at DESC,p.id`, viewer, id)
 	if err != nil {
 		c.vod.fail(w, r, err)
 		return
 	}
 	lists, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (userPlaylist, error) {
 		var p userPlaylist
-		err := row.Scan(&p.ID, &p.Title, &p.Visibility, &p.Owner)
+		err := row.Scan(&p.ID, &p.Title, &p.Visibility, &p.Owner, &p.Editor, &p.Likes, &p.Liked, &p.Editors)
+		p.SignedIn = viewer != ""
 		return p, err
 	})
 	if err != nil {
@@ -107,6 +123,116 @@ func readJSON(w http.ResponseWriter, r *http.Request, body any) error {
 	return nil
 }
 
+type playlistAccess int
+
+const (
+	playlistOwner playlistAccess = iota
+	playlistContributor
+	playlistViewer
+)
+
+// Check the editor grant after acquiring the playlist lock. A concurrent
+// revocation may have committed while this transaction was waiting.
+func lockPlaylist(r *http.Request, tx pgx.Tx, user string, access playlistAccess) error {
+	ctx, id := r.Context(), r.PathValue("list")
+	lock := " FOR UPDATE"
+	if access == playlistViewer {
+		lock = " FOR SHARE"
+	}
+	var owner, shared bool
+	err := tx.QueryRow(ctx, "SELECT owner_id=$2,visibility<>'private' FROM playlists WHERE id=$1"+lock, id, user).Scan(&owner, &shared)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return missingPlaylist
+	}
+	if err != nil {
+		return err
+	}
+	if owner || (access == playlistViewer && shared) {
+		return nil
+	}
+	if access != playlistOwner {
+		var editor bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM playlist_editors WHERE playlist_id=$1 AND user_id=$2)", id, user).Scan(&editor); err != nil {
+			return err
+		}
+		if editor {
+			return nil
+		}
+	}
+	return missingPlaylist
+}
+
+func (c *Clips) playlistEditor(w http.ResponseWriter, r *http.Request) {
+	user, err := c.requireViewer(r)
+	if err != nil {
+		c.vod.fail(w, r, err)
+		return
+	}
+	ctx, id := r.Context(), r.PathValue("list")
+	err = pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		if err := lockPlaylist(r, tx, user, playlistOwner); err != nil {
+			return err
+		}
+		var editor string
+		err := tx.QueryRow(ctx, "SELECT id FROM users WHERE lower(name)=lower($1)", strings.TrimSpace(r.PathValue("name"))).Scan(&editor)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &httpError{404, "no such account"}
+		}
+		if err != nil {
+			return err
+		}
+		if editor == user {
+			return &httpError{400, "the owner can already edit"}
+		}
+		if r.Method == http.MethodDelete {
+			_, err = tx.Exec(ctx, "DELETE FROM playlist_editors WHERE playlist_id=$1 AND user_id=$2", id, editor)
+			return err
+		}
+		if _, err = tx.Exec(ctx, "INSERT INTO playlist_editors(playlist_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING", id, editor); err != nil {
+			return err
+		}
+		var count int
+		if err = tx.QueryRow(ctx, "SELECT count(*) FROM playlist_editors WHERE playlist_id=$1", id).Scan(&count); err != nil {
+			return err
+		}
+		if count > 10 {
+			return &httpError{409, "a playlist can have at most ten editors"}
+		}
+		return nil
+	})
+	if err != nil {
+		c.vod.fail(w, r, err)
+		return
+	}
+	respond(w, map[string]string{"id": id})
+}
+
+func (c *Clips) playlistLike(w http.ResponseWriter, r *http.Request) {
+	user, err := c.requireViewer(r)
+	if err != nil {
+		c.vod.fail(w, r, err)
+		return
+	}
+	ctx, id := r.Context(), r.PathValue("list")
+	err = pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		if err := lockPlaylist(r, tx, user, playlistViewer); err != nil {
+			return err
+		}
+		var err error
+		if r.Method == http.MethodDelete {
+			_, err = tx.Exec(ctx, "DELETE FROM playlist_likes WHERE playlist_id=$1 AND user_id=$2", id, user)
+		} else {
+			_, err = tx.Exec(ctx, "INSERT INTO playlist_likes(playlist_id,user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", id, user)
+		}
+		return err
+	})
+	if err != nil {
+		c.vod.fail(w, r, err)
+		return
+	}
+	respond(w, map[string]string{"id": id})
+}
+
 func (c *Clips) changePlaylist(w http.ResponseWriter, r *http.Request) {
 	user, err := c.requireViewer(r)
 	if err != nil {
@@ -128,11 +254,11 @@ func (c *Clips) changePlaylist(w http.ResponseWriter, r *http.Request) {
 	err = pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
 		if id != "" {
 			// Serialize edits, including the capacity check, for this playlist.
-			err := tx.QueryRow(ctx, "SELECT id FROM playlists WHERE id=$1 AND owner_id=$2 FOR UPDATE", id, user).Scan(&id)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return missingPlaylist
+			access := playlistOwner
+			if r.Method == http.MethodPost || r.PathValue("item") != "" {
+				access = playlistContributor
 			}
-			if err != nil {
+			if err := lockPlaylist(r, tx, user, access); err != nil {
 				return err
 			}
 		}
