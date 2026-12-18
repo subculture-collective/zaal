@@ -3,17 +3,10 @@ import { createRoot } from "react-dom/client";
 import { MAX_TITLE } from "./clips.ts";
 import { ShareControl } from "./components/ShareControl.tsx";
 import { Shell } from "./components/Shell.tsx";
+import { WatchQueue } from "./components/WatchQueue.tsx";
+import type { PlaylistItem as Item } from "./watch-queue.ts";
 import "./styles/playlist.css";
 
-type Item = {
-  id: number;
-  title?: string;
-  clip_id?: string;
-  broadcast: string;
-  recording?: string;
-  start_ms: number;
-  end_ms: number;
-};
 type Playlist = {
   id: string;
   title: string;
@@ -134,6 +127,7 @@ function PlaylistPage() {
       <div className="playlists">
         {id && <a href="/playlist.html">All playlists</a>}
         <h1>{list?.title ?? "Playlists"}</h1>
+        {list && <WatchQueue source={path} ids={items.map((item) => String(item.id))} />}
         {error && <p role="alert">{error}</p>}
         {index && !index.signed_in && <a href="/account.html">Sign in to create a playlist</a>}
         {(index?.signed_in || list?.owner) && (

@@ -41,6 +41,7 @@ import { ClipCard, PastCard } from "./PastCard.tsx";
 import { Schedule } from "./Schedule.tsx";
 import { Shell } from "./Shell.tsx";
 import { Suggestions } from "./Suggestions.tsx";
+import { WatchQueue } from "./WatchQueue.tsx";
 import { About } from "./watch/About.tsx";
 import { viewers } from "./watch/ChannelRail.tsx";
 import { ReportMenu } from "./watch/ReportMenu.tsx";
@@ -455,10 +456,12 @@ type FeedPage = { clips: Clip[]; next?: string };
 function Clips({ filter, view }: { filter: Record<string, string>; view: ClipView }) {
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1) ?? "";
+  const source = `/api/clips?${new URLSearchParams({ ...filter, ...view, limit: "20" })}`;
   const state = useLoaded<FeedPage>(async (signal) => {
-    const query = new URLSearchParams({ ...filter, ...view, limit: "20" });
-    if (cursor) query.set("cursor", cursor);
-    const response = await fetch(`/api/clips?${query}`, { signal });
+    const response = await fetch(
+      cursor ? `${source}&cursor=${encodeURIComponent(cursor)}` : source,
+      { signal },
+    );
     if (!response.ok) throw new Error(`clips: ${response.status}`);
     return [await response.json()];
   }, cursor);
@@ -466,6 +469,7 @@ function Clips({ filter, view }: { filter: Record<string, string>; view: ClipVie
   const next = page?.next;
   return (
     <>
+      <WatchQueue source={source} ids={page?.clips.map((clip) => clip.id) ?? []} next={next} />
       {!page ? (
         <p className="quiet">
           {state.kind === "loading" ? "Loading…" : "Cannot load clips right now."}

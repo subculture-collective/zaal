@@ -90,8 +90,61 @@ test("share a playlist with a clip and a timed recording", async ({ page, browse
   await expect(editor.getByRole("button", { name: "Add item" })).toHaveCount(0);
   await editor.close();
   await expect(page.locator(".playlists ol a").first()).toHaveText(/2–6s/);
+  await field.fill(`/?broadcast=${stream}&recording=${recording}&t=1&end=4`);
+  await add.click();
+  await expect(page.getByText("3 of 500 items")).toBeVisible();
   await guest.reload();
   await expect(guest.getByRole("button", { name: "Add item" })).toHaveCount(0);
+  const queue = guest.getByRole("region", { name: "Watch queue" });
+  const status = queue.getByRole("status");
+  const autoplay = queue.getByLabel("Autoplay");
+  const previous = queue.getByRole("button", { name: "Previous" });
+  const next = queue.getByRole("button", { name: "Next" });
+  await guest.getByRole("button", { name: "Play playlist" }).click();
+  await expect(status).toContainText("2–6s");
+  await expect(previous).toBeDisabled();
+  await autoplay.uncheck();
+  await next.click();
+  await expect(status).toHaveText("Opening");
+  await guest.reload();
+  await expect(status).toHaveText("Opening");
+  await expect(autoplay).not.toBeChecked();
+  await previous.click();
+  await expect(status).toContainText("2–6s");
+  const queuedVideo = queue.locator("video");
+  await expect
+    .poll(() => queuedVideo.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15000 })
+    .toBeGreaterThanOrEqual(2);
+  await expect
+    .poll(
+      () =>
+        queuedVideo.evaluate(
+          (v: HTMLVideoElement) => v.paused && Math.abs(v.currentTime - 6) < 0.1,
+        ),
+      { timeout: 15000 },
+    )
+    .toBe(true);
+  await next.click();
+  await expect(status).toHaveText("Opening");
+  await previous.click();
+  await expect(status).toContainText("2–6s");
+  await autoplay.check();
+  await expect(status).toHaveText("Opening", { timeout: 15000 });
+  await expect(status).toContainText("1–4s", { timeout: 15000 });
+  await expect(next).toBeDisabled();
+  await expect(status).toHaveText("End of queue", { timeout: 15000 });
+
+  // The old queue has three entries. Its middle one disappears while the guest watches.
+  await previous.click();
+  await expect(status).toContainText("1–4s");
+  await autoplay.uncheck();
+  await page.locator(".playlists ol li").nth(1).getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("2 of 500 items")).toBeVisible();
+  await previous.click();
+  await expect(status).toContainText("2–6s");
+  await next.click();
+  await expect(status).toContainText("1–4s");
+  await queue.getByRole("button", { name: "Close queue" }).click();
   await guest.locator(".playlists ol a").first().click();
   const video = guest.locator("video").first();
   await expect
@@ -103,5 +156,43 @@ test("share a playlist with a clip and a timed recording", async ({ page, browse
       { timeout: 20000 },
     )
     .toBe(true);
+  // Revoking access must prevent the next moment and a reload from using cached media.
+  await guest.goto(page.url());
+  await guest.getByRole("button", { name: "Play playlist" }).click();
+  await expect(status).toContainText("2–6s");
+  await autoplay.uncheck();
+  const stored = await guest.evaluate(() => sessionStorage.getItem("zaal.queue"));
+  expect(stored).not.toContain(stream);
+  expect(stored).not.toContain(recording);
+  await page.getByLabel("Visibility").selectOption("private");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(
+    page.getByText("Only the owner and invited editors can see this playlist."),
+  ).toBeVisible();
+  await next.click();
+  await expect(status).toContainText("Queue unavailable");
+  await expect(queuedVideo).toHaveCount(0);
+  await guest.reload();
+  await expect(guest.getByRole("alert")).toHaveText("no such playlist");
+  await expect(queue).toHaveCount(0);
+  await expect(guest.getByText(stream, { exact: false })).toHaveCount(0);
+
+  // Feed pages use the same player. Keep the cursor and skip a clip that is no longer visible.
+  await guest.route("**/api/clips?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json:
+        query.get("cursor") === "more"
+          ? { clips: [clip] }
+          : { clips: [{ ...clip, id: "unavailable1", title: "Stale title" }], next: "more" },
+    });
+  });
+  await guest.goto(`${control.webUrl}/directory.html?tab=clips`);
+  await guest.getByRole("button", { name: "Play feed" }).click();
+  await expect(status).toHaveText("Opening");
+  await expect(previous).toBeDisabled();
+  await guest.reload();
+  await expect(status).toHaveText("Opening");
+  await expect(next).toBeDisabled();
   await guest.close();
 });

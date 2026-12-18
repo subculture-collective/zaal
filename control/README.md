@@ -751,8 +751,23 @@ Choose a title and visibility. A private playlist opens only for its
 owner and invited editors. An unlisted playlist opens for anyone with its random link.
 Public playlists also appear in the playlist index. To add a recording
 moment, paste its watch link and enter start and end times in seconds.
-A start time in the link is used if you leave Start blank. Playback pauses
-at the end. Use Move up, Move down or Remove to edit the order.
+A start time in the link is used if you leave Start blank. Opening the
+moment on its own pauses playback at the end. Use Move up, Move down
+or Remove to edit the order.
+
+Choose **Play playlist** to watch in order. On a Hot, Top or New clips
+tab, **Play feed** starts at the first clip on the current page and
+continues onto later pages with the same filters. Use **Previous** and
+**Next** to move through the queue. Turn off **Autoplay** to pause after
+each clip or recording moment. The player skips missing items and stops
+at the end of the queue.
+
+Reloading the same page in the same tab restarts the current item,
+even when signed out. The tab keeps one queue in session storage with
+the source, ordered IDs, feed cursor, position and autoplay setting.
+It checks access again before playing each item. **Close queue** clears
+the saved queue. If the browser blocks storage, playback still works
+until you leave the page.
 
 - `GET /api/playlists` lists public playlists and those you own or edit.
   `GET /api/playlists/{list}` returns a list with its items in order.

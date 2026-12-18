@@ -10,6 +10,7 @@ interface RecordingOptions {
   start: number | undefined;
   sound: Sound | null;
   onSound(sound: Sound): void;
+  onError?(): void;
   onProgress(state: {
     paused: boolean;
     duration: number;
@@ -72,11 +73,17 @@ export function playRecording(
       );
     if (HlsClass.isSupported()) {
       hls = new HlsClass();
+      hls.on(HlsClass.Events.ERROR, (_, data) => {
+        if (data.fatal && !signal.aborted) options.onError?.();
+      });
       endAtLastFragments(hls, HlsClass.Events, video, signal);
       hls.loadSource(playlist);
       hls.attachMedia(video);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = playlist;
+    } else {
+      options.onError?.();
+      return;
     }
     void video.play().catch(() => undefined);
   });
