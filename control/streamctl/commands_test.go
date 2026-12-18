@@ -12,9 +12,10 @@ import (
 	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/emote"
 	"github.com/subculture-collective/zaal/control/internal/pgtest"
+	"github.com/subculture-collective/zaal/control/points"
 )
 
-var commandDB = pgtest.NewTemplate(auth.Migrate, emote.Migrate, Migrate, Migrate)
+var commandDB = pgtest.NewTemplate(auth.Migrate, points.Migrate, emote.Migrate, Migrate, Migrate)
 
 func TestMain(m *testing.M) { commandDB.Run(m) }
 

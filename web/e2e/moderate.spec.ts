@@ -1,5 +1,6 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
+import { commandsFor } from "../chat/commands.ts";
 import { signUp, unique } from "./accounts.ts";
 import { closeGroup, openGroup, openSettings } from "./settings-menu.ts";
 import { chat, control } from "./stack.ts";
@@ -438,7 +439,8 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   await expect(note(bob).getByRole("listitem")).toHaveText([/^\/help List the commands/]);
   await expect(bob.locator("#log li")).toHaveText([/: hello$/]);
   await send(mod, "/help");
-  await expect(note(mod).getByRole("listitem")).toHaveCount(12);
+  await expect(note(mod).getByRole("listitem")).toHaveCount(commandsFor(true).length);
+  await expect(note(mod).getByRole("link", { name: "Open poll desk" })).toBeVisible();
 
   // Tab completes the command and then the name.
   await box(mod).pressSequentially("/ti");

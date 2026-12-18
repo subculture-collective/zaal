@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,4 +97,28 @@ func TestRaid(t *testing.T) {
 	if got != (events.Raid{From: "Alice", To: "bob", Viewers: 42}) || sent[source.ID+"raid.out"] != sent[target.ID+"raid.in"] {
 		t.Fatalf("%+v %v", got, sent)
 	}
+	history := func(method, body string, want int) string {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, "/api/channel/raid-log", strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("history %d: %s", w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	check := func(parts ...string) {
+		data := history("GET", "", 200)
+		for _, part := range parts {
+			if !strings.Contains(data, part) {
+				t.Fatalf("missing %s in %s", part, data)
+			}
+		}
+	}
+	check(`"outgoing":1`, `"incoming":0`, `"viewers":42`, `"direction":"out"`)
+	history("PUT", `{"name":"bob","tags":[" Local "],"notes":"Private"}`, 204)
+	history("POST", `{"name":"bob","direction":"in","viewers":5}`, 204)
+	check(`"incoming":1`, `"tags":["local"]`, `"manual":true`, `"notes":"Private"`)
+	current = target
+	check(`"incoming":1`, `"outgoing":0`, `"notes":""`, `"direction":"in"`, `"name":"alice"`)
+	current = nil
+	history("GET", "", 403)
 }

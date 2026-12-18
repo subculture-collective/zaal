@@ -208,14 +208,46 @@ const clipOf = (id: string, views: number) => ({
   views,
 });
 
-test("home shows the four most viewed clips, linking to the clips tab", async ({ page }) => {
+test("Browse pages the Hot feed and resets the cursor when changing feeds", async ({ page }) => {
+  const queries: URLSearchParams[] = [];
+  await page.route("**/api/clips?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    queries.push(query);
+    return route.fulfill({
+      json: query.has("cursor")
+        ? { clips: [clipOf("second", 8)] }
+        : { clips: [clipOf("first", 1)], next: "page-two" },
+    });
+  });
+  await page.goto("/directory.html");
+  await page
+    .getByRole("navigation", { name: "Browse" })
+    .getByRole("link", { name: "Clips" })
+    .click();
+  await expect(page.getByText("Clip first", { exact: false })).toBeVisible();
+  expect(queries.at(-1)?.get("sort")).toBe("hot");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("Clip second", { exact: false })).toBeVisible();
+  expect(queries.at(-1)?.get("cursor")).toBe("page-two");
+  await page
+    .getByRole("navigation", { name: "Sort clips" })
+    .getByRole("link", { name: "Top" })
+    .click();
+  await expect(page.getByText("Clip first", { exact: false })).toBeVisible();
+  expect(queries.at(-1)?.get("sort")).toBe("top");
+  expect(queries.at(-1)?.has("cursor")).toBe(false);
+});
+
+test("home shows the first four clips in vote order, linking to the clips tab", async ({
+  page,
+}) => {
   await answer(page, false);
   const asked: string[] = [];
   await page.route("**/api/clips?*", (route) => {
     asked.push(new URL(route.request().url()).search);
     route.fulfill({
       json: {
-        clips: [clipOf("a", 3), clipOf("b", 9), clipOf("c", 1), clipOf("d", 7), clipOf("e", 5)],
+        clips: [clipOf("b", 1), clipOf("d", 7), clipOf("e", 5), clipOf("a", 3), clipOf("c", 9)],
       },
     });
   });
@@ -305,7 +337,7 @@ test("home hides the clips and categories rows for a channel with none", async (
   await expect(page.getByTestId("recent-categories")).toHaveCount(0);
 });
 
-test("the clips tab sorts top or recent within a time window, and each clip opens its page", async ({
+test("the clips tab sorts Hot, Top or New within a time window, and each clip opens its page", async ({
   page,
 }) => {
   await answer(page, false);
@@ -339,7 +371,7 @@ test("the clips tab sorts top or recent within a time window, and each clip open
     "href",
     "/clip.html?id=c9",
   );
-  await expect(sort.getByRole("link", { name: "Recent" })).toHaveAttribute("aria-current", "true");
+  await expect(sort.getByRole("link", { name: "New" })).toHaveAttribute("aria-current", "true");
   await expect(from.getByRole("link", { name: "All time" })).toHaveAttribute(
     "aria-current",
     "true",

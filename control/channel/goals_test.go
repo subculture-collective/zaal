@@ -52,3 +52,26 @@ func TestGoals(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestGoalCrossing(t *testing.T) {
+	c := newChannelTest(t)
+	calls := 0
+	c.h.Publish = func(owner, kind, value string) {
+		if owner != c.users["Alice_1"] || kind != "goal.reached" || value != "10" {
+			t.Fatal(owner, kind, value)
+		}
+		calls++
+	}
+	for i, n := range []int32{9, 10, 11, 8, 10} {
+		g := goals{Kind: "custom", Label: "Wins", Current: n, Target: 10, Items: []string{}}
+		if i == 2 {
+			g.Items = []string{"Changed ticker"}
+		}
+		if w := c.do("PUT", "/api/channels/alice_1/goals", "Alice_1", g); w.Code != 200 {
+			t.Fatal(w.Body.String())
+		}
+	}
+	if calls != 2 {
+		t.Fatal(calls)
+	}
+}

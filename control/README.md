@@ -529,11 +529,21 @@ Send `POST /api/channels/{channel}/commands` with a JSON body such as
 | `scene` | `starting`, `brb`, `ending` | Switch the presentation and enable scenes. Keep the existing title, timer and links. |
 | `scene` | `live` | Clear the presentation. |
 | `show`, `hide` | `names`, `ticker`, `alerts`, `scenes` | Change just this layer. |
-| `play` | A channel emote code | Show the channel’s image over the mix. |
-| `remove` | Omit the value | Clear the image. |
+| `play` | A library file ID or channel emote code | Show the image or muted, looping video over the mix. |
+| `remove` | Omit the value | Clear the media layer. |
 
-Only existing channel emotes are available as media until #626 adds the
-upload library. Commands never fetch a supplied URL.
+Owners upload under **Mix commands**. PUT the raw file to
+`/api/channels/{channel}/media?name=card.png`. Owners and moderators can
+GET the library at the same path and pass a returned `file` to `play`.
+Commands never fetch a supplied URL. A file can be up to 50 MiB and 8192
+pixels on each side. Controld checks the bytes for PNG, JPEG, GIF or WebP,
+or uses ffprobe on stdin to identify H.264 MP4 or VP8/VP9 WebM.
+
+The emote bucket holds `media/<channel>/<file>`. Anyone with the random
+`/api/media/{file}` URL can read the file while its database row exists.
+Deleting the channel immediately removes the rows and queues the objects
+for deletion. Controld checks the queue at startup and every minute, up to
+100 objects per pass. Failed deletions stay queued for retry.
 
 A command starts pending in `streamctl_commands`. The transaction saves the
 mix change and marks it done, or records a failed command with a reason
@@ -788,8 +798,10 @@ the lowercase slug, so "Big Win" and "big-win" select the same tag.
 - `GET /api/clips/{id}/tags` returns the tags and `can_edit`. POST a JSON
   `name` there to attach a tag. DELETE `/api/clips/{id}/tags/{slug}`
   to remove it. A sixth tag or a blocked slug returns 409.
-- Follow a tag to `/tag.html?tag=big-win`. The page reads
-  `GET /api/tags/{slug}?offset=0` in groups of 20 clips, newest first.
+- Follow a tag to `/tag.html?tag=big-win`. The page reads the tag and
+  admin flag from `GET /api/tags/{slug}?metadata=1` and loads clips from
+  `GET /api/clips?tag={slug}`. The older `GET /api/tags/{slug}?offset=0`
+  still returns groups of 20 clips, newest first.
   Hidden clips and clips whose recordings are gone stay out of the list.
 - Admins can open Manage on the tag page. PATCH `/api/tags/{slug}` with
   `name` to rename the display label while keeping links stable, or
@@ -817,7 +829,7 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
 | Method and path | Body | Result |
 |---|---|---|
 | `POST /api/clips` | `broadcast`, `duration_ms` (1,000 to 60,000), and `recording` and `start_ms` (position in its playlist); or, for a live stream, no `recording`, `duration_ms` up to 60,000 and optionally `at_ms`; and optionally `title` (as for a rename: trimmed, at most 100 characters, no control characters; blank is no title) | 201 clip; 400 for a bad length or title, which makes no clip; 401 signed out; 409 when a live stream is not being recorded; 429 after 5 clips, then one every 20 s per user |
-| `GET /api/clips?channel=&category=&window=&sort=&limit=&offset=` | | `{"clips": [...]}`, each as below; see **Clip lists** |
+| `GET /api/clips?channel=&category=&tag=&window=&sort=&limit=&cursor=` | | `{"clips": [...]}`, each as below; see **Clip lists** |
 | `GET /api/clips/{id}` | | `id`, `broadcast`, `recording`, `by` (the viewer's display name), `started_at`, `duration_ms`, `created_at`, `playlist`, `page`, `views`, `category` (when known), `title` (once renamed), `can_rename` (true for the creator within 24 hours), `can_delete` (true for the creator and the channel's streamer); 410 when its recording was deleted, or when it was deleted (`this clip was deleted`). Counts one view |
 | `PATCH /api/clips/{id}` | `title` (trimmed; 1 to 100 characters, no control characters) | the clip; 401 signed out; 403 for anyone but the creator, and for the creator more than 24 hours after making the clip; 400 for a bad title |
 | `DELETE /api/clips/{id}` | | 204 for the viewer who made the clip and for the streamer of its channel (the account named like its broadcast, `alice` for `alice.hang`), at any time; 401 signed out; 403 for anyone else, moderators and admins included; 404 for an unknown clip and for one that reports hid from this viewer; 410 for one already deleted or gone |
@@ -874,9 +886,17 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
   optional: `channel` (a broadcast name such as `alice.hang`; repeat it for
   up to 100 channels), `category`
   (exact match on the category stored with the clip), `window` (`24h`, `7d`,
-  `30d` or `all`, the default; by `created_at`), `sort` (`recent`, the default,
-  or `top`, by `views` then newest), `limit` (1 to 100, default 20) and
-  `offset`. A bad value gets 400. Clips whose recording is gone (`gone_at`) or
+  `30d` or `all`, the default, by clip creation time), `tag` (active slug),
+  `sort` and `limit` (1 to 100, default 20). New (`new` or the default
+  `recent`) shows the newest first. Top (`top`) counts upvotes. Hot (`hot`)
+  divides upvotes by the clip's age in hours plus two. Ties use the newest
+  creation time and then the clip ID. Browse and tag pages open on Hot.
+  Channel Home shows the first four clips from that channel's all-time Top.
+  For the next page, send the response's `next` as `cursor` with the same
+  filters. This fixes the window and age calculation at the first request
+  and excludes newer clips and votes. Removals take effect immediately.
+  Older clients can still use `offset`. A bad value gets 400.
+  Clips whose recording is gone (`gone_at`) or
   that are hidden (`hidden_at` set) are left out. `views` counts requests of
   `GET /api/clips/{id}`. `category` is the category the channel's streamer
   had set in [Channel info](#channel-info) when the clip was made, or null if
@@ -1561,3 +1581,46 @@ can DELETE `/{id}`. Deletion includes its votes and requires a successful
 `removeSuggestion` entry in the chat audit log. If the audit service is
 unavailable the suggestion stays visible. The audit write precedes the
 database commit, so a failed commit can leave a record of an attempted removal.
+
+### Raid history
+
+On the desk, choose **Previous raid partners** or a tag to narrow the live
+targets. Open **Raid log** to see counts, last times and the latest 50 raids.
+Each completed handoff records both directions with the target's stream title
+and category. Cancellations and refusals leave no entry.
+
+Only the owner can read the log (GET `/api/channel/raid-log`), add a private
+manual entry (POST with name, direction in or out, viewers, title and category)
+or replace a partner's tags and notes (PUT with name, tags and notes). Manual
+entries count locally and never send viewers or announcements.
+
+### Automatic mix rules
+
+On the producer desk, choose a scene, layer or media item in **Mix commands**.
+Open **Automatic mix rules**, choose a trigger and command, then add the rule.
+The checkbox switches that rule on or off. Only the channel owner can change
+automation. Moderators can still issue individual commands.
+
+GET `/api/channels/{channel}/mix-rules` lists rules. POST to the same path
+with a trigger and the action and value from the mix command table. For
+example, `{"trigger":"raid.in","threshold":10,"action":"show","value":"alerts"}`
+turns on alerts for an incoming raid of at least ten viewers. Rules start
+enabled unless you send `"enabled":false`. PUT `{"enabled":false}` to
+`/api/channels/{channel}/mix-rules/{id}` to disable one.
+
+| Trigger | When the command runs |
+| --- | --- |
+| `raid.in` | An incoming raid meets the positive viewer threshold. |
+| `follow` | A new follow arrives, even if the viewer hides their name. |
+| `goal.reached` | A custom or follower goal reaches its target. Editing ticker text leaves the completed goal alone. A new target or a reset custom count starts another goal. |
+| `chat.minute` | Distinct admitted viewer messages reach the positive threshold in a UTC clock minute. Held and automated messages do not count. Approved holds count on delivery. |
+| `deck.now_playing` | The deck publishes a now-playing event. This listener can run before the deck ships. |
+| `live` | A new stream starts. A repeat announcement for the same stream ID has no effect. |
+
+Controld listens to live NATS channel events and unsampled chat publications.
+Events missed while disconnected are not replayed. In-memory chat counts
+restart at zero when controld restarts. PostgreSQL keeps the rule and firing
+records across restarts. The firing key is the rule ID and the event ID,
+stream ID or minute. The command result, mix update and firing commit together.
+A failed command records its reason and consumes that instance. Channel deletion
+removes the rules and their firings.

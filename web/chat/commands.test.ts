@@ -79,3 +79,13 @@ test("/help lists the commands the viewer may use", () => {
   );
   assert.equal(commandsFor(true).length, COMMANDS.length);
 });
+
+test("/poll parses an optional extra vote price and refuses viewers", () => {
+  assert.deepEqual(mod("/poll 60 25 | Next game? | A | B"), {
+    kind: "poll",
+    poll: { seconds: 60, cost: 25, question: "Next game?", choices: ["A", "B"] },
+  });
+  assert.equal(parseCommand("/poll 60 | Next? | A | B", false)?.kind, "error");
+  for (const text of ["/poll 1 | Q | A | B", "/poll 10 | Q | A", "/poll 10 -2 | Q | A | B"])
+    assert.equal(mod(text)?.kind, "error");
+});

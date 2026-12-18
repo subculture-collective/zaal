@@ -230,6 +230,10 @@ func (c *Clips) tagPage(w http.ResponseWriter, r *http.Request) {
 		c.vod.fail(w, r, err)
 		return
 	}
+	if r.URL.Query().Has("metadata") {
+		tagResponse(w, map[string]any{"tag": t, "admin": admin})
+		return
+	}
 	offset := 0
 	if r.URL.Query().Has("offset") {
 		offset, err = strconv.Atoi(r.URL.Query().Get("offset"))

@@ -42,9 +42,9 @@ type spamWindowLog struct {
 	swept    int64
 }
 
-func (l *spamWindowLog) match(r screeningRules, msg Message) (string, string) {
+func (l *spamWindowLog) match(r screeningRules, msg Message, m *matches) {
 	if r.Rate.Max == 0 && r.Repeats.Max == 0 && r.Mentions.Max == 0 {
-		return "", ""
+		return
 	}
 	if r.Rate.Max > 0 || r.Repeats.Max > 0 {
 		l.mu.Lock()
@@ -76,14 +76,14 @@ func (l *spamWindowLog) match(r screeningRules, msg Message) (string, string) {
 		recent = append(recent, attempt{msg.ReceivedAtMS, msg.Text})
 		l.attempts[key] = recent
 		if r.Rate.Max > 0 && len(recent) > r.Rate.Max {
-			return r.Rate.Action, "message rate"
+			m.add(r.Rate.Action, "message rate")
 		}
 		if r.Repeats.Max > 0 && repeats > r.Repeats.Max {
-			return r.Repeats.Action, "repeated message"
+			m.add(r.Repeats.Action, "repeated message")
 		}
 	}
 	if r.Mentions.Max > 0 && len(mention.FindAllStringIndex(msg.Text, r.Mentions.Max+1)) > r.Mentions.Max {
-		return r.Mentions.Action, "too many mentions"
+		m.add(r.Mentions.Action, "too many mentions")
 	}
-	return "", ""
+
 }

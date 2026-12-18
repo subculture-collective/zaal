@@ -55,7 +55,7 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 	}
 	for _, action := range []string{rules.Blocked, rules.Links, rules.Capitals} {
 		switch action {
-		case "", "hold", "delete", "timeout":
+		case "", "log", "hold", "delete", "timeout":
 		default:
 			return screeningRules{}, &refusal{codeBadRequest, "invalid screening action"}
 		}
@@ -81,16 +81,30 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 	return *rules, s.record(ctx, Action{Event: Event{Type: "screening", Channel: channel, AtMS: at.UnixMilli()}, ModeratorID: from.id, Moderator: from.name})
 }
 
-// First match wins. Count only cased letters so punctuation cannot dilute shouting.
-func (r screeningRules) match(text string) (string, string) {
+// Track each log-only match independently of the first enforcing rule.
+type matches struct {
+	action, reason string
+	logged         []string
+}
+
+func (m *matches) add(action, reason string) {
+	if action == "log" {
+		m.logged = append(m.logged, reason)
+	} else if m.action == "" {
+		m.action, m.reason = action, reason
+	}
+}
+
+// Count only cased letters so punctuation cannot dilute shouting.
+func (r screeningRules) match(text string, m *matches) {
 	if r.Blocked != "" {
 		terms, _ := newBlocklist(r.Terms) // validated on write
 		if terms.matches(text) {
-			return r.Blocked, "blocked term"
+			m.add(r.Blocked, "blocked term")
 		}
 	}
 	if r.Links != "" && hasLink(text) {
-		return r.Links, reasonLink
+		m.add(r.Links, reasonLink)
 	}
 	if r.Capitals != "" {
 		upper, total := 0, 0
@@ -103,10 +117,10 @@ func (r screeningRules) match(text string) (string, string) {
 			}
 		}
 		if total >= 10 && upper*5 >= total*4 {
-			return r.Capitals, "capitals"
+			m.add(r.Capitals, "capitals")
 		}
 	}
-	return "", ""
+
 }
 
 // A screened message has no history copies to erase. Publish the usual
@@ -136,4 +150,55 @@ func (s *Service) enforce(ctx context.Context, stream string, msg Message, actio
 		return err
 	}
 	return &refusal{codeScreened, "message blocked by channel rules"}
+}
+
+func ruleAction(msg Message, action, reason string) Action {
+	return Action{Event: Event{Type: action, Channel: msg.Channel, UserID: msg.UserID, ID: msg.ID, AtMS: msg.ReceivedAtMS}, Moderator: "Channel rules", User: msg.User, RuleID: reason}
+}
+
+type catch struct {
+	ID   string `json:"id"`
+	User string `json:"user"`
+	Rule string `json:"rule"`
+	AtMS int64  `json:"at_ms"`
+	Text string `json:"text,omitempty"`
+}
+
+// Keep a bounded index without making another copy of deleted or held text.
+func (s *Service) logCatch(ctx context.Context, stream string, msg Message, reason string) error {
+	data, err := json.Marshal(catch{ID: msg.ID, User: msg.User, Rule: reason, AtMS: msg.ReceivedAtMS})
+	if err != nil {
+		return err
+	}
+	subject := "chatcatch." + strings.ReplaceAll(reason, " ", "-") + "." + stream
+	_, err = s.js.Publish(ctx, subject, data)
+	return errors.Join(err, s.record(ctx, ruleAction(msg, "log", reason)))
+}
+
+func (s *Service) recentCatches(ctx context.Context, channel string, from caller) ([]catch, error) {
+	if _, err := s.screening(ctx, channel, from, nil, time.Time{}); err != nil {
+		return nil, err
+	}
+	stream, _ := streamFor(channel)
+	entries, err := read(ctx, s.catches, "chatcatch.*."+stream)
+	if err != nil {
+		return nil, err
+	}
+	history, err := s.recent(ctx, channel, from)
+	if err != nil {
+		return nil, err
+	}
+	texts := map[string]string{}
+	for _, msg := range history.Messages {
+		texts[msg.ID] = msg.Text
+	}
+	out := make([]catch, len(entries))
+	for i, entry := range entries {
+		c := &out[len(out)-1-i]
+		if err := json.Unmarshal(entry.Data(), c); err != nil {
+			return nil, err
+		}
+		c.Text = texts[c.ID]
+	}
+	return out, nil
 }

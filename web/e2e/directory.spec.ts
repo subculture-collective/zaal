@@ -132,7 +132,7 @@ test("Browse is titled Browse and opens on the Categories tab, not the live card
   await page.goto("/directory.html");
   await expect(page.getByRole("heading", { name: "Browse", level: 1 })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Browse" });
-  await expect(tabs.getByRole("link")).toHaveText(["Categories", "Live channels"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Categories", "Live channels", "Clips"]);
   await expect(tabs.getByRole("link", { name: "Categories" })).toHaveAttribute(
     "aria-current",
     "page",
