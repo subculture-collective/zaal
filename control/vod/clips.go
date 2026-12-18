@@ -77,7 +77,8 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	db := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = db.Close() }()
-	provider, err := goose.NewProvider("", db, files, goose.WithStore(store), goose.WithSessionLocker(locker))
+	// The independent clip-library additions may arrive in either order.
+	provider, err := goose.NewProvider("", db, files, goose.WithStore(store), goose.WithSessionLocker(locker), goose.WithAllowOutofOrder(true))
 	if err != nil {
 		return err
 	}
@@ -134,6 +135,7 @@ func (c *Clips) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/clips", c.list)
 	mux.HandleFunc("GET /api/following/videos", c.followingVideos)
 	mux.HandleFunc("GET /api/clips/{id}", c.get)
+	c.tagRoutes(mux)
 	mux.HandleFunc("GET /api/clips/{id}/poster.jpg", c.poster)
 	mux.HandleFunc("GET /api/clips/{id}/index.m3u8", c.multivariant)
 	mux.HandleFunc("GET /api/clips/{id}/{rendition}/index.m3u8", c.media)

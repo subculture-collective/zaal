@@ -11,6 +11,7 @@ import "../styles/clip.css";
 import { ClipDelete } from "./ClipDelete.tsx";
 import { ClipReactions } from "./ClipReactions.tsx";
 import { ClipRename } from "./ClipRename.tsx";
+import { ClipTags } from "./ClipTags.tsx";
 import { ShareControl } from "./ShareControl.tsx";
 import { Shell } from "./Shell.tsx";
 import { ReportMenu } from "./watch/ReportMenu.tsx";
@@ -153,6 +154,7 @@ export function ClipPage() {
             <ReportMenu target={{ type: "clip", id: clip.id }} subject="this clip" />
           </p>
         )}
+        {clip && <ClipTags id={clip.id} />}
         {clip && (
           <dl className="clip-details">
             <dt>Channel</dt>

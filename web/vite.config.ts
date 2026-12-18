@@ -34,6 +34,7 @@ const pages = [
   "presentation",
   "search",
   "stage",
+  "tag",
   "vod",
 ];
 const input = Object.fromEntries(
