@@ -285,6 +285,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	clips.Publish = live.Publish
 	clips.Routes(public)
 	points.Routes(public, db, service.SessionUser)
+	points.RewardRoutes(public, db, service.SessionUser, live.Publish)
 	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)
 	info := channel.New(db, images, service.SessionUser)

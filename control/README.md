@@ -1545,6 +1545,27 @@ at the rolling one-hour cap. The last award can be partial. Defaults are
 10 points per interval and 200 per hour. Follow and chat bonuses do not
 count toward this cap.
 
+### Channel rewards
+
+On the producer desk, enter a title, point cost, cooldown in seconds and
+stock. Zero stock means unlimited. Cooldown applies to everyone redeeming
+that reward. Enable optional viewer messages or overlay alerts per reward.
+Retiring a reward removes it from the watch page after reload. Pending
+requests remain on the desk, which refreshes the queue every five seconds.
+
+The watch page lists `GET /api/channels/{channel}/rewards`. A signed-in
+viewer posts a fresh request UUID and optional note to
+`POST /api/rewards/{id}/redeem`. Retry the same request UUID to avoid
+another charge. A queued or fulfilled order consumes one unit of stock.
+A refund restores the unit and exactly the original cost, leaving the
+cooldown in effect. Fulfilment and refund are final and mutually exclusive.
+
+Owners create and retire offers at `/api/me/rewards` and read
+`/api/me/redemptions`. POST to `/api/me/redemptions/{id}/fulfil` or
+`/api/me/redemptions/{id}/refund` to settle an order. The optional alert
+goes to the paired alerts source after the debit commits. It includes the
+viewer name and reward title. Viewer messages stay in the private queue.
+
 ### Live raids
 
 On the producer desk, choose another live channel and start a raid. Cancel
