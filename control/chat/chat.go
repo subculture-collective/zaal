@@ -21,6 +21,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/subculture-collective/zaal/control/internal/intake"
 
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
@@ -164,6 +165,8 @@ type Room struct {
 // Config sets the limits. The zero value has no blocklist and the default rate
 // limit and batching.
 type Config struct {
+	// Builtin returns the command kind for an admitted human message, or "".
+	Builtin func(channel, text string) string
 	// Blocklist holds words and phrases that no message may contain.
 	Blocklist []string
 	// A user may send UserBurst messages at once, then one every UserInterval.
@@ -190,6 +193,7 @@ type Config struct {
 
 // Service sends and moderates messages and reads history.
 type Service struct {
+	builtin            func(channel, text string) string
 	spam               spamWindowLog
 	apiClient          *http.Client
 	apiSlots           chan struct{}
@@ -237,6 +241,9 @@ func New(ctx context.Context, nc *nats.Conn, cfg Config) (*Service, error) {
 	s.nc = nc
 	if s.js, err = jetstream.New(nc); err != nil {
 		return nil, err
+	}
+	if err := intake.Provision(ctx, s.js); err != nil {
+		return nil, fmt.Errorf("create stream %s: %w", intake.Stream, err)
 	}
 	s.history, err = s.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:              logStream,
@@ -347,7 +354,7 @@ func newService(cfg Config) (*Service, error) {
 		cfg.ClassifyTimeout = DefaultClassifyTimeout
 	}
 	return &Service{
-		apiClient: newAPIClient(), apiSlots: make(chan struct{}, 8),
+		builtin: cfg.Builtin, apiClient: newAPIClient(), apiSlots: make(chan struct{}, 8),
 		blocklist:       blocked,
 		perUser:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
@@ -480,6 +487,17 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 	if subject, ok := cardSubjectFor(stream, msg.User, msg.UserID); ok {
 		if _, err := s.js.Publish(ctx, subject, data); err != nil {
 			log.Printf("log message of user %s for cards: %v", msg.UserID, err)
+		}
+	}
+	// Both direct sends and approved holds pass here, before live sampling.
+	if s.builtin != nil && msg.RuleID == "" && msg.UserID != botID {
+		if owner := ownerOf(stream); owner != "" {
+			if kind := s.builtin(owner, msg.Text); kind != "" {
+				err := intake.Publish(ctx, s.js, kind, intake.Command{ID: msg.ID, Channel: owner, UserID: msg.UserID, User: msg.User, Text: msg.Text, ReceivedAtMS: msg.ReceivedAtMS})
+				if err != nil {
+					return fmt.Errorf("publish chat command: %w", err)
+				}
+			}
 		}
 	}
 	s.batches.add(stream, msg, time.Now())
