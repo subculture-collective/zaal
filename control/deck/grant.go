@@ -41,17 +41,27 @@ func (h *Handler) aiAccess(w http.ResponseWriter, r *http.Request) {
 		channel = u.Name
 	}
 	var body struct {
-		Enabled *bool `json:"enabled"`
+		Enabled *bool  `json:"enabled"`
+		Budget  *int64 `json:"monthly_budget"`
+		Calls   *int64 `json:"monthly_calls"`
 	}
 	if r.Method == "PUT" {
 		err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 1024), &body, json.RejectUnknownMembers(true))
-		if err != nil || body.Enabled == nil {
+		if body.Budget != nil || body.Calls != nil {
+			const maxLimit = 1<<53 - 1
+			if err != nil || !admin || body.Enabled != nil || body.Budget == nil || body.Calls == nil ||
+				*body.Budget < 0 || *body.Calls < 0 || *body.Budget > maxLimit || *body.Calls > maxLimit {
+				fail(400, "Enter nonnegative whole numbers for both limits.")
+				return
+			}
+		} else if err != nil || body.Enabled == nil {
 			fail(400, "Choose whether to enable AI.")
 			return
 		}
 	}
 	var owner string
 	var granted bool
+	var usage spend
 	err = pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT id,name FROM users WHERE lower(name)=lower($1) AND role IN ('streamer','admin') FOR NO KEY UPDATE`, channel).Scan(&owner, &channel); err != nil {
 			return err
@@ -62,30 +72,41 @@ func (h *Handler) aiAccess(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM channel_ai WHERE channel_id=$1 AND enabled)", owner).Scan(&granted); err != nil {
 			return err
 		}
-		if body.Enabled == nil {
-			return nil
+		if r.Method != "PUT" {
+			var err error
+			usage, err = h.spend(ctx, tx, owner)
+			return err
 		}
-		enable := *body.Enabled
+		enable := body.Enabled != nil && *body.Enabled
 		if admin {
-			if granted == enable {
+			action := "deck_ai_budget"
+			var err error
+			if body.Budget != nil {
+				_, err = tx.Exec(ctx, `INSERT INTO channel_ai(channel_id,monthly_budget,monthly_calls) VALUES($1,$2,$3)
+ ON CONFLICT(channel_id) DO UPDATE SET monthly_budget=$2,monthly_calls=$3`, owner, *body.Budget, *body.Calls)
+			} else if granted == enable {
 				return nil
-			}
-			_, err := tx.Exec(ctx, `INSERT INTO channel_ai(channel_id,enabled,enabled_by,enabled_at) VALUES($1,$3,$2,now())
+			} else {
+				action = "deck_ai_grant"
+				if !enable {
+					action = "deck_ai_revoke"
+				}
+				_, err = tx.Exec(ctx, `INSERT INTO channel_ai(channel_id,enabled,enabled_by,enabled_at) VALUES($1,$3,$2,now())
  ON CONFLICT(channel_id) DO UPDATE SET enabled=$3,enabled_by=CASE WHEN $3 THEN $2::uuid END,enabled_at=CASE WHEN $3 THEN now() END`, owner, u.ID, enable)
+			}
 			if err != nil {
 				return err
 			}
 			if h.Audit == nil {
 				return errors.New("audit unavailable")
 			}
-			action := "deck_ai_grant"
-			if !enable {
-				action = "deck_ai_revoke"
-			}
 			auditCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
 			if err := h.Audit(auditCtx, chat.Action{Event: chat.Event{Type: action, Channel: "chat:" + auth.Broadcast(channel), AtMS: time.Now().UnixMilli()}, ModeratorID: u.ID, Moderator: u.Name}); err != nil {
 				return err
+			}
+			if body.Budget != nil {
+				return nil
 			}
 		} else if enable && !granted {
 			return errNoGrant
@@ -109,8 +130,8 @@ func (h *Handler) aiAccess(w http.ResponseWriter, r *http.Request) {
 		fail(403, "An admin must allow AI first.")
 	case err != nil:
 		fail(500, "Could not access deck AI settings.")
-	case body.Enabled == nil:
-		_ = response.WriteJSON(w, 200, map[string]bool{"enabled": granted})
+	case r.Method != "PUT":
+		_ = response.WriteJSON(w, 200, map[string]any{"enabled": granted, "usage": usage})
 	default:
 		h.Publish.DeckChanged(owner)
 		w.WriteHeader(204)

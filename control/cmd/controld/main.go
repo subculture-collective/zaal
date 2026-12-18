@@ -274,7 +274,7 @@ func main() {
 	go stills.Run(ctx, live)
 	go decks.RunMetadata(ctx, extractor)
 	provider, err := ai.FromEnv()
-	if err != nil {
+	if err != nil || (provider != nil && !decks.ConfigureBudget()) {
 		log.Print("deck AI configuration unavailable")
 	}
 	go decks.RunEnrichment(ctx, provider)

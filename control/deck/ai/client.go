@@ -24,7 +24,22 @@ const MaxChars = 5500
 const maxResponse = 64 << 10
 
 type Input struct{ Text string }
-type Usage struct{ InputTokens, OutputTokens int }
+type Usage struct {
+	InputTokens, OutputTokens int
+	Incomplete                bool
+}
+
+func reportedUsage(in, out *int) Usage {
+	u := Usage{Incomplete: in == nil || out == nil}
+	if in != nil {
+		u.InputTokens = *in
+	}
+	if out != nil {
+		u.OutputTokens = *out
+	}
+	return u
+}
+
 type Result struct {
 	Summary     string   `json:"summary"`
 	Credibility string   `json:"credibility"`
@@ -99,6 +114,13 @@ type client struct {
 	http                      *http.Client
 }
 
+func ModelFromEnv() string {
+	if model := os.Getenv("AI_MODEL"); model != "" {
+		return model
+	}
+	return "claude-haiku-5-5"
+}
+
 // FromEnv returns no provider on an unconfigured installation. An explicit
 // compatible endpoint can run without a key. Never fall back to a cloud URL
 // after a configuration error.
@@ -110,9 +132,7 @@ func FromEnv() (Provider, error) {
 	if api == "" {
 		api = "anthropic"
 	}
-	if model == "" {
-		model = "claude-haiku-5-5"
-	}
+	model = ModelFromEnv()
 	var key string
 	if file != "" {
 		data, err := os.ReadFile(file)
@@ -200,14 +220,14 @@ func (c *client) Enrich(ctx context.Context, in Input) (Result, Usage, error) {
 		return Result{}, Usage{}, unavailable
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return Result{}, Usage{}, unavailable
-	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil || len(data) > maxResponse {
 		return Result{}, Usage{}, invalid
 	}
 	raw, usage, err := c.answer(data)
+	if resp.StatusCode != http.StatusOK {
+		return Result{}, usage, unavailable
+	}
 	var result Result
 	if err != nil || json.Unmarshal(raw, &result, json.RejectUnknownMembers(true)) != nil || !result.valid() {
 		return Result{}, usage, invalid
@@ -225,14 +245,14 @@ func (c *client) answer(data []byte) ([]byte, Usage, error) {
 				Input jsontext.Value `json:"input"`
 			} `json:"content"`
 			Usage struct {
-				In  int `json:"input_tokens"`
-				Out int `json:"output_tokens"`
+				In  *int `json:"input_tokens"`
+				Out *int `json:"output_tokens"`
 			} `json:"usage"`
 		}
 		if json.Unmarshal(data, &reply) != nil {
 			return nil, Usage{}, invalid
 		}
-		usage := Usage{reply.Usage.In, reply.Usage.Out}
+		usage := reportedUsage(reply.Usage.In, reply.Usage.Out)
 		if reply.Stop != "tool_use" || len(reply.Content) != 1 || reply.Content[0].Type != "tool_use" || reply.Content[0].Name != "summarize" {
 			return nil, usage, invalid
 		}
@@ -247,14 +267,14 @@ func (c *client) answer(data []byte) ([]byte, Usage, error) {
 			} `json:"message"`
 		} `json:"choices"`
 		Usage struct {
-			In  int `json:"prompt_tokens"`
-			Out int `json:"completion_tokens"`
+			In  *int `json:"prompt_tokens"`
+			Out *int `json:"completion_tokens"`
 		} `json:"usage"`
 	}
 	if json.Unmarshal(data, &reply) != nil {
 		return nil, Usage{}, invalid
 	}
-	usage := Usage{reply.Usage.In, reply.Usage.Out}
+	usage := reportedUsage(reply.Usage.In, reply.Usage.Out)
 	if len(reply.Choices) != 1 || reply.Choices[0].Stop != "stop" || reply.Choices[0].Message.Refusal != nil {
 		return nil, usage, invalid
 	}
