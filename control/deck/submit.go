@@ -121,6 +121,9 @@ func (h *Handler) Submit(ctx context.Context, tx pgx.Tx, c intake.Command) error
 }
 
 func Prune(ctx context.Context, db *pgxpool.Pool) error {
+	if _, err := db.Exec(ctx, `DELETE FROM deck_availability WHERE expires_at <= now()`); err != nil {
+		return err
+	}
 	_, err := db.Exec(ctx, `DELETE FROM deck_items WHERE status='rejected' AND rejected_at <= now()-interval '7 days'`)
 	return err
 }

@@ -11,6 +11,7 @@ import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
+import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
@@ -43,6 +44,7 @@ export function ProducerDesk() {
         </div>
       ) : user && room && /^[a-z0-9_]{3,25}$/.test(room) && room !== channelOf(user.name) ? (
         <div className="producer">
+          <DeckAvailability key={`availability-${user.name}`} channel={room} />
           <DeckPanel key={user.name} channel={room} />
           <StreamCommands channel={room} />
           <PointDesk channel={room} />
@@ -84,6 +86,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <ObsControls />
         <StreamCommands channel={channel} />
         <Metadata channel={channel} />
+        <DeckAvailability channel={channel} />
         <DeckPanel channel={channel} ownerFeed={activity} />
         <ClipRoom />
         <Overlays broadcast={broadcast} />

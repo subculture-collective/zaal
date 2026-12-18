@@ -1670,6 +1670,29 @@ The ID identifies the event. Refetch authorized state on connection,
 reconnection and each change. Notifications have no replay. The gateway
 needs the updated events channel pattern in `deploy/chat/centrifugo.json`.
 
+### Deck team availability
+
+Open **Team availability** beside **Link deck** on the producer desk.
+For someone else's channel, use `/desk.html?channel=alice`. Enter an optional
+note of up to 200 characters and choose green, yellow or red. Each update
+replaces your status and note for that channel and starts a fresh six hours.
+The desk refreshes every 15 seconds, on focus and on **Refresh availability**.
+
+Only the channel owner, channel and platform moderators, admins and helpers
+with any deck permission can read or set availability. This gives them no
+additional access to approved links, moderator notes, settings or event feeds.
+
+- `PUT /api/channels/{channel}/deck/availability` accepts JSON such as
+  `{"status":"yellow","note":"Back after the break"}`. The session identifies
+  the author. A successful update returns 204.
+- `GET` on the same path returns an array of current entries with `name`,
+  `status`, `note` and `remaining_ms`. Both requests check current grants.
+  Reads exclude former members and expired entries. The desk uses the
+  remaining time to clear entries between refreshes.
+- Deck migration `00004` adds `deck_availability`. The database sets the
+  deadline. The hourly cleanup deletes expired rows. Deleting the channel
+  or the author deletes their entries.
+
 ### Run the link deck
 
 To prepare a show in advance, [save links to a shelf](deck/SHELVES.md),
