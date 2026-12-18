@@ -44,19 +44,44 @@ func TestEventGrant(t *testing.T) {
 	}
 	(&member{client: c, channel: "chat:test.hang"}).refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 401, "sign in to send messages")
 	publish := events.New(s.nc)
-	publish(other, "clip", "private")
-	var previous events.Event
-	for _, kind := range []string{"follow", "live", "title", "category", "clip", "offline"} {
-		publish(owner, kind, "")
+	// The gateway can report the server subscription before its raw NATS
+	// subscription is live. Establish delivery before testing the first event.
+	waitFor(ctx, t, "channel event broker", func() error {
+		publish(owner, "probe", "")
 		select {
 		case msg := <-got:
 			var e events.Event
-			if json.Unmarshal(msg.Data, &e) != nil || msg.Channel != "events:"+owner || e.Type != kind || e.ID == "" || e.ID == previous.ID || e.At <= previous.At {
-				t.Fatal("wrong event or order")
+			if json.Unmarshal(msg.Data, &e) != nil || e.Type != "probe" || msg.Channel != "events:"+owner {
+				t.Fatal("wrong readiness event")
 			}
-			previous = e
-		case <-ctx.Done():
-			t.Fatal("no publication")
+			return nil
+		case <-time.After(100 * time.Millisecond):
+			return context.DeadlineExceeded
+		}
+	})
+	publish(other, "clip", "private")
+	var previous events.Event
+	for _, kind := range []string{"follow", "live", "title", "category", "clip", "raid.out", "raid.in", "offline"} {
+		publish(owner, kind, "")
+		for {
+			select {
+			case msg := <-got:
+				var e events.Event
+				if json.Unmarshal(msg.Data, &e) != nil || msg.Channel != "events:"+owner {
+					t.Fatal("unexpected publication")
+				}
+				// A delayed readiness probe may still be in flight.
+				if e.Type == "probe" && previous.ID == "" {
+					continue
+				}
+				if e.Type != kind || e.ID == "" || e.ID == previous.ID || e.At <= previous.At {
+					t.Fatal("wrong event or order")
+				}
+				previous = e
+			case <-ctx.Done():
+				t.Fatalf("no publication of %s", kind)
+			}
+			break
 		}
 	}
 }
