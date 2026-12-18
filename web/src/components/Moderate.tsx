@@ -8,6 +8,8 @@ import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
 import "../styles/moderate.css";
+import { broadcastOf } from "../channel.ts";
+import { AppealInbox } from "./Appeals.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Screening } from "./Screening.tsx";
@@ -74,6 +76,7 @@ export function Moderate() {
       <p role="status" className="quiet">
         {status}
       </p>
+      {owner && <AppealInbox channel={`chat:${broadcastOf(owner)}`} />}
       {owner && <Screening owner={owner} setStatus={setStatus} />}
       {access && <Desk admin={access.admin} setStatus={setStatus} />}
       {access?.platform && <ReportList />}
@@ -100,6 +103,7 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
       <section id="channel" aria-labelledby="channel-title">
         <h2 id="channel-title">Chat in {channel}</h2>
         <RaidStatus channel={channel} />
+        <AppealInbox channel={channel} />
         <details>
           <summary>Delete messages by phrase</summary>
           <p>

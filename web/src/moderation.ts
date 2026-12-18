@@ -27,6 +27,7 @@ export interface Held extends Message {
 
 export interface Action {
   type:
+    | "appeal"
     | "automation"
     | "raidmode"
     | "log"
@@ -87,6 +88,7 @@ export const time = (ms: number) => new Date(ms).toLocaleTimeString();
 export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
+    appeal: `decided the appeal from ${who} (${action.rule_id})`,
     automation: `posted a message for rule ${action.rule_id}`,
     hold: `held a message from ${who} for ${action.rule_id}`,
     raidmode: action.until_ms

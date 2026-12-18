@@ -31,6 +31,7 @@ import {
 } from "../past.ts";
 import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
+import { MyAppeals } from "./Appeals.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
@@ -129,6 +130,7 @@ export function Channel() {
             <ShareButton />
           </div>
         </header>
+        <MyAppeals key={broadcast} channel={`chat:${broadcast}`} />
         <nav className="channel-tabs" aria-label="Channel">
           {tabs.map((id) => (
             <a
