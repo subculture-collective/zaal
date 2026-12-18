@@ -159,6 +159,8 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
     ).toBe(true);
     await rows.last().getByRole("button", { name: "Move up" }).click();
     await expect(shared.getByRole("listitem").first()).toContainText("/second");
+    // The owner and helper refresh independently. Wait for the desk we click.
+    await expect(rows.first()).toContainText("/second");
     await rows.first().getByRole("button", { name: "Set now playing" }).click();
     await expect(shared.getByRole("status")).toContainText("/second");
     await expect.poll(() => plays.length).toBe(1);
