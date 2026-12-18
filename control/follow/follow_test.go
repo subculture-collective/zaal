@@ -18,6 +18,7 @@ import (
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/internal/pgtest"
+	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
@@ -33,7 +34,7 @@ type followTest struct {
 }
 
 // Run follow migrations twice to check that the second pass is a no-op.
-var followDB = pgtest.NewTemplate(auth.Migrate, vod.Migrate, channel.Migrate, Migrate, Migrate)
+var followDB = pgtest.NewTemplate(auth.Migrate, points.Migrate, vod.Migrate, channel.Migrate, Migrate, Migrate)
 
 func TestMain(m *testing.M) { followDB.Run(m) }
 
@@ -483,5 +484,16 @@ func TestFollowAlertPreferenceAndPrivacy(t *testing.T) {
 	ft.change("PUT", "viewer_5", "alice_1", http.StatusNoContent)
 	if value != "" {
 		t.Fatalf("opted-out follower payload = %q", value)
+	}
+}
+
+func TestFollowBonusOnce(t *testing.T) {
+	ft := newFollowTest(t)
+	for _, method := range []string{"PUT", "DELETE", "PUT", "PUT"} {
+		ft.change(method, "viewer_5", "alice_1", http.StatusNoContent)
+	}
+	got, err := points.Balance(t.Context(), ft.pool, ft.users["Alice_1"], ft.users["viewer_5"])
+	if err != nil || got != 300 {
+		t.Fatalf("follow balance = %d, %v", got, err)
 	}
 }
