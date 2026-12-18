@@ -19,6 +19,7 @@ import (
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/internal/pgtest"
 	"github.com/subculture-collective/zaal/control/points"
+	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
@@ -34,7 +35,7 @@ type followTest struct {
 }
 
 // Run follow migrations twice to check that the second pass is a no-op.
-var followDB = pgtest.NewTemplate(auth.Migrate, points.Migrate, vod.Migrate, channel.Migrate, Migrate, Migrate)
+var followDB = pgtest.NewTemplate(auth.Migrate, points.Migrate, vod.Migrate, channel.Migrate, Migrate, Migrate, schedule.Migrate, schedule.Migrate)
 
 func TestMain(m *testing.M) { followDB.Run(m) }
 
@@ -495,5 +496,60 @@ func TestFollowBonusOnce(t *testing.T) {
 	got, err := points.Balance(t.Context(), ft.pool, ft.users["Alice_1"], ft.users["viewer_5"])
 	if err != nil || got != 300 {
 		t.Fatalf("follow balance = %d, %v", got, err)
+	}
+}
+
+func TestScheduleReminders(t *testing.T) {
+	ft := newFollowTest(t)
+	internal := http.NewServeMux()
+	schedule.Routes(ft.mux, internal, ft.pool, ft.h.user)
+	start := time.Now().UTC().Add(5 * time.Minute).Truncate(time.Second)
+	path := "/api/channels/alice_1/"
+	create := func(user string, status int) {
+		req := httptest.NewRequest("POST", path+"schedule", strings.NewReader(fmt.Sprintf(`{"starts_at":%q}`, start.Format(time.RFC3339))))
+		req.Header.Set("X-Test-User", ft.users[user])
+		w := httptest.NewRecorder()
+		ft.mux.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("create by %s: %d", user, w.Code)
+		}
+	}
+	create("bob_2", 403)
+	create("Alice_1", 204)
+	create("Alice_1", 409)
+	var calendar struct {
+		Streams []struct {
+			Starts time.Time `json:"starts_at"`
+		}
+	}
+	if w := ft.do("GET", path+"schedule", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &calendar) != nil || len(calendar.Streams) != 1 || !calendar.Streams[0].Starts.Equal(start) {
+		t.Fatalf("calendar: %d %s", w.Code, w.Body)
+	}
+	if w := ft.do("PUT", path+"reminders", "viewer_5"); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	ft.change("PUT", "viewer_5", "alice_1", 204)
+	if len(ft.list("viewer_5")[0].Upcoming) != 0 {
+		t.Fatal("opted in by default")
+	}
+	for range 2 {
+		if w := ft.do("PUT", path+"reminders", "viewer_5"); w.Code != 204 {
+			t.Fatal(w.Code)
+		}
+		if got := ft.list("viewer_5")[0].Upcoming; len(got) != 1 || !start.Equal(got[0]) {
+			t.Fatal(got)
+		}
+	}
+	for _, want := range []int{200, 204} {
+		w := httptest.NewRecorder()
+		internal.ServeHTTP(w, httptest.NewRequest("POST", "/internal/schedule/claim", nil))
+		if w.Code != want || want == 200 && !strings.Contains(w.Body.String(), "alice_1.hang") {
+			t.Fatalf("claim: %d %s", w.Code, w.Body)
+		}
+	}
+	ft.change("DELETE", "viewer_5", "alice_1", 204)
+	ft.change("PUT", "viewer_5", "alice_1", 204)
+	if len(ft.list("viewer_5")[0].Upcoming) != 0 {
+		t.Fatal("unfollow retained reminder")
 	}
 }

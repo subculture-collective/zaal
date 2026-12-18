@@ -102,6 +102,11 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
     <div className="console">
       <section id="channel" aria-labelledby="channel-title">
         <h2 id="channel-title">Chat in {channel}</h2>
+        <a
+          href={`/desk.html?channel=${encodeURIComponent(channel.replace(/^chat:/, "").replace(/\.hang$/, ""))}`}
+        >
+          Open mix commands
+        </a>
         <RaidStatus channel={channel} />
         <AppealInbox channel={channel} />
         <details>
