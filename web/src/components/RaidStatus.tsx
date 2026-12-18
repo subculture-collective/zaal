@@ -17,9 +17,14 @@ export function RaidStatus({ channel }: { channel: string }) {
       );
     };
     async function connect() {
-      const { client } = await openSession(chatConfig(import.meta.env, "").gatewayUrl);
+      const { client, name } = await openSession(chatConfig(import.meta.env, "").gatewayUrl);
       if (stopped) {
         client.disconnect();
+        return;
+      }
+      // A missing chat token opens a guest session. Guests cannot read moderation state.
+      if (!name) {
+        setStatus("Raid mode status unavailable.");
         return;
       }
       close = () => client.disconnect();
