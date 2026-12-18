@@ -1,8 +1,6 @@
-import { UnauthorizedError } from "centrifuge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, fields, messageOf } from "../account-api.ts";
-import { channelEvents, type EventGrant } from "../channel-events.ts";
-import { chatConfig } from "../config.ts";
+import { denied, useDeckFeed } from "../deck-feed.ts";
 
 export function triagePath(channel: string) {
   return `/api/channels/${encodeURIComponent(channel)}/triage`;
@@ -20,16 +18,11 @@ interface Queue {
   segments: string[];
 }
 
-function denied(error: unknown) {
-  return error instanceof ApiError && [401, 403, 404].includes(error.status ?? 0);
-}
-
 export function Triage({ channel }: { channel: string }) {
   const path = triagePath(channel);
   const [queue, setQueue] = useState<Queue>();
   const [busy, setBusy] = useState(false);
   const [status, show] = useState("");
-  const [live, setLive] = useState(false);
   const version = useRef(0);
   const list = useRef<HTMLUListElement>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
@@ -60,50 +53,15 @@ export function Triage({ channel }: { channel: string }) {
     }
   }, [path, clear]);
 
+  const live = useDeckFeed(path, refresh, clear);
   useEffect(() => {
-    let stopped = false;
-    let disconnect: (() => void) | undefined;
-    async function grant() {
-      try {
-        return await api<EventGrant>("POST", `${path}/token`);
-      } catch (error) {
-        if (denied(error)) {
-          if (!stopped) clear();
-          throw new UnauthorizedError("Triage access ended.");
-        }
-        throw error;
-      }
-    }
     void refresh();
     window.addEventListener("focus", refresh);
-    void channelEvents(
-      chatConfig(import.meta.env, "").gatewayUrl,
-      (event) => {
-        if (event.type === "deck.changed") void refresh();
-      },
-      grant,
-    )
-      .then((client) => {
-        if (stopped) return;
-        disconnect = () => client.disconnect();
-        client.on("connected", () => {
-          setLive(true);
-          void refresh();
-        });
-        client.on("connecting", () => setLive(false));
-        client.on("disconnected", () => setLive(false));
-        client.connect();
-      })
-      .catch(() => {
-        if (!stopped) setLive(false);
-      });
     return () => {
-      stopped = true;
       version.current++;
       window.removeEventListener("focus", refresh);
-      disconnect?.();
     };
-  }, [path, clear, refresh]);
+  }, [refresh]);
 
   async function decide(form: HTMLFormElement | null, id: string, action: "approve" | "reject") {
     if (busy || !form) return;

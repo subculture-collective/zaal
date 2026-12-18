@@ -88,18 +88,7 @@ func (h *Handler) triage(w http.ResponseWriter, r *http.Request) {
 	case "HEAD":
 		w.WriteHeader(204)
 	case "POST":
-		if len(h.TokenSecret) == 0 {
-			fail(503, "Events unavailable.")
-			return
-		}
-		feed := events.DeckFeed(owner)
-		expires := time.Now().UTC().Add(chattoken.TTL).Truncate(time.Second)
-		token, err := chattoken.Events(h.TokenSecret, feed, expires)
-		if err != nil {
-			internal()
-			return
-		}
-		_ = response.WriteJSON(w, 200, map[string]any{"channel": "events:" + feed, "token": token, "expires_at": expires})
+		h.deckToken(w, owner)
 	case "GET":
 		rows, err := h.db.Query(ctx, `SELECT id,url,coalesce(title,''),kind,coalesce(submitter_name,'deleted user'),submitted_at
  FROM deck_items WHERE channel_id=$1 AND status='pending' ORDER BY submitted_at DESC,id DESC LIMIT 100`, owner)
@@ -183,4 +172,20 @@ func (h *Handler) decide(ctx context.Context, owner, channel string, u *auth.Use
 		defer cancel()
 		return h.Audit(auditCtx, chat.Action{Event: chat.Event{Type: "deck_" + d.Action, Channel: "chat:" + auth.Broadcast(channel), AtMS: time.Now().UnixMilli()}, ModeratorID: u.ID, Moderator: u.Name})
 	})
+}
+
+func (h *Handler) deckToken(w http.ResponseWriter, owner string) {
+	fail := func(code int, msg string) { _ = response.WriteJSON(w, code, map[string]string{"error": msg}) }
+	if len(h.TokenSecret) == 0 {
+		fail(503, "Events unavailable.")
+		return
+	}
+	feed := events.DeckFeed(owner)
+	expires := time.Now().UTC().Add(chattoken.TTL).Truncate(time.Second)
+	token, err := chattoken.Events(h.TokenSecret, feed, expires)
+	if err != nil {
+		fail(500, "Could not grant event access.")
+		return
+	}
+	_ = response.WriteJSON(w, 200, map[string]any{"channel": "events:" + feed, "token": token, "expires_at": expires})
 }
