@@ -1383,6 +1383,21 @@ shorten replay history. Chat is unavailable outside the replay retention period,
 when the broker is unavailable or when the read exceeds three seconds.
 Unavailable counts are JSON null. An empty QoE string means unavailable.
 
+### Link deck settings
+
+In Account → Channel → Link deck, a streamer can save the submission command
+(default `!submit`, blank for links without a command), restrict submissions to
+followers, allow duplicates and request chapters. Submissions start disabled.
+These settings prepare the deck for the chat intake and chapter features.
+
+`GET /api/me/deck` returns the owner's settings and helpers. `PUT /api/me/deck`
+replaces the settings. `PUT /api/me/deck/helpers/{name}` grants or replaces
+any combination of review, now-playing and curation permissions. `DELETE` on
+the same path revokes them. The API requires a streamer or admin session and
+always uses its own channel. Helper changes require the chat audit log.
+They do not change chat roles. Deleting the channel removes all four deck tables'
+rows for that channel.
+
 ### Channel points
 
 Account → Channel lets a streamer set bonuses for the first follow (300)

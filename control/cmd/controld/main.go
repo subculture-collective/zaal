@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/subculture-collective/zaal/control/deck"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/intake"
 
@@ -82,6 +83,9 @@ func main() {
 	}
 	if err == nil {
 		err = report.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = deck.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = follow.Migrate(migrateCtx, db)
@@ -167,7 +171,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
+	var audit func(context.Context, chat.Action) error
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
 		if err != nil {
@@ -183,11 +189,14 @@ func main() {
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
+		audit = chat.AuditWriter(js)
 		recordings.ReplayCount = chat.ReplayCount(nc)
+		decks.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	decks.Routes(public)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
