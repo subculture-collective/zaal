@@ -36,6 +36,7 @@ import { FollowButton } from "./FollowButton.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
 import { Schedule } from "./Schedule.tsx";
 import { Shell } from "./Shell.tsx";
+import { Suggestions } from "./Suggestions.tsx";
 import { About } from "./watch/About.tsx";
 import { viewers } from "./watch/ChannelRail.tsx";
 import { ReportMenu } from "./watch/ReportMenu.tsx";
@@ -177,6 +178,7 @@ export function Channel() {
               }}
             />
           )}
+          {tab === "home" && <Suggestions key={`suggestions-${name}`} name={name} />}
           {tab === "about" && <AboutTab owner={owner} name={name} shownName={shownName} />}
         </section>
       </div>

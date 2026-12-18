@@ -59,13 +59,18 @@ type AuditLog struct {
 	Before uint64 `json:"before,omitempty"`
 }
 
-// record adds a moderator action to the audit log.
-func (s *Service) record(ctx context.Context, done Action) error {
-	return WriteAudit(ctx, s.js, done)
+// AuditWriter lets controld record moderation actions in chatd's audit stream.
+func AuditWriter(js jetstream.JetStream) func(context.Context, Action) error {
+	return func(ctx context.Context, a Action) error { return writeAudit(ctx, js, a) }
 }
 
-// WriteAudit lets controld record channel team changes in the same log as chatd.
-func WriteAudit(ctx context.Context, js jetstream.JetStream, done Action) error {
+// record adds a moderator action to the audit log.
+func (s *Service) record(ctx context.Context, done Action) error {
+	return writeAudit(ctx, s.js, done)
+}
+
+// writeAudit lets controld record channel team changes in the same log as chatd.
+func writeAudit(ctx context.Context, js jetstream.JetStream, done Action) error {
 	subject := auditChannelSubject
 	if done.UserID != "" {
 		subject = auditUserSubject + done.UserID
@@ -207,7 +212,7 @@ func ReportRecorder(nc *nats.Conn) func(context.Context, string, string, string,
 		if err != nil {
 			return err
 		}
-		return WriteAudit(ctx, js, Action{Event: Event{Type: "report", Channel: channelPrefix + broadcast, UserID: userID, AtMS: time.Now().UnixMilli()}, Moderator: "Viewer", User: name, Note: reason})
+		return writeAudit(ctx, js, Action{Event: Event{Type: "report", Channel: channelPrefix + broadcast, UserID: userID, AtMS: time.Now().UnixMilli()}, Moderator: "Viewer", User: name, Note: reason})
 	}
 }
 
