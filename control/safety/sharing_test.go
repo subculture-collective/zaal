@@ -126,13 +126,28 @@ func TestPrivateWarnings(t *testing.T) {
 	read("peer", 0)
 	exec("UPDATE safety_memberships SET joined_at=now() WHERE id=$1", late)
 	call("src", path("src"), change{Action: "renew", ID: 1}, 204)
-	for _, room := range []string{"other", "late", "direct", "peer"} {
+	for _, room := range []string{"other", "late", "peer"} {
 		join(room)
 	}
 	read("other", 0)
 	read("late", 0)
 	delivery := read("peer", 1)
+	// A client can post without requesting history. Only the first post
+	// after sharing may fill a missing arrival, even with logging disabled.
+	exec("INSERT INTO safety_settings(channel_id,conditions) VALUES ($1,'{}')", id("direct"))
+	post := func(key string, at int64) {
+		call("", "/internal/safety", event{Channel: "direct", UserID: id("fan"), ID: key, Text: "hello", AtMS: at}, 204)
+	}
+	first := time.Now().Add(time.Second).UnixMilli()
+	post("before", first-60000)
+	read("direct", 0)
+	post("first", first)
 	direct := read("direct", 1)
+	post("next", first+1000)
+	var arrived time.Time
+	if err := db.QueryRow(ctx, "SELECT arrived_at FROM safety_deliveries WHERE id=$1", direct).Scan(&arrived); err != nil || arrived.UnixMilli() != first {
+		t.Fatalf("first post time = %v, want %d ms, error %v", arrived, first, err)
+	}
 	call("helper", path("peer"), change{Action: "watching", Share: delivery}, 204)
 	call("peer", path("peer"), change{Action: "banned", Share: delivery}, 400)
 	call("peer", path("peer"), change{Action: "dismissed", Share: direct}, 400)

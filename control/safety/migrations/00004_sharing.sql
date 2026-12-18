@@ -3,6 +3,7 @@
 ALTER TABLE chatter_flags ADD COLUMN created_at timestamptz,
     ADD COLUMN removal_reason text, ADD COLUMN removed_by uuid REFERENCES users ON DELETE SET NULL;
 ALTER TABLE chatter_flags ALTER COLUMN created_at SET DEFAULT now();
+CREATE INDEX chatter_flags_viewer ON chatter_flags(user_id) WHERE withdrawn_at IS NULL;
 
 CREATE TABLE safety_publications (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -53,5 +54,6 @@ WHERE p.revoked_at IS NULL AND f.withdrawn_at IS NULL AND f.expires_at>now()
 AND r.channel_id<>s.channel_id AND s.joined_at<=p.shared_at AND r.joined_at<=p.shared_at;
 -- +goose Down
 DROP VIEW safety_active_deliveries;
+DROP INDEX chatter_flags_viewer;
 DROP TABLE safety_misuse,chatter_flag_reviews,safety_deliveries,safety_evidence,safety_publications;
 ALTER TABLE chatter_flags DROP COLUMN created_at,DROP COLUMN removal_reason,DROP COLUMN removed_by;

@@ -214,7 +214,8 @@ function WarningDetails({ item }: { item: Warning }) {
         {item.name} · {item.category} from {item.channel}
       </h3>
       <p>
-        Joined {date(item.arrived)} · shared {date(item.shared)} · expires {date(item.expires)}
+        Seen in chat {date(item.arrived)} · shared {date(item.shared)} · expires{" "}
+        {date(item.expires)}
       </p>
       <p>{item.explanation}</p>
       {item.evidence.map((m) => (

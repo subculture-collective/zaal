@@ -333,7 +333,9 @@ moderator picks the audience, writes a separate explanation and selects
 evidence. Each share records both channels’ membership periods in the same
 group. Leaving or rejoining ends access. Renewal adds no recipients.
 
-When a signed-in viewer joins or reconnects, the recipient’s moderators can
+The signed-in client's history request after joining or reconnecting
+signals arrival. If the client skips history, the first posted or held
+message after sharing fills a missing arrival. The recipient’s moderators can
 see the viewer, source channel, category, dates, explanation and selected
 messages. Private notes and the author stay with the source. Each recipient
 records its own decision in `chatter_flag_reviews`. Only a manual chat ban

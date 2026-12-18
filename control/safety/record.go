@@ -64,9 +64,15 @@ func record(ctx context.Context, db *pgxpool.Pool, e event) error {
  ORDER BY m.sent_at DESC LIMIT 1`, e.Channel, e.UserID, e.ID, at, e.Moderator, e.Action)
 		return err
 	}
+	// A client may skip history. Fill only missing arrivals on existing
+	// deliveries, independently of the room's watch-log settings.
 	// A unique insert chooses just one first message across chatd replicas.
 	_, err := db.Exec(ctx, `WITH room AS (
  SELECT id FROM users WHERE lower(name)=$1 AND role IN ('streamer','admin')
+ ), first_arrival AS (
+ UPDATE safety_deliveries d SET arrived_at=$4
+ FROM safety_active_deliveries a JOIN room c ON c.id=a.recipient
+ WHERE d.id=a.id AND d.arrived_at IS NULL AND a.user_id=$2 AND a.shared_at<=$4
  ), first_send AS (
  INSERT INTO safety_seen SELECT id,$2::uuid FROM room ON CONFLICT DO NOTHING RETURNING user_id
  ), matches AS (
