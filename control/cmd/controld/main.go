@@ -214,8 +214,8 @@ func main() {
 		handlers := intake.Handlers{
 			"points": points.Command(nc),
 			"clip":   cliproom.Command(nc, cfg.PublicURL),
-			"room":   cliproom.RoomCommand(nc),
 		}
+		handlers["room"] = cliproom.RoomCommand(nc)
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
