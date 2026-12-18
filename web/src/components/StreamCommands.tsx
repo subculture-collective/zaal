@@ -1,14 +1,39 @@
 import { useEffect, useState } from "react";
-import { api, messageOf } from "../account-api.ts";
+import { api, messageOf, upload } from "../account-api.ts";
 import { type Emote, emotesPath } from "../emotes.ts";
 import { screens } from "../presentation-state.ts";
 
+type Item = { file: string; label: string };
+type Library = { items: Item[]; canUpload: boolean };
 const layers = { scenes: "Scenes", alerts: "Alerts", names: "Stage nameplates", ticker: "Ticker" };
 
 export function StreamCommands({ channel }: { channel: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [media, setMedia] = useState<Emote[]>([]);
+  const path = `/api/channels/${encodeURIComponent(channel)}/media`;
+  const [library, setLibrary] = useState<Library>();
+  useEffect(() => {
+    void api<Library>("GET", path).then(setLibrary, (e) => setMessage(messageOf(e)));
+  }, [path]);
+  async function add(file: File) {
+    if (file.size > 50 * 1024 * 1024) {
+      setMessage("Choose a file up to 50 MB.");
+      return;
+    }
+    setBusy(true);
+    setMessage("Uploading…");
+    try {
+      const item = await upload<Item>(`${path}?name=${encodeURIComponent(file.name)}`, file);
+      setLibrary((old) => old && { ...old, items: [item, ...old.items] });
+      setCode(item.file);
+      setMessage("Added to the library.");
+    } catch (e) {
+      setMessage(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   const [code, setCode] = useState("");
   const [layer, setLayer] = useState("scenes");
   const [scene, setScene] = useState("starting");
@@ -63,10 +88,29 @@ export function StreamCommands({ channel }: { channel: string }) {
         <button className="btn" type="button" onClick={() => void send("hide", layer)}>
           Hide layer
         </button>
+        {library?.canUpload && (
+          <label>
+            Upload image or video (up to 50 MB)
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (file) void add(file);
+              }}
+            />
+          </label>
+        )}
         <label>
-          Channel image
+          Channel media
           <select value={code} onChange={(e) => setCode(e.target.value)}>
-            <option value="">{media.length ? "Choose an emote" : "No channel emotes"}</option>
+            <option value="">Choose media or an emote</option>
+            {library?.items.map((item) => (
+              <option key={item.file} value={item.file}>
+                {item.label}
+              </option>
+            ))}
             {media.map((item) => (
               <option key={item.code} value={item.code}>
                 {item.code}
@@ -80,10 +124,10 @@ export function StreamCommands({ channel }: { channel: string }) {
           disabled={!code}
           onClick={() => void send("play", code)}
         >
-          Play image
+          Play media
         </button>
         <button className="btn" type="button" onClick={() => void send("remove")}>
-          Remove image
+          Remove media
         </button>
       </fieldset>
       <p role="status">{message}</p>

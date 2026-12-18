@@ -6,7 +6,7 @@
 // Each picture carries a clock the viewer reads per frame: the feed's barcode
 // (publish-barcode.ts), each guest's barcode in their camera (guests.ts), and the
 // compositor's own clock, which the mixer draws along the bottom with MIXER_CLOCK=1.
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { expect, type Page, test } from "@playwright/test";
 import type { Player } from "../player/index.ts";
@@ -385,4 +385,39 @@ test("desk commands reach the compositor with alerts hidden", async ({ page }) =
   await expect(page.getByText(/mix.changed scene/)).toBeVisible();
   await page.getByRole("button", { name: "Hide layer" }).click();
   await expect.poll(visible, { timeout: 2000, intervals: [50] }).toBe(0);
+
+  const pixel = () =>
+    page
+      .locator("#test-compositor")
+      .evaluate(
+        (canvas: HTMLCanvasElement) => canvas.getContext("2d")?.getImageData(60, 60, 1, 1).data[3],
+      );
+  for (const [name, mimeType, format, codec] of [
+    ["card.png", "image/png", "image2pipe", "png"],
+    ["card.webm", "video/webm", "webm", "libvpx"],
+  ] as const) {
+    const buffer = execFileSync("ffmpeg", [
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=red:size=64x64",
+      "-frames:v",
+      codec === "png" ? "1" : "5",
+      "-c:v",
+      codec,
+      "-threads",
+      "1",
+      "-f",
+      format,
+      "pipe:1",
+    ]);
+    await page.getByLabel("Upload image or video").setInputFiles({ name, mimeType, buffer });
+    await expect(page.getByText("Added to the library.")).toBeVisible();
+    await page.getByRole("button", { name: "Play media" }).click();
+    await expect.poll(pixel).toBe(255);
+    await page.getByRole("button", { name: "Remove media" }).click();
+    await expect.poll(pixel).toBe(0);
+  }
 });
