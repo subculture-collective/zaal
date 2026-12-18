@@ -265,7 +265,7 @@ Replays mask every input by default. Anything else that shows a secret takes its
 
 | File | Holds |
 |---|---|
-| `db/zaal-db-<time>.dump.age` | The database, without the rows of `qoe_events` and `address_observations` |
+| `db/zaal-db-<time>.dump.age` | The database, without the rows of `qoe_events`, `address_observations` and `evasion_decisions` |
 | `config/zaal-config-<time>.tar.zst.age` | `/etc/switch-tv`: every setting and secret, the two-factor key included |
 
 Not backed up: recordings and clips' video (in R2), playback statistics, and chat, whose history and bans are in NATS.

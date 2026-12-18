@@ -12,6 +12,7 @@ import "../styles/moderate.css";
 import "../styles/channel.css";
 import { broadcastOf, channelOf } from "../channel.ts";
 import { AppealInbox } from "./Appeals.tsx";
+import { EvasionReview } from "./EvasionReview.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Screening } from "./Screening.tsx";
@@ -126,6 +127,7 @@ export function Moderate() {
           {owner && <AppealInbox channel={`chat:${broadcastOf(owner)}`} />}
           {owner && <Screening owner={owner} setStatus={setStatus} />}
           {access && <Desk admin={access.admin} setStatus={setStatus} />}
+          {access?.admin && <EvasionReview />}
           {access?.admin && <DeckGrant key={room} channel={room} />}
           {access?.platform && <ReportList />}
         </>
