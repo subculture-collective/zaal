@@ -179,6 +179,11 @@ function Overlays({ broadcast }: { broadcast: string }) {
   const [test, setTest] = useState(0);
   return (
     <section>
+      <h2>Deck overlay</h2>
+      <a href="/deck-overlay.html?setup=1" target="_blank" rel="noreferrer">
+        Pair deck browser source
+      </a>
+      <p className="quiet">Add ?next=1 to the OBS URL to show the next approved title.</p>
       <h2>Chat overlay</h2>
       <label>
         Browser source URL

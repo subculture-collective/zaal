@@ -173,3 +173,112 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
     await sender.close();
   }
 });
+
+test("the paired deck overlay follows play and finish in under a second", async ({
+  page: desk,
+  browser,
+}) => {
+  const base = control.webUrl;
+  const owner = `host_${unique()}`;
+  await signUp(desk, owner, "streamer");
+  expect(
+    (
+      await desk.request.put(`${base}/api/me/deck`, { data: { enabled: true, command: "!submit" } })
+    ).status(),
+  ).toBe(204);
+  await desk.goto(`${base}/chat.html?broadcast=${owner}.hang`);
+  await expect(desk.getByRole("status")).toHaveText(`joined chat:${owner}.hang as ${owner}`);
+  const input = desk.getByLabel("Message", { exact: true });
+  await input.fill("!submit https://example.invalid/private private comment");
+  await input.press("Enter");
+  const triage = `${base}/api/channels/${owner}/triage`;
+  const pending = async () => (await (await desk.request.get(triage)).json()).items;
+  await expect.poll(pending).toHaveLength(1);
+  const [{ id }] = await pending();
+  expect(
+    (
+      await desk.request.put(`${triage}/${id}`, {
+        data: { action: "approve", notes: "private notes", trigger_warning: "flashes" },
+      })
+    ).status(),
+  ).toBe(204);
+  await desk.goto(`${base}/desk.html`);
+  const panel = desk.getByRole("region", { name: "Link deck" });
+  const popup = desk.waitForEvent("popup");
+  await desk.getByRole("link", { name: "Pair deck browser source" }).click();
+  const setup = await popup;
+  const code = (await setup.locator("#overlay p").textContent())?.trim().split(" ").at(-1) ?? "";
+  await setup.close();
+  const obs = await browser.newPage();
+  const source = `${base}/deck-overlay.html`;
+  const snapshot = `${base}/api/channel/deck/source`;
+  expect((await desk.request.get(snapshot)).status()).toBe(401);
+  await obs.goto(source);
+  await obs.getByLabel("Pairing code").fill(code);
+  const initial = obs.waitForResponse(snapshot);
+  await obs.getByRole("button", { name: "Pair" }).click();
+  expect(await (await initial).json()).toBeNull();
+  await expect(obs).toHaveURL(source);
+  const replay = await obs.request.post(`${base}/api/channel/events/source`, {
+    headers: { Authorization: `Bearer ${code}` },
+  });
+  expect(replay.status()).toBe(401);
+  const overlay = obs.locator("#overlay");
+  const play = panel.getByRole("button", { name: "Set now playing" });
+  await play.click({ trial: true });
+  const playing = Date.now();
+  await play.click();
+  await expect(overlay.getByText("Trigger warning · flashes")).toBeVisible({ timeout: 1000 });
+  const delay = Date.now() - playing;
+  test.info().annotations.push({ type: "play to overlay", description: `${delay} ms` });
+  expect(delay).toBeLessThan(1000);
+  await expect(overlay).toHaveText("Trigger warning · flashesNow playing · Title unavailable");
+  const finish = panel.getByRole("button", { name: "Finish" });
+  await finish.click({ trial: true });
+  const finishing = Date.now();
+  await finish.click();
+  await expect(overlay).toBeEmpty({ timeout: 1000 });
+  const clearDelay = Date.now() - finishing;
+  test.info().annotations.push({ type: "finish to clear", description: `${clearDelay} ms` });
+  expect(clearDelay).toBeLessThan(1000);
+  await obs.close();
+});
+
+test("the deck source refetches on reconnect and displays titles as text", async ({ page }) => {
+  const channel = "events:owner";
+  let connections = 0;
+  let disconnect: (() => Promise<void>) | undefined;
+  await page.route("**/api/channel/events/source", (route) =>
+    route.fulfill({ json: { token: "scoped", channel, credential: "renewable" } }),
+  );
+  await page.route("**/api/channel/deck/source?next=1", (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer renewable");
+    expect(route.request().headers().cookie).toBeUndefined();
+    return route.fulfill({
+      json:
+        connections < 2
+          ? { title: "First", trigger_warning: "flashes", up_next: "<b>Second</b>" }
+          : { title: "<b>Second</b>" },
+    });
+  });
+  await page.routeWebSocket("**/connection/websocket", (socket) => {
+    socket.onMessage((message) => {
+      const cmd = JSON.parse(String(message));
+      if (!cmd.connect) return;
+      connections++;
+      disconnect = () => socket.close();
+      socket.send(
+        JSON.stringify({ id: cmd.id, connect: { client: "obs", subs: { [channel]: {} } } }),
+      );
+    });
+  });
+  await page.goto("/deck-overlay.html?next=1");
+  await page.getByLabel("Pairing code").fill("once");
+  await page.getByRole("button", { name: "Pair" }).click();
+  const overlay = page.locator("#overlay");
+  await expect(overlay.getByText("Now playing · First")).toBeVisible();
+  await expect(overlay.getByText("Up next · <b>Second</b>")).toBeVisible();
+  await expect.poll(() => connections).toBe(1);
+  await disconnect?.();
+  await expect(overlay).toHaveText("Now playing · <b>Second</b>", { timeout: 4000 });
+});

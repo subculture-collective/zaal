@@ -1,0 +1,12 @@
+.deck-warning {
+  background: #ffcf70;
+  color: #261b0b;
+  border-radius: 0.25em;
+  margin-bottom: 0.4em;
+  padding: 0.2em 0.5em;
+}
+#overlay small {
+  display: block;
+  margin-top: 0.35em;
+  color: #61e7bb;
+}
