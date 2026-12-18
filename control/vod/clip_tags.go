@@ -129,7 +129,50 @@ func (c *Clips) clipTags(w http.ResponseWriter, r *http.Request) {
 		c.vod.fail(w, r, err)
 		return
 	}
-	tagResponse(w, map[string]any{"tags": tags, "can_edit": allowed})
+	result := map[string]any{"tags": tags, "can_edit": allowed}
+	if allowed && len(tags) < 5 {
+		suggestions, err := c.suggestTags(r, clip)
+		if err != nil {
+			c.vod.fail(w, r, err)
+			return
+		}
+		result["suggestions"] = suggestions
+	}
+	tagResponse(w, result)
+}
+
+type suggestion struct {
+	Slug  string `json:"slug"`
+	Name  string `json:"name"`
+	Input string `json:"input"`
+}
+
+// Mix the category and title with tags used on visible clips from this channel.
+// Existing tags keep their slug even if an admin changed the display name.
+func (c *Clips) suggestTags(r *http.Request, clip *Clip) ([]suggestion, error) {
+	slugs, names := []string{}, []string{}
+	for _, raw := range append([]string{clip.Category}, tagBreak.Split(clip.Title, -1)...) {
+		if t, err := tagName(raw); err == nil {
+			slugs = append(slugs, t.Slug)
+			names = append(names, t.Name)
+		}
+	}
+	rows, err := c.db.Query(r.Context(), `WITH candidates AS (
+ SELECT slug,name,ord AS priority FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS words(slug,name,ord)
+ UNION ALL
+ SELECT slug,NULL,3 + row_number() OVER (ORDER BY count(*) DESC,slug)
+ FROM clip_tags JOIN clips ON clips.id=clip_id
+ WHERE broadcast=$3 AND hidden_at IS NULL AND gone_at IS NULL GROUP BY slug
+ ), ranked AS (
+ SELECT DISTINCT ON (slug) slug,coalesce(t.name,c.name) AS name,coalesce(t.slug,c.name) AS input,priority
+ FROM candidates c LEFT JOIN tags t USING(slug)
+ WHERE t.blocked IS NOT TRUE AND NOT EXISTS (SELECT FROM clip_tags WHERE clip_id=$4 AND slug=c.slug)
+ ORDER BY slug,priority
+ ) SELECT slug,name,input FROM ranked ORDER BY priority,slug LIMIT 5`, slugs, names, clip.Broadcast, clip.ID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[suggestion])
 }
 
 func (c *Clips) addTag(r *http.Request, id string, t tag) error {

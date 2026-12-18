@@ -765,6 +765,10 @@ up to five tags. The server checks the current channel grant on each edit.
 Names use up to 40 characters. Spaces and punctuation become hyphens in
 the lowercase slug, so "Big Win" and "big-win" select the same tag.
 
+- Editors also see up to five optional suggestions from the category at
+  creation, words in the clip title and frequent tags on visible clips
+  from the same channel. Click a suggestion to attach it. Reading the
+  suggestions saves nothing. Blocked and attached tags are omitted.
 - `GET /api/clips/{id}/tags` returns the tags and `can_edit`. POST a JSON
   `name` there to attach a tag. DELETE `/api/clips/{id}/tags/{slug}`
   to remove it. A sixth tag or a blocked slug returns 409.
