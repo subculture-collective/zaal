@@ -255,8 +255,8 @@ func main() {
 		commands.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
-	go decks.RunMetadata(ctx, extractor)
 	go stills.Run(ctx, live)
+	go decks.RunMetadata(ctx, extractor)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	if broker != nil {
 		points.WatchRoute(public, db, service.SessionUser, live.Live, func(ctx context.Context, broadcast, user string) (bool, error) {
