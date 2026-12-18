@@ -100,6 +100,9 @@ func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handle
 
 func (h *Handler) Routes(mux *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
+	for _, path := range []string{"GET /api/channels/{channel}/deck/ai", "PUT /api/channels/{channel}/deck/ai", "PUT /api/me/deck/ai"} {
+		mux.Handle(path, protect.Handler(http.HandlerFunc(h.aiAccess)))
+	}
 	for _, path := range []string{"GET /api/channels/{channel}/triage", "POST /api/channels/{channel}/triage/token", "PUT /api/channels/{channel}/triage/{id}"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.triage)))
 	}
@@ -168,12 +171,11 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
  enabled=$2,command=$3,followers_only=$4,allow_duplicates=$5,chapter_on_open=$6`,
 			u.ID, settings.Enabled, settings.Command, settings.FollowersOnly, settings.AllowDuplicates, settings.ChapterOnOpen)
 	default:
-		err = h.db.QueryRow(ctx, `SELECT enabled,command,followers_only,allow_duplicates,chapter_on_open FROM deck_settings WHERE channel_id=$1`, u.ID).Scan(
-			&settings.Enabled, &settings.Command, &settings.FollowersOnly, &settings.AllowDuplicates, &settings.ChapterOnOpen)
-		if errors.Is(err, pgx.ErrNoRows) {
-			settings.Command = "!submit"
-			err = nil
-		}
+		var granted, enabled bool
+		err = h.db.QueryRow(ctx, `SELECT coalesce(s.enabled,false),coalesce(command,'!submit'),coalesce(followers_only,false),
+ coalesce(allow_duplicates,false),coalesce(chapter_on_open,false),coalesce(a.enabled,false),coalesce(s.ai_enabled,false)
+ FROM users u LEFT JOIN deck_settings s ON s.channel_id=u.id LEFT JOIN channel_ai a ON a.channel_id=u.id WHERE u.id=$1`, u.ID).Scan(
+			&settings.Enabled, &settings.Command, &settings.FollowersOnly, &settings.AllowDuplicates, &settings.ChapterOnOpen, &granted, &enabled)
 		if err != nil {
 			internal(err)
 			return
@@ -192,7 +194,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 			internal(err)
 			return
 		}
-		_ = response.WriteJSON(w, 200, map[string]any{"settings": settings, "helpers": helpers})
+		_ = response.WriteJSON(w, 200, map[string]any{"settings": settings, "helpers": helpers, "ai_granted": granted, "ai_enabled": enabled && granted})
 		return
 	}
 	if err != nil {

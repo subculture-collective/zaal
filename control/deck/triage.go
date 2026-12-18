@@ -179,6 +179,11 @@ func (h *Handler) decide(ctx context.Context, owner, channel string, u *auth.Use
 		if result.RowsAffected() != 1 {
 			return pgx.ErrNoRows
 		}
+		if d.Action == "approve" {
+			if err := queueAI(ctx, tx, id); err != nil {
+				return err
+			}
+		}
 		auditCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		return h.Audit(auditCtx, chat.Action{Event: chat.Event{Type: "deck_" + d.Action, Channel: "chat:" + auth.Broadcast(channel), AtMS: time.Now().UnixMilli()}, ModeratorID: u.ID, Moderator: u.Name})

@@ -1,0 +1,7 @@
+{
+  "object":"chat.completion",
+  "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","refusal":null,
+    "content":"{\"summary\":\"A bridge closed. Repairs began. Buses changed routes.\",\"credibility\":\"trade\",\"topics\":[\"bridge\",\"repairs\",\"buses\"],\"dmca_risk\":\"medium\",\"content_warning\":false}"
+  }}],
+  "usage":{"prompt_tokens":73,"completion_tokens":42}
+}

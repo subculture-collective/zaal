@@ -1547,6 +1547,34 @@ always uses its own channel. Helper changes require the chat audit log.
 They do not change chat roles. Deleting the channel removes all deck
 rows for that channel.
 
+### Deck AI summaries
+
+Summaries start off. An admin opens Moderation for the channel and chooses
+**Allow AI summaries**. The owner can then choose **Turn on AI summaries**
+under Account → Channel → Link deck. Either party can turn them off.
+Revocation clears the owner's opt-in, so a later grant needs fresh consent.
+
+- Admins read and change the grant with `GET` and `PUT` on
+  `/api/channels/{channel}/deck/ai`. Changes require the chat audit log.
+- `GET /api/me/deck` returns `ai_granted` and `ai_enabled` beside the settings.
+  Only `PUT /api/me/deck/ai` changes the owner's choice. Both AI endpoints
+  accept `{"enabled":true}` or `{"enabled":false}`.
+- Approval saves the local DMCA rating and queues work only when both
+  switches are on. Controld waits for extraction, checks access again and sends
+  up to 5,500 characters of extracted text to the [configured provider](../deploy/tv/README.md).
+  The model gets no fetch tool, separate URL, chat message or moderator notes.
+  Turning either switch off cancels queued work. It cannot recall text already sent.
+  Previously saved results stay on the item.
+- Each item gets one attempt. The worker claims the item before sending.
+  A restart during the call, missing key or text, refusal, timeout (12 seconds),
+  response over 64 KiB or invalid answer leaves only `dmca_risk` in
+  `deck_items.enrichment`. The deck can show “No summary” and the local rating.
+  DMCA risk is advice. Check the rights before playing anything on stream.
+- A valid result adds `summary`, `credibility`, `topics` and `content_warning`.
+  It can raise the host rating but cannot lower it. Committed changes publish
+  `deck.changed` so connected clients can refresh. The fixtures in
+  `deck/ai/testdata` exercise both wire formats offline.
+
 ### Deck submissions from chat
 
 Turn on submissions in Account → Channel. The default command is `!submit`

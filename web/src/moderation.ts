@@ -54,6 +54,8 @@ export interface Action {
     | "links"
     | "screening"
     | "nuke"
+    | "deck_ai_grant"
+    | "deck_ai_revoke"
     | "deck_approve"
     | "deck_reject"
     | "deck_grant"
@@ -127,6 +129,8 @@ export function describeAction(action: Action): string {
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
     screening: "updated channel screening rules",
+    deck_ai_grant: "allowed AI summaries",
+    deck_ai_revoke: "revoked access to AI summaries",
     deck_approve: "approved a deck submission",
     deck_reject: "rejected a deck submission",
     deck_grant: `set deck permissions for ${who} (${action.phrase})`,
