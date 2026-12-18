@@ -608,3 +608,55 @@ Stricter rules still apply. The owner and moderation desks show the deadline.
 Use `/raidmode off` to end it early. Chatd keeps the deadline in JetStream
 and resumes the timer on restart. The temporary restrictions expire together
 without overwriting the normal settings. Both transitions enter the audit log.
+
+### Ban appeals
+
+A banned viewer opens the channel page and submits a one-line appeal of up
+to 500 characters. Reload that page to see the reply, even after an unban.
+Only one appeal may be open per ban. After a decision to keep the ban, the
+viewer can submit again 30 days after the previous submission. A new ban
+starts its own clock.
+
+Open **Ban appeals** on the moderation page for the channel. The streamer,
+appointed moderators and platform moderators can read the ban entry and
+room history. A reviewer must reply and choose keep, unban or shorten.
+Shortening converts a permanent ban into a time-out of one second to 14 days
+from the decision. A separate unban or replacement ban closes pending appeals
+as superseded.
+
+The gateway exposes `chat:appeal` for the caller's status and submissions
+(`action=submit`, `text`). Use `chat:appeals` for the inbox and decisions
+(`appeal_id`, `user_id`, `action`, `text` and `seconds` for shorten).
+Chatd provisions CHAT_BAN_LOCKS for minute-long write leases and CHAT_APPEALS
+for the cases. Closed cases and their replies expire after 180 days. The
+audit log records the decision and ban revision without the private text.
+
+### Watch log
+
+Open **Watch log** on the moderation page for the channel. The streamer,
+channel moderators and platform moderators can add or remove accounts by
+name, change conditions and refresh the latest 100 matches. The API checks
+current grants on each read or change.
+
+All five conditions start enabled. A message can match several conditions.
+
+- A moderator marked the sender as watching in this room.
+- The account was less than 24 hours old at send time.
+- This was the first message observed from this account in the room since
+  the watch log started. A pair of account IDs records prior participation,
+  even when the condition is off.
+- Screening or link holding sent the message to review.
+- The account or one of its messages had an open chat report in this room.
+
+Changing conditions affects future messages. Approval does not record a held
+message twice. Approvals, rejections and deletions follow the exact message.
+Warnings, bans, time-outs, unbans and appeal decisions follow the sender's
+latest matching message in the room. The log excludes notes and reply text.
+
+Controld migrates the safety tables after reports. Chatd posts messages and
+actions to the internal listener at `/internal/safety`. A failed write is
+logged and can leave a gap. It does not undo a send or a moderator action.
+The public endpoint `/api/channels/{channel}/watch` accepts GET and JSON PUT
+with a `conditions` array, a `watch` name or a `remove` name. Unflagged
+messages disappear from reads after 30 days. The hourly cleanup deletes
+them and their associated actions. A non-null `flag_id` retains evidence.

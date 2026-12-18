@@ -20,7 +20,13 @@ export function alertQueue(limit: number, show: (label: string, done: () => void
     }
   }
   return (event: ChannelEvent) => {
-    if (event.type !== "follow" && event.type !== "clip" && event.type !== "raid.in") return;
+    if (
+      event.type !== "follow" &&
+      event.type !== "clip" &&
+      event.type !== "redemption" &&
+      event.type !== "raid.in"
+    )
+      return;
     if (seen.has(event.id)) return;
     seen.add(event.id);
     if (seen.size > 256) {
@@ -29,11 +35,13 @@ export function alertQueue(limit: number, show: (label: string, done: () => void
     }
     if (waiting.length === 32) waiting.shift();
     waiting.push(
-      event.type === "raid.in"
-        ? event.value || "Incoming raid"
-        : event.type === "clip"
-          ? "New clip"
-          : `${event.value || "Someone"} followed`,
+      event.type === "redemption"
+        ? event.value || "New redemption"
+        : event.type === "raid.in"
+          ? event.value || "Incoming raid"
+          : event.type === "clip"
+            ? "New clip"
+            : `${event.value || "Someone"} followed`,
     );
     drain();
   };

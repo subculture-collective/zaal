@@ -45,6 +45,7 @@ import (
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/raid"
 	"github.com/subculture-collective/zaal/control/report"
+	"github.com/subculture-collective/zaal/control/safety"
 	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/session"
 	"github.com/subculture-collective/zaal/control/still"
@@ -102,6 +103,9 @@ func main() {
 	}
 	if err == nil {
 		err = report.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = safety.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = deck.Migrate(migrateCtx, db)
@@ -167,6 +171,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := safety.Prune(ctx, db); err != nil {
+				log.Printf("watch log prune: %v", err)
+			}
 			if err := intake.Prune(ctx, db); err != nil {
 				log.Printf("chat intake: prune: %v", err)
 			}
@@ -222,6 +229,7 @@ func main() {
 			"points": points.Command(nc),
 			"clip":   cliproom.Command(nc, cfg.PublicURL),
 		}
+		handlers["room"] = cliproom.RoomCommand(nc)
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
@@ -247,6 +255,7 @@ func main() {
 	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	decks.Routes(public)
 	commands.Routes(public)
+	cliproom.Routes(public, db, service.SessionUser)
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
@@ -277,12 +286,14 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	clips.Publish = live.Publish
 	clips.Routes(public)
 	points.Routes(public, db, service.SessionUser)
+	points.RewardRoutes(public, db, service.SessionUser, live.Publish)
 	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)
 	info := channel.New(db, images, service.SessionUser)
 	info.Publish = live.Publish
 	info.Routes(public)
 	reports.Routes(public)
+	safety.Routes(public, db, service.SessionUser)
 	follows := follow.New(db, service.SessionUser, live.Live)
 	follows.Publish = live.Publish
 	follows.Routes(public)
@@ -291,6 +302,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())
+	internalMux.HandleFunc("POST /internal/safety", safety.Internal(db))
 	follows.InternalRoutes(internalMux)
 	schedule.Routes(public, internalMux, db, service.SessionUser)
 	emotes.InternalRoutes(internalMux)

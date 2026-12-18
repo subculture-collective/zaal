@@ -10,6 +10,7 @@ import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
+import { ClipRoom } from "./ClipRoom.tsx";
 import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
@@ -18,6 +19,7 @@ import { PollDesk } from "./Polls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
+import { RewardDesk } from "./Rewards.tsx";
 import { Shell } from "./Shell.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import "../styles/desk.css";
@@ -72,8 +74,10 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <ObsControls />
         <StreamCommands channel={channel} />
         <Metadata channel={channel} />
+        <ClipRoom />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
+        <RewardDesk channel={channel} />
         <PointDesk channel={channel} />
         <PollDesk channel={channel} />
         <PresentationSettings />

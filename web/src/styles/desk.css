@@ -58,3 +58,7 @@
   border: 1px solid var(--rule);
   border-radius: var(--radius);
 }
+.producer .goal-fields input[type="checkbox"] {
+  display: inline-block;
+  width: auto;
+}

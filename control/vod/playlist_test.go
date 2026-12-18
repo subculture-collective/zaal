@@ -80,3 +80,90 @@ func TestPlaylists(t *testing.T) {
 	ct.requestAs(t, "self", "DELETE", path, "", 200)
 	ct.requestAs(t, "self", "GET", path, "", 404)
 }
+
+func TestPlaylistEditorsAndLikes(t *testing.T) {
+	ct := newClipTest(t)
+	clipRecording(ct.m, 4, 4, true, clipStart.Add(20*time.Second))
+	clip := ct.create(t, `{"broadcast":"alice.hang","recording":"`+rec+`","start_ms":0,"duration_ms":5000}`)
+	const base = "/api/playlists"
+	const create = `{"title":"Highlights","visibility":"private"}`
+	var playlist userPlaylist
+	if err := json.Unmarshal([]byte(ct.requestAs(t, "self", "POST", base, create, 200)), &playlist); err != nil {
+		t.Fatal(err)
+	}
+	path := base + "/" + playlist.ID
+	editors := path + "/editors/"
+	like := path + "/like"
+	ct.requestAs(t, "", "PUT", like, "", 401)
+	ct.requestAs(t, "other", "PUT", like, "", 404)
+	ct.requestAs(t, "other", "PUT", editors+"viewer_2", "", 404)
+	ct.requestAs(t, "self", "PUT", editors+"viewer_1", "", 400)
+	ct.requestAs(t, "self", "PUT", editors+"missing", "", 404)
+	ct.requestAs(t, "self", "PUT", editors+"Viewer_2", "", 200)
+	ct.requestAs(t, "other", "PUT", like, "", 200)
+	ct.requestAs(t, "other", "DELETE", like, "", 200)
+	if body := ct.requestAs(t, "other", "GET", base, "", 200); !strings.Contains(body, playlist.ID) {
+		t.Fatal(body)
+	}
+	read := func() userPlaylist {
+		t.Helper()
+		var p userPlaylist
+		if err := json.Unmarshal([]byte(ct.requestAs(t, "other", "GET", path, "", 200)), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := read(); !p.Editor || p.Owner || len(p.Editors) != 0 {
+		t.Fatalf("%+v", p)
+	}
+	ct.requestAs(t, "other", "PATCH", path, `{"title":"Changed","visibility":"public"}`, 404)
+	ct.requestAs(t, "other", "DELETE", path, "", 404)
+	ct.requestAs(t, "other", "DELETE", editors+"viewer_2", "", 404)
+	items := path + "/items"
+	add := `{"clip_id":"` + clip.ID + `"}`
+	ct.requestAs(t, "other", "POST", items, add, 200)
+	ct.requestAs(t, "other", "POST", items, `{"broadcast":"alice.hang","recording":"`+rec+`","start_ms":1000,"end_ms":5000}`, 200)
+	first := fmt.Sprintf("%s/%d", items, read().Items[0].ID)
+	ct.requestAs(t, "other", "PATCH", first, `{"direction":"down"}`, 200)
+	if p := read(); len(p.Items) != 2 || p.Items[1].ClipID != clip.ID {
+		t.Fatal(p)
+	}
+	ct.requestAs(t, "other", "DELETE", first, "", 200)
+	if len(read().Items) != 1 {
+		t.Fatal("remove failed")
+	}
+	if _, err := ct.pool.Exec(t.Context(), `INSERT INTO users(email,name,password_hash)
+ SELECT 'collab'||i||'@example.com','collab'||i,'x' FROM generate_series(1,10) i`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 9; i++ {
+		ct.requestAs(t, "self", "PUT", fmt.Sprintf("%scollab%d", editors, i), "", 200)
+	}
+	ct.requestAs(t, "self", "PUT", editors+"viewer_2", "", 200)
+	ct.requestAs(t, "self", "PUT", editors+"collab10", "", 409)
+	ct.requestAs(t, "self", "DELETE", editors+"viewer_2", "", 200)
+	ct.requestAs(t, "other", "GET", path, "", 404)
+	ct.requestAs(t, "other", "POST", items, add, 404)
+	ct.requestAs(t, "self", "PUT", editors+"collab10", "", 200)
+	ct.requestAs(t, "self", "PATCH", path, `{"title":"Shared","visibility":"unlisted"}`, 200)
+	ct.requestAs(t, "other", "POST", items, add, 404)
+	for range 2 {
+		ct.requestAs(t, "other", "PUT", like, "", 200)
+	}
+	ct.requestAs(t, "self", "PUT", like, "", 200)
+	if p := read(); p.Likes != 2 || !p.Liked || p.Editor {
+		t.Fatal(p)
+	}
+	for range 2 {
+		ct.requestAs(t, "other", "DELETE", like, "", 200)
+	}
+	if p := read(); p.Likes != 1 || p.Liked {
+		t.Fatal(p)
+	}
+	ct.requestAs(t, "self", "DELETE", path, "", 200)
+	var remaining int
+	if err := ct.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM playlist_editors WHERE playlist_id=$1) +
+  (SELECT count(*) FROM playlist_likes WHERE playlist_id=$1)`, playlist.ID).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("after deletion: %d grants and likes, err %v", remaining, err)
+	}
+}

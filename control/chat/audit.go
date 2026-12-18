@@ -25,6 +25,7 @@ const (
 // Action is a moderator action as the audit log keeps it: who did what, and
 // when (AtMS).
 type Action struct {
+	BanRevision   uint64 `json:"ban_revision,omitempty"`
 	Note          string `json:"note,omitempty"`
 	Phrase        string `json:"phrase,omitempty"`
 	WindowSeconds int    `json:"window_seconds,omitempty"`
@@ -66,6 +67,7 @@ func AuditWriter(js jetstream.JetStream) func(context.Context, Action) error {
 
 // record adds a moderator action to the audit log.
 func (s *Service) record(ctx context.Context, done Action) error {
+	s.watchAction(ctx, done)
 	return writeAudit(ctx, s.js, done)
 }
 

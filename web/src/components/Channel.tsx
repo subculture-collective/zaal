@@ -33,6 +33,7 @@ import {
 import { PointBalance } from "./PointBalance.tsx";
 import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
+import { MyAppeals } from "./Appeals.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { ChannelLevels } from "./Levels.tsx";
@@ -136,6 +137,7 @@ export function Channel() {
           </div>
         </header>
         <ChannelLevels key={name} channel={name} />
+        <MyAppeals key={broadcast} channel={`chat:${broadcast}`} />
         <nav className="channel-tabs" aria-label="Channel">
           {tabs.map((id) => (
             <a

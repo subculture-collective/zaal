@@ -201,7 +201,7 @@ type Service struct {
 	js                 jetstream.JetStream
 	history, deletions jetstream.Stream
 	// users holds each user's latest messages, and audit every moderator action.
-	users, audit, catches jetstream.Stream
+	users, audit, catches, appeals jetstream.Stream
 	// replay holds every channel's messages for ReplayAge.
 	replays jetstream.Stream
 	// cards holds each user's latest cardKept messages in each channel.
@@ -209,6 +209,7 @@ type Service struct {
 	// state holds bans, time-outs, slow mode and link rules.
 	state    jetstream.KeyValue
 	previews jetstream.KeyValue
+	banLocks jetstream.KeyValue
 	// pending holds the messages waiting for review.
 	pending   jetstream.KeyValue
 	blocklist blocklist
@@ -293,6 +294,16 @@ func New(ctx context.Context, nc *nats.Conn, cfg Config) (*Service, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create stream %s: %w", cardStream, err)
+	}
+	s.banLocks, err = s.js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{Bucket: "CHAT_BAN_LOCKS", TTL: time.Minute})
+	if err != nil {
+		return nil, fmt.Errorf("create ban locks: %w", err)
+	}
+	s.appeals, err = s.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name: "CHAT_APPEALS", Subjects: []string{"chatappeal.>"}, MaxMsgsPerSubject: 1, AllowMsgTTL: true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create appeals: %w", err)
 	}
 	s.catches, err = s.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name: "CHAT_CATCHES", Subjects: []string{"chatcatch.>"}, MaxMsgsPerSubject: 10, MaxAge: 24 * time.Hour, MaxBytes: 64 << 20,
@@ -443,11 +454,15 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 				return Message{}, err
 			}
 			msg.Pending = true
+			s.watch(ctx, msg, "", "")
 			return msg, nil
 		}
 	}
 	if err := s.fanOut(ctx, stream, msg, true); err != nil {
 		return Message{}, err
+	}
+	if from.ruleID == "" {
+		s.watch(ctx, msg, "", "")
 	}
 	return msg, nil
 }
