@@ -1437,3 +1437,19 @@ with chat closed. They ignore a handoff already present on arrival and open
 the target's normal watch page for a new one. Past recordings stay put.
 Handoffs expire after 30 seconds. Like the directory's live counts, countdowns
 and handoffs live in one controld process and disappear on restart.
+
+### Stream schedule
+
+Channel owners can add or cancel upcoming starts on the channel Home tab.
+The form uses the owner's local time. Each viewer sees their own local time.
+The public calendar is `GET /api/channels/{channel}/schedule`. Owners POST
+`{"starts_at":"2035-07-10T13:00:00Z"}` there or DELETE `/schedule/{id}` under
+the same channel. A channel can list up to 50 upcoming starts.
+
+Followers can check the reminder box on Home. PUT or DELETE
+`/api/channels/{channel}/reminders` toggles it separately from live alerts.
+Unfollowing removes the preference. During the ten minutes before each
+start the in-app bell shows one entry keyed by channel and time, with read
+marks kept in the browser. No push notification is sent. Chatd claims one
+due post at a time from the internal API and sends it as Zaal. A failed
+send after reservation is not retried.

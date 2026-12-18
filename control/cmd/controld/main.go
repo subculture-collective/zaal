@@ -42,6 +42,7 @@ import (
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/raid"
 	"github.com/subculture-collective/zaal/control/report"
+	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/session"
 	"github.com/subculture-collective/zaal/control/still"
 	"github.com/subculture-collective/zaal/control/vod"
@@ -93,6 +94,9 @@ func main() {
 	}
 	if err == nil {
 		err = raid.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = schedule.Migrate(migrateCtx, db)
 	}
 	cancel()
 	if err != nil {
@@ -245,6 +249,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())
 	follows.InternalRoutes(internalMux)
+	schedule.Routes(public, internalMux, db, service.SessionUser)
 	emotes.InternalRoutes(internalMux)
 	return public, internalMux
 }
