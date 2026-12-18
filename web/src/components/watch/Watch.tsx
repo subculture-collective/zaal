@@ -53,6 +53,7 @@ import { useChannelInfoState } from "./useChannelInfo.ts";
 import { useClip } from "./useClip.ts";
 import { useLiveChannels } from "./useLiveChannels.ts";
 import { useLastBroadcast, useMisses } from "./useOffline.ts";
+import { useRaid } from "./useRaid.ts";
 
 export function Watch() {
   const config = useMemo(() => watchConfig(import.meta.env, location.search), []);
@@ -140,6 +141,7 @@ export function Watch() {
     seenLive,
     misses,
   });
+  useRaid(config.broadcast, heartbeat);
   const lastBroadcast = useLastBroadcast(stream, card);
   const player = usePlayer(
     container,
