@@ -1327,3 +1327,23 @@ Chat counts retained replay messages, excluding deletions. Storage limits can
 shorten replay history. Chat is unavailable outside the replay retention period,
 when the broker is unavailable or when the read exceeds three seconds.
 Unavailable counts are JSON null. An empty QoE string means unavailable.
+
+### Live raids
+
+On the producer desk, choose another live channel and start a raid. Cancel
+within ten seconds to keep viewers here. Under **Accept raids from**, choose
+everyone (the default), only channels you follow, or nobody. The desk uses
+`GET /api/channel/raid`, `PUT /api/channel/raid/settings/{all|following|none}`,
+`POST /api/channel/raid/{target}` and `DELETE /api/channel/raid`.
+
+At the deadline controld checks both channels and the target's policy again.
+It sends `raid.out` and `raid.in` with the same JSON value containing `from`,
+`to` and the source directory count in `viewers`. The alerts overlay shows
+incoming raids. One chatd posts the announcement as Zaal under normal chat
+rules. Both services must use the same NATS broker.
+
+Live watch pages check `GET /api/raids/{broadcast}` every two seconds, even
+with chat closed. They ignore a handoff already present on arrival and open
+the target's normal watch page for a new one. Past recordings stay put.
+Handoffs expire after 30 seconds. Like the directory's live counts, countdowns
+and handoffs live in one controld process and disappear on restart.

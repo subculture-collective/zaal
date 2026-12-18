@@ -10,6 +10,7 @@ import {
   listed,
   mixed,
   ports,
+  raidStreams,
   recordings,
   relayAuth,
   relayToken,
@@ -26,7 +27,7 @@ ensureRelayKey();
 // Chromium's fake camera and microphone, for the Stage guests.
 const fakeMedia = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"];
 const gracefulShutdown = { signal: "SIGTERM", timeout: 10_000 } as const;
-const ingestStreams = [...Object.values(streams), mixed];
+const ingestStreams = [...Object.values(streams), mixed, ...raidStreams];
 
 export default defineConfig({
   testDir: "e2e",
@@ -146,6 +147,7 @@ export default defineConfig({
       command: "../deploy/control/dev.sh",
       env: {
         CONTROL_PORT: String(control.ports.api),
+        NATS_URL: `nats://127.0.0.1:${chat.ports.nats}`,
         CONTROL_DB_PORT: String(control.ports.db),
         CONTROL_INTERNAL_PORT: String(control.ports.internal),
         // A temporary database for each run.
