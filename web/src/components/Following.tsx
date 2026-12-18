@@ -38,6 +38,7 @@ export function Following() {
   return (
     <Shell current="following" sidebar>
       <h1>Following</h1>
+      {status === "ready" && <a href="/clip.html?favourites">My favourites</a>}
       <nav className="channel-tabs" aria-label="Following sections">
         {followingTabs.map((id) => (
           <TabLink key={id} id={id} current={id === tab} choose={setTab} />

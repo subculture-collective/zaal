@@ -789,6 +789,15 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
   is set by clip reports ([Reports](#reports)); a hidden clip is also left out
   of `GET /api/clips/{id}` and its playlists, which answer 404 unless the
   viewer made the clip or is a moderator or admin.
+- **Votes and favourites.** On a visible clip, sign in and choose Vote up or
+  Favourite. Following links to your favourites at `/clip.html?favourites`.
+  `GET /api/clips?favourites=1` lists only your saved clips with the usual
+  filters and pagination. It requires a session. The clip detail includes
+  `reactions` with the public vote count and your own choices. Use
+  `PUT /api/clips/{id}/vote` or `PUT /api/clips/{id}/favourite` to set a
+  choice and DELETE to undo it. Repeating a request has no additional effect.
+  Hidden and gone clips refuse both actions. Removing an account or clip
+  deletes its reactions.
 - Clips are deleted with the account that made them. Nothing yet lets a viewer
   delete one clip.
 
