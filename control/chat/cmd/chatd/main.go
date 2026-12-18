@@ -38,6 +38,9 @@ func main() {
 		log.Fatal(err)
 	}
 
+	if err := service.ServeReplies(nc); err != nil {
+		log.Fatal(err)
+	}
 	metrics.Serve(os.Getenv("CHAT_METRICS_ADDR"))
 	server := &http.Server{Addr: addr, Handler: service.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("chat service on %s with %d blocked terms", addr, len(cfg.Blocklist))
@@ -46,6 +49,12 @@ func main() {
 
 func config() (chat.Config, error) {
 	var cfg chat.Config
+	cfg.Builtin = func(_ string, text string) string {
+		if strings.EqualFold(text, "!points") {
+			return "points"
+		}
+		return ""
+	}
 	// controld's internal API, which keeps the follows that followers-only chat checks.
 	// It also keeps the channels' emotes, which emote-only chat lets through.
 	control := cmp.Or(os.Getenv("CONTROL_INTERNAL_URL"), "http://127.0.0.1:4485")

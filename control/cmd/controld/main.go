@@ -178,8 +178,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		// Register each built-in here when its feature is enabled.
-		handlers := intake.Handlers{}
+		handlers := intake.Handlers{"points": points.Command(nc)}
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
