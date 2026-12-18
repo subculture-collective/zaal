@@ -34,6 +34,7 @@ type approvedItem struct {
 	Notes      string              `json:"notes"`
 	Warning    string              `json:"trigger_warning"`
 	Playing    bool                `json:"playing"`
+	CanSearch  bool                `json:"can_search,omitempty"`
 	Enrichment *producerEnrichment `json:"enrichment,omitempty"`
 }
 
@@ -84,12 +85,16 @@ func (h *Handler) producer(w http.ResponseWriter, r *http.Request) {
 	case "HEAD":
 		w.WriteHeader(204)
 	case "POST":
+		if id := r.PathValue("id"); id != "" {
+			h.related(w, r, owner, id)
+			return
+		}
 		h.deckToken(w, owner)
 	case "GET":
 		rows, err := h.db.Query(ctx, `SELECT i.id,i.url,coalesce(nullif(i.title_override,''),i.title,''),coalesce(s.name,''),
- coalesce(i.moderator_notes,''),coalesce(i.trigger_warning,''),i.on_screen_at IS NOT NULL,i.enrichment
+ coalesce(i.moderator_notes,''),coalesce(i.trigger_warning,''),i.on_screen_at IS NOT NULL,$2 AND (`+searchable+`),i.enrichment
  FROM deck_items i LEFT JOIN deck_segments s ON s.channel_id=i.channel_id AND s.id=i.segment_id
- WHERE i.channel_id=$1 AND i.status='approved' ORDER BY s.position,s.id,i.position,i.id`, owner)
+ WHERE i.channel_id=$1 AND i.status='approved' ORDER BY s.position,s.id,i.position,i.id`, owner, h.Search != nil)
 		if err != nil {
 			internal()
 			return

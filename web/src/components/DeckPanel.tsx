@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, messageOf } from "../account-api.ts";
 import { denied, useDeckFeed } from "../deck-feed.ts";
 import { type Question, Questions } from "./Questions.tsx";
+import { RelatedReports } from "./RelatedReports.tsx";
 import { Shelves } from "./Shelves.tsx";
 import "../styles/deck.css";
 
@@ -13,6 +14,7 @@ interface Item {
   notes: string;
   trigger_warning: string;
   playing: boolean;
+  can_search?: boolean;
   enrichment?: {
     summary?: string;
     credibility?: string;
@@ -186,6 +188,9 @@ export function DeckPanel({
                       </p>
                     )}
                     {expanded && <Details item={item} />}
+                    {expanded && item.can_search && (
+                      <RelatedReports path={`${path}/${item.id}/related`} />
+                    )}
                     <div className="deck-actions">
                       {deck.can_curate && (
                         <>

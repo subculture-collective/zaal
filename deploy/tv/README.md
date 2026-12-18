@@ -107,6 +107,21 @@ Channel emotes need a bucket: until `/etc/switch-tv/control/emote.env` (root, 60
 
 controld reads past broadcasts with the recorder's R2 key. The control plane's README asks for a read-only key instead: put one in `/etc/switch-tv/control/r2-read.env` and point the `EnvironmentFile` line of `switch-tv-control.service` at it.
 
+### Related reports
+
+Leave `DECK_SEARXNG_URL` unset to disable related reports. To enable them,
+set it in the same protected `ai.env` to the HTTPS origin of a trusted
+self-hosted SearXNG instance. Only numeric loopback addresses may use HTTP.
+Omit credentials, paths, queries and fragments. Restart controld to reload it.
+An invalid origin disables search.
+
+Enable JSON in SearXNG's `search.formats` and configure news engines for
+[POST /search](https://docs.searxng.org/dev/search_api.html). Review which
+engines receive headlines and how they log queries. Controld refuses redirects
+and limits responses to 512 KiB and five seconds. There is no public fallback.
+See [related reports](../../control/README.md#related-reports) for permissions
+and caching.
+
 ### Viewer signups
 
 Check public status with `curl -fsS https://zaal.subcult.tv/api/auth/sign-up/status`.

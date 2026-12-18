@@ -29,20 +29,25 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-//go:embed migrations/*.sql shelf_migrations/*.sql quick_add_migrations/*.sql question_migrations/*.sql
+//go:embed question_migrations/*.sql
+//go:embed related/*.sql
+//go:embed migrations/*.sql shelf_migrations/*.sql quick_add_migrations/*.sql
 var migrations embed.FS
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := migrate(ctx, pool, "migrations", "deck_db_version"); err != nil {
 		return err
 	}
+	if err := migrate(ctx, pool, "question_migrations", "deck_question_db_version"); err != nil {
+		return err
+	}
+	if err := migrate(ctx, pool, "related", "deck_reports_db_version"); err != nil {
+		return err
+	}
 	if err := migrate(ctx, pool, "shelf_migrations", "deck_shelf_db_version"); err != nil {
 		return err
 	}
-	if err := migrate(ctx, pool, "quick_add_migrations", "deck_quick_add_db_version"); err != nil {
-		return err
-	}
-	return migrate(ctx, pool, "question_migrations", "deck_question_db_version")
+	return migrate(ctx, pool, "quick_add_migrations", "deck_quick_add_db_version")
 }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool, dir, table string) error {
@@ -104,6 +109,7 @@ type Handler struct {
 	budget      *aiBudget
 	db          *pgxpool.Pool
 	user        func(*http.Request) (*auth.User, error)
+	Search      Searcher
 	Publish     events.Publish
 	TokenSecret []byte
 	Audit       func(context.Context, chat.Action) error
@@ -124,7 +130,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	for _, path := range []string{"GET /api/channels/{channel}/deck/ai", "PUT /api/channels/{channel}/deck/ai", "PUT /api/me/deck/ai"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.aiAccess)))
 	}
-	for _, path := range []string{"GET /api/channels/{channel}/deck", "POST /api/channels/{channel}/deck/token", "PUT /api/channels/{channel}/deck/{id}"} {
+	for _, path := range []string{"GET /api/channels/{channel}/deck", "POST /api/channels/{channel}/deck/token", "POST /api/channels/{channel}/deck/{id}/related", "PUT /api/channels/{channel}/deck/{id}"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.producer)))
 	}
 	for _, path := range []string{"GET /api/channels/{channel}/triage", "POST /api/channels/{channel}/triage/token", "PUT /api/channels/{channel}/triage/{id}"} {

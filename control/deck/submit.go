@@ -127,6 +127,7 @@ func Prune(ctx context.Context, db *pgxpool.Pool) error {
 	if _, err := db.Exec(ctx, `DELETE FROM deck_availability WHERE expires_at <= now()`); err != nil {
 		return err
 	}
-	_, err := db.Exec(ctx, `DELETE FROM deck_items WHERE status='rejected' AND rejected_at <= now()-interval '7 days'`)
+	_, err := db.Exec(ctx, `DELETE FROM deck_reports WHERE expires_at <= now();
+ DELETE FROM deck_items WHERE status='rejected' AND rejected_at <= now()-interval '7 days'`)
 	return err
 }

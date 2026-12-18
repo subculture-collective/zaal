@@ -129,7 +129,9 @@ export function DeckSettings() {
             <>
               <p>
                 When on, Zaal sends up to 5,500 characters from each newly approved link to the
-                model provider. Turning this off cancels queued summaries.
+                model provider. If related search is configured, the deck team can send words from
+                an approved article’s original headline to SearXNG and its news providers. Turning
+                this off stops new searches and cancels queued summaries.
               </p>
               <button
                 type="button"
