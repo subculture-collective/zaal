@@ -38,6 +38,7 @@ import (
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/levels"
 	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
@@ -82,6 +83,9 @@ func main() {
 	}
 	if err == nil {
 		err = points.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = levels.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -191,6 +195,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	var notifyRoom func(string, string)
 	decks := deck.New(db, service.SessionUser)
 	reports := report.New(db, service.SessionUser)
 	commands := streamctl.Handler{DB: db, User: service.SessionUser}
@@ -201,6 +206,7 @@ func main() {
 			log.Fatal("invalid channel event broker configuration")
 		}
 		defer nc.Close()
+		notifyRoom = chat.NotifyRoom(nc)
 		js, err := jetstream.New(nc)
 		if err != nil {
 			log.Fatal(err)
@@ -221,6 +227,7 @@ func main() {
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	levels.Routes(public, db, service.SessionUser, notifyRoom)
 	decks.Routes(public)
 	commands.Routes(public)
 	suggestion.Routes(public, db, service.SessionUser, audit)
