@@ -162,3 +162,16 @@ test("a live channel that leaves the directory gets the card on the second answe
   await expect(card.getByRole("link")).toContainText("Last broadcast");
   await expect(page.locator("#player")).toHaveCount(0);
 });
+
+test("watch credit starts with a moving live picture", async ({ page }) => {
+  await signedInFollows(page, []);
+  await stubChannel(page, [], live);
+  const samples: string[] = [];
+  await page.route("**/api/points/watch/**", async (route) => {
+    samples.push(new URL(route.request().url()).search);
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/");
+  await expectPlaying(page, 1280, 720);
+  await expect.poll(() => samples).toEqual(["?played_ms=0"]);
+});

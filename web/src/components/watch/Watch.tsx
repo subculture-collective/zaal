@@ -23,6 +23,7 @@ import {
   preferencesHref,
 } from "../../mature.ts";
 import { liveBroadcastRecording, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
+import { watchPoints } from "../../player-points.ts";
 import { relaySession } from "../../session.ts";
 import { tabTitleOfPage } from "../../tab-title.ts";
 import { isFinished, watchTabTitle } from "../../watch-info.ts";
@@ -172,6 +173,11 @@ export function Watch() {
       current = false;
     };
   }, [stream, requestedRecording]);
+
+  const broadcast = listed?.broadcast;
+  useEffect(() => {
+    if (clip.signedIn && broadcast && startLive && player) return watchPoints(broadcast, player);
+  }, [clip.signedIn, broadcast, startLive, player]);
 
   useEffect(
     () =>

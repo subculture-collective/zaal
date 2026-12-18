@@ -167,6 +167,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	var broker jetstream.JetStream
 	reports := report.New(db, service.SessionUser)
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
@@ -178,6 +179,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		broker = js
 		// Register each built-in here when its feature is enabled.
 		handlers := intake.Handlers{}
 		go handlers.Run(ctx, db, js)
@@ -188,6 +190,11 @@ func main() {
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	if broker != nil {
+		points.WatchRoute(public, db, service.SessionUser, live.Live, func(ctx context.Context, broadcast, user string) (bool, error) {
+			return chat.CanEarn(ctx, broker, broadcast, user)
+		})
+	}
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()

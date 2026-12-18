@@ -474,3 +474,17 @@ func (p *pacer) take(key string, every time.Duration, now time.Time) time.Durati
 	p.last[key] = now
 	return 0
 }
+
+// CanEarn checks the same live restrictions as chat. Warnings only affect posting.
+func CanEarn(ctx context.Context, js jetstream.JetStream, stream, user string) (bool, error) {
+	state, err := js.KeyValue(ctx, stateBucket)
+	if err != nil {
+		return false, err
+	}
+	s := Service{state: state}
+	if _, banned, err := s.get(ctx, banKey(stream, user)); err != nil || banned {
+		return false, err
+	}
+	until, _, err := s.get(ctx, timeoutKey(stream, user))
+	return until <= time.Now().UnixMilli(), err
+}

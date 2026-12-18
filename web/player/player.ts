@@ -351,6 +351,11 @@ export class Player {
     return ms === undefined ? undefined : new Date(ms);
   }
 
+  /** An active picture, excluding startup, stalls and pauses. */
+  get playing(): boolean {
+    return this.#started && !this.#closed && !this.#paused && this.#stalledAt === undefined;
+  }
+
   get paused(): boolean {
     return this.#paused;
   }
