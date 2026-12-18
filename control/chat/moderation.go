@@ -319,7 +319,7 @@ func (s *Service) setSlowMode(ctx context.Context, stream string, seconds int, e
 	if _, err := s.state.Put(ctx, slowKey(stream), strconv.AppendInt(nil, int64(seconds), 10)); err != nil {
 		return fmt.Errorf("set slow mode: %w", err)
 	}
-	return s.publish(stream, event)
+	return s.publishMode(ctx, stream, true)
 }
 
 // publish sends a moderator action to the channel's clients.
@@ -360,7 +360,7 @@ func (s *Service) checkRestrictions(ctx context.Context, stream, userID string, 
 // checkSlowMode refuses a message sent too soon after the user's last one, and
 // otherwise counts this one.
 func (s *Service) checkSlowMode(ctx context.Context, stream, userID string, now time.Time) error {
-	seconds, _, err := s.get(ctx, slowKey(stream))
+	seconds, _, err := s.mode(ctx, stream, true)
 	if err != nil || seconds <= 0 {
 		return err
 	}
@@ -374,7 +374,7 @@ func (s *Service) checkSlowMode(ctx context.Context, stream, userID string, now 
 // room reads the channel's rules and the caller's standing at now.
 func (s *Service) room(ctx context.Context, stream string, from caller, now time.Time) (Room, error) {
 	room := Room{UserID: from.id, Moderator: from.moderator()}
-	seconds, _, err := s.get(ctx, slowKey(stream))
+	seconds, _, err := s.mode(ctx, stream, true)
 	if err != nil {
 		return Room{}, err
 	}

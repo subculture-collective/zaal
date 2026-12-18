@@ -313,6 +313,7 @@ export class ChatRoom {
   async moderate(
     method:
       | "delete"
+      | "raidmode"
       | "note"
       | "warn"
       | "timeout"

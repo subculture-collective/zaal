@@ -15,7 +15,11 @@ const limits = [
 ] as const;
 type Limit = { max: number; action: string };
 type Rules = Partial<Record<(typeof limits)[number][0], Limit>> &
-  Record<(typeof fields)[number][0], string> & { terms: string[] | null };
+  Record<(typeof fields)[number][0], string> & {
+    terms: string[] | null;
+    raid_threshold: number;
+    raid_seconds: number;
+  };
 
 async function screening(channel: string, rules?: Rules) {
   const { gatewayUrl } = chatConfig(import.meta.env, "");
@@ -79,6 +83,8 @@ export function Screening({
                   return [key, { action, max: action ? Number(form.get(`${key}Max`)) : 0 }];
                 }),
               ),
+              raid_threshold: Number(form.get("raid_threshold")),
+              raid_seconds: Number(form.get("raid_seconds")),
               terms,
               blocked: String(form.get("blocked")),
               links: String(form.get("links")),
@@ -141,6 +147,34 @@ export function Screening({
               </select>
             </p>
           ))}
+          <h3>Raid mode</h3>
+          <p>
+            Count distinct first-time chatters and accounts under a day old. Above the threshold,
+            chat requires a follow and a day-old account, with at least ten seconds between
+            messages. Moderators can also use /raidmode and /raidmode off.
+          </p>
+          <label>
+            New chatters per minute (0 disables automatic protection){" "}
+            <input
+              type="number"
+              name="raid_threshold"
+              required
+              min={0}
+              max={10000}
+              defaultValue={rules.raid_threshold ?? 0}
+            />
+          </label>
+          <label>
+            Protection duration in seconds{" "}
+            <input
+              type="number"
+              name="raid_seconds"
+              required
+              min={1}
+              max={86400}
+              defaultValue={rules.raid_seconds || 600}
+            />
+          </label>
           <button type="submit">Save screening rules</button>
         </fieldset>
       </form>

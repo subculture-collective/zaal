@@ -122,7 +122,7 @@ func (s *Service) setFollowers(ctx context.Context, stream string, args moderati
 		if err := s.state.Delete(ctx, followersKey(stream)); err != nil {
 			return fmt.Errorf("turn followers-only chat off: %w", err)
 		}
-		return s.publish(stream, event)
+		return s.publishMode(ctx, stream, false)
 	}
 	most := int(MaxFollowerAge / time.Second)
 	if args.Seconds < 0 || args.Seconds > most {
@@ -138,14 +138,14 @@ func (s *Service) setFollowers(ctx context.Context, stream string, args moderati
 	if _, err := s.state.Put(ctx, followersKey(stream), strconv.AppendInt(nil, int64(args.Seconds), 10)); err != nil {
 		return fmt.Errorf("turn followers-only chat on: %w", err)
 	}
-	return s.publish(stream, event)
+	return s.publishMode(ctx, stream, false)
 }
 
 // followed reads followers-only chat for the caller: whether it is on and for how long a follow,
 // whether the caller may count as following, and since when. The streamer, moderators and admins
 // count as following with no time; a guest does not follow.
 func (s *Service) followed(ctx context.Context, stream string, from caller) (on bool, seconds int, following bool, at time.Time, err error) {
-	value, on, err := s.get(ctx, followersKey(stream))
+	value, on, err := s.mode(ctx, stream, false)
 	if err != nil || !on {
 		return false, 0, true, time.Time{}, err
 	}

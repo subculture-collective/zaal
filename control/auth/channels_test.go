@@ -1,8 +1,11 @@
 package auth_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/subculture-collective/zaal/control/auth"
@@ -61,4 +64,37 @@ func TestCanModerate(t *testing.T) {
 	}
 	check(viewer, owner, true)
 	check(viewer, other, false)
+}
+
+func TestChannelArrivals(t *testing.T) {
+	e := newEnv(t)
+	_, owner := e.as(t, "alice", auth.Streamer)
+	_, bob := e.as(t, "bob", auth.Viewer)
+	_, reader := e.as(t, "reader", auth.Viewer)
+	check := func(user map[string]any, want int) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"actor": user["id"], "channel": "alice", "action": "arrival"})
+		req := httptest.NewRequest("POST", "/internal/moderators", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		e.service.InternalHandler().ServeHTTP(w, req)
+		var result struct {
+			Arrivals  int
+			CreatedMS int64
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Arrivals != want || result.CreatedMS <= 0 {
+			t.Fatalf("expected %d arrivals, got %s", want, w.Body)
+		}
+	}
+	check(bob, 1)
+	check(bob, 1)
+	check(reader, 2)
+	if _, err := e.db.Exec(t.Context(), "UPDATE chat_arrivals SET arrived_at=now()-interval '2 minutes' WHERE channel_id=$1", owner["id"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(t.Context(), "UPDATE users SET created_at=now()-interval '2 days' WHERE id=$1", bob["id"]); err != nil {
+		t.Fatal(err)
+	}
+	check(bob, 0)
+	check(reader, 1)
 }
