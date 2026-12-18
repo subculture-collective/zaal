@@ -24,6 +24,7 @@ interface Item {
 }
 
 interface Deck {
+  ai_pause?: string;
   items: Item[];
   can_curate: boolean;
   can_set_now_playing: boolean;
@@ -121,6 +122,7 @@ export function DeckPanel({
         </span>
       </div>
       {error && <p role="alert">{error}</p>}
+      {deck?.ai_pause && <p>AI summaries paused. {deck.ai_pause}</p>}
       {playing && (
         <p role="status">
           <strong>Now playing</strong> · {playing.title || playing.url}

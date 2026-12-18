@@ -73,7 +73,7 @@ Email goes to files in `/var/lib/switch-tv-control/mail` until `/etc/switch-tv/c
 Deck summaries are off by default. The optional file
 `/etc/switch-tv/control/ai.env` (root, mode 600) selects the provider.
 The installer leaves this file alone. Leave production unconfigured pending
-usage limits (#621) and the owner's provider and budget decision (#633).
+the owner's provider, price and budget decision (#633).
 
 - `AI_API` selects `anthropic` (default, Messages) or `openai` (Chat Completions).
   `AI_MODEL` defaults to `claude-haiku-5-5`. Set it to a model the chosen server supports.
@@ -87,6 +87,19 @@ usage limits (#621) and the owner's provider and budget decision (#633).
   `Environment=AI_KEY_FILE=%d/deck-ai` under `[Service]`. In that case omit
   `AI_KEY_FILE` from ai.env so the service reads its private credential copy.
   Restart controld to load changes, after reloading systemd if the unit changed.
+- `AI_PRICES` is a JSON object keyed by exact model name. Each entry
+  needs both `input` and `output`, nonnegative integer microdollars per
+  **thousand** tokens (at most 2,147,483,647 each). Use single quotes around
+  the JSON in the environment file. The test fixture
+  `AI_PRICES='{"fixture":{"input":500,"output":2000},"local":{"input":0,"output":0}}'`
+  illustrates the format. Use the actual provider rates for the configured
+  model. Missing entries and invalid tables disable dispatch.
+- For a priced model set `AI_MONTHLY_BUDGET` in whole **microdollars**.
+  One US dollar equals 1,000,000 microdollars. For a zero-price model set
+  `AI_MONTHLY_CALLS` in whole calls instead. These are platform limits.
+  Limits must be integers from 0 through 9,007,199,254,740,991. Zero,
+  missing or invalid active limits stop calls. Set channel limits separately
+  in Moderation. Restart controld after editing the file.
 
 See [deck permissions and failure handling](../../control/README.md#deck-ai-summaries).
 

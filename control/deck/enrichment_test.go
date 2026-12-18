@@ -40,6 +40,7 @@ func TestEnrichment(t *testing.T) {
 	owner, admin, other := user("Host", auth.Streamer), user("Boss", auth.Admin), user("Elsewhere", auth.Streamer)
 	var actor *auth.User
 	h := New(db, func(*http.Request) (*auth.User, error) { return actor, nil })
+	h.budget = &aiBudget{limit: 100}
 	mux := http.NewServeMux()
 	h.Routes(mux)
 	var actions []string
@@ -113,6 +114,7 @@ func TestEnrichment(t *testing.T) {
 	call(owner, "PUT", consent, on, 403)
 	h.Audit = writer
 	call(admin, "GET", grant, "", 200)
+	call(admin, "PUT", grant, `{"monthly_budget":0,"monthly_calls":100}`, 204)
 	fallback(add(owner, high, article), "high")
 	call(admin, "PUT", grant, on, 204)
 	if actions[len(actions)-1] != "deck_ai_grant" {
@@ -158,8 +160,8 @@ func TestEnrichment(t *testing.T) {
 	exec("UPDATE deck_items SET extracted_text=NULL WHERE id=$1", empty)
 	step(provider, true)
 	fallback(empty, "high")
-	if calls != 0 {
-		t.Fatal("sent without permission or text")
+	if usage, err := h.spend(ctx, db, owner.ID); err != nil || usage.TotalCalls != 0 || calls != 0 {
+		t.Fatalf("sent or charged without permission or text: %+v %v", usage, err)
 	}
 	id := add(owner, high, "link")
 	step(provider, false)
@@ -198,6 +200,11 @@ func TestEnrichment(t *testing.T) {
 		return provider(in)
 	}), true)
 	fallback(id, "low")
+	// Two successes, one refusal and one revoked in flight. No charge
+	// for the nil provider or the stale and cancelled items above.
+	if usage, err := h.spend(ctx, db, owner.ID); err != nil || usage.Calls != 4 || usage.TotalCalls != 4 || usage.enabled {
+		t.Fatalf("wrong usage after revocation: %+v %v", usage, err)
+	}
 	exec("DELETE FROM users WHERE id=$1", owner.ID)
 	var n int
 	check(db.QueryRow(ctx, "SELECT count(*) FROM channel_ai").Scan(&n))

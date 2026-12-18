@@ -280,7 +280,7 @@ func main() {
 	go stills.Run(ctx, live)
 	go decks.RunMetadata(ctx, extractor)
 	provider, err := ai.FromEnv()
-	if err != nil {
+	if err != nil || (provider != nil && !decks.ConfigureBudget()) {
 		log.Print("deck AI configuration unavailable")
 	}
 	go decks.RunEnrichment(ctx, provider)
@@ -303,6 +303,7 @@ func main() {
 	cards := cliproom.NewCards(ctx, reader, recordings.Duration)
 	cliproom.Routes(public, db, service.SessionUser, cards, live.Publish, audit)
 	public.HandleFunc("GET /api/channel/cliproom/source", service.SourceHandler(cliproom.Source(db, cards)))
+	public.HandleFunc("GET /api/channel/deck/source", service.SourceHandler(decks.Source))
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}

@@ -1583,9 +1583,10 @@ rows for that channel.
 
 ### Deck AI summaries
 
-Summaries start off. An admin opens Moderation for the channel and chooses
-**Allow AI summaries**. The owner can then choose **Turn on AI summaries**
-under Account → Channel → Link deck. Either party can turn them off.
+Summaries start off. An admin opens Moderation for the channel, saves its
+monthly limits and chooses **Allow AI summaries**. The owner can then choose
+**Turn on AI summaries** under Account → Channel → Link deck. Either party
+can turn them off.
 Revocation clears the owner's opt-in, so a later grant needs fresh consent.
 
 - Admins read and change the grant with `GET` and `PUT` on
@@ -1608,6 +1609,44 @@ Revocation clears the owner's opt-in, so a later grant needs fresh consent.
   It can raise the host rating but cannot lower it. Committed changes publish
   `deck.changed` so connected clients can refresh. The fixtures in
   `deck/ai/testdata` exercise both wire formats offline.
+
+#### Monthly AI limits
+
+Moderation shows the selected channel's calls, input and output tokens and
+spend beside platform calls and spend for the current UTC month. Choose
+**Refresh usage** to read the latest totals. The form accepts US dollars
+with up to six decimal places and a whole number of calls. Both start at
+zero. Changing limits never grants access or restores consent. Revoking
+access keeps the limits and usage.
+
+The admin grant endpoint also accepts a separate PUT with both
+`monthly_budget` (integer millionths of a US dollar) and `monthly_calls`.
+Omit `enabled` from that request. The admin GET includes `usage`. Only
+admins see the amounts. The producer deck shows the reason for a pause
+while both switches are on. Refresh the deck after a reset or a change on
+another channel.
+
+- A paid model stops when either dollar budget is reached. A model with
+  both prices explicitly zero uses the two call limits instead. Zero
+  stops dispatch. Missing or invalid [provider and price settings](../deploy/tv/README.md)
+  also stop dispatch. Items skipped during a pause keep the local rating
+  and are not retried.
+- The worker counts each attempt before contacting the provider, including
+  attempts that fail. It adds reported usage even for a refusal, invalid
+  answer or revoked grant. It rounds the combined input and output charge
+  up to the next whole microdollar per call. The last paid call can cross
+  a limit because token counts arrive after dispatch. Workers allow only
+  one outstanding paid call across the platform per month.
+- Incomplete paid usage (including a timeout without counts) or a worker
+  crash leaves the platform reservation in place. After 30 seconds an
+  outstanding call is treated as unresolved. Check the provider's billing
+  records before reconciling the monthly totals and clearing
+  `ai_platform_usage.pending_since`. Otherwise paid calls stay paused until
+  the next month. Reported spend can be incomplete during this pause.
+- Counters use the UTC month of dispatch, even if the response arrives
+  later. A new month starts fresh automatically for new attempts. Switching
+  models does not reset calls or reprice old usage. Deleting a channel
+  removes its `ai_usage` rows and leaves anonymous platform totals intact.
 
 ### Related reports
 
@@ -1763,6 +1802,27 @@ long, Zaal keeps the full link and uses as much of the title as fits.
   emits nothing. The desk reuses the owner's activity connection. Other
   producers get the restricted deck feed from
   `POST /api/channels/{channel}/deck/token`. Both refetch on reconnect.
+
+### Show the deck in OBS
+
+On your producer desk, choose **Pair deck browser source**. Add the
+displayed URL ending in `/deck-overlay.html` as an OBS browser source.
+To show the next approved title in desk order, append `?next=1` to that
+URL. While off air, choose **Interact**, enter the single-use code within
+five minutes and click **Pair**. Keep the code out of the URL. Other paired
+sources in the same browser profile and site share this channel.
+
+**Set now playing** shows the title and any trigger warning on a transparent
+background. The title override takes priority. If the current title is
+missing, OBS shows “Title unavailable”. A missing next title hides the
+up-next line. **Finish** clears the overlay.
+
+`GET /api/channel/deck/source` requires the paired source bearer credential.
+It returns `null` while idle, otherwise `title`, optional `trigger_warning`
+and, only with `?next=1`, optional `up_next`. The source sends no cookies.
+It reads the snapshot on load, on reconnect, on each `deck.changed` event
+and periodically in case an event was missed. URLs, submissions, notes,
+submitter identities and enrichment stay off the source.
 
 ### Recording chapters
 

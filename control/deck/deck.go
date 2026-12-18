@@ -98,6 +98,7 @@ func HelperPowers(ctx context.Context, db *pgxpool.Pool, channelID, userID strin
 }
 
 type Handler struct {
+	budget      *aiBudget
 	db          *pgxpool.Pool
 	user        func(*http.Request) (*auth.User, error)
 	Search      Searcher

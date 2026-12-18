@@ -1,0 +1,28 @@
+import { selectionSource } from "./selection-source.ts";
+import "./styles/deck-overlay.css";
+
+interface NowPlaying {
+  title: string;
+  trigger_warning?: string;
+  up_next?: string;
+}
+
+const next = new URLSearchParams(location.search).get("next") === "1";
+const path = "/api/channel/deck/source" + (next ? "?next=1" : "");
+
+selectionSource<NowPlaying>(path, "deck.changed", (card, item) => {
+  if (item.trigger_warning) {
+    const bar = document.createElement("div");
+    bar.className = "deck-warning";
+    bar.textContent = `Trigger warning · ${item.trigger_warning}`;
+    card.append(bar);
+  }
+  const title = document.createElement("div");
+  title.textContent = `Now playing · ${item.title || "Title unavailable"}`;
+  card.append(title);
+  if (next && item.up_next) {
+    const upcoming = document.createElement("small");
+    upcoming.textContent = `Up next · ${item.up_next}`;
+    card.append(upcoming);
+  }
+});
