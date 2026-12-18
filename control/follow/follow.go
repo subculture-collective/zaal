@@ -86,7 +86,8 @@ type Channel struct {
 	// nil when it is live or none is known. See lastLive.
 	LastLiveAt *time.Time `json:"last_live_at"`
 	// Notify is whether the viewer wants the bell to announce this channel going live.
-	Notify bool `json:"notify"`
+	Notify   bool        `json:"notify"`
+	Upcoming []time.Time `json:"upcoming,omitempty"`
 	channel.Stream
 }
 
@@ -396,7 +397,12 @@ func (h *Handler) unfollow(w http.ResponseWriter, r *http.Request) {
 // a request per channel.
 const lastLive = `SELECT u.name, f.notify,
 		(SELECT max(s.recording) FROM recording_stats s WHERE s.broadcast = lower(u.name) || '.hang'),
-		coalesce(i.avatar_url, ''), coalesce(i.avatar_file, '')
+		coalesce(i.avatar_url, ''), coalesce(i.avatar_file, ''),
+  ARRAY(SELECT s.starts_at FROM scheduled_streams s
+   JOIN schedule_reminders r ON r.channel_id=s.channel_id
+   WHERE r.follower_id=f.follower_id AND s.channel_id=u.id
+     AND s.starts_at>now() AND s.starts_at<=now()+interval '10 minutes'
+   ORDER BY s.starts_at)
 	FROM follows f JOIN users u ON u.id = f.channel_id LEFT JOIN channel_info i ON i.user_id = u.id
 	WHERE f.follower_id = $1 AND u.role IN ('streamer', 'admin')`
 
@@ -425,12 +431,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var name, pasted, file string
 		var notify bool
+		var upcoming []time.Time
 		var recording *string
-		if err := rows.Scan(&name, &notify, &recording, &pasted, &file); err != nil {
+		if err := rows.Scan(&name, &notify, &recording, &pasted, &file, &upcoming); err != nil {
 			h.fail(w, err)
 			return
 		}
-		c := Channel{Name: name, Broadcast: auth.Broadcast(name), Notify: notify, Stream: channel.Stream{Tags: []string{}}}
+		c := Channel{Name: name, Broadcast: auth.Broadcast(name), Notify: notify, Upcoming: upcoming, Stream: channel.Stream{Tags: []string{}}}
 		if now, ok := liveNow[c.Broadcast]; ok {
 			c.Live, c.Viewers, c.StartedAt, c.Stream = true, now.Viewers, &now.StartedAt, now.Stream
 		} else if recording != nil {

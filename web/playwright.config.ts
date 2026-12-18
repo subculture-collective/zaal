@@ -10,6 +10,7 @@ import {
   listed,
   mixed,
   ports,
+  raidStreams,
   recordings,
   relayAuth,
   relayToken,
@@ -26,7 +27,7 @@ ensureRelayKey();
 // Chromium's fake camera and microphone, for the Stage guests.
 const fakeMedia = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"];
 const gracefulShutdown = { signal: "SIGTERM", timeout: 10_000 } as const;
-const ingestStreams = [...Object.values(streams), mixed];
+const ingestStreams = [...Object.values(streams), mixed, ...raidStreams];
 
 export default defineConfig({
   testDir: "e2e",

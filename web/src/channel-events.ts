@@ -9,7 +9,16 @@ export interface EventGrant {
 export interface ChannelEvent {
   id: string;
   at: number;
-  type: "follow" | "live" | "offline" | "title" | "category" | "clip";
+  type:
+    | "follow"
+    | "live"
+    | "offline"
+    | "title"
+    | "category"
+    | "clip"
+    | "raid.in"
+    | "raid.out"
+    | "mix.changed";
   value?: string;
 }
 
@@ -44,11 +53,31 @@ export async function channelEvents(
       data.at <= latest ||
       typeof data.id !== "string" ||
       !data.id ||
-      !["follow", "live", "offline", "title", "category", "clip"].includes(data.type) ||
+      ![
+        "follow",
+        "live",
+        "offline",
+        "title",
+        "category",
+        "clip",
+        "raid.in",
+        "raid.out",
+        "mix.changed",
+      ].includes(data.type) ||
       (data.value !== undefined && typeof data.value !== "string")
     )
       return;
     latest = data.at;
+    if (data.type === "raid.in" || data.type === "raid.out") {
+      try {
+        const raid = JSON.parse(data.value);
+        const direction = data.type === "raid.in" ? `from ${raid.from}` : `to ${raid.to}`;
+        receive({ ...data, value: `Raid ${direction} with ${raid.viewers} viewers` });
+      } catch {
+        /* Ignore malformed announcements. */
+      }
+      return;
+    }
     receive(data);
   });
   return client;
