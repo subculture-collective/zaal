@@ -227,6 +227,9 @@ func main() {
 		log.Fatal(err)
 	}
 	decks := deck.New(db, service.SessionUser)
+	if err := decks.ConfigureNotes(recordings, cfg.PublicURL, os.Getenv("DECK_DISCORD_KEY_FILE")); err != nil {
+		log.Fatal(err)
+	}
 	reports := report.New(db, service.SessionUser)
 	commands := streamctl.Handler{DB: db, User: service.SessionUser, Store: images}
 	go commands.CleanMedia(ctx)

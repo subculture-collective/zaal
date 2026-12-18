@@ -29,11 +29,18 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-//go:embed migrations/*.sql
+//go:embed migrations/*.sql notes_migrations/*.sql
 var migrations embed.FS
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	files, err := fs.Sub(migrations, "migrations")
+	if err := migrate(ctx, pool, "migrations", "deck_db_version"); err != nil {
+		return err
+	}
+	return migrate(ctx, pool, "notes_migrations", "deck_notes_db_version")
+}
+
+func migrate(ctx context.Context, pool *pgxpool.Pool, dir, table string) error {
+	files, err := fs.Sub(migrations, dir)
 	if err != nil {
 		return err
 	}
@@ -41,7 +48,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	store, err := database.NewStore(database.DialectPostgres, "deck_db_version")
+	store, err := database.NewStore(database.DialectPostgres, table)
 	if err != nil {
 		return err
 	}
@@ -88,6 +95,7 @@ func HelperPowers(ctx context.Context, db *pgxpool.Pool, channelID, userID strin
 }
 
 type Handler struct {
+	notes       *showNotes
 	db          *pgxpool.Pool
 	user        func(*http.Request) (*auth.User, error)
 	Publish     events.Publish
@@ -102,6 +110,11 @@ func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handle
 
 func (h *Handler) Routes(mux *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
+	if h.notes != nil {
+		for _, path := range []string{"GET /api/channels/{channel}/deck/notes", "PUT /api/me/deck/discord", "DELETE /api/me/deck/discord", "POST /api/channels/{channel}/deck/notes/discord"} {
+			mux.Handle(path, protect.Handler(http.HandlerFunc(h.serveNotes)))
+		}
+	}
 	for _, path := range []string{"GET /api/channels/{channel}/deck/ai", "PUT /api/channels/{channel}/deck/ai", "PUT /api/me/deck/ai"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.aiAccess)))
 	}

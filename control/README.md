@@ -1738,6 +1738,44 @@ deck item ID for matching show notes to chapters. Recording links use
 `/?broadcast=NAME&recording=ID&t=SECONDS`, with seconds equal to
 `offset_ms / 1000`.
 
+### Show notes and Discord
+
+Only the channel owner can export show notes. Use the owner's session for
+all four endpoints. Fetching notes or changing a webhook never posts a message.
+
+- `GET /api/channels/{channel}/deck/notes?format=md` returns Markdown (the
+  default). Use `format=json` for an `items` array. Each item has `id`, `title`,
+  source `url`, `summary` and, when a chapter has resolved, `recording_url`.
+  The list covers the channel's full played history in play order. Finish the
+  current item to include it. The summary is empty if none was saved.
+  Links use `PUBLIC_URL` and the chapter's whole-second offset. An offline
+  play stays in the list without a recording link. If the source itself
+  contains a Discord webhook, the export leaves the source URL blank.
+- `PUT /api/me/deck/discord` saves or replaces the webhook. Send a JSON object
+  with a single `url` string in the request body. Only
+  `https://discord.com/api/webhooks/<id>/<token>` is accepted. The ID must be
+  numeric and the token can contain ASCII letters, digits, underscores and
+  hyphens. The API never returns the webhook.
+- `POST /api/channels/{channel}/deck/notes/discord` with an empty body sends
+  the same Markdown to the saved webhook. The export disables mentions and
+  splits at 2,000 UTF-16 units, keeping links together. A missing webhook or
+  empty list returns 409. If a single link cannot fit, the request returns
+  422 before sending anything. Delivery stops at the first failure, including a
+  redirect, and returns 502. Check Discord before retrying because earlier
+  messages may have arrived and a retry starts from the beginning.
+- `DELETE /api/me/deck/discord` removes the saved webhook even if export is
+  disabled. All three successful writes return 204.
+
+To enable Discord, set `DECK_DISCORD_KEY_FILE` on controld to a private file
+containing 32 random bytes encoded as 64 hex digits. Use a dedicated key
+and keep it separate from database backups. For systemd, a service drop-in
+can use `LoadCredential=deck-discord:/etc/switch-tv/control/deck-discord-key`
+and `Environment=DECK_DISCORD_KEY_FILE=%d/deck-discord` under `[Service]`.
+Keep the source file root-only (0600). Controld reads it at startup and
+seals each URL with AES-256-GCM bound to the channel ID. Changing the key
+requires owners to save their webhooks again. Without the setting, downloads
+still work and saving or posting returns 503.
+
 ### Channel points
 
 Signed-in viewers see their own balance beside the chat box and on the
