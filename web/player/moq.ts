@@ -152,6 +152,9 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   signals.run((effect) => {
     const connection = effect.get(active);
     if (!connection) return;
+    // `@moq/net` races WebTransport with WebSocket. Read the winner from the
+    // established connection, rather than inferring it from browser support.
+    emit("transport", effect.get(connection.transport) ?? "unknown");
     const next = effect.get(connection.status);
     if (next === "connected") failures = 0;
     if (next === "disconnected" && status !== next) {

@@ -50,6 +50,25 @@ test("plays the test broadcast and reports tier, rung and latency", async ({ pag
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
 
+test("MoQ reports WebSocket when the browser has WebTransport but cannot connect", async ({
+  page,
+}) => {
+  // Keep the browser capability check true while forcing the QUIC dial to fail.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "WebTransport", {
+      value: class {
+        constructor() {
+          throw new DOMException("WebTransport unavailable", "NetworkError");
+        }
+      },
+    });
+  });
+  await mount(page);
+  await expect.poll(() => readings(page), { timeout: 30_000 }).toBeGreaterThan(2);
+  expect(await page.evaluate(() => window.probe.player.transport)).toBe("websocket");
+  expect(await page.evaluate(() => window.probe.player.tier)).toBe("live");
+});
+
 test("pause holds the picture and play resumes it", async ({ page }) => {
   await mount(page);
   await expect.poll(() => readings(page), { timeout: 30_000 }).toBeGreaterThan(0);

@@ -4,6 +4,9 @@
 /** Delivery tier, as in section 2 of docs/architecture-plan.md. */
 export type Tier = "stage" | "live" | "fallback";
 
+/** The connection that is carrying the active picture, when the player can tell. */
+export type Transport = "webtransport" | "websocket" | "ll-hls" | "unknown";
+
 /** A video rendition. Size and bitrate are whatever the stream declares. */
 export interface Rung {
   id: string;
@@ -68,6 +71,8 @@ export interface FrontRowOffer {
 
 export interface PlayerEvents {
   tier: TierChange;
+  /** Actual transport of the active tier. `unknown` covers a live connection before it settles. */
+  transport: Transport;
   /** Whether the stream's Stage room is live with a seat free; see `joinFrontRow`. */
   frontRow: FrontRowOffer;
   rung: Rung;
@@ -202,6 +207,8 @@ interface Slot {
   layer: HTMLElement;
   /** Why it was started; reported when it reaches the screen. */
   reason: TierReason;
+  /** A trial records its result without changing the active player's readout. */
+  transport: Transport;
   /** The front-row seat it holds, given back when it is shut. */
   seat?: StageSeat;
 }
@@ -223,6 +230,7 @@ export class Player {
   #hlsUrl: string | undefined;
   readonly #listeners: Listeners = {
     tier: new Set(),
+    transport: new Set(),
     frontRow: new Set(),
     rung: new Set(),
     rungs: new Set(),
@@ -291,6 +299,7 @@ export class Player {
     } else {
       this.#active = this.#open("fallback", "unsupported", false);
     }
+    this.#reportTransport();
     this.#emit("tier", { tier: this.#active.engine.tier, reason: this.#active.reason });
     if (this.#frontRow) void this.#pollFrontRow();
   }
@@ -311,6 +320,11 @@ export class Player {
 
   get tier(): Tier {
     return this.#active.engine.tier;
+  }
+
+  /** Actual transport of the active picture, or `unknown` while a live connection settles. */
+  get transport(): Transport {
+    return this.#latest.transport ?? "unknown";
   }
 
   /** The video rendition on screen, or the one selected before the first picture. */
@@ -465,18 +479,19 @@ export class Player {
       },
       (type, value) => slot && this.#fromEngine(slot, type, value),
     );
-    slot = { engine, layer, reason, seat };
+    slot = { engine, layer, reason, seat, transport: tier === "fallback" ? "ll-hls" : "unknown" };
     if (this.#paused && !hidden) slot.engine.setPaused(true);
     return slot;
   }
 
   #fromEngine<E extends keyof EngineEvents>(slot: Slot, type: E, value: EngineEvents[E]): void {
+    if (this.#closed || (slot !== this.#trial && slot !== this.#active)) return;
+    if (type === "transport") slot.transport = value as Transport;
     const fatal = type === "error" && (value as PlayerError).fatal;
     if (slot === this.#trial) {
       if (fatal) this.#endTrial();
       return;
     }
-    if (this.#closed || slot !== this.#active) return;
     if (fatal && slot.engine.tier === "stage") {
       this.#leaveStage();
       return;
@@ -517,6 +532,7 @@ export class Player {
     this.#trial = undefined;
     shut(this.#active);
     this.#active = this.#open("fallback", reason, false);
+    this.#reportTransport();
     this.#emit("tier", { tier: "fallback", reason });
     if (reason !== "unsupported") this.#retryLater();
     if (trial?.engine.tier === "stage") void this.#pollFrontRow();
@@ -529,6 +545,7 @@ export class Player {
     this.#active = this.#liveFirst
       ? this.#open("live", "left", false)
       : this.#open("fallback", "left", false);
+    this.#reportTransport();
     this.#stalls = [];
     this.#stalled = false;
     this.#emit("tier", { tier: this.#active.engine.tier, reason: "left" });
@@ -601,6 +618,7 @@ export class Player {
     if (this.#paused) next.engine.setPaused(true);
     shut(this.#active);
     this.#active = next;
+    this.#reportTransport();
     this.#stalls = [];
     this.#stalled = false;
     this.#emit("tier", { tier: next.engine.tier, reason: next.reason });
@@ -634,6 +652,11 @@ export class Player {
     };
     clearTimeout(this.#retryTimer);
     this.#retryTimer = setTimeout(retry, delay);
+  }
+
+  /** Resets the readout whenever a different engine becomes visible. */
+  #reportTransport(): void {
+    this.#emit("transport", this.#active.transport);
   }
 
   #emit<E extends keyof PlayerEvents>(type: E, value: PlayerEvents[E]): void {
