@@ -560,3 +560,13 @@ remains available on the platform console. Older reports are not backfilled.
 `reason`. Only the channel team can read it. Notes stay in the audit log for
 its normal retention period. They never appear in public chat or in the
 subject's own record, even when that account has admin access.
+
+### Spam limits
+
+Under Chat screening, set the maximum messages per viewer over ten seconds,
+identical messages over ten seconds, or mentions in one message. Each accepts
+1–100 and an action. Off disables that limit. The first exceeded limit wins
+in the order shown. Hold sends the message for review, delete blocks it,
+time-out stops the sender for ten minutes and log only continues normal
+screening. Each action is audited. Moderators and the channel owner are exempt.
+Each chatd counts its own traffic. Restarting it clears the ten-second windows.
