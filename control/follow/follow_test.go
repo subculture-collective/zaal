@@ -553,3 +553,21 @@ func TestScheduleReminders(t *testing.T) {
 		t.Fatal("unfollow retained reminder")
 	}
 }
+
+func TestFollowerGoal(t *testing.T) {
+	ft := newFollowTest(t)
+	if _, err := ft.pool.Exec(t.Context(), `INSERT INTO channel_goals(user_id,settings) VALUES($1,'{"kind":"followers","target":1}')`, ft.users["Alice_1"]); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	ft.h.Publish = func(owner, kind, value string) {
+		if kind == "goal.reached" && value == "1" && owner == ft.users["Alice_1"] {
+			calls++
+		}
+	}
+	ft.change("PUT", "viewer_5", "alice_1", 204)
+	ft.change("PUT", "other_6", "alice_1", 204)
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}

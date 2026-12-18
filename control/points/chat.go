@@ -21,7 +21,8 @@ import (
 // announces live channels again on startup, and offline when they disappear.
 func TrackStreams(db *pgxpool.Pool, publish events.Publish) events.Publish {
 	return func(owner, kind, value string) {
-		publish(owner, kind, value)
+		// Consumers of live need the stable stream ID before the announcement.
+		defer publish(owner, kind, value)
 		if kind != "offline" && kind != "live" {
 			return
 		}

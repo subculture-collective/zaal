@@ -220,6 +220,9 @@ func main() {
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
 		commands.Publish = live.Publish
+		if err := commands.Subscribe(ctx, nc); err != nil {
+			log.Fatal(err)
+		}
 		audit = chat.AuditWriter(js)
 		recordings.ReplayCount = chat.ReplayCount(nc)
 		decks.Audit = audit

@@ -1546,3 +1546,34 @@ Only the owner can read the log (GET `/api/channel/raid-log`), add a private
 manual entry (POST with name, direction in or out, viewers, title and category)
 or replace a partner's tags and notes (PUT with name, tags and notes). Manual
 entries count locally and never send viewers or announcements.
+
+### Automatic mix rules
+
+On the producer desk, choose a scene, layer or media item in **Mix commands**.
+Open **Automatic mix rules**, choose a trigger and command, then add the rule.
+The checkbox switches that rule on or off. Only the channel owner can change
+automation. Moderators can still issue individual commands.
+
+GET `/api/channels/{channel}/mix-rules` lists rules. POST to the same path
+with a trigger and the action and value from the mix command table. For
+example, `{"trigger":"raid.in","threshold":10,"action":"show","value":"alerts"}`
+turns on alerts for an incoming raid of at least ten viewers. Rules start
+enabled unless you send `"enabled":false`. PUT `{"enabled":false}` to
+`/api/channels/{channel}/mix-rules/{id}` to disable one.
+
+| Trigger | When the command runs |
+| --- | --- |
+| `raid.in` | An incoming raid meets the positive viewer threshold. |
+| `follow` | A new follow arrives, even if the viewer hides their name. |
+| `goal.reached` | A custom or follower goal reaches its target. Editing ticker text leaves the completed goal alone. A new target or a reset custom count starts another goal. |
+| `chat.minute` | Distinct admitted viewer messages reach the positive threshold in a UTC clock minute. Held and automated messages do not count. Approved holds count on delivery. |
+| `deck.now_playing` | The deck publishes a now-playing event. This listener can run before the deck ships. |
+| `live` | A new stream starts. A repeat announcement for the same stream ID has no effect. |
+
+Controld listens to live NATS channel events and unsampled chat publications.
+Events missed while disconnected are not replayed. In-memory chat counts
+restart at zero when controld restarts. PostgreSQL keeps the rule and firing
+records across restarts. The firing key is the rule ID and the event ID,
+stream ID or minute. The command result, mix update and firing commit together.
+A failed command records its reason and consumes that instance. Channel deletion
+removes the rules and their firings.

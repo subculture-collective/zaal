@@ -37,6 +37,9 @@ func (h Handler) Routes(m *http.ServeMux) {
 	m.Handle("GET /api/channels/{channel}/media", protect.Handler(http.HandlerFunc(h.library)))
 	m.Handle("PUT /api/channels/{channel}/media", protect.Handler(http.HandlerFunc(h.library)))
 	m.HandleFunc("GET /api/media/{file}", h.serveMedia)
+	for _, pattern := range []string{"GET /api/channels/{channel}/mix-rules", "POST /api/channels/{channel}/mix-rules", "PUT /api/channels/{channel}/mix-rules/{id}"} {
+		m.Handle(pattern, protect.Handler(http.HandlerFunc(h.rules)))
+	}
 }
 
 type command struct {
@@ -108,34 +111,8 @@ func (h Handler) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO streamctl_commands(channel_id,actor_id,action,value)
- VALUES($1,$2,$3,$4) RETURNING id`, owner, u.ID, c.Action, c.Value).Scan(&id)
+	id, reason, err := h.execute(ctx, tx, u, owner, name, c)
 	if err != nil {
-		internal(err)
-		return
-	}
-	reason := ""
-	if h.Publish == nil {
-		reason = "Channel events are unavailable."
-	} else if u.ID != owner {
-		action := chat.Action{ModeratorID: u.ID, Moderator: u.Name, Event: chat.Event{Channel: "chat:" + auth.Broadcast(name), Type: "mix", AtMS: time.Now().UnixMilli()}, Phrase: c.Action + " " + c.Value}
-		if h.Audit == nil || h.Audit(ctx, action) != nil {
-			reason = "Moderator audit is unavailable."
-		}
-	}
-	if reason == "" {
-		reason, err = c.apply(ctx, tx, owner, name)
-		if err != nil {
-			internal(err)
-			return
-		}
-	}
-	status := "done"
-	if reason != "" {
-		status = "failed"
-	}
-	if _, err = tx.Exec(ctx, "UPDATE streamctl_commands SET status=$2, reason=$3 WHERE id=$1", id, status, reason); err != nil {
 		internal(err)
 		return
 	}
@@ -148,7 +125,45 @@ func (h Handler) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Publish(owner, "mix.changed", c.Action)
-	_ = response.WriteJSON(w, 200, map[string]any{"id": id, "status": status})
+	_ = response.WriteJSON(w, 200, map[string]any{"id": id, "status": "done"})
+}
+
+// execute records the command and its result in the caller's transaction.
+// A rule has no human actor. Only the owner can configure it.
+func (h Handler) execute(ctx context.Context, tx pgx.Tx, u *auth.User, owner, name string, c command) (int64, string, error) {
+	var actor any
+	if u != nil {
+		actor = u.ID
+	}
+	var id int64
+	err := tx.QueryRow(ctx, `INSERT INTO streamctl_commands(channel_id,actor_id,action,value)
+ VALUES($1,$2,$3,$4) RETURNING id`, owner, actor, c.Action, c.Value).Scan(&id)
+	if err != nil {
+		return 0, "", err
+	}
+	reason := ""
+	if h.Publish == nil {
+		reason = "Channel events are unavailable."
+	} else if u != nil && u.ID != owner {
+		action := chat.Action{ModeratorID: u.ID, Moderator: u.Name, Event: chat.Event{Channel: "chat:" + auth.Broadcast(name), Type: "mix", AtMS: time.Now().UnixMilli()}, Phrase: c.Action + " " + c.Value}
+		if h.Audit == nil || h.Audit(ctx, action) != nil {
+			reason = "Moderator audit is unavailable."
+		}
+	}
+	if reason == "" {
+		reason, err = c.apply(ctx, tx, owner, name)
+		if err != nil {
+			return 0, "", err
+		}
+	}
+	status := "done"
+	if reason != "" {
+		status = "failed"
+	}
+	if _, err = tx.Exec(ctx, "UPDATE streamctl_commands SET status=$2, reason=$3 WHERE id=$1", id, status, reason); err != nil {
+		return 0, "", err
+	}
+	return id, reason, nil
 }
 
 // Change only the requested keys. Concurrent commands must not undo one another.
