@@ -95,8 +95,8 @@ export const hls = packaged("hls.hang", hlsPort);
 // The one the fallback tests publish and package, without a ladder.
 export const fallback = { ...packaged("fallback.hang", hlsPort + 3), proxyPort: hlsPort + 6 };
 
-function stream(name: string, index: number) {
-  const srtPort = ingestPort + 2 * index;
+function stream(name: string, index: number, base = ingestPort) {
+  const srtPort = base + 2 * index;
   const whipPort = srtPort + 1;
   return {
     name,
@@ -106,6 +106,11 @@ function stream(name: string, index: number) {
     whipPort,
   };
 }
+
+export const raidStreams = [
+  stream("raider.hang", 0, controlPort + 23),
+  stream("raided.hang", 1, controlPort + 23),
+];
 
 export const streams = {
   srt: stream("srt.hang", 0),

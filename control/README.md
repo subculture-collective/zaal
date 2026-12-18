@@ -1371,3 +1371,23 @@ human messages from CHAT_REPLAY before any live sampling matters. The directory
 marks the end of a broadcast when it observes the channel offline. A restart
 during a broadcast keeps the same credit key. If an entire offline interval
 passes unseen, the directory cannot distinguish the two broadcasts.
+
+### Live raids
+
+On the producer desk, choose another live channel and start a raid. Cancel
+within ten seconds to keep viewers here. Under **Accept raids from**, choose
+everyone (the default), only channels you follow, or nobody. The desk uses
+`GET /api/channel/raid`, `PUT /api/channel/raid/settings/{all|following|none}`,
+`POST /api/channel/raid/{target}` and `DELETE /api/channel/raid`.
+
+At the deadline controld checks both channels and the target's policy again.
+It sends `raid.out` and `raid.in` with the same JSON value containing `from`,
+`to` and the source directory count in `viewers`. The alerts overlay shows
+incoming raids. One chatd posts the announcement as Zaal under normal chat
+rules. Both services must use the same NATS broker.
+
+Live watch pages check `GET /api/raids/{broadcast}` every two seconds, even
+with chat closed. They ignore a handoff already present on arrival and open
+the target's normal watch page for a new one. Past recordings stay put.
+Handoffs expire after 30 seconds. Like the directory's live counts, countdowns
+and handoffs live in one controld process and disappear on restart.
