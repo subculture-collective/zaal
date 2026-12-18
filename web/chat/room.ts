@@ -313,7 +313,10 @@ export class ChatRoom {
   async userActions(userId: string): Promise<Action[]> {
     const client = this.#client;
     if (!client) throw new Error("not connected");
-    const { data } = await client.rpc("chat:user", { user_id: userId });
+    const { data } = await client.rpc("chat:user", {
+      channel: this.config.channel,
+      user_id: userId,
+    });
     return (data as UserHistory).actions;
   }
 

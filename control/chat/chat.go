@@ -183,6 +183,7 @@ type Config struct {
 	ClassifyTimeout time.Duration
 	// Follows, if set, makes followers-only chat available.
 	Follows Follows
+	Control *FollowClient
 	// Emotes, if set, lets emote-only chat take the channel's emotes; without it only emoji pass.
 	Emotes Emotes
 }
@@ -214,6 +215,7 @@ type Service struct {
 
 	classifier      Classifier
 	follows         Follows
+	control         *FollowClient
 	emotes          Emotes
 	holdScore       float64
 	classifyTimeout time.Duration
@@ -347,6 +349,7 @@ func newService(cfg Config) (*Service, error) {
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		classifier:      cfg.Classifier,
 		follows:         cfg.Follows,
+		control:         cfg.Control,
 		emotes:          cfg.Emotes,
 		holdScore:       cfg.HoldScore,
 		classifyTimeout: cfg.ClassifyTimeout,

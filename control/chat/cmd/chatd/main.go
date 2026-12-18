@@ -49,7 +49,8 @@ func config() (chat.Config, error) {
 	// controld's internal API, which keeps the follows that followers-only chat checks.
 	// It also keeps the channels' emotes, which emote-only chat lets through.
 	control := cmp.Or(os.Getenv("CONTROL_INTERNAL_URL"), "http://127.0.0.1:4485")
-	cfg.Follows = chat.NewFollowClient(control)
+	cfg.Control = chat.NewFollowClient(control)
+	cfg.Follows = cfg.Control
 	cfg.Emotes = chat.NewEmoteClient(control)
 	if path := os.Getenv("CHAT_BLOCKLIST"); path != "" {
 		data, err := os.ReadFile(path)

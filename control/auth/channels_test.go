@@ -39,3 +39,26 @@ func TestChannelNames(t *testing.T) {
 		t.Fatalf("channels after demotion = %v", got)
 	}
 }
+
+func TestCanModerate(t *testing.T) {
+	e := newEnv(t)
+	account := func(name string, role auth.Role) string { _, u := e.as(t, name, role); return u["id"].(string) }
+	owner, other := account("Alice", auth.Streamer), account("Bob", auth.Streamer)
+	viewer := account("Claire", auth.Viewer)
+	check := func(actor, channel string, want bool) {
+		t.Helper()
+		if got, err := auth.CanModerate(t.Context(), e.db, actor, channel); err != nil || got != want {
+			t.Fatalf("CanModerate=%v,%v want %v", got, err, want)
+		}
+	}
+	check(owner, owner, true)
+	check(owner, other, false)
+	check(account("Tracy", auth.Moderator), other, true)
+	check(account("Dana", auth.Admin), owner, true)
+	check(viewer, owner, false)
+	if _, err := e.db.Exec(t.Context(), "INSERT INTO channel_moderators VALUES ($1,$2)", owner, viewer); err != nil {
+		t.Fatal(err)
+	}
+	check(viewer, owner, true)
+	check(viewer, other, false)
+}
