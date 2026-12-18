@@ -146,6 +146,7 @@ export default defineConfig({
       command: "../deploy/control/dev.sh",
       env: {
         CONTROL_PORT: String(control.ports.api),
+        NATS_URL: `nats://127.0.0.1:${chat.ports.nats}`,
         CONTROL_DB_PORT: String(control.ports.db),
         CONTROL_INTERNAL_PORT: String(control.ports.internal),
         // A temporary database for each run.

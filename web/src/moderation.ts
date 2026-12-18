@@ -20,6 +20,7 @@ export interface Held extends Message {
 
 export interface Action {
   type:
+    | "mix"
     | "automation"
     | "grant"
     | "remove"
@@ -72,6 +73,7 @@ export const time = (ms: number) => new Date(ms).toLocaleTimeString();
 export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
+    mix: `requested mix command ${action.phrase}`,
     automation: `posted a message for rule ${action.rule_id}`,
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,

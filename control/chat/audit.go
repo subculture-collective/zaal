@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -59,6 +60,21 @@ type AuditLog struct {
 
 // record adds a moderator action to the audit log.
 func (s *Service) record(ctx context.Context, done Action) error {
+	return recordAction(ctx, s.js, done)
+}
+
+// AuditWriter records moderator actions initiated by controld in chatd's log.
+func AuditWriter(nc *nats.Conn) func(context.Context, Action) error {
+	return func(ctx context.Context, action Action) error {
+		js, err := jetstream.New(nc)
+		if err != nil {
+			return err
+		}
+		return recordAction(ctx, js, action)
+	}
+}
+
+func recordAction(ctx context.Context, js jetstream.JetStream, done Action) error {
 	subject := auditChannelSubject
 	if done.UserID != "" {
 		subject = auditUserSubject + done.UserID
@@ -67,7 +83,7 @@ func (s *Service) record(ctx context.Context, done Action) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.js.Publish(ctx, subject, data); err != nil {
+	if _, err := js.Publish(ctx, subject, data); err != nil {
 		return fmt.Errorf("audit log: %w", err)
 	}
 	return nil
