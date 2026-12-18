@@ -20,6 +20,7 @@ export interface ChannelEvent {
     | "poll"
     | "raid.in"
     | "raid.out"
+    | "deck.changed"
     | "mix.changed";
   value?: string;
 }
@@ -66,6 +67,7 @@ export async function channelEvents(
         "poll",
         "raid.in",
         "raid.out",
+        "deck.changed",
         "mix.changed",
       ].includes(data.type) ||
       (data.value !== undefined && typeof data.value !== "string")

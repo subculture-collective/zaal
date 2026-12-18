@@ -411,8 +411,10 @@ The chat column on the watch page and the pop-out chat gives moderators the same
 (delete on each message; time out, ban and unban in a user's card), see
 [web/chat](../../web/chat/README.md#moderating-from-the-chat-column).
 
-The page asks controld for the signed-in user's role. Streamers see only their
-own screening form. The chat service checks the role again on every call.
+The page asks controld for the signed-in user's role. The chat service checks
+the role again on every call. The [Triage tab](../../control/README.md#triage-submitted-links)
+also accepts helpers with the channel's review permission. That permission
+grants no chat or watch log access.
 
 | Call | Arguments | Who | Reply |
 |---|---|---|---|

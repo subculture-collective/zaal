@@ -22,12 +22,14 @@ const retention = 24 * time.Hour
 var kindName = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
 type Command struct {
-	ID           string `json:"id"`
-	Channel      string `json:"channel"`
-	UserID       string `json:"user_id"`
-	User         string `json:"user"`
-	Text         string `json:"text"`
-	ReceivedAtMS int64  `json:"received_at_ms"`
+	// AfterCommit registers a best-effort notification for a committed command.
+	AfterCommit  func(func()) `json:"-"`
+	ID           string       `json:"id"`
+	Channel      string       `json:"channel"`
+	UserID       string       `json:"user_id"`
+	User         string       `json:"user"`
+	Text         string       `json:"text"`
+	ReceivedAtMS int64        `json:"received_at_ms"`
 }
 
 // Provision runs on chatd startup alongside the other chat streams.
@@ -65,6 +67,8 @@ func (handlers Handlers) handle(ctx context.Context, db *pgxpool.Pool, msg jetst
 	if handler == nil {
 		return fmt.Errorf("unregistered command kind %s", parts[1])
 	}
+	var notify func()
+	c.AfterCommit = func(f func()) { notify = f }
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		result, err := tx.Exec(ctx, "INSERT INTO chat_intake_receipts(message_id) VALUES($1) ON CONFLICT DO NOTHING", c.ID)
 		if err != nil || result.RowsAffected() == 0 {
@@ -74,6 +78,9 @@ func (handlers Handlers) handle(ctx context.Context, db *pgxpool.Pool, msg jetst
 	})
 	if err != nil {
 		return err
+	}
+	if notify != nil {
+		notify()
 	}
 	return msg.DoubleAck(ctx)
 }

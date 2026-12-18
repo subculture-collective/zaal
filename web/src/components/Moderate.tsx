@@ -15,6 +15,7 @@ import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Screening } from "./Screening.tsx";
 import { Shell } from "./Shell.tsx";
+import { Triage, triagePath } from "./Triage.tsx";
 import { useDesk } from "./useDesk.ts";
 import { WatchLog } from "./WatchLog.tsx";
 
@@ -26,6 +27,7 @@ interface Access {
 export function Moderate() {
   const [status, setStatus] = useState("checking your account");
   const [owner, setOwner] = useState("");
+  const [helper, setHelper] = useState(false);
   const [access, setAccess] = useState<Access | null>(null);
 
   useEffect(() => {
@@ -55,7 +57,14 @@ export function Moderate() {
           try {
             await client.rpc("chat:pending", { channel });
           } catch {
-            if (!controller.signal.aborted) setStatus("moderators only");
+            if (controller.signal.aborted) return;
+            const response = await fetch(triagePath(channelOf(channel.slice(5))), {
+              method: "HEAD",
+              signal: controller.signal,
+            });
+            if (controller.signal.aborted) return;
+            setHelper(response.ok);
+            setStatus(response.ok ? "" : "moderators only");
             return;
           } finally {
             client.disconnect();
@@ -76,28 +85,40 @@ export function Moderate() {
   }, []);
 
   const params = new URLSearchParams(location.search);
+  const triaging = helper || params.get("tab") === "triage";
   const watching = params.get("tab") === "watch";
   const room = owner || channelOf(chatConfig(import.meta.env, location.search).channel.slice(5));
   params.delete("tab");
   const main = `/moderate.html?${params}`;
   params.set("tab", "watch");
+  const watch = `/moderate.html?${params}`;
+  params.set("tab", "triage");
   return (
     <Shell>
       <h1>Zaal moderation</h1>
       <p role="status" className="quiet">
         {status}
       </p>
-      {(owner || access) && (
+      {(owner || access || helper) && (
         <nav aria-label="Moderation" className="channel-tabs">
-          <a aria-current={!watching ? "page" : undefined} href={main}>
-            Moderation
-          </a>
-          <a aria-current={watching ? "page" : undefined} href={`/moderate.html?${params}`}>
-            Watch log
+          {!helper && (
+            <>
+              <a aria-current={!watching && !triaging ? "page" : undefined} href={main}>
+                Moderation
+              </a>
+              <a aria-current={watching ? "page" : undefined} href={watch}>
+                Watch log
+              </a>
+            </>
+          )}
+          <a aria-current={triaging ? "page" : undefined} href={`/moderate.html?${params}`}>
+            Triage
           </a>
         </nav>
       )}
-      {watching ? (
+      {triaging ? (
+        (owner || access || helper) && <Triage channel={room} />
+      ) : watching ? (
         (owner || access) && <WatchLog channel={room} />
       ) : (
         <>

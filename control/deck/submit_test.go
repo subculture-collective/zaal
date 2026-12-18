@@ -44,7 +44,7 @@ func TestSubmit(t *testing.T) {
 	alice, bob := user("Alice", "viewer"), user("Bob", "viewer")
 	submit := func(id, text string) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			return Submit(ctx, tx, intake.Command{Channel: "owner", UserID: id, Text: text, User: "viewer"})
+			return (&Handler{}).Submit(ctx, tx, intake.Command{Channel: "owner", UserID: id, Text: text, User: "viewer"})
 		})
 	}
 	settings := func(code int, want string) {

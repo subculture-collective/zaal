@@ -1,0 +1,117 @@
+import { expect, test } from "@playwright/test";
+import { Centrifuge } from "centrifuge";
+import { signUp, unique } from "./accounts.ts";
+import { chat, control } from "./stack.ts";
+
+test("chat links reach triage and keyboard decisions update another reviewer", async ({
+  browser,
+  page,
+}) => {
+  const run = unique();
+  const owner = `host_${run}`,
+    helper = `help_${run}`,
+    viewer = `fan_${run}`;
+  const review = await browser.newPage();
+  const sender = await browser.newPage();
+  const base = control.webUrl;
+  const broadcast = `${owner}.hang`;
+  const path = `${base}/api/channels/${owner}/triage`;
+  const deck = `${base}/api/me/deck`;
+  const grant = `${deck}/helpers/${helper}`;
+  await signUp(page, owner, "streamer");
+  await signUp(review, helper);
+  await signUp(sender, viewer);
+  expect(
+    (await page.request.put(deck, { data: { enabled: true, command: "!submit" } })).status(),
+  ).toBe(204);
+  expect((await page.request.put(grant, { data: { can_curate: true } })).status()).toBe(204);
+  expect((await review.request.get(path)).status()).toBe(403);
+  expect((await page.request.put(grant, { data: { can_triage: true } })).status()).toBe(204);
+  expect((await review.request.get(`${base}/api/channels/${owner}/watch`)).status()).toBe(403);
+  expect((await review.request.post(`${base}/api/channel/events/token`)).status()).toBe(403);
+
+  await page.goto(`${base}/moderate.html`);
+  await page.getByRole("link", { name: "Triage" }).press("Enter");
+  await review.goto(`${base}/moderate.html?broadcast=${broadcast}`);
+  await expect(review.getByText("Live updates on")).toBeVisible();
+  await expect(page.getByText("Live updates on")).toBeVisible();
+  await expect(review.getByRole("navigation", { name: "Moderation" }).getByRole("link")).toHaveText(
+    ["Triage"],
+  );
+  await expect(review.locator("#channel")).toHaveCount(0);
+  await sender.goto(`${base}/chat.html?broadcast=${broadcast}`);
+  await expect(sender.getByRole("status")).toHaveText(`joined chat:${broadcast} as ${viewer}`);
+
+  // Observe the same owner feed the producer desk uses.
+  const { token, channel } = await (
+    await page.request.post(`${base}/api/channel/events/token`)
+  ).json();
+  const client = new Centrifuge(chat.gatewayUrl, { token });
+  const changes: object[] = [];
+  client.on("publication", (event) => {
+    if (event.channel === channel && event.data.type === "deck.changed") changes.push(event.data);
+  });
+  client.connect();
+  try {
+    await client.ready(5000);
+    const send = async (slug: string) => {
+      const input = sender.getByLabel("Message", { exact: true });
+      await input.fill(`!submit https://example.invalid/${slug} private comment`);
+      await input.press("Enter");
+    };
+    const items = review.getByRole("list", { name: "Pending links" }).getByRole("listitem");
+    const other = page.getByRole("list", { name: "Pending links" }).getByRole("listitem");
+    await send("first");
+    await expect(items).toHaveCount(1);
+    await expect(other).toHaveCount(1);
+    await items.first().getByLabel("Notes").fill("draft");
+    await send("second");
+    await expect(items).toHaveCount(2);
+    await expect(items.first()).toContainText("/second");
+    await expect(items.last().getByLabel("Notes")).toHaveValue("draft");
+    await expect(other).toHaveCount(2);
+    await expect(review.getByText("private comment")).toHaveCount(0);
+    await expect.poll(() => changes.length, { timeout: 10000 }).toBe(4);
+    const first = items.first();
+    await first.getByRole("link").focus();
+    await review.keyboard.press("Tab");
+    await expect(first.getByLabel("Notes")).toBeFocused();
+    await review.keyboard.type("arrange a read");
+    await review.keyboard.press("Tab");
+    await review.keyboard.type("flashes");
+    await review.keyboard.press("Tab");
+    await review.keyboard.type("Opening");
+    await review.keyboard.press("Tab");
+    const approve = first.getByRole("button", { name: "Approve" });
+    await expect(approve).toBeFocused();
+    await review.keyboard.press("a");
+    await expect(other).toHaveCount(1);
+    await expect(other.first()).toContainText("/first");
+    await expect(approve).toBeFocused();
+    await review.keyboard.press("r");
+    await expect(other).toHaveCount(0);
+    await expect(review.getByRole("button", { name: "Refresh queue" })).toBeFocused();
+    await expect.poll(() => changes.length).toBe(6);
+    for (const event of changes) expect(Object.keys(event).sort()).toEqual(["at", "id", "type"]);
+
+    await send("third");
+    await expect(items).toHaveCount(1);
+    const {
+      items: [{ id }],
+    } = await (await review.request.get(path)).json();
+    expect((await page.request.delete(grant)).status()).toBe(204);
+    expect((await review.request.get(path)).status()).toBe(403);
+    expect((await review.request.post(`${path}/token`)).status()).toBe(403);
+    expect(
+      (await review.request.put(`${path}/${id}`, { data: { action: "approve" } })).status(),
+    ).toBe(403);
+    await review.getByRole("button", { name: "Refresh queue" }).press("Enter");
+    await expect(items).toHaveCount(0);
+    await expect(review.getByText("Triage access ended.")).toBeVisible();
+    await expect(other).toHaveCount(1);
+  } finally {
+    client.disconnect();
+    await review.close();
+    await sender.close();
+  }
+});
