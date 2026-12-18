@@ -7,11 +7,13 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/response"
 	"github.com/subculture-collective/zaal/control/points"
@@ -22,7 +24,7 @@ type Handler struct {
 	User    func(*http.Request) (*auth.User, error)
 	Notify  func(string, string)
 	Publish events.Publish
-	Audit   func(context.Context, string, string, string, string) error
+	Audit   func(context.Context, chat.Action) error
 }
 
 const (
@@ -114,7 +116,11 @@ func (h Handler) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		err = create(ctx, h.DB, owner, s)
 		if err == nil && h.Audit != nil {
-			if e := h.Audit(ctx, name, u.ID, u.Name, s.Question); e != nil {
+			action := chat.Action{
+				Event:       chat.Event{Type: "poll", Channel: "chat:" + name + ".hang", AtMS: time.Now().UnixMilli()},
+				ModeratorID: u.ID, Moderator: u.Name, Note: s.Question,
+			}
+			if e := h.Audit(ctx, action); e != nil {
 				log.Print("poll audit failed")
 			}
 		}

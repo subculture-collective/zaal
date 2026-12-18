@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/pgtest"
 	"github.com/subculture-collective/zaal/control/points"
 )
@@ -40,8 +41,8 @@ func TestPoll(t *testing.T) {
 	actor := mod
 	mux := http.NewServeMux()
 	audits := 0
-	Handler{DB: db, User: func(*http.Request) (*auth.User, error) { return actor, nil }, Audit: func(_ context.Context, channel, id, name, question string) error {
-		if channel != "owner" || id != actor.ID || name != actor.Name || question != "Which?" {
+	Handler{DB: db, User: func(*http.Request) (*auth.User, error) { return actor, nil }, Audit: func(_ context.Context, a chat.Action) error {
+		if a.Channel != "chat:owner.hang" || a.Type != "poll" || a.ModeratorID != actor.ID || a.Moderator != actor.Name || a.Note != "Which?" {
 			t.Fatal("bad audit")
 		}
 		audits++

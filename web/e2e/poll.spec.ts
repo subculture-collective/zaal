@@ -76,7 +76,7 @@ test("channel moderator opens the poll desk from help without owner controls", a
   await signUp(page, owner, "streamer");
   const mod = await browser.newPage();
   await signUp(mod, name);
-  await mod.goto(`${control.webUrl}/desk.html?poll=${owner}`);
+  await mod.goto(`${control.webUrl}/desk.html?channel=${owner}`);
   await expect(mod.getByText(/need permission/)).toBeVisible();
   await page.goto(control.accountUrl);
   await page.getByRole("tab", { name: "Channel" }).click();

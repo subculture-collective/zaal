@@ -342,7 +342,7 @@ function CommandNote({ id, note, channel }: { id: string; note: Note; channel: s
               </code>{" "}
               {command.help}
               {command.name === "poll" && (
-                <a href={`/desk.html?poll=${encodeURIComponent(channel)}`}> Open poll desk</a>
+                <a href={`/desk.html?channel=${encodeURIComponent(channel)}`}> Open poll desk</a>
               )}
             </li>
           ))}

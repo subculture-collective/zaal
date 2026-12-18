@@ -27,6 +27,7 @@ export interface Held extends Message {
 
 export interface Action {
   type:
+    | "mix"
     | "automation"
     | "poll"
     | "raidmode"
@@ -38,6 +39,7 @@ export interface Action {
     | "ack"
     | "grant"
     | "remove"
+    | "removeSuggestion"
     | "delete"
     | "timeout"
     | "ban"
@@ -48,6 +50,8 @@ export interface Action {
     | "links"
     | "screening"
     | "nuke"
+    | "deck_grant"
+    | "deck_remove"
     | "followers"
     | "emoteonly"
     | "clear";
@@ -88,6 +92,7 @@ export const time = (ms: number) => new Date(ms).toLocaleTimeString();
 export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
+    mix: `requested mix command ${action.phrase}`,
     automation: `posted a message for rule ${action.rule_id}`,
     poll: `started a poll about ${action.note}`,
     hold: `held a message from ${who} for ${action.rule_id}`,
@@ -101,6 +106,7 @@ export function describeAction(action: Action): string {
     ack: "acknowledged a warning",
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,
+    removeSuggestion: `removed suggestion ${action.id} from ${who}`,
     delete: `deleted a message from ${who || "someone"}`,
     timeout: `timed out ${who} until ${time(action.until_ms ?? 0)}`,
     ban: `banned ${who}`,
@@ -111,6 +117,8 @@ export function describeAction(action: Action): string {
     approve: `approved a message from ${who}`,
     reject: `rejected a message from ${who}`,
     screening: "updated channel screening rules",
+    deck_grant: `set deck permissions for ${who} (${action.phrase})`,
+    deck_remove: `removed ${who} from the deck team`,
     nuke: `deleted ${action.affected ?? 0} messages from ${action.users ?? 0} users matching “${action.phrase}” over ${action.window_seconds} seconds`,
     links: action.hold_links ? "held messages with links" : "stopped holding messages with links",
     followers: !action.followers_only
