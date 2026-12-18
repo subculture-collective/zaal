@@ -186,6 +186,7 @@ type Config struct {
 	ClassifyTimeout time.Duration
 	// Follows, if set, makes followers-only chat available.
 	Follows Follows
+	Control *FollowClient
 	// Emotes, if set, lets emote-only chat take the channel's emotes; without it only emoji pass.
 	Emotes Emotes
 }
@@ -193,6 +194,7 @@ type Config struct {
 // Service sends and moderates messages and reads history.
 type Service struct {
 	builtin            func(channel, text string) string
+	spam               spamWindowLog
 	apiClient          *http.Client
 	apiSlots           chan struct{}
 	nc                 *nats.Conn
@@ -218,6 +220,7 @@ type Service struct {
 
 	classifier      Classifier
 	follows         Follows
+	control         *FollowClient
 	emotes          Emotes
 	holdScore       float64
 	classifyTimeout time.Duration
@@ -316,6 +319,9 @@ func New(ctx context.Context, nc *nats.Conn, cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create bucket %s: %w", pendingBucket, err)
 	}
+	if err = s.resumeRaids(ctx); err != nil {
+		return nil, err
+	}
 	go s.deliver(s.batchInterval)
 	return s, nil
 }
@@ -354,6 +360,7 @@ func newService(cfg Config) (*Service, error) {
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		classifier:      cfg.Classifier,
 		follows:         cfg.Follows,
+		control:         cfg.Control,
 		emotes:          cfg.Emotes,
 		holdScore:       cfg.HoldScore,
 		classifyTimeout: cfg.ClassifyTimeout,
@@ -377,6 +384,11 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	}
 	if err := s.checkRestrictions(ctx, stream, from.id, receivedAt); err != nil {
 		return Message{}, err
+	}
+	if ownerOf(stream) != "" && !from.moderator() && from.ruleID == "" {
+		if err := s.raidAdmission(ctx, stream, from, receivedAt); err != nil {
+			return Message{}, err
+		}
 	}
 	if err := s.checkFollowers(ctx, stream, from, receivedAt); err != nil {
 		return Message{}, err
@@ -415,7 +427,7 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 		msg.Badges = []string{"bot"}
 	}
 	// Moderators are the reviewers, so their messages are not held.
-	if !from.moderator() {
+	if !from.moderator() && !(from.role == "streamer" && exempt(stream, from)) {
 		held, hold, err := s.screen(ctx, stream, msg)
 		if err != nil {
 			return Message{}, err

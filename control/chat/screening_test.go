@@ -53,3 +53,32 @@ func TestChannelScreening(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+func TestSpamLimits(t *testing.T) {
+	ctx := t.Context()
+	gateways := startStack(ctx, t, unlimited).gateways
+	const channel = "chat:alice.hang"
+	owner := join(ctx, t, gateways[0], account{"alice", "streamer"}, channel)
+	bob := join(ctx, t, gateways[1], viewer("bob"), channel)
+	mod := join(ctx, t, gateways[0], moderator("mod"), channel)
+	set := func(key, action string) {
+		owner.rpc(ctx, t, "chat:screening", map[string]any{"rules": map[string]any{key: map[string]any{"max": 1, "action": action}}}, nil)
+	}
+	set("mentions", "hold")
+	if !bob.send(ctx, t, "@a @b").Pending || mod.send(ctx, t, "@a @b").Pending || owner.send(ctx, t, "@a @b").Pending {
+		t.Fatal("mention limit or exemption")
+	}
+	set("repeats", "delete")
+	bob.send(ctx, t, "again")
+	bob.refused(ctx, t, "chat:send", map[string]any{"text": "again"}, 430, "blocked")
+	set("rate", "log")
+	bob.send(ctx, t, "logged")
+	set("rate", "timeout")
+	bob.refused(ctx, t, "chat:send", map[string]any{"text": "last"}, 430, "blocked")
+	bob.refused(ctx, t, "chat:send", map[string]any{"text": "more"}, 426, "timed out")
+	var h chat.UserHistory
+	mod.rpc(ctx, t, "chat:user", map[string]any{"user_id": bob.id}, &h)
+	if len(h.Actions) != 4 || h.Actions[0].Type != "timeout" || h.Actions[1].Type != "log" || h.Actions[2].Type != "delete" || h.Actions[3].Type != "hold" {
+		t.Fatal(h.Actions)
+	}
+}

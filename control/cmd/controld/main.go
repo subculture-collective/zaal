@@ -36,6 +36,7 @@ import (
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/report"
@@ -69,6 +70,9 @@ func main() {
 	}
 	if err == nil {
 		err = vod.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = points.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -163,6 +167,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	reports := report.New(db, service.SessionUser)
 	if len(cfg.ChatTokenSecret) > 0 {
 		nc, err := nats.Connect(cmp.Or(os.Getenv("NATS_URL"), "nats://127.0.0.1:4486"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
 		if err != nil {
@@ -176,11 +181,13 @@ func main() {
 		// Register each built-in here when its feature is enabled.
 		handlers := intake.Handlers{}
 		go handlers.Run(ctx, db, js)
-		live.Publish = events.New(nc)
+		live.Publish = points.TrackStreams(db, events.New(nc))
+		go points.RunChat(ctx, db, nc, live.Live)
 		recordings.ReplayCount = chat.ReplayCount(nc)
+		reports.RecordChat = chat.ReportRecorder(nc)
 	}
 	go stills.Run(ctx, live)
-	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images)
+	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
@@ -193,7 +200,7 @@ func main() {
 
 func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Directory,
 	stills http.Handler, sessions *session.Handler, collector *qoe.Collector, recordings *vod.Handler,
-	clips *vod.Clips, images emote.Store) (public, internalMux *http.ServeMux) {
+	clips *vod.Clips, images emote.Store, reports *report.Handler) (public, internalMux *http.ServeMux) {
 	channels := live.Handler()
 	public = http.NewServeMux()
 	public.Handle("/api/stills", stills)
@@ -209,12 +216,13 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.HandleFunc("GET /api/vods/{broadcast}/{recording}/summary", recordings.Summary(service.SessionUser))
 	clips.Publish = live.Publish
 	clips.Routes(public)
+	points.Routes(public, db, service.SessionUser)
 	emotes := emote.New(db, images, service.SessionUser)
 	emotes.Routes(public)
 	info := channel.New(db, images, service.SessionUser)
 	info.Publish = live.Publish
 	info.Routes(public)
-	report.New(db, service.SessionUser).Routes(public)
+	reports.Routes(public)
 	follows := follow.New(db, service.SessionUser, live.Live)
 	follows.Publish = live.Publish
 	follows.Routes(public)

@@ -160,6 +160,7 @@ func (s *Service) AuthorizeIngest(ctx context.Context, key string) (*IngestGrant
 func (s *Service) InternalHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Handler)
+	mux.HandleFunc("POST /internal/moderators", s.moderators)
 	mux.HandleFunc("POST /internal/ingest/authorize", s.authorizeIngest)
 	mux.HandleFunc("POST /internal/stage/compositor", s.compositorToken)
 	mux.HandleFunc("GET /internal/stage/mix", s.mixState)

@@ -507,3 +507,70 @@ The durable consumer `controld` acknowledges after the handler commits. A
 handler must write through the supplied transaction so a redelivery after a
 crash finds its receipt and skips the change. The hourly sweep removes receipts
 older than two days. Failed handlers retry after five seconds.
+
+### Channel moderators
+
+On Account → Channel, enter an account name under Chat moderators. The owner can
+remove the grant there too. Open the moderation console for that broadcast at
+`/moderate.html?broadcast=alice.hang` (for Alice). Grants apply only to that
+room. Platform moderators and admins still moderate every room. Reload chat to
+refresh the controls after a grant changes.
+
+`chat:moderators` accepts a channel, an action (`list`, `grant` or `remove`)
+and a name for changes. Only the owner can use it. Chatd asks controld on its
+internal listener for current grants on each room call. A failed lookup grants
+no extra access. Include the channel in `chat:user` for room-scoped access.
+The existing audit log records grants, removals and moderation actions.
+The auth migration adds `channel_moderators` with cascading user references.
+Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
+
+### Private warnings
+
+Use `/warn name reason` in chat. A viewer can have one pending warning per
+channel. Only that viewer can retrieve the reason with `chat:warning`. Signed-in
+clients check on join, every five seconds and after a send refusal (431).
+Chatd refuses messages until `chat:ack` names the pending warning ID. The
+warning survives reconnects. The audit log records both actions with the same
+ID and omits the private text.
+
+### Private records on user cards
+
+Open a chatter's card and expand **Channel history and private notes**.
+`chat:record` reads the latest 50 actions for this account in the room,
+including warnings, time-outs, bans, deletions and new chat reports. Reports
+show the reason without the reporter or message evidence. Controld and chatd
+must use the same NATS server. If the audit write fails, the original report
+remains available on the platform console. Older reports are not backfilled.
+
+`chat:note` accepts a user ID and a one-line note of up to 500 characters in
+`reason`. Only the channel team can read it. Notes stay in the audit log for
+its normal retention period. They never appear in public chat or in the
+subject's own record, even when that account has admin access.
+
+### Spam limits
+
+Under Chat screening, set the maximum messages per viewer over ten seconds,
+identical messages over ten seconds, or mentions in one message. Each accepts
+1–100 and an action. Off disables that limit. The first exceeded limit wins
+in the order shown. Hold sends the message for review, delete blocks it,
+time-out stops the sender for ten minutes and log only continues normal
+screening. Each action is audited. Moderators and the channel owner are exempt.
+Each chatd counts its own traffic. Restarting it clears the ten-second windows.
+
+### Raid mode
+
+This protects chat from floods. It does not send viewers to another channel.
+On Chat screening, choose a threshold (0 disables automatic activation) and
+a duration in seconds (default 600). When detection is enabled, controld
+counts distinct first attempts in the room over the last minute. Accounts
+less than 24 hours old also count on repeat attempts, once per account in
+the window. Counting starts when the feature is enabled. The additive
+`chat_arrivals` table keeps one timestamp per channel and account and deletes
+the row with either account.
+
+Above the threshold, or on `/raidmode`, only followers with accounts at least
+24 hours old can chat, at most once per ten seconds. Moderators are exempt.
+Stricter rules still apply. The owner and moderation desks show the deadline.
+Use `/raidmode off` to end it early. Chatd keeps the deadline in JetStream
+and resumes the timer on restart. The temporary restrictions expire together
+without overwriting the normal settings. Both transitions enter the audit log.
