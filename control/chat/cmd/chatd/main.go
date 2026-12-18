@@ -93,6 +93,9 @@ func config() (chat.Config, error) {
 				return "room"
 			}
 		}
+		if strings.EqualFold(text, "!video") {
+			return "video"
+		}
 		if strings.EqualFold(text, "!points") {
 			return "points"
 		}

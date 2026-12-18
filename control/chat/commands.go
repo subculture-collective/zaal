@@ -126,7 +126,7 @@ func (s *Service) commandKind(ctx context.Context, owner, text string) (string, 
 // Only scan the template. User input is literal even when it contains variables.
 func (c commands) match(text string) (string, string, string) {
 	input, ok := strings.CutPrefix(text, c.Prefix)
-	if !ok || utf8.RuneCountInString(text) > maxTextRunes {
+	if !ok || utf8.RuneCountInString(text) > MaxTextRunes {
 		return "", "", ""
 	}
 	name, query, _ := strings.Cut(input, " ")

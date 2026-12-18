@@ -25,17 +25,21 @@ import (
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/events"
+	"github.com/subculture-collective/zaal/control/internal/intake"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-//go:embed migrations/*.sql related/*.sql
+//go:embed migrations/*.sql related/*.sql shelf_migrations/*.sql
 var migrations embed.FS
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := migrate(ctx, pool, "migrations", "deck_db_version"); err != nil {
 		return err
 	}
-	return migrate(ctx, pool, "related", "deck_reports_db_version")
+	if err := migrate(ctx, pool, "related", "deck_reports_db_version"); err != nil {
+		return err
+	}
+	return migrate(ctx, pool, "shelf_migrations", "deck_shelf_db_version")
 }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool, dir, table string) error {
@@ -100,6 +104,7 @@ type Handler struct {
 	Publish     events.Publish
 	TokenSecret []byte
 	Audit       func(context.Context, chat.Action) error
+	Announce    func(context.Context, intake.BotReply) error
 }
 
 func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handler {
@@ -108,6 +113,7 @@ func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handle
 
 func (h *Handler) Routes(mux *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
+	h.shelfRoutes(mux, protect)
 	for _, path := range []string{"GET /api/channels/{channel}/deck/ai", "PUT /api/channels/{channel}/deck/ai", "PUT /api/me/deck/ai"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.aiAccess)))
 	}

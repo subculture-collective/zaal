@@ -1697,6 +1697,9 @@ needs the updated events channel pattern in `deploy/chat/centrifugo.json`.
 
 ### Run the link deck
 
+To prepare a show in advance, [save links to a shelf](deck/SHELVES.md),
+share the list or send approved copies to the deck.
+
 Open **Link deck** on `/desk.html`. Helpers and admins working on another
 channel use `/desk.html?channel=alice`. Approved links appear in segment
 order, with unassigned links last. Expand a title to read the notes and
@@ -1709,6 +1712,14 @@ segment. **Set now playing** marks one link as current. Switching to a new link
 or choosing **Finish** marks the previous link played and removes it from
 the approved list. Expanding a link alone never changes playback.
 
+Anyone in chat can send `!video` to ask Zaal for the current title and link.
+The producer can also choose **Post to chat** next to **Finish**. Both use
+the same 15-second cooldown per channel. Chatd claims an expiring key in
+the `CHAT_VIDEO` JetStream bucket before sending through normal bot
+moderation. A held post waits for review. Commands during the cooldown
+or while nothing is playing get no reply. When a title is missing or too
+long, Zaal keeps the full link and uses as much of the title as fits.
+
 - `GET /api/channels/{channel}/deck` returns approved items and the caller's
   two permissions. Owners and admins have both. Helpers need at least one.
   Chat moderation and triage alone grant neither. The response includes
@@ -1720,12 +1731,40 @@ the approved list. Expanding a link alone never changes playback.
   Stale or foreign items return 409. Writes serialize with triage. The
   active item has `status='approved'` and a non-null `on_screen_at`.
   Finishing preserves that timestamp and sets `played_at` and `status='played'`.
+- Use `post` without a target to send the current item to chat. This requires
+  `can_set_now_playing`, leaves playback unchanged and returns 409 if the
+  item is no longer current. A post during the cooldown returns 429.
 - Each committed change sends `deck.changed` to both feeds. Starting a
   different item also emits one content-free `deck.now_playing` on the
   owner feed for stream-control rules. Repeating play on the current item
   emits nothing. The desk reuses the owner's activity connection. Other
   producers get the restricted deck feed from
   `POST /api/channels/{channel}/deck/token`. Both refetch on reconnect.
+
+### Recording chapters
+
+Turn on **Start a chapter when opening a link** in Account → Channel →
+Link deck. Each new **Set now playing** action marks the recording. Expanding,
+reordering, repeating play or finishing an item adds nothing. The chapter
+uses the title override, then the extracted title, then “Untitled link”.
+Viewers can select a chapter below the player to rewind a live broadcast
+or seek in a finished recording. Each tick on the seek bar marks a chapter.
+
+The play transaction stores the item's `on_screen_at` in `vod_chapters`.
+Every two seconds controld checks for an uploaded source segment covering
+that instant. It adds the time since the segment's first captured frame to
+the segment's position in the HLS playlist. A mark can take a few seconds
+to appear while the recorder uploads media and the watch page refreshes.
+After 30 seconds without a match, controld discards the mark. Offline plays,
+gaps and segments without capture times produce no chapters.
+
+`GET /api/vods?broadcast=NAME` includes an optional `chapters` array on
+each recording, in playback order. Add `live=1` to include the growing
+recording. Each entry exposes only `title` and `offset_ms`. The Go method
+`(*vod.Handler).Chapters(ctx, broadcast, recordingIDs)` also returns the
+deck item ID for matching show notes to chapters. Recording links use
+`/?broadcast=NAME&recording=ID&t=SECONDS`, with seconds equal to
+`offset_ms / 1000`.
 
 ### Channel points
 

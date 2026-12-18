@@ -106,6 +106,8 @@ type Recording struct {
 	// offers only on request. Its playlist grows and has no ENDLIST until the
 	// stream ends; DurationMS is how much is stored so far.
 	Live bool `json:"live,omitempty"`
+	// Chapters lists public playback positions for this broadcast.
+	Chapters []Chapter `json:"chapters,omitempty"`
 	// Views is how many times the finished recording was played (0 without
 	// stats), and Title and Category what the stream's channel said when the list or a play
 	// first saw the recording. They are left out when the streamer had set none, and for a
@@ -270,7 +272,17 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, r, err)
 			return
 		}
+		chapters, err := h.Chapters(r.Context(), broadcast, ids)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
 		for i, recording := range found {
+			for _, chapter := range chapters[recording.ID] {
+				if chapter.OffsetMS < recording.DurationMS {
+					found[i].Chapters = append(found[i].Chapters, chapter)
+				}
+			}
 			stat := stats[recording.ID]
 			found[i].Views, found[i].Title, found[i].Category = stat.views, stat.title, stat.category
 		}

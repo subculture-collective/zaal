@@ -132,7 +132,10 @@ func TestProducer(t *testing.T) {
 	if !order(a, b, c)[0].Playing || plays != 1 || changes != 3 || feeds != 3 {
 		t.Fatal("unexpected play or notification")
 	}
+	// The first play had no opt-in. Enable chapters only for b.
+	exec("INSERT INTO deck_settings(channel_id,chapter_on_open) VALUES ($1,true)", owner.ID)
 	actor = admin
+	call("PUT", "/"+b, play, 204)
 	call("PUT", "/"+b, play, 204)
 	call("PUT", "/"+a, finish, 409)
 	if !order(b, c)[0].Playing {
@@ -146,8 +149,23 @@ func TestProducer(t *testing.T) {
 	if completed != 2 || plays != 2 || changes != 5 || feeds != 5 {
 		t.Fatal("wrong history or notifications")
 	}
+	var marks, matches int
+	check(db.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE c.item_id=$1 AND
+ c.channel_id=i.channel_id AND c.broadcast='owner.hang' AND c.title='Override'
+ AND c.played_at=i.on_screen_at AND c.recording IS NULL)
+ FROM vod_chapters c LEFT JOIN deck_items i ON i.id=c.item_id`, b).Scan(&marks, &matches))
+	if marks != 1 || matches != 1 {
+		t.Fatalf("chapter marks = %d, matched %d", marks, matches)
+	}
 	exec("DELETE FROM deck_helpers")
 	actor = helper
 	call("PUT", "/"+c, play, 403)
 	call("GET", "", "", 403)
+	actor = owner
+	exec("UPDATE deck_settings SET enabled=true,chapter_on_open=false WHERE channel_id=$1", owner.ID)
+	call("PUT", "/"+c, play, 204)
+	check(db.QueryRow(ctx, "SELECT count(*) FROM vod_chapters").Scan(&marks))
+	if marks != 1 {
+		t.Fatal("disabling chapters did not stop new marks")
+	}
 }

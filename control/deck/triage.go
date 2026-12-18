@@ -39,8 +39,11 @@ type decision struct {
 
 func (d decision) valid() bool {
 	return (d.Action == "approve" || d.Action == "reject") &&
-		!strings.ContainsRune(d.Notes+d.Warning+d.Segment, 0) &&
-		utf8.RuneCountInString(d.Notes) <= 1000 && utf8.RuneCountInString(d.Warning) <= 200 && utf8.RuneCountInString(d.Segment) <= 80
+		validAnnotations(d.Notes, d.Segment) && !strings.ContainsRune(d.Warning, 0) && utf8.RuneCountInString(d.Warning) <= 200
+}
+
+func validAnnotations(notes, segment string) bool {
+	return !strings.ContainsRune(notes+segment, 0) && utf8.RuneCountInString(notes) <= 1000 && utf8.RuneCountInString(segment) <= 80
 }
 
 func (h *Handler) triage(w http.ResponseWriter, r *http.Request) {
@@ -146,16 +149,9 @@ func (h *Handler) decide(ctx context.Context, owner, channel string, u *auth.Use
 		if _, err := tx.Exec(ctx, "SELECT FROM users WHERE id=$1 FOR NO KEY UPDATE", owner); err != nil {
 			return err
 		}
-		var segment *string
-		if name := strings.TrimSpace(d.Segment); name != "" {
-			err := tx.QueryRow(ctx, `SELECT id FROM deck_segments WHERE channel_id=$1 AND lower(name)=lower($2) ORDER BY position,id LIMIT 1`, owner, name).Scan(&segment)
-			if errors.Is(err, pgx.ErrNoRows) {
-				err = tx.QueryRow(ctx, `INSERT INTO deck_segments(channel_id,name,position)
- SELECT $1,$2,coalesce(max(position)+1,0) FROM deck_segments WHERE channel_id=$1 RETURNING id`, owner, name).Scan(&segment)
-			}
-			if err != nil {
-				return err
-			}
+		segment, err := deckSegment(ctx, tx, owner, d.Segment)
+		if err != nil {
+			return err
 		}
 		result, err := tx.Exec(ctx, `UPDATE deck_items SET moderator_notes=$3,trigger_warning=$4,segment_id=$5,
  status=CASE WHEN $6 THEN 'approved' ELSE 'rejected' END,
@@ -193,4 +189,20 @@ func (h *Handler) deckToken(w http.ResponseWriter, owner string) {
 		return
 	}
 	_ = response.WriteJSON(w, 200, map[string]any{"channel": "events:" + feed, "token": token, "expires_at": expires})
+}
+
+// Callers hold the channel lock while finding or appending a segment.
+func deckSegment(ctx context.Context, tx pgx.Tx, owner, label string) (*string, error) {
+	var segment *string
+	if name := strings.TrimSpace(label); name != "" {
+		err := tx.QueryRow(ctx, `SELECT id FROM deck_segments WHERE channel_id=$1 AND lower(name)=lower($2) ORDER BY position,id LIMIT 1`, owner, name).Scan(&segment)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = tx.QueryRow(ctx, `INSERT INTO deck_segments(channel_id,name,position)
+ SELECT $1,$2,coalesce(max(position)+1,0) FROM deck_segments WHERE channel_id=$1 RETURNING id`, owner, name).Scan(&segment)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return segment, nil
 }
