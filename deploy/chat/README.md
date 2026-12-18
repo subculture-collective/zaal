@@ -505,3 +505,12 @@ no extra access. Include the channel in `chat:user` for room-scoped access.
 The existing audit log records grants, removals and moderation actions.
 The auth migration adds `channel_moderators` with cascading user references.
 Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
+
+### Private warnings
+
+Use `/warn name reason` in chat. A viewer can have one pending warning per
+channel. Only that viewer can retrieve the reason with `chat:warning`. Signed-in
+clients check on join, every five seconds and after a send refusal (431).
+Chatd refuses messages until `chat:ack` names the pending warning ID. The
+warning survives reconnects. The audit log records both actions with the same
+ID and omits the private text.

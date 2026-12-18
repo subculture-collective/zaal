@@ -30,10 +30,14 @@ const (
 	methodAudit
 	methodCommands
 	methodModerators
+	methodWarning
 )
 
 var methods = map[string]chatMethod{
 	"chat:moderators": methodModerators,
+	"chat:warn":       methodModerate,
+	"chat:warning":    methodWarning,
+	"chat:ack":        methodWarning,
 	"chat:tools":      methodTools,
 	"chat:send":       methodSend,
 	"chat:history":    methodHistory,
@@ -131,6 +135,7 @@ const (
 	codeFollowWait     = 428
 	codeTooFast        = 429 // rate limit or slow mode
 	codeScreened       = 430
+	codeWarned         = 431
 )
 
 // refusal is why the service will not carry out a call. The gateway passes it
@@ -180,6 +185,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch method {
+	case methodWarning:
+		data, err = s.warning(r.Context(), req.Data.Channel, from, req.Method == "chat:ack", req.Data.ID, receivedAt)
 	case methodModerators:
 		data, err = s.manageModerators(r.Context(), from, req.Data.Channel, req.Data.Action, req.Data.Name, receivedAt)
 	case methodTools:

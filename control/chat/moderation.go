@@ -60,6 +60,7 @@ var (
 
 // moderation is the arguments of a moderator's call.
 type moderation struct {
+	Reason  string `json:"reason"`
 	Channel string `json:"channel"`
 	ID      string `json:"id"`
 	UserID  string `json:"user_id"`
@@ -86,6 +87,8 @@ func (s *Service) moderate(ctx context.Context, action string, by caller, args m
 	done := Action{Event: Event{Type: action, Channel: args.Channel, AtMS: at.UnixMilli()}, ModeratorID: by.id, Moderator: by.name}
 
 	switch action {
+	case "warn":
+		err = s.warn(ctx, stream, by, args, &done)
 	case "delete":
 		err = s.delete(ctx, stream, args, &done)
 	case "slow":
@@ -327,6 +330,11 @@ func (s *Service) publish(stream string, event *Event) error {
 
 // checkRestrictions refuses a user who is banned from the channel or timed out.
 func (s *Service) checkRestrictions(ctx context.Context, stream, userID string, now time.Time) error {
+	if _, err := s.state.Get(ctx, warningKey(stream, userID)); err == nil {
+		return &refusal{codeWarned, "acknowledge your warning before chatting"}
+	} else if !errors.Is(err, jetstream.ErrKeyNotFound) {
+		return err
+	}
 	if _, found, err := s.get(ctx, banKey(stream, userID)); err != nil || found {
 		if found {
 			return &refusal{codeBanned, "you are banned from this channel"}

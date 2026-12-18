@@ -115,7 +115,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (block || tooLong) return;
+    if (block || tooLong || rules.warning) return;
     setNote(null);
     const command = parseCommand(text, rules.moderator);
     if (command) return run(command);
@@ -157,7 +157,11 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         await room.moderate("clear", {});
       } else {
         const { method, name, seconds } = command;
-        await room.moderate(method, { user_id: await userIdOf(name, lines, room), seconds });
+        await room.moderate(method, {
+          reason: command.reason,
+          user_id: await userIdOf(name, lines, room),
+          seconds,
+        });
       }
       setNote({ text: done(command) });
     } catch (error) {
@@ -222,6 +226,14 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         </p>
       )}
       {block?.follow && room && <FollowToChat room={room} channel={config.channel} />}
+      {rules.warning && room && (
+        <div className="chat-blocked" role="alert">
+          Private warning: {rules.warning.reason}{" "}
+          <button type="button" onClick={() => void room.acknowledge()}>
+            Acknowledge warning
+          </button>
+        </div>
+      )}
       {sendError && (
         <p id={id("error")} className="chat-error" role="alert">
           {sendError.text}
@@ -237,7 +249,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
           aria-describedby={id("count")}
           autoComplete="off"
           required
-          disabled={!canSend || Boolean(rules.banned)}
+          disabled={!canSend || Boolean(rules.banned) || Boolean(rules.warning)}
           value={text}
           {...completion.input}
           onFocus={chatRules.ask}
@@ -263,7 +275,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         <ChatPicker
           idPrefix={idPrefix}
           emotes={emotes}
-          disabled={!canSend || Boolean(rules.banned)}
+          disabled={!canSend || Boolean(rules.banned) || Boolean(rules.warning)}
           box={box}
           insert={(piece, spacing) =>
             put(
@@ -360,6 +372,7 @@ function done(command: Exclude<Parsed, { kind: "error" | "help" }>): string {
       : "Followers-only chat is on: only followers can chat.";
   }
   if (command.kind === "clear") return "Chat is cleared for everyone.";
+  if (command.method === "warn") return `Warned ${command.name}.`;
   if (command.method === "timeout") {
     return `Timed out ${command.name} for ${formatWait((command.seconds ?? 0) * 1000)}.`;
   }
