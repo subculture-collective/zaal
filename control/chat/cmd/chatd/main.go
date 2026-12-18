@@ -69,6 +69,7 @@ func main() {
 		log.Fatal(err)
 	}
 
+	go postReminders(service, cmp.Or(os.Getenv("CONTROL_INTERNAL_URL"), "http://127.0.0.1:4485"))
 	metrics.Serve(os.Getenv("CHAT_METRICS_ADDR"))
 	server := &http.Server{Addr: addr, Handler: service.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("chat service on %s with %d blocked terms", addr, len(cfg.Blocklist))
