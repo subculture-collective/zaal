@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -55,6 +56,15 @@ type AuditLog struct {
 	Actions []Action `json:"actions"`
 	// Before is the Seq to ask for the next, older page; 0 if there is none.
 	Before uint64 `json:"before,omitempty"`
+}
+
+// AuditWriter lets controld record moderation actions in chatd's audit stream.
+func AuditWriter(nc *nats.Conn) (func(context.Context, Action) error, error) {
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return nil, err
+	}
+	return (&Service{js: js}).record, nil
 }
 
 // record adds a moderator action to the audit log.

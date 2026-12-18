@@ -23,6 +23,7 @@ export interface Action {
     | "automation"
     | "grant"
     | "remove"
+    | "removeSuggestion"
     | "delete"
     | "timeout"
     | "ban"
@@ -75,6 +76,7 @@ export function describeAction(action: Action): string {
     automation: `posted a message for rule ${action.rule_id}`,
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,
+    removeSuggestion: `removed suggestion ${action.id} from ${who}`,
     delete: `deleted a message from ${who || "someone"}`,
     timeout: `timed out ${who} until ${time(action.until_ms ?? 0)}`,
     ban: `banned ${who}`,

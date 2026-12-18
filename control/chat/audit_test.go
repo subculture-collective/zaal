@@ -145,3 +145,25 @@ func TestModeratorConsole(t *testing.T) {
 		}
 	})
 }
+
+func TestSuggestionAuditWriter(t *testing.T) {
+	ctx := t.Context()
+	s := startStack(ctx, t, unlimited)
+	write, err := chat.AuditWriter(s.nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	action := chat.Action{
+		Event:     chat.Event{Type: "removeSuggestion", Channel: "chat:alice.hang", ID: "idea", UserID: "user-bob", AtMS: time.Now().UnixMilli()},
+		Moderator: "alice", ModeratorID: "user-alice",
+	}
+	if err := write(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+	boss := join(ctx, t, s.gateways[0], admin("boss"), action.Channel)
+	var log chat.AuditLog
+	boss.rpc(ctx, t, "chat:audit", nil, &log)
+	if len(log.Actions) != 1 || log.Actions[0].Type != action.Type || log.Actions[0].ID != action.ID || log.Actions[0].ModeratorID != action.ModeratorID {
+		t.Fatalf("audit: %+v", log)
+	}
+}

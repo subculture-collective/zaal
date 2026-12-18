@@ -1327,3 +1327,19 @@ Chat counts retained replay messages, excluding deletions. Storage limits can
 shorten replay history. Chat is unavailable outside the replay retention period,
 when the broker is unavailable or when the read exceeds three seconds.
 Unavailable counts are JSON null. An empty QoE string means unavailable.
+
+### Channel suggestions
+
+On a channel's Home tab, signed-in viewers can post suggestions and vote
+once per suggestion. Everyone can read the vote count, status and owner's
+note. The owner can mark an idea planned, done or declined with a public
+note. Suggestions and notes can each contain up to 500 characters.
+
+GET or POST `/api/channels/{channel}/suggestions` to read the board or submit
+`{"body":"More interviews"}`. PUT `/{id}/vote` under that path to vote.
+The owner can PATCH `/{id}` with `{"status":"planned","note":"Next week"}`.
+The owner, a moderator for this channel, a platform moderator or an admin
+can DELETE `/{id}`. Deletion includes its votes and requires a successful
+`removeSuggestion` entry in the chat audit log. If the audit service is
+unavailable the suggestion stays visible. The audit write precedes the
+database commit, so a failed commit can leave a record of an attempted removal.
