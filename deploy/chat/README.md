@@ -537,3 +537,12 @@ announcement shares the room's one-post-per-minute limit with interval timers.
 After downtime a weekly timer catches up once. Chatd reserves the occurrence
 in JetStream before sending through the usual Zaal bot checks. A crash or
 rejected send after reservation can lose that post. It is never retried.
+
+### Private warnings
+
+Use `/warn name reason` in chat. A viewer can have one pending warning per
+channel. Only that viewer can retrieve the reason with `chat:warning`. Signed-in
+clients check on join, every five seconds and after a send refusal (431).
+Chatd refuses messages until `chat:ack` names the pending warning ID. The
+warning survives reconnects. The audit log records both actions with the same
+ID and omits the private text.

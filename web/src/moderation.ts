@@ -21,6 +21,8 @@ export interface Held extends Message {
 export interface Action {
   type:
     | "automation"
+    | "warn"
+    | "ack"
     | "grant"
     | "remove"
     | "delete"
@@ -75,6 +77,8 @@ export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
     automation: `posted a message for rule ${action.rule_id}`,
+    warn: `warned ${who}`,
+    ack: "acknowledged a warning",
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,
     delete: `deleted a message from ${who || "someone"}`,
