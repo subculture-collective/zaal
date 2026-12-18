@@ -1739,6 +1739,27 @@ long, Zaal keeps the full link and uses as much of the title as fits.
   producers get the restricted deck feed from
   `POST /api/channels/{channel}/deck/token`. Both refetch on reconnect.
 
+### Show the deck in OBS
+
+On your producer desk, choose **Pair deck browser source**. Add the
+displayed URL ending in `/deck-overlay.html` as an OBS browser source.
+To show the next approved title in desk order, append `?next=1` to that
+URL. While off air, choose **Interact**, enter the single-use code within
+five minutes and click **Pair**. Keep the code out of the URL. Other paired
+sources in the same browser profile and site share this channel.
+
+**Set now playing** shows the title and any trigger warning on a transparent
+background. The title override takes priority. If the current title is
+missing, OBS shows “Title unavailable”. A missing next title hides the
+up-next line. **Finish** clears the overlay.
+
+`GET /api/channel/deck/source` requires the paired source bearer credential.
+It returns `null` while idle, otherwise `title`, optional `trigger_warning`
+and, only with `?next=1`, optional `up_next`. The source sends no cookies.
+It reads the snapshot on load, on reconnect, on each `deck.changed` event
+and periodically in case an event was missed. URLs, submissions, notes,
+submitter identities and enrichment stay off the source.
+
 ### Recording chapters
 
 Turn on **Start a chapter when opening a link** in Account → Channel →
