@@ -32,6 +32,7 @@ func readSettings(ctx context.Context, db interface {
 }
 
 func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) {
+	mux.HandleFunc("GET /api/channels/{channel}/points", balanceHandler(db, user))
 	settings := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		fail := func(status int, message string) {

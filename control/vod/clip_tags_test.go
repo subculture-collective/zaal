@@ -74,6 +74,18 @@ func TestClipTags(t *testing.T) {
 	if strings.Count(got, `"slug"`) != 3 || strings.Contains(got, "big-win") || strings.Contains(got, "drama") {
 		t.Fatal(got)
 	}
+	// Suggestions are read-only, editor-only, and exclude blocked, attached
+	// and duplicate tags even when their spelling differs.
+	exec("UPDATE clips SET title='Drama SAVE save Play Goal Replay', category='Board Games' WHERE id=$1", other.ID)
+	otherPath := "/api/clips/" + other.ID + "/tags"
+	got = request("self", "GET", otherPath, "", 200)
+	if strings.Count(got, `"slug"`) != 6 || !strings.Contains(got, `"slug":"board-games"`) ||
+		!strings.Contains(got, `"slug":"chess"`) || strings.Count(got, `"slug":"save"`) != 1 || strings.Contains(got, "drama") {
+		t.Fatal(got)
+	}
+	if got = request("other", "GET", otherPath, "", 200); strings.Contains(got, "suggestions") || strings.Count(got, `"slug"`) != 1 {
+		t.Fatal(got)
+	}
 	exec("UPDATE clips SET hidden_at=now()")
 	if got := request("", "GET", url+"fun", "", 200); strings.Contains(got, clip.ID) {
 		t.Fatal(got)

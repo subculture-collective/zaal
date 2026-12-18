@@ -128,3 +128,23 @@ func TestCommandIntake(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+func TestBuiltinReply(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	s := startStack(ctx, t, unlimited)
+	if err := s.service.ServeReplies(s.nc); err != nil {
+		t.Fatal(err)
+	}
+	reader := join(ctx, t, s.gateways[0], viewer("alice"), "chat:demo.hang")
+	c := intake.Command{ID: "same-command", Channel: "demo", User: "alice"}
+	for range 2 {
+		if err := intake.Reply(ctx, s.nc, c, "you have 120 channel points."); err != nil {
+			t.Fatal(err)
+		}
+	}
+	msgs := reader.history(ctx, t).Messages
+	if len(msgs) != 1 || msgs[0].User != "zaal" || msgs[0].Text != "@alice you have 120 channel points." {
+		t.Fatalf("replayed reply: %+v", msgs)
+	}
+}

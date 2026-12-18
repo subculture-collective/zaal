@@ -32,12 +32,14 @@ import (
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/cliproom"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/levels"
 	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
@@ -72,6 +74,9 @@ func main() {
 		err = intake.Migrate(migrateCtx, db)
 	}
 	if err == nil {
+		err = cliproom.Migrate(migrateCtx, db)
+	}
+	if err == nil {
 		err = qoe.Migrate(migrateCtx, db)
 	}
 	if err == nil {
@@ -79,6 +84,9 @@ func main() {
 	}
 	if err == nil {
 		err = points.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = levels.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -191,6 +199,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	var notifyRoom func(string, string)
 	extractor, err := extract.New(db, cfg.PublicURL, os.Getenv("YOUTUBE_API_KEY"))
 	if err != nil {
 		log.Fatal(err)
@@ -206,12 +215,15 @@ func main() {
 			log.Fatal("invalid channel event broker configuration")
 		}
 		defer nc.Close()
+		notifyRoom = chat.NotifyRoom(nc)
 		js, err := jetstream.New(nc)
 		if err != nil {
 			log.Fatal(err)
 		}
-		// Register each built-in here when its feature is enabled.
-		handlers := intake.Handlers{}
+		handlers := intake.Handlers{
+			"points": points.Command(nc),
+			"clip":   cliproom.Command(nc, cfg.PublicURL),
+		}
 		handlers["deck"] = deck.Submit
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
@@ -225,6 +237,7 @@ func main() {
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	levels.Routes(public, db, service.SessionUser, notifyRoom)
 	decks.Routes(public)
 	commands.Routes(public)
 	suggestion.Routes(public, db, service.SessionUser, audit)

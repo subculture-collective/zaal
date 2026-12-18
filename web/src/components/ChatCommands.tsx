@@ -3,7 +3,7 @@ import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 
 type APIValue = { name: string; url: string; field: string; timeoutMs: number; maxBytes: number };
-type Commands = { prefix: string; lines: string; api?: APIValue[] };
+type Commands = { clip?: string; prefix: string; lines: string; api?: APIValue[] };
 
 async function request(channel: string, commands?: Commands): Promise<Commands> {
   const { client } = await openSession(chatConfig(import.meta.env, "").gatewayUrl);
@@ -91,6 +91,20 @@ export function ChatCommands({ channel }: { channel: string }) {
                 onChange={(e) => setRules({ ...rules, lines: e.target.value })}
               />
             </label>
+            <label>
+              Clip room command
+              <input
+                value={rules.clip ?? "clip"}
+                placeholder="clip"
+                maxLength={32}
+                pattern="[a-z0-9\-]{1,32}"
+                onChange={(e) => setRules({ ...rules, clip: e.target.value })}
+              />
+            </label>
+            <p>
+              Viewers send !{rules.clip || "clip"} followed by a link. Leave blank to use !clip.
+              This command takes priority over a custom reply.
+            </p>
             <h3>API variables</h3>
             <p>
               Use one variable per reply, such as $(api:score). Enter a public HTTP or HTTPS URL
