@@ -21,6 +21,11 @@ func Balance(ctx context.Context, db *pgxpool.Pool, channel, user string) (int64
 // Apply runs inside the transaction that grants or spends the points. A replay
 // succeeds even if the original spend exhausted the balance.
 func Apply(ctx context.Context, tx pgx.Tx, channel, user, key, reason string, amount int64) error {
+	// Ordinary writes can run together. A reset takes this channel lock
+	// exclusively before summing balances. firstChat takes it in SQL.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended('points:' || $1::uuid::text,0))", channel); err != nil {
+		return err
+	}
 	if amount < 0 {
 		// Lock before reading the balance so concurrent spenders see the last commit.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('points:' || $1::uuid::text || ':' || $2::uuid::text,0))", channel, user); err != nil {

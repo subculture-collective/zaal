@@ -1493,6 +1493,29 @@ marks the end of a broadcast when it observes the channel offline. A restart
 during a broadcast keeps the same credit key. If an entire offline interval
 passes unseen, the directory cannot distinguish the two broadcasts.
 
+### Manage channel points
+
+On the producer desk, open **Manage points**. Enter a viewer's account
+name and a positive whole number, then choose **Grant points** or
+**Remove points**. Moderators can open the desk for a channel such as
+Alice at `/desk.html?channel=alice`. You cannot remove more points than
+the viewer holds.
+
+Only the channel owner can choose **Reset all points**. The desk asks for
+confirmation and names the channel. A reset appends an offsetting entry for
+each nonzero balance in that channel. It leaves other channels, lifetime
+earnings, one-time bonuses already claimed and watch limits intact. Writes
+to the same channel wait while the reset sums balances and commits.
+
+`GET /api/channels/{channel}/points/manage` checks moderation access and
+returns whether the caller owns the channel. POST to the same path with
+`{"action":"grant","viewer":"Bob","amount":50}` or use `"remove"`.
+A reset requires the lowercase channel name, for example
+`{"action":"reset","confirm":"alice"}`. Each successful POST returns 204.
+The chat audit log records who made each change and in which channel.
+Adjustments include the viewer and amount. Resets include the number of
+balances cleared. If the audit writer fails, the ledger change rolls back.
+
 ### Watch credit
 
 The watch page sends a zero sample when visible live playback starts or

@@ -63,6 +63,7 @@ func firstChat(ctx context.Context, db *pgxpool.Pool, live Live, m chat.Message)
             JOIN users owner ON owner.id=a.channel_id AND lower(owner.name)=$1
             JOIN users u ON u.id=$2
             LEFT JOIN point_settings s ON s.channel_id=a.channel_id
+            CROSS JOIN LATERAL pg_advisory_xact_lock_shared(hashtextextended('points:'||a.channel_id::text,0))
             ON CONFLICT DO NOTHING`, strings.ToLower(c.Name), m.UserID)
 		return err
 	}
