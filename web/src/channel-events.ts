@@ -16,11 +16,13 @@ export interface ChannelEvent {
     | "title"
     | "category"
     | "clip"
+    | "cliproom.changed"
     | "redemption"
     | "poll"
     | "raid.in"
     | "raid.out"
     | "deck.changed"
+    | "deck.now_playing"
     | "mix.changed";
   value?: string;
 }
@@ -63,11 +65,13 @@ export async function channelEvents(
         "title",
         "category",
         "clip",
+        "cliproom.changed",
         "redemption",
         "poll",
         "raid.in",
         "raid.out",
         "deck.changed",
+        "deck.now_playing",
         "mix.changed",
       ].includes(data.type) ||
       (data.value !== undefined && typeof data.value !== "string")

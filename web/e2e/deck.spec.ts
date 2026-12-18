@@ -42,13 +42,21 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
   await sender.goto(`${base}/chat.html?broadcast=${broadcast}`);
   await expect(sender.getByRole("status")).toHaveText(`joined chat:${broadcast} as ${viewer}`);
 
+  const desk = await page.context().newPage();
+  await desk.goto(`${base}/desk.html`);
+  const panel = desk.getByRole("region", { name: "Link deck" });
+  await expect(panel.getByText("Live updates on")).toBeVisible();
+  await expect(panel.getByText("No approved links yet.")).toBeVisible();
+
   // Observe the same owner feed the producer desk uses.
   const { token, channel } = await (
     await page.request.post(`${base}/api/channel/events/token`)
   ).json();
   const client = new Centrifuge(chat.gatewayUrl, { token });
   const changes: object[] = [];
+  const plays: object[] = [];
   client.on("publication", (event) => {
+    if (event.channel === channel && event.data.type === "deck.now_playing") plays.push(event.data);
     if (event.channel === channel && event.data.type === "deck.changed") changes.push(event.data);
   });
   client.connect();
@@ -84,7 +92,13 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
     await review.keyboard.press("Tab");
     const approve = first.getByRole("button", { name: "Approve" });
     await expect(approve).toBeFocused();
+    const start = Date.now();
     await review.keyboard.press("a");
+    const second = panel.getByRole("button", { name: /\/second/ });
+    await expect(second).toBeVisible({ timeout: 1000 });
+    const elapsed = Date.now() - start;
+    test.info().annotations.push({ type: "approval to desk", description: `${elapsed} ms` });
+    expect(elapsed).toBeLessThan(1000);
     await expect(other).toHaveCount(1);
     await expect(other.first()).toContainText("/first");
     await expect(approve).toBeFocused();
@@ -109,7 +123,51 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
     await expect(items).toHaveCount(0);
     await expect(review.getByText("Triage access ended.")).toBeVisible();
     await expect(other).toHaveCount(1);
+
+    // A curator can drag between segments but cannot control playback.
+    expect((await page.request.put(grant, { data: { can_curate: true } })).status()).toBe(204);
+    await review.goto(`${base}/desk.html?channel=${owner}`);
+    const shared = review.getByRole("region", { name: "Link deck" });
+    await expect(shared.getByText("Live updates on")).toBeVisible();
+    await expect(shared.getByRole("button", { name: "Set now playing" })).toHaveCount(0);
+    expect(
+      (
+        await page.request.put(`${path}/${id}`, { data: { action: "approve", segment: "Closing" } })
+      ).status(),
+    ).toBe(204);
+    await expect(shared.getByRole("heading", { name: "Closing" })).toBeVisible();
+    await shared
+      .getByRole("button", { name: /\/third/ })
+      .dragTo(shared.getByRole("button", { name: /\/second/ }));
+    const rows = panel.getByRole("listitem");
+    await expect(rows.first()).toContainText("/third");
+    await expect(panel.getByRole("heading", { name: "Opening" })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Closing" })).toHaveCount(0);
+
+    await desk.setViewportSize({ width: 390, height: 844 });
+    await second.click();
+    await expect(panel.getByText("arrange a read")).toBeVisible();
+    await expect(panel.getByText(/flashes/)).toBeVisible();
+    await panel.getByRole("button", { name: /\/third/ }).click();
+    await expect(panel.getByRole("link")).toHaveCount(1);
+    await expect(panel.getByRole("link")).toContainText("/third");
+    await expect(second).toHaveAttribute("aria-expanded", "false");
+    expect(
+      await panel.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= 390,
+      ),
+    ).toBe(true);
+    await rows.last().getByRole("button", { name: "Move up" }).click();
+    await expect(shared.getByRole("listitem").first()).toContainText("/second");
+    await rows.first().getByRole("button", { name: "Set now playing" }).click();
+    await expect(shared.getByRole("status")).toContainText("/second");
+    await expect.poll(() => plays.length).toBe(1);
+    expect(Object.keys(plays[0] ?? {}).sort()).toEqual(["at", "id", "type"]);
+    await panel.getByRole("button", { name: "Finish" }).click();
+    await expect(shared.getByRole("listitem")).toHaveCount(1);
+    await expect(shared.getByRole("status")).toHaveCount(0);
   } finally {
+    await desk.close();
     client.disconnect();
     await review.close();
     await sender.close();

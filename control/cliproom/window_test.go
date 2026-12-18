@@ -29,7 +29,7 @@ func TestWindow(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	var actor *auth.User
-	Routes(mux, db, func(*http.Request) (*auth.User, error) { return actor, nil }, nil)
+	Routes(mux, db, func(*http.Request) (*auth.User, error) { return actor, nil }, nil, nil, nil)
 	desk := func(body string, status int) window {
 		t.Helper()
 		method := "GET"

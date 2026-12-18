@@ -1,0 +1,42 @@
+.link-deck {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.link-deck .deck-title {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: bold;
+}
+.deck-title[draggable="true"] {
+  cursor: grab;
+}
+.link-deck li[aria-current="true"] {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 12px;
+}
+.deck-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+.link-deck button {
+  min-height: 44px;
+  justify-content: center;
+}
+.link-deck button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.link-deck button:not(:disabled):hover {
+  border-color: var(--ink);
+}
+@media (max-width: 480px) {
+  .deck-actions button {
+    flex: 1 0 auto;
+  }
+}

@@ -849,6 +849,20 @@ an approved item and its votes, stopping its player if selected. The desk
 keeps the current selection across reloads. Press **Play** again to load the
 player after a reload. The browser may require a click to start audio.
 
+**Reject** and **Skip** record the owner, channel, submitter, item ID,
+canonical URL and time in the chat audit log. Admins can read the log in
+the moderator console. Moderators can also see these actions in the
+submitter’s history for that channel. If the audit write fails, the desk
+request returns HTTP 503 and the item and its votes stay in the queue.
+
+A chat ban or timeout removes that viewer’s pending items and their votes
+in this channel, even when submissions are closed. Approved items and
+other channels stay intact. The desk shows the change on its next refresh.
+Controld consumes the same JetStream deletion records as chat history
+and retries failed database writes while those records remain available.
+It compares chat receive times so a delayed command cannot restore a
+removed item and a repeated restriction cannot erase a later submission.
+
 The desk shows the submitter and vote count while the server looks up
 the title and length. When metadata is missing the desk shows the URL or
 “Length unavailable”. The server caches display metadata in memory. It
@@ -864,6 +878,26 @@ and `reject`. Approved items accept `play`, `skip`, `up` and `down`.
 Both methods return the ordered list with `approved` and `playing` flags.
 A missing item or an action that no longer applies returns HTTP 409.
 The desk refreshes every five seconds even after submissions close.
+
+### Show the playing item in OBS
+
+On the desk, choose **Pair clip room browser source**. In OBS, add
+`/cliproom.html` on the same Zaal site as a browser source. While off air,
+choose **Interact**, paste the single-use code within five minutes and
+click **Pair**. Keep the code out of the URL. Sources in the same browser
+profile share the pairing for that site.
+
+**Play** shows the title and submitter on a transparent background.
+If the provider has no title yet, the source shows “Title unavailable”
+and retries. **Skip** on the selected item clears the source. The source
+shows text only. Keep using the desk for playback.
+
+The source sends its renewal credential as a bearer without cookies to
+`GET /api/channel/cliproom/source`. The response is `null` or the selected
+item’s `title` and `submitter`. A committed play or skip sends
+`cliproom.changed` without item data on the paired channel. The source
+reads the selection on load, on every connection and on that event.
+It also checks every five seconds to recover missed changes.
 
 ### Clip tags
 
@@ -1635,6 +1669,38 @@ feed and the existing owner feed. Each event has only `id`, `at` and `type`.
 The ID identifies the event. Refetch authorized state on connection,
 reconnection and each change. Notifications have no replay. The gateway
 needs the updated events channel pattern in `deploy/chat/centrifugo.json`.
+
+### Run the link deck
+
+Open **Link deck** on `/desk.html`. Helpers and admins working on another
+channel use `/desk.html?channel=alice`. Approved links appear in segment
+order, with unassigned links last. Expand a title to read the notes and
+open its source. Expanding another title closes the first. A missing
+summary does not hide DMCA advice.
+
+Drag a title onto another item or use **Move up** and **Move down** on a
+phone or keyboard. Moving across a segment heading adopts the destination
+segment. **Set now playing** marks one link as current. Switching to a new link
+or choosing **Finish** marks the previous link played and removes it from
+the approved list. Expanding a link alone never changes playback.
+
+- `GET /api/channels/{channel}/deck` returns approved items and the caller's
+  two permissions. Owners and admins have both. Helpers need at least one.
+  Chat moderation and triage alone grant neither. The response includes
+  only the summary, credibility, topics, DMCA risk and content warning from
+  enrichment. Raw chat and extracted text stay private.
+- `PUT /api/channels/{channel}/deck/{id}` accepts JSON. Use `action` of
+  `before` or `after` with a `target` item ID to move a link (`can_curate`).
+  Use `play` or `finish` without a target for playback (`can_set_now_playing`).
+  Stale or foreign items return 409. Writes serialize with triage. The
+  active item has `status='approved'` and a non-null `on_screen_at`.
+  Finishing preserves that timestamp and sets `played_at` and `status='played'`.
+- Each committed change sends `deck.changed` to both feeds. Starting a
+  different item also emits one content-free `deck.now_playing` on the
+  owner feed for stream-control rules. Repeating play on the current item
+  emits nothing. The desk reuses the owner's activity connection. Other
+  producers get the restricted deck feed from
+  `POST /api/channels/{channel}/deck/token`. Both refetch on reconnect.
 
 ### Channel points
 

@@ -1,7 +1,9 @@
 package cliproom
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/chat"
 )
 
 func TestDeskReview(t *testing.T) {
@@ -22,7 +25,7 @@ func TestDeskReview(t *testing.T) {
 		}
 	}
 	user := func(name string, role auth.Role) *auth.User {
-		u := &auth.User{Role: role}
+		u := &auth.User{Role: role, Name: name}
 		check(db.QueryRow(ctx, "INSERT INTO users(name,role,email,password_hash) VALUES($1,$2,$3,'x') RETURNING id", name, role, name+"@example.com").Scan(&u.ID))
 		return u
 	}
@@ -30,7 +33,33 @@ func TestDeskReview(t *testing.T) {
 	var actor *auth.User
 	mux := http.NewServeMux()
 	cards := &Cards{entries: map[string]card{}}
-	Routes(mux, db, func(*http.Request) (*auth.User, error) { return actor, nil }, cards)
+	source := Source(db, cards)
+	read := func(u *auth.User, status int) string {
+		t.Helper()
+		res := httptest.NewRecorder()
+		source(res, httptest.NewRequest("GET", "/api/channel/cliproom/source", nil), u.ID)
+		if res.Code != status || res.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("source for %s: %d %s", u.Role, res.Code, res.Body)
+		}
+		return strings.TrimSpace(res.Body.String())
+	}
+	var changes []string
+	var actions []chat.Action
+	var unavailable bool
+	session := func(*http.Request) (*auth.User, error) { return actor, nil }
+	Routes(mux, db, session, cards, func(id, kind, value string) {
+		if id != owner.ID || kind != "cliproom.changed" || value != "" {
+			t.Fatalf("unexpected publication: %s %s %q", id, kind, value)
+		}
+		// A separate connection must already see the committed selection.
+		changes = append(changes, read(owner, 200))
+	}, func(ctx context.Context, action chat.Action) error {
+		if unavailable {
+			return errors.New("audit offline")
+		}
+		actions = append(actions, action)
+		return nil
+	})
 	request := func(body string, status int) []item {
 		t.Helper()
 		method := "GET"
@@ -85,6 +114,10 @@ func TestDeskReview(t *testing.T) {
 	act(b, "reject", 409)
 	act(b, "play", 200)
 	act(a, "play", 409)
+	read(fan, 403)
+	if read(other, 200) != "null" || len(changes) != 1 || changes[0] != `{"submitter":"Fan","title":"Second"}` {
+		t.Fatalf("unexpected source state: %v", changes)
+	}
 	if current := request("", 200); !current[2].Playing {
 		t.Fatal("failed play cleared the current selection")
 	}
@@ -92,6 +125,13 @@ func TestDeskReview(t *testing.T) {
 	if len(items) != 3 || items[0].Submitter != "Fan" || items[0].Title != "First" || items[0].Seconds != 24 || items[1].Votes != 1 {
 		t.Fatal(items)
 	}
+	unavailable = true
+	act(c, "reject", 503)
+	act(b, "skip", 503)
+	if got := request("", 200); len(got) != 3 || got[1].Votes != 1 || !got[2].Playing {
+		t.Fatalf("failed audit changed room: %+v", got)
+	}
+	unavailable = false
 	act(c, "reject", 200)
 	act(c, "reject", 409)
 	var votes int
@@ -119,4 +159,24 @@ func TestDeskReview(t *testing.T) {
 		t.Fatal(items)
 	}
 	act(a, "skip", 200)
+	if len(changes) != 5 || changes[1] != `{"submitter":"Fan","title":"First"}` || changes[2] != changes[0] || changes[3] != "null" || changes[4] != "null" {
+		t.Fatalf("unexpected committed selections: %v", changes)
+	}
+	if len(actions) != 3 {
+		t.Fatalf("unexpected actions: %+v", actions)
+	}
+	for i, want := range []struct {
+		action string
+		id     int64
+		slug   string
+	}{{"clip_reject", c, "Third"}, {"clip_skip", b, "Second"}, {"clip_skip", a, "First"}} {
+		got := actions[i]
+		if got.Type != want.action || got.ID != fmt.Sprint(want.id) || got.Note != "https://clips.twitch.tv/"+want.slug ||
+			got.UserID != fan.ID || got.User != "Fan" || got.ModeratorID != owner.ID || got.Moderator != "Owner" || got.Channel != "chat:owner.hang" || got.AtMS <= 0 {
+			t.Errorf("wrong item or actor: %+v", got)
+		}
+	}
+	mux = http.NewServeMux()
+	Routes(mux, db, session, cards, nil, nil)
+	act(add("Fourth", false), "reject", 503)
 }
