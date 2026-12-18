@@ -29,6 +29,7 @@ import {
   sortRecordings,
   vodPage,
 } from "../past.ts";
+import { PointBalance } from "./PointBalance.tsx";
 import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
@@ -123,6 +124,7 @@ export function Channel() {
             </p>
           </div>
           <div className="channel-actions">
+            <PointBalance channel={name} />
             <FollowButton
               channel={{ ...listed, name: shownName, broadcast }}
               live={listed !== undefined}

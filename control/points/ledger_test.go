@@ -65,9 +65,21 @@ func TestLedger(t *testing.T) {
 		t.Fatalf("concurrent spends: %v, %v", a, b)
 	}
 	balance(20)
+	muxBalance := http.NewServeMux()
+	Routes(muxBalance, db, func(*http.Request) (*auth.User, error) { return viewer, nil })
+	read := func(want string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		muxBalance.ServeHTTP(w, httptest.NewRequest("GET", "/api/channels/owner/points?user=Other", nil))
+		if w.Code != 200 || strings.TrimSpace(w.Body.String()) != want || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatalf("points: %d %s", w.Code, w.Body)
+		}
+	}
+	read(`{"balance":20}`)
 	check(apply(owner.ID, "last", -20))
 	check(apply(owner.ID, "last", -20))
 	balance(0)
+	read(`{"balance":0}`)
 	for _, q := range []string{"UPDATE point_ledger SET amount=0", "DELETE FROM point_ledger"} {
 		if _, err := db.Exec(ctx, q); err == nil {
 			t.Fatalf("allowed %s", q)

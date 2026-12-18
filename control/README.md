@@ -1429,6 +1429,12 @@ rows for that channel.
 
 ### Channel points
 
+Signed-in viewers see their own balance beside the chat box and on the
+channel page. Both read `GET /api/channels/{channel}/points` every five
+seconds while the page is visible, and on returning to the tab. The response
+is private to the session. Sending `!points` asks Zaal to announce that
+balance publicly in chat, addressed to the sender.
+
 Account → Channel lets a streamer set bonuses for the first follow (300)
 and first admitted chat message in each live broadcast (10). Setting a bonus
 to zero consumes the same one-time credit. Refollowing never earns it again.

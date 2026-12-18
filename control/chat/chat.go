@@ -443,7 +443,7 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	if err := s.fanOut(ctx, stream, msg); err != nil {
 		return Message{}, err
 	}
-	if from.ruleID == "" {
+	if from.ruleID == "" && (s.builtin == nil || s.builtin(ownerOf(stream), msg.Text) == "") {
 		s.runCommand(ctx, stream, msg)
 	}
 	return msg, nil
@@ -465,8 +465,17 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 		return err
 	}
 	// Logged first: whatever a client has seen, history and moderators can find.
-	if _, err := s.js.Publish(ctx, logSubject+stream, data); err != nil {
+	// A lost reply acknowledgement may cause the intake handler to retry.
+	var opts []jetstream.PublishOpt
+	if strings.HasPrefix(msg.RuleID, "builtin-") {
+		opts = append(opts, jetstream.WithMsgID(msg.RuleID))
+	}
+	ack, err := s.js.Publish(ctx, logSubject+stream, data, opts...)
+	if err != nil {
 		return fmt.Errorf("log message in %s: %w", msg.Channel, err)
+	}
+	if ack.Duplicate {
+		return nil
 	}
 	if msg.RuleID != "" {
 		done := Action{Event: Event{Type: "automation", Channel: msg.Channel, ID: msg.ID, AtMS: msg.ReceivedAtMS}, ModeratorID: msg.UserID, Moderator: msg.User, RuleID: msg.RuleID}
