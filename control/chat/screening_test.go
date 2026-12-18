@@ -82,3 +82,43 @@ func TestSpamLimits(t *testing.T) {
 		t.Fatal(h.Actions)
 	}
 }
+
+func TestLogOnlyOverlap(t *testing.T) {
+	ctx := t.Context()
+	gateways := startStack(ctx, t, unlimited).gateways
+	const channel = "chat:alice.hang"
+	owner := join(ctx, t, gateways[0], account{"alice", "streamer"}, channel)
+	bob := join(ctx, t, gateways[1], viewer("bob"), channel)
+	limit := map[string]any{"max": 1, "action": "log"}
+	rules := map[string]any{"terms": []string{"sale"}, "blocked": "log", "links": "log", "capitals": "log", "rate": limit, "mentions": limit, "repeats": limit}
+	save := func() { owner.rpc(ctx, t, "chat:screening", map[string]any{"rules": rules}, nil) }
+	save()
+	const text = "SALE EXAMPLE.ORG @A @B"
+	bob.send(ctx, t, text)
+	if bob.send(ctx, t, text).Pending || len(owner.history(ctx, t).Messages) != 2 {
+		t.Fatal("log-only changed delivery")
+	}
+	bob.refused(ctx, t, "chat:catches", nil, 403, "owner")
+	owner.refused(ctx, t, "chat:catches", map[string]any{"channel": "chat:bob.hang"}, 403, "owner")
+	var hits []struct{ Rule, Text string }
+	owner.rpc(ctx, t, "chat:catches", nil, &hits)
+	seen := map[string]bool{}
+	for _, hit := range hits {
+		if hit.Text != text {
+			t.Fatal(hit)
+		}
+		seen[hit.Rule] = true
+	}
+	if len(hits) != 10 || len(seen) != 6 {
+		t.Fatal(hits)
+	}
+	rules["repeats"] = map[string]any{"max": 1, "action": "hold"}
+	save()
+	if !bob.send(ctx, t, text).Pending {
+		t.Fatal("rate log masked repeat hold")
+	}
+	rules["links"] = "delete"
+	delete(rules, "repeats")
+	save()
+	bob.refused(ctx, t, "chat:send", map[string]any{"text": text}, 430, "blocked")
+}
