@@ -23,9 +23,12 @@ import { getSettings, subscribeSettings } from "../../chat/settings.ts";
 import { LogView } from "../../chat/virtual.ts";
 import { useLinkPreview } from "./ChatPreview.tsx";
 import { ChatRow, type Props as RowProps } from "./ChatRow.tsx";
+import { useBadges } from "./Levels.tsx";
 import { useChatShortcuts } from "./useChatShortcuts.ts";
 
 interface Props extends Omit<RowProps, "line" | "onQuote" | "words" | "clock"> {
+  levelChannel?: string;
+  levelRevision?: number;
   id: string;
   lines: readonly ChatLine[];
   /** A user's card, drawn in the log's box beside its name and part of the log for hover. */
@@ -34,7 +37,15 @@ interface Props extends Omit<RowProps, "line" | "onQuote" | "words" | "clock"> {
   jump?: RefObject<((id: string) => void) | null>;
 }
 
-export function ChatLog({ id, lines: all, jump, children, ...row }: Props) {
+export function ChatLog({
+  id,
+  lines: all,
+  jump,
+  children,
+  levelChannel,
+  levelRevision,
+  ...row
+}: Props) {
   const list = useRef<HTMLUListElement>(null);
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const lines = useMemo(() => withoutHidden(all, settings.hidden), [all, settings.hidden]);
@@ -45,6 +56,7 @@ export function ChatLog({ id, lines: all, jump, children, ...row }: Props) {
   const placed = useRef(-1);
   view.update(lines);
   const { start, end, above, below } = view.slice();
+  const badges = useBadges(levelChannel, levelRevision, lines.slice(start, end));
   const { paused, pausedBy, unseen } = view;
   // controld gives link previews to accounts only, and the viewer may turn them off.
   const preview = useLinkPreview(row.viewer !== null && settings.linkPreviews);
@@ -192,6 +204,7 @@ export function ChatLog({ id, lines: all, jump, children, ...row }: Props) {
             </li>
           ) : (
             <ChatRow
+              level={badges[line.userId]}
               key={line.id}
               line={line}
               onQuote={find}

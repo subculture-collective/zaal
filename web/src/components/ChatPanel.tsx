@@ -70,6 +70,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
     status,
     lines,
     dropped,
+    levelRevision,
     canSend,
     viewer,
     room: rules,
@@ -199,6 +200,8 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       />
       <MentionList mentions={mentions} jump={jump} />
       <ChatLog
+        levelChannel={channelOf(config.channel.replace(/^chat:/, ""))}
+        levelRevision={levelRevision}
         id={id("log")}
         jump={jump}
         lines={lines}
