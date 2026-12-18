@@ -65,7 +65,7 @@ deferred.
 | Quick-add token, bookmarklet, browser extension | None | **Port** the token and bookmarklet (phase E); extension later |
 | Moderator availability board | None | **Port** (phase E) |
 | Suspicious-user log | Reports, audit log, bans, time-outs, screener holds | **Adapt**: a watch log built on Zaal signals (phase F) |
-| Chatter flags, flag share links, cross-channel flag network | None | **Port** (phase F) |
+| Chatter flags, flag share links, private partner and group warnings | None | **Port** (phase F) |
 | Raid log, raid tags and raid picker | Zaal has no raids | **Build** Zaal raids, then **port** the log and picker (phase G) |
 | Stream control: commands, hype-train rules, media library | Own mix layers, presentation scenes and compositor; no hype trains | **Adapt**: commands and rules drive Zaal's mix; rules fire on Zaal events (phase H) |
 | Page archives (frozen copies served from our domain) | None | **Defer**: republishing third-party pages under zaal.subcult.tv carries copyright risk. Link to the Wayback Machine instead |
@@ -327,14 +327,18 @@ author can withdraw one.
 record as a read-only link with a label, an expiry of at most 30 days, and
 revocation (`safety_shares`, token stored hashed).
 
-**Flag network.** A streamer can join the network (off by default). A channel
-in the network sees live flags from other network channels when one of the
-flagged chatters joins its chat, and records its own decision: banned,
-dismissed or watching (`chatter_flag_reviews`). Other channels see the
-category, context and evidence, and the flagging channel's name, but not who on
-its team made the flag. Admins can remove any flag, with a reason that the
-flagging channel sees. Before F3 ships, the viewer guide and terms describe
-the network, because it moves evidence about a viewer between channels.
+**Private warnings (#594, #703, #624).** Approved channel owners accept
+direct invitations or join private groups for free. Flags start private. A
+moderator picks the audience, writes a separate explanation and selects
+evidence. Each share records both channels’ membership periods in the same
+group. Leaving or rejoining ends access. Renewal adds no recipients.
+
+When a signed-in viewer joins or reconnects, the recipient’s moderators can
+see the viewer, source channel, category, dates, explanation and selected
+messages. Private notes and the author stay with the source. Each recipient
+records its own decision in `chatter_flag_reviews`. Only a manual chat ban
+triggers enforcement. Recipients can report misuse and site admins can remove
+a flag with a reason visible to the source.
 
 ### 3.11 Raids (phase G)
 
@@ -405,7 +409,7 @@ e2e specs stay green.
 | E5 | Moderator status | S | B3 |
 | F1 | Watch log | M | A0 |
 | F2 | Chatter flags and share links | M | F1 |
-| F3 | Flag network | M | F2 |
+| F3 | Private partner and group warnings | M | F2, #703 |
 | G1 | Zaal raids: start, countdown, viewer handoff, refusal settings | M | — |
 | G2 | Raid log, tags and picker | S | G1 |
 | H1 | Stream-control commands on the mix | M | — |
@@ -439,14 +443,14 @@ entries, watch-log messages, and flags with their evidence.
   entries keep only "deleted user". Flags about them and their watch-log
   messages are deleted.
 - When a streamer deletes their account, their deck, shelves, notes, settings,
-  raid log, rules and media go with it (`ON DELETE CASCADE`). Flags they made
-  in the network go too.
+  raid log, rules and media go with it (`ON DELETE CASCADE`). Their flags and
+  shares go too.
 - With AI on, link text goes to the configured model provider. With related
   coverage on, requested headlines go to SearXNG and its news providers.
   The viewer guide's privacy section and
   the site docs say so before the feature ships, and both are off by default.
-- The flag network shares evidence about a viewer with other channels. The
-  viewer guide and terms say so before F3 ships.
+- The owner reviews the viewer guide and account terms for private warnings
+  before F3 ships.
 
 ## 6. Reuse and licence
 
@@ -466,7 +470,7 @@ Recorded 2026-12-17:
    (3.2).
 3. The model reads text we fetched; it never fetches pages itself (3.5).
 4. Scope: everything in section 2 except page archives, which are deferred.
-   The suspicious-user log, chatter flags, flag network, raids and stream
+   The suspicious-user log, chatter flags, private warnings, raids and stream
    control are in, adapted to Zaal signals where newsroom used Twitch's.
 5. Model access supports both the Anthropic Messages API and the OpenAI Chat
    Completions format, chosen per deployment (3.5).
@@ -482,8 +486,6 @@ Open, to settle when the phase starts:
 1. Which model to start with in production. The plan defaults to
    `claude-haiku-5-5` through the Anthropic API.
 2. The starting platform-wide monthly budget.
-3. Whether the flag network is open to every channel or only to channels an
-   admin admits.
 
 ## 8. Sources
 

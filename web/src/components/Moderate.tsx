@@ -12,6 +12,7 @@ import "../styles/moderate.css";
 import "../styles/channel.css";
 import { broadcastOf, channelOf } from "../channel.ts";
 import { AppealInbox } from "./Appeals.tsx";
+import { Warnings } from "./FlagSharing.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Screening } from "./Screening.tsx";
@@ -117,6 +118,8 @@ export function Moderate() {
           </a>
         </nav>
       )}
+      {(owner || access) && !triaging && <Warnings channel={room} />}
+      {access?.admin && !triaging && <Warnings channel={room} admin />}
       {triaging ? (
         (owner || access || helper) && <Triage channel={room} />
       ) : watching ? (
