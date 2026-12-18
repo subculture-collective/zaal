@@ -153,6 +153,8 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         await room.moderate("followers", { on: command.on, seconds: command.seconds });
       } else if (command.kind === "emoteonly") {
         await room.moderate("emoteonly", { on: command.on });
+      } else if (command.kind === "raidmode") {
+        await room.moderate("raidmode", { on: command.on });
       } else if (command.kind === "clear") {
         await room.moderate("clear", {});
       } else {
@@ -371,6 +373,7 @@ function done(command: Exclude<Parsed, { kind: "error" | "help" }>): string {
       ? `Followers-only chat is on: only those who have followed for ${followerLabel(command.seconds)} can chat.`
       : "Followers-only chat is on: only followers can chat.";
   }
+  if (command.kind === "raidmode") return command.on ? "Raid mode is on." : "Raid mode is off.";
   if (command.kind === "clear") return "Chat is cleared for everyone.";
   if (command.method === "warn") return `Warned ${command.name}.`;
   if (command.method === "timeout") {
