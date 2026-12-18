@@ -27,7 +27,10 @@ Zaal also keeps a moderator audit log for 365 days (`control/chat/audit.go`). Th
 
 - **Scope:** the clip library, moderation depth, community features, and the clip room.
 - **Clip room:** accepts Zaal clips and recordings, plus YouTube and Twitch clip links. External links play as embeds and are never downloaded.
-- **Channel points:** add them. Polls, giveaways and levels build on them.
+- **Channel points:** add them. Polls, giveaways, levels and predictions build on them.
+- **Earning rates:** 10 points every 5 minutes, at most 200 an hour, and 300 for following. Each streamer can change them.
+- **Predictions:** include betting-style predictions on points.
+- **Giveaway prizes:** the streamer provides every prize. Zaal only runs the entry and the draw.
 - **Old projects:** keep them separate. Zaal imports no data from them.
 - **Left out for now:** transcript search, the weekly streamer digest, outbound webhooks and Discord posts, and clip embeds on other sites. A later plan can add them.
 
@@ -83,17 +86,18 @@ A per-channel currency viewers earn by watching and spend on what the streamer o
    - the broadcast is live;
    - the player is visible and has played in the last minute.
 
-   The player reports a heartbeat, and controld checks it against the broadcast and the session. The default is 10 points every 5 minutes, with a cap per hour. Following earns a one-time bonus, and so does a first chat message per stream. The streamer can change the amounts.
+   The player reports a heartbeat, and controld checks it against the broadcast and the session. The default is 10 points every 5 minutes, capped at 200 an hour. Following earns a one-time 300-point bonus, and a first chat message per stream earns a small one. The streamer can change the amounts.
 3. **Balance in chat and on the channel page.** The balance shows next to the chat box, and `!points` answers in chat.
 4. **Custom rewards.** The streamer defines rewards with a cost, a cooldown, a stock limit, and an option to ask the viewer for text. Redemptions go to a queue on the desk. The streamer can fulfil one or refund it, and a refund writes a reverse ledger entry. Redemptions can trigger a Zaal alert overlay (#527).
-5. **Moderation and abuse.** Points cannot be earned while banned or timed out. A moderator can grant or remove points, and each grant or removal is audited. The streamer can reset the channel's points.
+5. **Predictions.** The streamer or a moderator opens a prediction from the desk or with `/predict`. It has 2 to 10 outcomes and a betting window of 30 seconds to 30 minutes. Viewers stake points on one outcome, up to a limit the streamer sets. When the window closes, betting locks. The streamer then resolves the prediction, and the winners split the whole pool in proportion to their stakes, rounded down. If the prediction is cancelled, every stake is refunded. Each stake, payout and refund is a ledger entry with the prediction's id, so a resolution can be run twice without paying twice. The streamer and the channel's moderators cannot bet in their own channel. A prediction source shows the outcomes, the pool and the odds live. Only viewers whose stored birth date makes them 18 or older can bet, and any viewer can hide predictions in chat settings.
+6. **Moderation and abuse.** Points cannot be earned while banned or timed out. A moderator can grant or remove points, and each grant or removal is audited. The streamer can reset the channel's points.
 
-Out of scope: trades, inventory, economy games and predictions. Predictions on points look like betting, so they need their own decision.
+Out of scope: trades, inventory and economy games.
 
 ### AR. Community (from backline)
 
 1. **Polls.** The streamer or a moderator starts a poll with `/poll` or from the desk. A poll has 2 to 5 choices and a duration. Each account gets one vote. A poll can optionally let viewers spend points for extra votes. Results show in chat and in a poll browser source.
-2. **Giveaways.** A giveaway has a prize description, an entry keyword or button, and eligibility rules: follower for N days, a watch time, or a points cost. The draw is server-side with a recorded seed, and the streamer can reroll it. Winners are announced by `zaal` in chat and kept in the giveaway history. Entry never needs money.
+2. **Giveaways.** A giveaway has a prize description, an entry keyword or button, and eligibility rules: follower for N days, a watch time, or a points cost. The draw is server-side with a recorded seed, and the streamer can reroll it. Winners are announced by `zaal` in chat and kept in the giveaway history. Entry never needs money. The streamer provides every prize, and the giveaway form says so.
 3. **Levels.** Each viewer has a level in each channel. It comes from the lifetime points they earned there, so there is no second XP counter. Levels show as a chat badge from a set the streamer can rename. A channel leaderboard is opt-in for the streamer, and a viewer can hide themselves from it.
 4. **Suggestions.** Viewers post suggestions on the channel page and vote on them. The streamer marks each one planned, done or declined, with a note.
 5. **Scheduled announcements.** The streamer schedules one-off or weekly chat messages with a time zone. Daylight saving changes are handled the way backline does. There is also a stream schedule on the channel page. It feeds a "going live soon" message, and followers can opt in to a notification.
@@ -122,11 +126,11 @@ Issues in a wave do not depend on each other.
    - Collaborators and the watch queue (AN6, AN7).
    - The now-showing source and clip room moderation (AO4, AO5).
    - Raid mode and appeals (AP5, AP6).
-   - Points moderation (AQ5).
+   - Predictions and points moderation (AQ5, AQ6).
    - Giveaways, levels, suggestions and scheduled announcements (AR2 to AR5).
 4. **Wave 4.**
    - Deploy.
-   - The owner's live check with a test stream: submit, approve and play a clip and a YouTube link; earn and redeem points; run a poll and a giveaway; trigger raid mode.
+   - The owner's live check with a test stream: submit, approve and play a clip and a YouTube link; earn and redeem points; run, resolve and cancel a prediction; run a poll and a giveaway; trigger raid mode.
 
 ## Rules for every PR
 
@@ -140,11 +144,9 @@ Issues in a wave do not depend on each other.
 Each epic closes when:
 
 - its issues are merged;
-- the e2e specs cover the main path: tag and find a clip; build and share a playlist; submit, approve and play a clip room item; warn and appeal; earn and redeem points; run a poll and a giveaway;
+- the e2e specs cover the main path: tag and find a clip; build and share a playlist; submit, approve and play a clip room item; warn and appeal; earn and redeem points; resolve a prediction; run a poll and a giveaway;
 - the owner has checked it live on a test stream.
 
 ## Open questions
 
-- **Points earning rates and the hourly cap.** Proposed: 10 points every 5 minutes, capped at 200 an hour, with a 300-point follow bonus. The owner can change them later per channel.
-- **Predictions.** They are left out. If they are wanted, they need a written decision about betting-style features.
-- **Real-world prizes.** Giveaways for real prizes may fall under local sweepstakes rules. Zaal never charges money to enter, but the streamer is responsible for the prize. The giveaway form should say so.
+None. The owner settled the earning rates, predictions and giveaway prizes on 2026-12-17.
