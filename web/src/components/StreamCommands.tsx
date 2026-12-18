@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, messageOf, upload } from "../account-api.ts";
 import { type Emote, emotesPath } from "../emotes.ts";
 import { screens } from "../presentation-state.ts";
+import { MixRules } from "./MixRules.tsx";
 
 type Item = { file: string; label: string };
 type Library = { items: Item[]; canUpload: boolean };
@@ -131,6 +132,7 @@ export function StreamCommands({ channel }: { channel: string }) {
         </button>
       </fieldset>
       <p role="status">{message}</p>
+      <MixRules channel={channel} scene={scene} layer={layer} media={code} />
     </section>
   );
 }

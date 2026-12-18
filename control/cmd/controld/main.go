@@ -203,6 +203,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	var broker jetstream.JetStream
 	var notifyRoom func(string, string)
 	extractor, err := extract.New(db, cfg.PublicURL, os.Getenv("YOUTUBE_API_KEY"))
 	if err != nil {
@@ -225,15 +226,20 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		broker = js
 		handlers := intake.Handlers{
 			"points": points.Command(nc),
 			"clip":   cliproom.Command(nc, cfg.PublicURL),
 		}
+		handlers["room"] = cliproom.RoomCommand(nc)
 		handlers["deck"] = deck.Submit
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
 		commands.Publish = live.Publish
+		if err := commands.Subscribe(ctx, nc); err != nil {
+			log.Fatal(err)
+		}
 		audit = chat.AuditWriter(js)
 		recordings.ReplayCount = chat.ReplayCount(nc)
 		decks.Audit = audit
@@ -242,10 +248,16 @@ func main() {
 	}
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	if broker != nil {
+		points.WatchRoute(public, db, service.SessionUser, live.Live, func(ctx context.Context, broadcast, user string) (bool, error) {
+			return chat.CanEarn(ctx, broker, broadcast, user)
+		})
+	}
 	levels.Routes(public, db, service.SessionUser, notifyRoom)
 	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	decks.Routes(public)
 	commands.Routes(public)
+	cliproom.Routes(public, db, service.SessionUser)
 	suggestion.Routes(public, db, service.SessionUser, audit)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}

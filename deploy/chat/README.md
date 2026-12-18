@@ -608,3 +608,25 @@ Stricter rules still apply. The owner and moderation desks show the deadline.
 Use `/raidmode off` to end it early. Chatd keeps the deadline in JetStream
 and resumes the timer on restart. The temporary restrictions expire together
 without overwriting the normal settings. Both transitions enter the audit log.
+
+### Ban appeals
+
+A banned viewer opens the channel page and submits a one-line appeal of up
+to 500 characters. Reload that page to see the reply, even after an unban.
+Only one appeal may be open per ban. After a decision to keep the ban, the
+viewer can submit again 30 days after the previous submission. A new ban
+starts its own clock.
+
+Open **Ban appeals** on the moderation page for the channel. The streamer,
+appointed moderators and platform moderators can read the ban entry and
+room history. A reviewer must reply and choose keep, unban or shorten.
+Shortening converts a permanent ban into a time-out of one second to 14 days
+from the decision. A separate unban or replacement ban closes pending appeals
+as superseded.
+
+The gateway exposes `chat:appeal` for the caller's status and submissions
+(`action=submit`, `text`). Use `chat:appeals` for the inbox and decisions
+(`appeal_id`, `user_id`, `action`, `text` and `seconds` for shorten).
+Chatd provisions CHAT_BAN_LOCKS for minute-long write leases and CHAT_APPEALS
+for the cases. Closed cases and their replies expire after 180 days. The
+audit log records the decision and ban revision without the private text.

@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/internal/intake"
 )
 
 func TestRaidMode(t *testing.T) {
@@ -30,6 +32,7 @@ func TestRaidMode(t *testing.T) {
 	}))
 	defer server.Close()
 	cfg := unlimited
+	cfg.Builtin = func(string, string) string { return "" }
 	cfg.Control = chat.NewFollowClient(server.URL)
 	cfg.Follows = &fakeFollows{when: map[string]time.Time{}}
 	stack := startStack(ctx, t, cfg)
@@ -48,6 +51,21 @@ func TestRaidMode(t *testing.T) {
 		t.Fatal(got)
 	}
 	alice.refused(ctx, t, "chat:send", map[string]any{"text": "more"}, 427, "follow")
+	// Clip commands must pass both restrictions before reaching controld.
+	clip := map[string]any{"text": "!clip https://clips.twitch.tv/SomeClip"}
+	bob.refused(ctx, t, "chat:send", clip, 403, "day-old")
+	alice.refused(ctx, t, "chat:send", clip, 427, "follow")
+	js, err := jetstream.New(stack.nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := js.Stream(ctx, intake.Stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := stream.Info(ctx); err != nil || info.State.Msgs != 0 {
+		t.Fatalf("refused clips reached intake: %+v %v", info, err)
+	}
 	mod.rpc(ctx, t, "chat:slow", map[string]any{"seconds": 20}, nil)
 	stack.restart()
 	deadline := time.Now().Add(10 * time.Second)

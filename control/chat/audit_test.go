@@ -3,13 +3,13 @@ package chat_test
 import (
 	"context"
 	"fmt"
-	"github.com/nats-io/nats.go/jetstream"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/subculture-collective/zaal/control/chat"
 )
 
@@ -47,11 +47,25 @@ func TestModeratorConsole(t *testing.T) {
 		t.Fatalf("alice's history = %+v, want messages %+v and no actions", history, want)
 	}
 
+	js, err := jetstream.New(s.nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkEarn := func(want bool) {
+		t.Helper()
+		if ok, err := chat.CanEarn(ctx, js, "console", alice.id); err != nil || ok != want {
+			t.Fatalf("earn=%v, %v", ok, err)
+		}
+	}
+	checkEarn(true)
 	start := time.Now().UnixMilli()
 	mod.rpc(ctx, t, "chat:delete", map[string]any{"id": unwanted.ID}, nil)
 	mod.rpc(ctx, t, "chat:timeout", map[string]any{"user_id": alice.id, "seconds": 60}, nil)
+	checkEarn(false)
 	boss.rpc(ctx, t, "chat:ban", map[string]any{"user_id": alice.id}, nil)
+	checkEarn(false)
 	mod.rpc(ctx, t, "chat:unban", map[string]any{"user_id": alice.id}, nil)
+	checkEarn(true)
 	// In another channel, so bob can send freely below.
 	mod.rpc(ctx, t, "chat:slow", map[string]any{"channel": "chat:console.slow", "seconds": 5}, nil)
 

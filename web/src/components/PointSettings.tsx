@@ -31,7 +31,7 @@ export function PointSettings() {
   return (
     <section>
       <h2>Channel points</h2>
-      <p>Set a bonus to zero to turn it off. Watch rewards are saved for a future update.</p>
+      <p>Set a bonus to zero to turn it off.</p>
       {settings && (
         <form
           onSubmit={async (event) => {
