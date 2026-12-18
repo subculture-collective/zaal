@@ -2,7 +2,8 @@ import { selectionSource } from "./selection-source.ts";
 import "./styles/deck-overlay.css";
 
 interface NowPlaying {
-  title: string;
+  title?: string;
+  question?: string;
   trigger_warning?: string;
   up_next?: string;
 }
@@ -17,6 +18,12 @@ selectionSource<NowPlaying>(path, "deck.changed", (card, item) => {
     bar.textContent = `Trigger warning · ${item.trigger_warning}`;
     card.append(bar);
   }
+  if (item.question) {
+    const question = document.createElement("div");
+    question.textContent = `Question · ${item.question}`;
+    card.append(question);
+  }
+  if (item.title === undefined) return;
   const title = document.createElement("div");
   title.textContent = `Now playing · ${item.title || "Title unavailable"}`;
   card.append(title);

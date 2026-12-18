@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -132,6 +133,19 @@ func (handlers Handlers) consume(ctx context.Context, db *pgxpool.Pool, js jetst
 func Prune(ctx context.Context, db *pgxpool.Pool) error {
 	_, err := db.Exec(ctx, "DELETE FROM chat_intake_receipts WHERE handled_at < $1", time.Now().Add(-2*retention))
 	return err
+}
+
+// QuestionText returns the body of a complete !question command. Chatd
+// trims messages before admission. Keep the viewer's internal spacing.
+func QuestionText(text string) string {
+	if !strings.HasPrefix(text, "!") {
+		return ""
+	}
+	i := strings.IndexFunc(text, unicode.IsSpace)
+	if i < 0 || !strings.EqualFold(text[:i], "!question") {
+		return ""
+	}
+	return strings.TrimSpace(text[i:])
 }
 
 // MatchesPrefix treats an empty command as automatic link collection.

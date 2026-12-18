@@ -29,6 +29,11 @@ func TestCollectLinks(t *testing.T) {
 		{"auto", "try HTTP://example.com", true},
 		{"off", "!submit https://example.com", false},
 		{"auto", "no link", false},
+		{"demo", "!QUESTION why?", true},
+		{"demo", "!question 123", true},
+		{"demo", "!questions why?", false},
+		{"demo", "!question", false},
+		{"off", "!question why?", false},
 	} {
 		if c.deckSubmission(t.Context(), tc.channel, tc.text) != tc.want {
 			t.Errorf("%+v", tc)

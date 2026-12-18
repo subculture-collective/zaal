@@ -45,6 +45,11 @@ func TestSource(t *testing.T) {
 	}
 	read("?channel=Other", 200, `{"title":"Override","trigger_warning":"flashes"}`)
 	read("?next=1", 200, `{"title":"Override","trigger_warning":"flashes","up_next":"Later"}`)
+	exec(`INSERT INTO deck_questions(channel_id,submitter_id,body,status,showing)
+ SELECT $1,id,'Selected?', 'approved',true FROM users WHERE name='Other'`, owner)
+	read("", 200, `{"title":"Override","trigger_warning":"flashes","question":"Selected?"}`)
+	read("?next=1", 200, `{"title":"Override","trigger_warning":"flashes","up_next":"Later","question":"Selected?"}`)
+	exec("UPDATE deck_questions SET showing=false")
 	exec("UPDATE deck_items SET title=NULL WHERE title='Later'")
 	exec("UPDATE deck_items SET title_override=NULL WHERE title='Current'")
 	read("?next=1", 200, `{"title":"Current","trigger_warning":"flashes"}`)

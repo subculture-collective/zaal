@@ -76,13 +76,15 @@ func (h *Handler) triage(w http.ResponseWriter, r *http.Request) {
 		internal()
 		return
 	}
-	if !allowed {
+	play := owner == u.ID || u.Role == auth.Admin
+	if !allowed || (!play && r.Method == "GET") {
 		p, err := HelperPowers(ctx, h.db, owner, u.ID)
 		if err != nil {
 			internal()
 			return
 		}
-		if !p.Triage {
+		play = play || p.NowPlaying
+		if !allowed && !p.Triage {
 			fail(403, "Triage access required.")
 			return
 		}
@@ -114,7 +116,12 @@ func (h *Handler) triage(w http.ResponseWriter, r *http.Request) {
 			internal()
 			return
 		}
-		_ = response.WriteJSON(w, 200, map[string]any{"items": items, "segments": segments})
+		questions, err := h.questions(ctx, owner, true)
+		if err != nil {
+			internal()
+			return
+		}
+		_ = response.WriteJSON(w, 200, map[string]any{"items": items, "segments": segments, "questions": questions, "can_set_now_playing": play})
 	case "PUT":
 		var d decision
 		id := r.PathValue("id")

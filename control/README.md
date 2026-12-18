@@ -1734,6 +1734,33 @@ Each item retains its original chat text and the messages from its submitters.
 The hourly cleanup deletes rejected items and those messages seven days after
 rejection. Changing an item back to pending cancels that expiry.
 
+### Viewer questions
+
+With deck submissions on, send `!question What happens next?` in chat.
+The same followers-only rule applies. The question is a chat message that
+other viewers can see once admitted. Held messages wait for chat approval.
+A question containing a URL stays a question even when the channel collects
+all links. Each account can queue one question every 20 seconds across
+channels. Extra messages remain in chat and skip the queue.
+
+In **Moderation → Triage**, choose **Approve question** to make a question
+available on the producer desk. Approval alone leaves the overlay unchanged.
+Owners, admins and helpers with **Set now playing** can choose **Show on
+overlay** from the desk or from Triage if they also have review access.
+Showing another question replaces the selection. **Hide from overlay** keeps
+it approved. **Mark answered** closes it and clears it if selected.
+Reviewers without playback access can close only off-screen questions.
+
+The triage and deck responses include up to 100 open questions, selected
+first and then newest first. The desk only returns approved questions to
+callers with playback access. Send `PUT /api/channels/{channel}/deck/questions/{id}`
+with JSON `{"action":"show"}`, using `approve`, `show`, `hide` or `answered`.
+Changes require the shared chat audit log and send content-free
+`deck.changed` events after commit. The additive migration uses
+`deck_question_db_version`. Deleting a viewer clears their selection,
+removes their ID and replaces their question text with “deleted user”.
+Deleting a channel removes its questions.
+
 ### Triage submitted links
 
 Open Triage on the moderation page. For another channel, use
@@ -1750,8 +1777,8 @@ checks for changes without dropping edits on items still in the list.
 
 - `HEAD /api/channels/{channel}/triage` checks access. `GET` returns the
   newest 100 pending items and the channel's segment names. Each decision
-  frees a place for an older item. Chat text, extracted bodies and thumbnails
-  stay off this page.
+  frees a place for an older item. Link submission messages, extracted
+  bodies and thumbnails stay off this page.
 - `PUT /api/channels/{channel}/triage/{id}` accepts JSON with `action`
   (`approve` or `reject`) and optional `notes` (1,000 characters),
   `trigger_warning` (200) and `segment` (80). Names match within the channel
@@ -1851,14 +1878,17 @@ sources in the same browser profile and site share this channel.
 **Set now playing** shows the title and any trigger warning on a transparent
 background. The title override takes priority. If the current title is
 missing, OBS shows “Title unavailable”. A missing next title hides the
-up-next line. **Finish** clears the overlay.
+up-next line. **Finish** clears the link. A selected question stays on
+screen independently, including when no link is playing.
 
 `GET /api/channel/deck/source` requires the paired source bearer credential.
-It returns `null` while idle, otherwise `title`, optional `trigger_warning`
-and, only with `?next=1`, optional `up_next`. The source sends no cookies.
-It reads the snapshot on load, on reconnect, on each `deck.changed` event
-and periodically in case an event was missed. URLs, submissions, notes,
-submitter identities and enrichment stay off the source.
+It returns `null` while idle. A playing link adds `title`, optional
+`trigger_warning` and, only with `?next=1`, optional `up_next`. A selected
+question adds only `question`, rendered as plain text. The source sends
+no cookies. It reads the snapshot on load, on reconnect, on each
+`deck.changed` event and periodically in case an event was missed.
+Link URLs, unselected questions, notes, submitter identities and
+enrichment stay off the source.
 
 ### Recording chapters
 

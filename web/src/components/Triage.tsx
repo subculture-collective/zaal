@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, fields, messageOf } from "../account-api.ts";
 import { denied, useDeckFeed } from "../deck-feed.ts";
+import { type Question, Questions } from "./Questions.tsx";
 
 export function triagePath(channel: string) {
   return `/api/channels/${encodeURIComponent(channel)}/triage`;
 }
 
 interface Queue {
+  questions: Question[];
+  can_set_now_playing: boolean;
   items: {
     id: string;
     title: string;
@@ -100,6 +103,16 @@ export function Triage({ channel }: { channel: string }) {
         </button>{" "}
         <span className="quiet">{live ? "Live updates on" : "Live updates offline"}</span>
         <p aria-live="polite">{status}</p>
+        {queue?.questions && (
+          <Questions
+            channel={channel}
+            questions={queue.questions}
+            refresh={refresh}
+            triage
+            canShow={queue.can_set_now_playing}
+          />
+        )}
+        <h3>Pending links</h3>
         {queue?.items.length === 0 && <p>No pending links.</p>}
         <datalist id="segments">
           {queue?.segments.map((name) => (

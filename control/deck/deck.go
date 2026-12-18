@@ -29,6 +29,7 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
+//go:embed question_migrations/*.sql
 //go:embed related/*.sql
 //go:embed migrations/*.sql shelf_migrations/*.sql quick_add_migrations/*.sql
 //go:embed notes_migrations/*.sql
@@ -36,6 +37,9 @@ var migrations embed.FS
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := migrate(ctx, pool, "migrations", "deck_db_version"); err != nil {
+		return err
+	}
+	if err := migrate(ctx, pool, "question_migrations", "deck_question_db_version"); err != nil {
 		return err
 	}
 	if err := migrate(ctx, pool, "related", "deck_reports_db_version"); err != nil {
@@ -124,6 +128,7 @@ func New(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) *Handle
 func (h *Handler) Routes(mux *http.ServeMux) {
 	protect := http.NewCrossOriginProtection()
 	h.shelfRoutes(mux, protect)
+	mux.Handle("PUT /api/channels/{channel}/deck/questions/{id}", protect.Handler(http.HandlerFunc(h.questionAction)))
 	for _, route := range []string{"GET " + quickPath, "POST " + quickPath, "DELETE " + quickPath, "POST " + quickPath + "/add"} {
 		mux.Handle(route, protect.Handler(http.HandlerFunc(h.quickAdd)))
 	}

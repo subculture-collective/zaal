@@ -259,7 +259,12 @@ test("the deck source refetches on reconnect and displays titles as text", async
     return route.fulfill({
       json:
         connections < 2
-          ? { title: "First", trigger_warning: "flashes", up_next: "<b>Second</b>" }
+          ? {
+              title: "First",
+              trigger_warning: "flashes",
+              up_next: "<b>Second</b>",
+              question: "Why?",
+            }
           : { title: "<b>Second</b>" },
     });
   });
@@ -278,6 +283,7 @@ test("the deck source refetches on reconnect and displays titles as text", async
   await page.getByLabel("Pairing code").fill("once");
   await page.getByRole("button", { name: "Pair" }).click();
   const overlay = page.locator("#overlay");
+  await expect(overlay.getByText("Question · Why?")).toBeVisible();
   await expect(overlay.getByText("Now playing · First")).toBeVisible();
   await expect(overlay.getByText("Up next · <b>Second</b>")).toBeVisible();
   await expect.poll(() => connections).toBe(1);
