@@ -123,6 +123,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	for _, path := range []string{"GET /api/channels/{channel}/triage", "POST /api/channels/{channel}/triage/token", "PUT /api/channels/{channel}/triage/{id}"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.triage)))
 	}
+	for _, method := range []string{"GET", "PUT"} {
+		mux.Handle(method+" /api/channels/{channel}/deck/availability", protect.Handler(http.HandlerFunc(h.availability)))
+	}
 	for _, path := range []string{"GET /api/me/deck", "PUT /api/me/deck", "PUT /api/me/deck/helpers/{name}", "DELETE /api/me/deck/helpers/{name}"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.serve)))
 	}
