@@ -523,3 +523,17 @@ no extra access. Include the channel in `chat:user` for room-scoped access.
 The existing audit log records grants, removals and moderation actions.
 The auth migration adds `channel_moderators` with cascading user references.
 Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
+
+### Scheduled announcements
+
+In Chat settings → Channel tools, owners can choose a one-off or weekly
+announcement. Enter the first local date and time and an IANA zone such as
+`America/Chicago`. Use the same name to replace a timer or Remove to cancel.
+Weekly posts keep the local time across daylight saving changes. A missing
+spring-forward time skips that week. An ambiguous fall-back time fires once.
+
+Chatd checks saved timers every 15 seconds even in quiet rooms. The oldest due
+announcement shares the room's one-post-per-minute limit with interval timers.
+After downtime a weekly timer catches up once. Chatd reserves the occurrence
+in JetStream before sending through the usual Zaal bot checks. A crash or
+rejected send after reservation can lose that post. It is never retried.

@@ -4,7 +4,10 @@ import type { ChatRoom } from "../../chat/room.ts";
 interface Tools {
   counters: Record<string, number>;
   quotes: Record<string, string>;
-  timers: Record<string, { text: string; seconds: number; minimum: number }>;
+  timers: Record<
+    string,
+    { text: string; seconds: number; minimum: number; zone?: string; weekly?: boolean; due: string }
+  >;
 }
 
 export function ChannelTools({ room }: { room: ChatRoom }) {
@@ -42,6 +45,8 @@ export function ChannelTools({ room }: { room: ChatRoom }) {
           const data = new FormData(e.currentTarget);
           void run(kind, String(data.get("name")), {
             text: String(data.get("text") ?? ""),
+            local: String(data.get("local") ?? ""),
+            zone: String(data.get("zone") ?? ""),
             seconds: Number(data.get("seconds")),
             minimum: Number(data.get("minimum")),
           });
@@ -51,6 +56,8 @@ export function ChannelTools({ room }: { room: ChatRoom }) {
           Type
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="timer">Timer</option>
+            <option value="once">One-off announcement</option>
+            <option value="weekly">Weekly announcement</option>
             <option value="counter">Counter</option>
             <option value="quote">Quote</option>
           </select>
@@ -64,6 +71,26 @@ export function ChannelTools({ room }: { room: ChatRoom }) {
             Chat text
             <input type="text" name="text" required />
           </label>
+        )}
+        {(kind === "once" || kind === "weekly") && (
+          <>
+            <label>
+              First post
+              <input type="datetime-local" required name="local" />
+            </label>
+            <label>
+              Time zone
+              <input
+                type="text"
+                required
+                name="zone"
+                defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone}
+              />
+            </label>
+            <p className="chat-settings-hint">
+              Use a time zone like America/Chicago. All timers share one post per minute.
+            </p>
+          </>
         )}
         {kind === "timer" && (
           <>
@@ -97,7 +124,9 @@ export function ChannelTools({ room }: { room: ChatRoom }) {
               </strong>
               <span>
                 {typeof value === "object"
-                  ? `${value.text} · ${value.seconds}s · ${value.minimum} messages`
+                  ? value.zone
+                    ? `${value.text} · ${value.weekly ? "Weekly" : "Once"} · ${new Date(value.due).toLocaleString(undefined, { timeZone: value.zone })} ${value.zone}`
+                    : `${value.text} · ${value.seconds}s · ${value.minimum} messages`
                   : value}
               </span>
               <div className="chat-settings-user">
