@@ -38,6 +38,7 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/s3"
 	"github.com/subculture-collective/zaal/control/levels"
 	"github.com/subculture-collective/zaal/control/points"
+	"github.com/subculture-collective/zaal/control/polls"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/report"
@@ -77,6 +78,9 @@ func main() {
 	}
 	if err == nil {
 		err = levels.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = polls.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -171,6 +175,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	pollHandler := polls.Handler{DB: db, User: service.SessionUser}
 	var notifyRoom func(string, string)
 	reports := report.New(db, service.SessionUser)
 	if len(cfg.ChatTokenSecret) > 0 {
@@ -188,6 +193,7 @@ func main() {
 		handlers := intake.Handlers{}
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
+		pollHandler.Notify, pollHandler.Publish, pollHandler.Audit = notifyRoom, live.Publish, chat.PollRecorder(js)
 		go points.RunChat(ctx, db, nc, live.Live)
 		recordings.ReplayCount = chat.ReplayCount(nc)
 		reports.RecordChat = chat.ReportRecorder(nc)
@@ -195,6 +201,7 @@ func main() {
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	levels.Routes(public, db, service.SessionUser, notifyRoom)
+	pollHandler.Routes(public)
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()

@@ -222,3 +222,10 @@ func (s *Service) recordForCard(ctx context.Context, from caller, channel, userI
 	history, err := s.userHistory(ctx, from, userID)
 	return history.Actions, err
 }
+
+// PollRecorder puts desk and slash-command starts in the same moderator log.
+func PollRecorder(js jetstream.JetStream) func(context.Context, string, string, string, string) error {
+	return func(ctx context.Context, name, id, actor, question string) error {
+		return record(ctx, js, Action{Event: Event{Type: "poll", Channel: channelPrefix + name + ".hang", AtMS: time.Now().UnixMilli()}, ModeratorID: id, Moderator: actor, Note: question})
+	}
+}

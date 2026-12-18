@@ -12,12 +12,14 @@ import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
+import { PollDesk } from "./Polls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Shell } from "./Shell.tsx";
 import "../styles/desk.css";
 
 export function ProducerDesk() {
+  const poll = new URLSearchParams(location.search).get("poll");
   const [user, setUser] = useState<User | null>();
   useEffect(() => watchViewer(setUser), []);
   return (
@@ -25,6 +27,10 @@ export function ProducerDesk() {
       <h1>Producer desk</h1>
       {user === undefined ? (
         <p>Checking access…</p>
+      ) : user && poll ? (
+        <div className="producer">
+          <PollDesk channel={poll} owner={false} />
+        </div>
       ) : user && tabsFor(user.role).includes("channel") ? (
         <Desk key={user.name} channel={channelOf(user.name)} />
       ) : (
@@ -61,6 +67,7 @@ function Desk({ channel }: { channel: string }) {
         <Metadata channel={channel} />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
+        <PollDesk channel={channel} />
         <PresentationSettings />
         <MixLayers />
         <Activity />

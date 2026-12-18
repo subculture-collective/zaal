@@ -35,6 +35,7 @@ import { isFollowing } from "../follows.ts";
 import type { Held } from "../moderation.ts";
 import "../styles/chat.css";
 import { useChatRules } from "../chat-rules.ts";
+import { startPoll } from "../polls.ts";
 import { sessionChanged } from "../viewer.ts";
 import { useCard } from "./ChatCard.tsx";
 import { useEmotes } from "./ChatEmote.tsx";
@@ -47,6 +48,7 @@ import { useReport } from "./ChatReport.tsx";
 import { ChatRulesCard } from "./ChatRules.tsx";
 import { useCompletion } from "./ChatSuggest.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { ChatPoll } from "./Polls.tsx";
 import { useChatShortcuts } from "./useChatShortcuts.ts";
 import { useFollows } from "./useFollows.ts";
 
@@ -69,6 +71,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
     lines,
     dropped,
     levelRevision,
+    pollRevision,
     canSend,
     viewer,
     room: rules,
@@ -76,6 +79,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
     held,
   } = useSyncExternalStore(room?.subscribe ?? noUpdates, room?.getState ?? (() => initialChat));
   const emotes = useEmotes(config.channel);
+  const channel = channelOf(config.channel.replace(/^chat:/, ""));
   const chatRules = useChatRules(config.channel);
   const moderation = rules.moderator ? room : null;
   const report = useReport(config.channel, viewer);
@@ -146,7 +150,9 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       return setNote({ text: "Commands you can use:", help: command.commands });
     try {
       if (!room) throw new Error("not connected");
-      if (command.kind === "slow") {
+      if (command.kind === "poll") {
+        await startPoll(channel, command.poll);
+      } else if (command.kind === "slow") {
         await room.moderate("slow", { seconds: command.seconds });
       } else if (command.kind === "links") {
         await room.moderate("links", { hold: command.hold });
@@ -193,8 +199,9 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       </p>
       {held && room && <HeldQueue held={held} decide={(...args) => void room.decide(...args)} />}
       <MentionList mentions={mentions} jump={jump} />
+      <ChatPoll key={channel} channel={channel} signedIn={canSend} revision={pollRevision} />
       <ChatLog
-        levelChannel={channelOf(config.channel.replace(/^chat:/, ""))}
+        levelChannel={channel}
         levelRevision={levelRevision}
         id={id("log")}
         jump={jump}
@@ -303,7 +310,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       >
         {chars}/{MAX_CHARS}
       </p>
-      {note && <CommandNote id={id("note")} note={note} />}
+      {note && <CommandNote channel={channel} id={id("note")} note={note} />}
     </section>
   );
 }
@@ -317,7 +324,7 @@ interface Note {
   help?: readonly Command[];
 }
 
-function CommandNote({ id, note }: { id: string; note: Note }) {
+function CommandNote({ id, note, channel }: { id: string; note: Note; channel: string }) {
   return (
     <div
       id={id}
@@ -334,6 +341,9 @@ function CommandNote({ id, note }: { id: string; note: Note }) {
                 {command.args && ` ${command.args}`}
               </code>{" "}
               {command.help}
+              {command.name === "poll" && (
+                <a href={`/desk.html?poll=${encodeURIComponent(channel)}`}> Open poll desk</a>
+              )}
             </li>
           ))}
         </ul>
@@ -357,6 +367,7 @@ async function userIdOf(name: string, lines: readonly ChatLine[], room: ChatRoom
 
 /** What a command did, said when the service accepts it. */
 function done(command: Exclude<Parsed, { kind: "error" | "help" }>): string {
+  if (command.kind === "poll") return "Poll started.";
   if (command.kind === "slow") {
     return command.seconds
       ? `Slow mode is on: one message every ${formatWait(command.seconds * 1000)}.`
