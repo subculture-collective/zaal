@@ -1628,6 +1628,38 @@ The ID identifies the event. Refetch authorized state on connection,
 reconnection and each change. Notifications have no replay. The gateway
 needs the updated events channel pattern in `deploy/chat/centrifugo.json`.
 
+### Run the link deck
+
+Open **Link deck** on `/desk.html`. Helpers and admins working on another
+channel use `/desk.html?channel=alice`. Approved links appear in segment
+order, with unassigned links last. Expand a title to read the notes and
+open its source. Expanding another title closes the first. A missing
+summary does not hide DMCA advice.
+
+Drag a title onto another item or use **Move up** and **Move down** on a
+phone or keyboard. Moving across a segment heading adopts the destination
+segment. **Set now playing** marks one link as current. Switching to a new link
+or choosing **Finish** marks the previous link played and removes it from
+the approved list. Expanding a link alone never changes playback.
+
+- `GET /api/channels/{channel}/deck` returns approved items and the caller's
+  two permissions. Owners and admins have both. Helpers need at least one.
+  Chat moderation and triage alone grant neither. The response includes
+  only the summary, credibility, topics, DMCA risk and content warning from
+  enrichment. Raw chat and extracted text stay private.
+- `PUT /api/channels/{channel}/deck/{id}` accepts JSON. Use `action` of
+  `before` or `after` with a `target` item ID to move a link (`can_curate`).
+  Use `play` or `finish` without a target for playback (`can_set_now_playing`).
+  Stale or foreign items return 409. Writes serialize with triage. The
+  active item has `status='approved'` and a non-null `on_screen_at`.
+  Finishing preserves that timestamp and sets `played_at` and `status='played'`.
+- Each committed change sends `deck.changed` to both feeds. Starting a
+  different item also emits one content-free `deck.now_playing` on the
+  owner feed for stream-control rules. Repeating play on the current item
+  emits nothing. The desk reuses the owner's activity connection. Other
+  producers get the restricted deck feed from
+  `POST /api/channels/{channel}/deck/token`. Both refetch on reconnect.
+
 ### Channel points
 
 Signed-in viewers see their own balance beside the chat box and on the

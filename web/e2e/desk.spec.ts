@@ -88,3 +88,68 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     );
   });
 }
+
+test("the owner deck refetches on reconnect and shows risk without a summary", async ({ page }) => {
+  let disconnect: (() => Promise<void>) | undefined;
+  let reconnected = false;
+  let connections = 0;
+  await page.routeWebSocket("**/connection/websocket", (socket) => {
+    socket.onMessage((message) => {
+      const command = JSON.parse(String(message));
+      if (command.connect?.token !== "test") return;
+      connections++;
+      if (disconnect) reconnected = true;
+      socket.send(
+        JSON.stringify({
+          id: command.id,
+          connect: { client: "desk", subs: { "events:alice": {} } },
+        }),
+      );
+      disconnect = () => socket.close({ code: 1001 });
+    });
+  });
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/me") return route.fulfill({ json: { name: "Alice", role: "streamer" } });
+    if (path === "/api/channel/events/token") {
+      return route.fulfill({ json: { channel: "events:alice", token: "test" } });
+    }
+    if (path === "/api/channels/alice/deck")
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: "one",
+              url: "https://example.org",
+              title: "One",
+              segment: "Opening",
+              enrichment: reconnected
+                ? {
+                    summary: "<b>quoted</b>",
+                    topics: ["music"],
+                    content_warning: true,
+                    credibility: "trade",
+                  }
+                : { dmca_risk: "high" },
+            },
+          ],
+          can_curate: true,
+          can_set_now_playing: true,
+        },
+      });
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto("/desk.html");
+  const panel = page.getByRole("region", { name: "Link deck" });
+  await expect(panel.getByText("Live updates on")).toBeVisible();
+  await panel.getByRole("button", { name: /One/ }).click();
+  await expect(panel.getByText("No summary")).toBeVisible();
+  await expect(panel.getByText("DMCA risk · high (advice only)")).toBeVisible();
+  expect(connections).toBe(1);
+  if (!disconnect) throw new Error("No owner connection");
+  await disconnect();
+  await expect(panel.getByText("<b>quoted</b>")).toBeVisible();
+  await expect(panel.getByText("Possible graphic content")).toBeVisible();
+  await expect(panel.getByText("Source rating · trade")).toBeVisible();
+  await expect(panel.getByText("music")).toBeVisible();
+});

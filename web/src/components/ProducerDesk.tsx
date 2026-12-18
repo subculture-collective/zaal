@@ -11,6 +11,7 @@ import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
+import { DeckPanel } from "./DeckPanel.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
@@ -42,6 +43,7 @@ export function ProducerDesk() {
         </div>
       ) : user && room && /^[a-z0-9_]{3,25}$/.test(room) && room !== channelOf(user.name) ? (
         <div className="producer">
+          <DeckPanel key={user.name} channel={room} />
           <StreamCommands channel={room} />
           <PointDesk channel={room} />
           <PollDesk channel={room} owner={false} />
@@ -57,6 +59,7 @@ export function ProducerDesk() {
 
 function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
   const broadcast = broadcastOf(channel);
+  const activity = useActivity();
   const [air, setAir] = useState("Checking stream…");
   useEffect(
     () =>
@@ -81,6 +84,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <ObsControls />
         <StreamCommands channel={channel} />
         <Metadata channel={channel} />
+        <DeckPanel channel={channel} ownerFeed={activity} />
         <ClipRoom />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
@@ -93,7 +97,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <MixLayers />
         {streamer && <Catches channel={`chat:${broadcast}`} />}
         <Raids broadcast={broadcast} />
-        <Activity />
+        <Activity events={activity.events} status={activity.status} />
         <BroadcastSummaries broadcast={broadcast} />
       </div>
     </>
@@ -194,20 +198,31 @@ function Overlays({ broadcast }: { broadcast: string }) {
   );
 }
 
-function Activity() {
+function useActivity() {
+  const [revision, refreshDeck] = useState(0);
   const [events, setEvents] = useState<ChannelEvent[]>([]);
   const [status, setStatus] = useState("Connecting…");
   useEffect(() => {
     let stopped = false;
     let disconnect: (() => void) | undefined;
     const { gatewayUrl } = chatConfig(import.meta.env, "");
-    void channelEvents(gatewayUrl, (event) => setEvents((rows) => [event, ...rows].slice(0, 20)))
+    void channelEvents(gatewayUrl, (event) => {
+      if (event.type === "deck.changed") refreshDeck((n) => n + 1);
+      setEvents((rows) => [event, ...rows].slice(0, 20));
+    })
       .then((client) => {
         if (stopped) return;
         disconnect = () => client.disconnect();
-        client.on("connected", () => setStatus("Connected"));
-        client.on("connecting", () => setStatus("Connecting…"));
-        client.on("disconnected", () => setStatus("Disconnected. Reload to reconnect."));
+        client.on("connected", () => {
+          refreshDeck((n) => n + 1);
+          setStatus("Connected");
+        });
+        client.on("connecting", () => {
+          setStatus("Connecting…");
+        });
+        client.on("disconnected", () => {
+          setStatus("Disconnected. Reload to reconnect.");
+        });
         client.connect();
       })
       .catch(() => setStatus("Events unavailable. Reload to retry."));
@@ -216,6 +231,10 @@ function Activity() {
       disconnect?.();
     };
   }, []);
+  return { events, status, revision, connected: status === "Connected" };
+}
+
+function Activity({ events, status }: { events: ChannelEvent[]; status: string }) {
   return (
     <section>
       <h2>Recent events</h2>
