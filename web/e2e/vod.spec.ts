@@ -5,6 +5,7 @@ import type { ChildProcess } from "node:child_process";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
 import { sinceBurned } from "./burned.ts";
+import { sql } from "./database.ts";
 import { checkPhoneControls, expectPlaying } from "./player.ts";
 import { publishBarcode, record, stop, stopAll } from "./recording.ts";
 import { openGroup, openSettings } from "./settings-menu.ts";
@@ -17,6 +18,73 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 const TOLERANCE_MS = 500;
 
 test.afterEach(() => stopAll(children));
+
+test("a deck play marks the captured picture on the growing and finished recording", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const owner = `ch${unique()}`;
+  const stream = `${owner}.hang`;
+  const base = control.webUrl;
+  await signUp(page, owner, "streamer");
+  expect(
+    (
+      await page.request.put(`${base}/api/me/deck`, {
+        data: { enabled: true, command: "!submit", chapter_on_open: true },
+      })
+    ).status(),
+  ).toBe(204);
+  await sql(`INSERT INTO deck_items(channel_id,status,kind,url,normalized_url,title)
+    SELECT id,'approved','article','https://example.invalid','https://example.invalid','The opening'
+    FROM users WHERE name='${owner}'`);
+  const deck = `${base}/api/channels/${owner}/deck`;
+  const {
+    items: [item],
+  } = await (await page.request.get(deck)).json();
+
+  const recorder = record(stream, children);
+  const publisher = publishBarcode(stream, children);
+  await expect.poll(recorder.started, { timeout: 30_000 }).toBe(true);
+  await page.goto(`${base}/?broadcast=${stream}`);
+  await expect(page.getByRole("slider", { name: "Seek" })).toBeVisible({ timeout: 35_000 });
+  const played = Date.now();
+  for (const action of ["play", "play", "finish"]) {
+    expect((await page.request.put(`${deck}/${item.id}`, { data: { action } })).status()).toBe(204);
+  }
+
+  const chapter = page
+    .getByRole("region", { name: "Chapters" })
+    .getByRole("button", { name: /The opening/ });
+  const ticks = page.locator(".chapter-ticks > span");
+  await expect(chapter).toBeVisible({ timeout: 25_000 });
+  await expect(ticks).toHaveCount(1);
+  await chapter.click();
+  await expect(page.getByRole("button", { name: "Return to live" })).toBeVisible();
+
+  publisher.kill("SIGINT");
+  const list = async () =>
+    (await (await page.request.get(`/api/vods?broadcast=${stream}`)).json()).recordings;
+  await expect
+    .poll(async () => (await list()).length, { timeout: 60_000, intervals: [1_000] })
+    .toBe(1);
+  const [recording] = await list();
+  expect(recording.chapters).toHaveLength(1);
+  const [mark] = recording.chapters;
+  expect(mark).toEqual({ offset_ms: expect.any(Number), title: "The opening" });
+  expect(Math.abs(Date.parse(recording.started_at) + mark.offset_ms - played)).toBeLessThan(1000);
+
+  await page.goto(`${base}/?broadcast=${stream}&recording=${recording.id}`);
+  await expect(ticks).toHaveCount(1);
+  await expect.poll(() => position(page)).toBeGreaterThan(0);
+  await chapter.click();
+  await expect.poll(() => position(page)).toBeGreaterThanOrEqual(mark.offset_ms / 1000 - 0.1);
+  const [frame] = await sample(page, 1);
+  const error = sinceBurned(played, frame.burned);
+  console.log(
+    `vod: deck chapter at ${mark.offset_ms} ms, picture within ${Math.abs(error)} ms of play`,
+  );
+  expect(Math.abs(error)).toBeLessThan(1000);
+});
 
 test("a finished broadcast lists with its duration, and plays and seeks with its chat in step", async ({
   page,
