@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zaal native HLS check</title>
+<style>
+body { font: 16px system-ui; max-width: 60rem; margin: 1rem auto; padding: 0 1rem }
+video { display: block; width: min(100%, 80vh); background: black; margin: 1em 0 }
+pre { white-space: pre-wrap; overflow-wrap: anywhere }
+</style>
+<h1>Native HLS playback</h1>
+<p>Keep this tab visible for three minutes. Use the same probe for each run.</p>
+<button autofocus id="start">Play probe</button>
+<video muted controls playsinline></video>
+<pre id="report"></pre>
+<script>
+const video = document.querySelector("video");
+const button = document.querySelector("#start");
+const output = document.querySelector("#report");
+const playlist = "/hls/probe.hang/index.m3u8";
+const params = new URLSearchParams(location.search);
+const local = params.has("local");
+const autoplay = params.has("autoplay");
+const url = local ? playlist : "https://zaal.subcult.tv" + playlist;
+output.textContent = url;
+async function run() {
+  button.disabled = true;
+  const start = performance.now();
+  output.textContent = "";
+  let callbacks = 0;
+  let finished = false;
+  function frame() {
+    if (finished) return;
+    callbacks++;
+    video.requestVideoFrameCallback(frame);
+  }
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(frame);
+  function record(event) {
+    if (finished) return;
+    const ranges = video.buffered;
+    const sample = {
+      utc: new Date().toISOString(), event, local, autoplay,
+      elapsed: Math.round(performance.now() - start),
+      visibility: document.visibilityState, focused: document.hasFocus(),
+      paused: video.paused, readyState: video.readyState,
+      time: video.currentTime, width: video.videoWidth, height: video.videoHeight,
+      decoded: video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.webkitDecodedFrameCount,
+      callbacks, buffered: Array.from({length: ranges.length}, (_,i) => [ranges.start(i), ranges.end(i)]),
+      error: video.error?.code ?? null,
+    };
+    output.append(JSON.stringify(sample) + "\n");
+  }
+  document.addEventListener("visibilitychange", () => record("visibilitychange"));
+  for (const event of ["playing", "pause", "waiting", "stalled", "error"]) {
+    video.addEventListener(event, () => record(event));
+  }
+  video.autoplay = autoplay;
+  video.src = url;
+  record("start");
+  const timer = setInterval(() => {
+    if (performance.now() - start >= 180000) {
+      clearInterval(timer);
+      record("finish");
+      finished = true;
+      video.pause();
+    } else record("sample");
+  }, 5000);
+  if (!autoplay) {
+    try {
+      await video.play();
+    } catch (err) {
+      record(err.name);
+    }
+  }
+}
+if (autoplay) {
+  button.hidden = true;
+  run();
+} else {
+  button.onclick = run;
+}
+</script>
+</html>

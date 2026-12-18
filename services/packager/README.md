@@ -162,11 +162,45 @@ start at `E2E_HLS_PORT` (default `E2E_CONTROL_PORT` + 8, which is 4510).
 [web/e2e/fallback.spec.ts](../../web/e2e/fallback.spec.ts) runs a second packager
 on the next three ports, and a relay proxy on the one after.
 
+### Native Safari playback (#561)
+
+Serve [the diagnostic page](test/native.html) over HTTPS on a test host.
+Press **Play probe** and keep the video visible for three minutes. The page
+shows a JSON line every five seconds and on playback or visibility changes.
+It leaves the results on screen. Reload for another run.
+
+- By default the video uses the public Zaal probe.
+- For the local comparison, proxy `/hls/probe.hang/` on the test host to
+  `http://127.0.0.1:4707/probe.hang/` on Kvant, preserving the query string
+  for blocking playlist reloads. Add `?local` to the page URL.
+- For the visibility control, add `?autoplay` instead. Let the muted video
+  start, switch tabs for 15 seconds and return. Check the pause event,
+  media time and frame callbacks against the visibility changes.
+
+On Soyuz with Safari 27.2 on 2026-12-18 UTC, the same 1280×720 source
+played continuously after pressing Play. All 36 samples per run showed a
+visible, focused tab with buffered video, advancing frames and no media error.
+
+| Route | Start UTC | First playing event | Frame callbacks in 180 s |
+|---|---|---:|---:|
+| Public HTTPS | 01:48:39 | 1.384 s | 5,361 |
+| Local HTTPS | 01:51:42 | 0.155 s | 5,397 |
+
+In a separate muted autoplay run at 01:54:51 UTC, Safari paused when the
+tab became hidden. Media time stayed at 12.209 s across three hidden samples
+despite buffered video and `readyState` 4. Returning to the tab resumed
+playback without a reload. This reproduces a stationary picture, but the
+original run did not record visibility. Its cause remains uncertain.
+The evidence supports keeping the current packager settings.
+
+At 01:55:34 UTC the public probe also played on Soyuz with hls.js 1.7.4
+using the player’s low-latency settings. The 60-second run recorded 1,758
+frame callbacks at 1280×720, with advancing frames in every sample.
+
 ## Limits
 
-- **Safari is untested.** No Apple device or `mediastreamvalidator` was
-  available. Apple devices require HTTPS for LL-HLS, and the packager serves
-  plain HTTP, so it needs a TLS proxy in front.
+- Apple’s Media Stream Validator was unavailable on Soyuz. The playback
+  checks cover the source-only probe. Playlist conformance remains unverified.
 - No `EXT-X-RENDITION-REPORT`, and media sequence numbers differ between
   renditions. hls.js switches correctly; Safari's behaviour is unknown.
 - Every rung of a packaged stream is encoded for as long as the stream is live,
