@@ -281,7 +281,7 @@ func (s *Service) decide(ctx context.Context, stream string, args moderation, do
 		if err := s.unquoteDeleted(ctx, stream, []Message{msg}); err != nil {
 			return err
 		}
-		if err := s.fanOut(ctx, stream, msg); err != nil {
+		if err := s.fanOut(ctx, stream, msg, false); err != nil {
 			return err
 		}
 	} else {

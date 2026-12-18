@@ -440,11 +440,8 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 			return msg, nil
 		}
 	}
-	if err := s.fanOut(ctx, stream, msg); err != nil {
+	if err := s.fanOut(ctx, stream, msg, true); err != nil {
 		return Message{}, err
-	}
-	if from.ruleID == "" && (s.builtin == nil || s.builtin(ownerOf(stream), msg.Text) == "") {
-		s.runCommand(ctx, stream, msg)
 	}
 	return msg, nil
 }
@@ -459,7 +456,16 @@ func (s *Service) SendAutomation(ctx context.Context, channel, ruleID, text stri
 }
 
 // fanOut logs a message and queues it for the channel's next batch.
-func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error {
+func (s *Service) fanOut(ctx context.Context, stream string, msg Message, runCustom bool) error {
+	owner := ownerOf(stream)
+	var kind string
+	if s.builtin != nil && msg.RuleID == "" && msg.UserID != botID && owner != "" {
+		var err error
+		kind, err = s.commandKind(ctx, owner, msg.Text)
+		if err != nil {
+			return err
+		}
+	}
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
@@ -499,14 +505,10 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 		}
 	}
 	// Both direct sends and approved holds pass here, before live sampling.
-	if s.builtin != nil && msg.RuleID == "" && msg.UserID != botID {
-		if owner := ownerOf(stream); owner != "" {
-			if kind := s.builtin(owner, msg.Text); kind != "" {
-				err := intake.Publish(ctx, s.js, kind, intake.Command{ID: msg.ID, Channel: owner, UserID: msg.UserID, User: msg.User, Text: msg.Text, ReceivedAtMS: msg.ReceivedAtMS})
-				if err != nil {
-					return fmt.Errorf("publish chat command: %w", err)
-				}
-			}
+	if kind != "" {
+		err := intake.Publish(ctx, s.js, kind, intake.Command{ID: msg.ID, Channel: owner, UserID: msg.UserID, User: msg.User, Text: msg.Text, ReceivedAtMS: msg.ReceivedAtMS})
+		if err != nil {
+			return fmt.Errorf("publish chat command: %w", err)
 		}
 	}
 	s.batches.add(stream, msg, time.Now())
@@ -514,6 +516,9 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message) error 
 		if err := s.timerActivity(ctx, stream, time.Now()); err != nil {
 			log.Printf("timer activity: %v", err)
 		}
+	}
+	if runCustom && msg.RuleID == "" && kind == "" {
+		s.runCommand(ctx, stream, msg)
 	}
 	return nil
 }

@@ -31,6 +31,7 @@ import (
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/cliproom"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
 	"github.com/subculture-collective/zaal/control/follow"
@@ -69,6 +70,9 @@ func main() {
 	err = auth.Migrate(migrateCtx, db)
 	if err == nil {
 		err = intake.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = cliproom.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = qoe.Migrate(migrateCtx, db)
@@ -201,7 +205,10 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		handlers := intake.Handlers{"points": points.Command(nc)}
+		handlers := intake.Handlers{
+			"points": points.Command(nc),
+			"clip":   cliproom.Command(nc, cfg.PublicURL),
+		}
 		go handlers.Run(ctx, db, js)
 		live.Publish = points.TrackStreams(db, events.New(nc))
 		go points.RunChat(ctx, db, nc, live.Live)
