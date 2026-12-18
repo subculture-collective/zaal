@@ -40,6 +40,7 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/s3"
 	"github.com/subculture-collective/zaal/control/levels"
 	"github.com/subculture-collective/zaal/control/points"
+	"github.com/subculture-collective/zaal/control/polls"
 	"github.com/subculture-collective/zaal/control/preview"
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/raid"
@@ -86,6 +87,9 @@ func main() {
 	}
 	if err == nil {
 		err = levels.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = polls.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = emote.Migrate(migrateCtx, db)
@@ -229,6 +233,7 @@ func main() {
 	go stills.Run(ctx, live)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
 	levels.Routes(public, db, service.SessionUser, notifyRoom)
+	polls.Handler{DB: db, User: service.SessionUser, Notify: notifyRoom, Publish: live.Publish, Audit: audit}.Routes(public)
 	decks.Routes(public)
 	commands.Routes(public)
 	suggestion.Routes(public, db, service.SessionUser, audit)

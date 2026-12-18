@@ -1,5 +1,6 @@
 // Slash commands in the send box: `/help` for everyone, and the moderators' actions that the
 // chat column and the settings menu also offer. No DOM, so it runs under `node --test`.
+import type { StartPoll } from "../src/polls.ts";
 import { MAX_FOLLOWER_SECONDS, parseFollowerAge } from "./modes.ts";
 
 export interface Command {
@@ -12,6 +13,12 @@ export interface Command {
 
 export const COMMANDS: readonly Command[] = [
   { name: "help", args: "", help: "List the commands you can use.", moderator: false },
+  {
+    name: "poll",
+    args: "<seconds> [points] | question | choice | choice",
+    help: "Start a poll with 2–5 choices. Omit points to disable extra votes.",
+    moderator: true,
+  },
   {
     name: "timeout",
     args: "<name> [seconds]",
@@ -77,6 +84,7 @@ export const USER_COMMANDS = ["timeout", "ban", "unban", "warn"] as const;
 export const DEFAULT_TIMEOUT_SECONDS = 600;
 
 export type Parsed =
+  | { kind: "poll"; poll: StartPoll }
   | { kind: "help"; commands: Command[] }
   | {
       kind: "user";
@@ -112,6 +120,24 @@ export function parseCommand(text: string, moderator: boolean): Parsed | null {
   const usage: Parsed = { kind: "error", text: `Use it as /${name} ${command.args}`.trimEnd() };
   const whole = (word: string) => /^\d+$/.test(word);
   const [first, second] = args;
+  if (name === "poll") {
+    const [options, question, ...choices] = match[2].split("|").map((part) => part.trim());
+    const [duration, price = "0", trailing] = options.split(/\s+/);
+    const seconds = Number(duration);
+    if (
+      trailing ||
+      !whole(duration) ||
+      !whole(price) ||
+      seconds < 5 ||
+      seconds > 3600 ||
+      !question ||
+      choices.length < 2 ||
+      choices.length > 5 ||
+      choices.some((c) => !c)
+    )
+      return usage;
+    return { kind: "poll", poll: { seconds, cost: Number(price), question, choices } };
+  }
   if (name === "help") return { kind: "help", commands: commandsFor(moderator) };
   if (name === "raidmode") {
     const mode = first?.toLowerCase() ?? "on";

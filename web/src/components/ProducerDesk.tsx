@@ -13,6 +13,7 @@ import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { Goals } from "./Goals.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
+import { PollDesk } from "./Polls.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
@@ -32,6 +33,7 @@ export function ProducerDesk() {
       ) : user && room && /^[a-z0-9_]{3,25}$/.test(room) && room !== channelOf(user.name) ? (
         <div className="producer">
           <StreamCommands channel={room} />
+          <PollDesk channel={room} owner={false} />
         </div>
       ) : user && tabsFor(user.role).includes("channel") ? (
         <Desk streamer={user.role === "streamer"} key={user.name} channel={channelOf(user.name)} />
@@ -70,6 +72,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         <Metadata channel={channel} />
         <Overlays broadcast={broadcast} />
         <Goals channel={channel} />
+        <PollDesk channel={channel} />
         <PresentationSettings />
         <MixLayers />
         {streamer && <Catches channel={`chat:${broadcast}`} />}
