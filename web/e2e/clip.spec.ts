@@ -156,6 +156,10 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   expect(media).toContain(`/api/vods/${stream}/${recording?.id}/source/`);
   await playThrough(page, past);
 
+  await expect(page.getByRole("link", { name: "#Opening", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "+ #Opening", exact: true }).click();
+  await expect(page.getByRole("link", { name: "#Opening", exact: true })).toBeVisible();
+
   // The maker can tag a clip and find it again through the tag and search.
   await page.getByLabel("Tag", { exact: true }).fill("Close call");
   await page.getByRole("button", { name: "Add tag" }).click();

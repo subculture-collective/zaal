@@ -340,3 +340,49 @@ async function sample({ module, tile }: { module: string; tile: Tile }): Promise
     });
   next();
 }
+
+test("desk commands reach the compositor with alerts hidden", async ({ page }) => {
+  const name = `desk_${unique()}`;
+  await signUp(page, name, "streamer");
+  await page.goto(`${control.webUrl}/desk.html`);
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible({ timeout: 15000 });
+  // The same internal read bridge as mixer.mjs, without encoding a second broadcast.
+  await page.exposeFunction("readMix", async (grant: boolean) => {
+    const result = await fetch(
+      `${control.internalUrl}/internal/stage/mix?room=${name}&grant=${grant ? 1 : 0}`,
+    );
+    expect(result.ok).toBeTruthy();
+    return result.json();
+  });
+  await page.evaluate(async (path) => {
+    const { mixOverlays } = await import(path);
+    const bridge = window as unknown as { readMix: (grant: boolean) => Promise<unknown> };
+    const overlays = mixOverlays(bridge.readMix);
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    document.body.append(canvas);
+    canvas.id = "test-compositor";
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("missing canvas");
+    function draw() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 1280, 720);
+      overlays.draw(ctx);
+      requestAnimationFrame(draw);
+    }
+    draw();
+  }, "/src/mix-overlays.ts");
+  const visible = () =>
+    page
+      .locator("#test-compositor")
+      .evaluate(
+        (canvas: HTMLCanvasElement) => canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[3],
+      );
+  await page.getByLabel("Presentation scene").selectOption("brb");
+  await page.getByRole("button", { name: "Switch scene" }).click();
+  await expect.poll(visible, { timeout: 2000, intervals: [50] }).toBe(255);
+  await expect(page.getByText(/mix.changed scene/)).toBeVisible();
+  await page.getByRole("button", { name: "Hide layer" }).click();
+  await expect.poll(visible, { timeout: 2000, intervals: [50] }).toBe(0);
+});

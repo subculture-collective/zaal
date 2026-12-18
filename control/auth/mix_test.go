@@ -40,7 +40,7 @@ func TestMixLayers(t *testing.T) {
 	for _, room := range []string{"bob", "alice"} {
 		off := internal.get(read + room)
 		expect(t, "off", off, 200)
-		if off.body["names"] != false || len(off.body) != 2 {
+		if off.body["names"] != false || off.body["token"] == nil || len(off.body) != 4 {
 			t.Errorf("unexpected layers for %s", room)
 		}
 	}

@@ -29,12 +29,15 @@ import {
   sortRecordings,
   vodPage,
 } from "../past.ts";
+import { PointBalance } from "./PointBalance.tsx";
 import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
+import { Schedule } from "./Schedule.tsx";
 import { Shell } from "./Shell.tsx";
+import { Suggestions } from "./Suggestions.tsx";
 import { About } from "./watch/About.tsx";
 import { viewers } from "./watch/ChannelRail.tsx";
 import { ReportMenu } from "./watch/ReportMenu.tsx";
@@ -121,6 +124,7 @@ export function Channel() {
             </p>
           </div>
           <div className="channel-actions">
+            <PointBalance channel={name} />
             <FollowButton
               channel={{ ...listed, name: shownName, broadcast }}
               live={listed !== undefined}
@@ -154,6 +158,7 @@ export function Channel() {
               offline={channels !== undefined && listed === undefined}
             />
           )}
+          {tab === "home" && <Schedule key={name} owner={owner} name={name} />}
           {tab === "videos" && (
             <VideosTab
               broadcast={broadcast}
@@ -175,6 +180,7 @@ export function Channel() {
               }}
             />
           )}
+          {tab === "home" && <Suggestions key={`suggestions-${name}`} name={name} />}
           {tab === "about" && <AboutTab owner={owner} name={name} shownName={shownName} />}
         </section>
       </div>
