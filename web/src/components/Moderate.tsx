@@ -4,6 +4,7 @@
 // deploy/chat/README.md#moderator-console.
 
 import { type FormEvent, useEffect, useState } from "react";
+import { api, messageOf } from "../account-api.ts";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
@@ -125,6 +126,7 @@ export function Moderate() {
           {owner && <AppealInbox channel={`chat:${broadcastOf(owner)}`} />}
           {owner && <Screening owner={owner} setStatus={setStatus} />}
           {access && <Desk admin={access.admin} setStatus={setStatus} />}
+          {access?.admin && <DeckGrant channel={room} />}
           {access?.platform && <ReportList />}
         </>
       )}
@@ -376,5 +378,53 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
         </section>
       )}
     </div>
+  );
+}
+
+function DeckGrant({ channel }: { channel: string }) {
+  const path = `/api/channels/${encodeURIComponent(channel)}/deck/ai`;
+  const [enabled, setEnabled] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api<{ enabled: boolean }>("GET", path).then(
+      (data) => {
+        if (active) setEnabled(data.enabled);
+      },
+      (err) => {
+        if (active) setError(messageOf(err));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [path]);
+  async function change() {
+    setBusy(true);
+    setError("");
+    try {
+      await api("PUT", path, { enabled: !enabled });
+      setEnabled(!enabled);
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section>
+      <h2>Deck AI access for {channel}</h2>
+      <p>
+        The owner must also turn on summaries in deck settings. Revoking access turns them off and
+        cancels queued summaries.
+      </p>
+      {enabled !== undefined && (
+        <button type="button" disabled={busy} onClick={() => void change()}>
+          {enabled ? "Revoke AI access" : "Allow AI summaries"}
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
   );
 }

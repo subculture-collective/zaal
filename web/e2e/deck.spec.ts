@@ -284,3 +284,30 @@ test("the deck source refetches on reconnect and displays titles as text", async
   await disconnect?.();
   await expect(overlay).toHaveText("Now playing · <b>Second</b>", { timeout: 4000 });
 });
+
+test("admins grant access separately from the channel owner's AI opt-in", async ({
+  browser,
+  page,
+}) => {
+  const owner = `host_${unique()}`;
+  const admin = await browser.newPage();
+  await signUp(page, owner, "streamer");
+  await signUp(admin, `boss_${unique()}`, "admin");
+  await page.reload();
+  await page.getByRole("tab", { name: "Channel" }).click();
+  const off = page.getByText("AI summaries are off.", { exact: false });
+  await expect(off).toBeVisible();
+  await admin.goto(`${control.webUrl}/moderate.html?broadcast=${owner}.hang`);
+  const allow = admin.getByRole("button", { name: "Allow AI summaries" });
+  const revoke = admin.getByRole("button", { name: "Revoke AI access" });
+  await allow.click();
+  await expect(revoke).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Turn on AI summaries" }).click();
+  await expect(page.getByRole("button", { name: "Turn off AI summaries" })).toBeVisible();
+  await revoke.click();
+  await expect(allow).toBeVisible();
+  await page.reload();
+  await expect(off).toBeVisible();
+  await admin.close();
+});
