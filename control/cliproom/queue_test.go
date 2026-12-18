@@ -79,6 +79,11 @@ func TestQueue(t *testing.T) {
 		}
 	}
 	const yt = "https://youtu.be/abcdefghijk"
+	expect(fan, 1, yt, "room is closed")
+	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		_, err := controlRoom(ctx, tx, intake.Command{Channel: "owner", UserID: owner, Text: "!room open"})
+		return err
+	}))
 	expect(fan, 1, "https://example.org", "unsupported")
 	expect(fan, 1, yt, "queued your")
 	expect(fan, 30000, yt, "wait")
@@ -108,7 +113,7 @@ func TestQueue(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "DELETE FROM users WHERE id=$1", owner)
 	check(err)
-	check(db.QueryRow(ctx, "SELECT (SELECT count(*) FROM cliproom_votes)+(SELECT count(*) FROM cliproom_items)+(SELECT count(*) FROM cliproom_last_submission)").Scan(&n))
+	check(db.QueryRow(ctx, "SELECT (SELECT count(*) FROM cliproom_votes)+(SELECT count(*) FROM cliproom_items)+(SELECT count(*) FROM cliproom_last_submission)+(SELECT count(*) FROM cliproom_windows)").Scan(&n))
 	if n != 0 {
 		t.Fatal("room data survived channel deletion")
 	}
