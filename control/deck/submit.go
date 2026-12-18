@@ -60,7 +60,7 @@ func normalized(u *url.URL) string {
 
 // Submit runs with the command receipt in one transaction. The settings row
 // lock serializes concurrent link matches and changes to the submission rules.
-func Submit(ctx context.Context, tx pgx.Tx, c intake.Command) error {
+func (h *Handler) Submit(ctx context.Context, tx pgx.Tx, c intake.Command) error {
 	var owner, command string
 	var duplicates bool
 	err := tx.QueryRow(ctx, `SELECT d.channel_id,d.command,d.allow_duplicates
@@ -78,6 +78,7 @@ func Submit(ctx context.Context, tx pgx.Tx, c intake.Command) error {
 	if !intake.MatchesPrefix(c.Text, command) {
 		return nil
 	}
+	changed := false
 	seen := map[string]bool{}
 	for _, raw := range linkPattern.FindAllString(c.Text, 5) {
 		raw = strings.TrimRight(raw, ".,;:!?)]")
@@ -106,10 +107,15 @@ func Submit(ctx context.Context, tx pgx.Tx, c intake.Command) error {
 				return err
 			}
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO deck_submitters(item_id,user_id,raw_message)
- VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, id, c.UserID, c.Text); err != nil {
+		result, err := tx.Exec(ctx, `INSERT INTO deck_submitters(item_id,user_id,raw_message)
+ VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, id, c.UserID, c.Text)
+		if err != nil {
 			return err
 		}
+		changed = changed || result.RowsAffected() != 0
+	}
+	if changed && c.AfterCommit != nil {
+		c.AfterCommit(func() { h.Publish.DeckChanged(owner) })
 	}
 	return nil
 }

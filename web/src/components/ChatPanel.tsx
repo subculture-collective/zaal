@@ -239,7 +239,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       <p id={id("dropped")} className="chat-dropped" hidden={dropped === 0}>
         {dropped} messages not shown while chat was busy
       </p>
-      {!canSend && (
+      {!viewer && (
         <p className="chat-signin">
           <a href="/account.html">Sign in or sign up</a> to chat
         </p>

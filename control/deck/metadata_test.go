@@ -37,10 +37,20 @@ func TestReadNext(t *testing.T) {
 			return extract.Metadata{}, nil
 		}
 	}
+	var events []string
+	h := &Handler{db: db, Publish: func(owner, kind, value string) {
+		if kind != "deck.changed" || value != "" {
+			t.Fatalf("unexpected event %s %q", kind, value)
+		}
+		events = append(events, owner)
+	}}
 	for n := 0; n < 4; n++ {
-		if found, err := readNext(ctx, db, read); err != nil || found != (n < 3) {
+		if found, err := h.readNext(ctx, read); err != nil || found != (n < 3) {
 			t.Fatalf("step %d: found=%t err=%v", n, found, err)
 		}
+	}
+	if len(events) != 4 || events[0] != id || events[1] != "deck-"+id || events[2] != id || events[3] != "deck-"+id {
+		t.Fatalf("notifications: %v", events)
 	}
 	var count int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM deck_items WHERE enrichment IS NULL AND
