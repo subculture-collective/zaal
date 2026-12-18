@@ -156,6 +156,16 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   expect(media).toContain(`/api/vods/${stream}/${recording?.id}/source/`);
   await playThrough(page, past);
 
+  // The maker can tag a clip and find it again through the tag and search.
+  await page.getByLabel("Tag", { exact: true }).fill("Close call");
+  await page.getByRole("button", { name: "Add tag" }).click();
+  await page.getByRole("link", { name: "#Close call" }).click();
+  await expect(page.getByRole("heading", { name: "#Close call" })).toBeVisible();
+  await expect(page.locator(`a[href="${past.page}"]`)).toBeVisible();
+  const hits = await page.request.get("/api/search?q=close-call");
+  expect((await hits.json()).clips.map((clip: Clip) => clip.id)).toContain(past.id);
+  await page.goto(`${control.webUrl}${past.page}`);
+
   // The creator renames it; another viewer is offered no rename, and sees the new title.
   const clipUrl = page.url();
   await expect(page.locator("#clip-title")).toHaveText("Opening play");

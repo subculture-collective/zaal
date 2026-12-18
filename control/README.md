@@ -278,7 +278,7 @@ every list always present. Matching ignores case and finds `q` anywhere in a nam
 that start with it first. `channels` are users with the streamer or admin role
 (`name`, `broadcast`, `live`, `viewers`, `avatar_url`); `live` is the live streams that match, in the
 directory's shape; `clips` are the newest clips, whose recording still exists and which are neither hidden nor deleted, of a matching
-channel or made by a matching viewer (`id`, `broadcast`, `by`, `duration_ms`, `created_at`,
+channel, made by a matching viewer or with a matching tag name or slug (`id`, `broadcast`, `by`, `duration_ms`, `created_at`,
 `page`, `poster`, `views`, and optional `title` and `category`).
 `categories` are the categories a channel has set or a recording was made under, once each however case, spaces or hyphens differ (`name`, `slug`, and `channels` and `viewers` live in it now, 0 when none). A one-character `q`
 answers `suggestions` only, the channel names that start with it, from one small query and
@@ -704,6 +704,28 @@ missing files. No bucket write access or backup is needed.
 Unfinished recordings, hidden or removed clips and generation failures return
 404 with `no-store`. Even moderators cannot fetch hidden posters. A public
 cache may still serve an earlier response for up to an hour after a hide.
+
+### Clip tags
+
+On a visible clip, its maker, the streamer and moderators can add or remove
+up to five tags. The server checks the current channel grant on each edit.
+Names use up to 40 characters. Spaces and punctuation become hyphens in
+the lowercase slug, so "Big Win" and "big-win" select the same tag.
+
+- `GET /api/clips/{id}/tags` returns the tags and `can_edit`. POST a JSON
+  `name` there to attach a tag. DELETE `/api/clips/{id}/tags/{slug}`
+  to remove it. A sixth tag or a blocked slug returns 409.
+- Follow a tag to `/tag.html?tag=big-win`. The page reads
+  `GET /api/tags/{slug}?offset=0` in groups of 20 clips, newest first.
+  Hidden clips and clips whose recordings are gone stay out of the list.
+- Admins can open Manage on the tag page. PATCH `/api/tags/{slug}` with
+  `name` to rename the display label while keeping links stable, or
+  `parent` to set a parent slug. An empty parent clears it. A parent
+  cannot point back to the tag through its descendants.
+- Send `merge_into` with another active slug to move the clips there
+  without duplicating tags. Send `block` set to true to remove the tag
+  from every clip. Both actions retire the original slug and clear
+  references to it as a parent.
 
 ### Clips
 

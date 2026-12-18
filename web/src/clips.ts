@@ -130,3 +130,13 @@ export function showClip(output: HTMLElement, made: Promise<Clip>): Promise<void
     },
   );
 }
+
+export interface Tag {
+  slug: string;
+  name: string;
+  parent?: string;
+}
+
+export function tagLink(slug: string) {
+  return `/tag.html?tag=${encodeURIComponent(slug)}`;
+}
