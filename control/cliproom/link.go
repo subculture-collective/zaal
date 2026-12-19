@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/subculture-collective/zaal/control/internal/channelname"
+	"github.com/subculture-collective/zaal/control/internal/watchurl"
 )
 
 var (
@@ -18,6 +19,22 @@ var (
 	twitchID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 	invalid  = errors.New("send a Zaal clip, timed recording, YouTube video or Twitch clip link.")
 )
+
+// legacyLink is the address an item had before clips and recordings had paths of their own.
+func legacyLink(canonical, kind string) string {
+	if kind == "clip" {
+		return strings.Replace(canonical, "/clips/", "/clip.html?id=", 1)
+	}
+	u, err := url.Parse(canonical)
+	if kind != "recording" || err != nil {
+		return canonical
+	}
+	q, ok := watchurl.Query(u)
+	if !ok {
+		return canonical
+	}
+	return u.Scheme + "://" + u.Host + "/?broadcast=" + q.Get("broadcast") + "&recording=" + q.Get("recording") + "&t=" + q.Get("t")
+}
 
 // Keep only the media identity. A short URL and a watch URL should vote
 // for the same video, and tracking parameters should never be stored.
@@ -37,24 +54,27 @@ func link(public, raw string) (string, string, error) {
 			if id := q.Get("id"); clipID.MatchString(id) {
 				return site.Scheme + "://" + site.Host + "/clips/" + id, "clip", nil
 			}
-		case "/", "/vod.html":
-			recording, broadcast := q.Get("recording"), q.Get("broadcast")
-			_, dateErr := time.Parse("20060102T150405Z", recording)
-			if dateErr != nil || !channelname.ValidBroadcast(broadcast) {
-				return "", "", invalid
-			}
-			seconds, err := strconv.ParseUint(q.Get("t"), 10, 32)
-			if err != nil {
-				return "", "", errors.New("include a recording time in seconds using t= on the link.")
-			}
-			return site.Scheme + "://" + site.Host + "/?broadcast=" + broadcast + "&recording=" + recording + "&t=" + strconv.FormatUint(seconds, 10), "recording", nil
 		}
 		if strings.HasPrefix(u.Path, "/clips/") {
 			if id := strings.TrimPrefix(u.Path, "/clips/"); clipID.MatchString(id) {
 				return site.Scheme + "://" + site.Host + "/clips/" + id, "clip", nil
 			}
 		}
-		return "", "", invalid
+		watch, ok := watchurl.Query(u)
+		if !ok {
+			return "", "", invalid
+		}
+		recording, broadcast := watch.Get("recording"), watch.Get("broadcast")
+		_, dateErr := time.Parse("20060102T150405Z", recording)
+		if dateErr != nil || !channelname.ValidBroadcast(broadcast) {
+			return "", "", invalid
+		}
+		seconds, err := strconv.ParseUint(watch.Get("t"), 10, 32)
+		if err != nil {
+			return "", "", errors.New("include a recording time in seconds using t= on the link.")
+		}
+		path := watchurl.Path(url.Values{"broadcast": {broadcast}, "recording": {recording}, "t": {strconv.FormatUint(seconds, 10)}})
+		return site.Scheme + "://" + site.Host + path, "recording", nil
 	}
 	parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
 	var video, clip string

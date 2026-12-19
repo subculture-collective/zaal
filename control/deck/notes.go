@@ -18,6 +18,7 @@ import (
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/internal/response"
+	"github.com/subculture-collective/zaal/control/internal/watchurl"
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
@@ -74,7 +75,7 @@ func (h *Handler) played(ctx context.Context, owner *auth.User) ([]note, error) 
 	for recording, list := range chapters {
 		for _, c := range list {
 			q := url.Values{"broadcast": {broadcast}, "recording": {recording}, "t": {strconv.FormatInt(c.OffsetMS/1000, 10)}}
-			links[c.ItemID] = h.notes.origin + "/?" + q.Encode()
+			links[c.ItemID] = h.notes.origin + watchurl.Path(q)
 		}
 	}
 	for i := range items {

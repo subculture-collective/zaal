@@ -1,3 +1,5 @@
+import { watchAddress, watchQuery } from "./watch-url.ts";
+
 // Caddy and Vite serve the application document only on these paths.
 // Keep standalone sources, guides, downloads and unknown paths out of the router.
 export const legacyPages = new Map([
@@ -19,7 +21,11 @@ export const legacyPages = new Map([
 
 const pages = new Set(legacyPages.values());
 export function appPath(path: string) {
-  return pages.has(path) || /^\/(?:@[^/]+|clips\/[^/]+)$/.test(path);
+  return (
+    pages.has(path) ||
+    /^\/(?:@[^/]+|clips\/[^/]+)$/.test(path) ||
+    watchQuery(path, "") !== undefined
+  );
 }
 
 // Keep fragments (including account verification) and unrelated query parameters.
@@ -34,6 +40,11 @@ export function canonicalPath(url: URL) {
     query.delete(key);
     const prefix = key === "name" ? "/@" : "/clips/";
     return prefix + encodeURIComponent(value) + (query.size ? `?${query}` : "") + url.hash;
+  }
+  // Old watch links move to the channel's own path. Broadcasts without one stay as they came.
+  if (clean === "/" && query.has("broadcast")) {
+    const address = watchAddress(query);
+    if (address.startsWith("/watch/")) return address + url.hash;
   }
   return clean + url.search + url.hash;
 }

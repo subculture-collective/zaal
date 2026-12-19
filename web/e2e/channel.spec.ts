@@ -53,7 +53,7 @@ test("shows LIVE and the viewer count while the channel is live", async ({ page 
   await expect(page.getByTestId("channel-live")).toHaveText(/LIVE · 3 viewers/);
   await expect(page.getByRole("link", { name: "Watch live" })).toHaveAttribute(
     "href",
-    "/?broadcast=alice.hang",
+    "/watch/alice",
   );
   await expect(page.getByRole("button", { name: "Share" })).toBeVisible();
   // The notifications bell appears beside Following, for a channel the viewer follows.
@@ -78,7 +78,7 @@ test("an offline channel shows its last broadcast with a button to watch it", as
   await expect(banner).toContainText("1:05");
   await expect(banner.getByRole("link", { name: "Watch the last broadcast" })).toHaveAttribute(
     "href",
-    "/?broadcast=alice.hang&recording=r1",
+    "/watch/alice?recording=r1",
   );
 });
 
@@ -178,7 +178,7 @@ test("the videos tab shows date, length, category and views, sorted recent or po
   await expect(rows.nth(1)).toContainText("40 views");
   await expect(rows.nth(0).getByRole("link").first()).toHaveAttribute(
     "href",
-    "/?broadcast=alice.hang&recording=new",
+    "/watch/alice?recording=new",
   );
 
   const sort = page.getByRole("navigation", { name: "Sort videos" });

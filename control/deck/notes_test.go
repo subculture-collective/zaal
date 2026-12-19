@@ -151,7 +151,7 @@ func TestShowNotes(t *testing.T) {
  ($1,$3,'owner.hang',now(),'Same','R+& 1',12399), ($2,$3,'owner.hang',now(),'Same','R+& 1',0)`, first, last, owner.ID)
 	var result struct{ Items []note }
 	check(json.Unmarshal([]byte(call("GET", notes+"?format=json", "", 200)), &result))
-	const link = origin + "?broadcast=owner.hang&recording=R%2B%26+1&t="
+	const link = origin + "watch/owner?recording=R%2B%26+1&t="
 	items := result.Items
 	if len(items) != 3 || items[0].ID != first || items[0].RecordingURL != link+"12" || items[1].RecordingURL != "" || items[1].Summary != "Hello @everyone 👋" || items[2].RecordingURL != link+"0" {
 		t.Fatal("wrong played list or chapter match")

@@ -75,7 +75,7 @@ test("browsing retains moving video and the same chat socket until Close", async
   const tabs = await page.locator(".phone-tabs").boundingBox();
   expect(rect && tabs && rect.y + rect.height <= tabs.y).toBe(true);
   await mini.getByText("Return to player").click();
-  await expect(page).toHaveURL("/?broadcast=test.hang");
+  await expect(page).toHaveURL("/watch/test");
   await expect(mini).toHaveCount(0);
   expect(await canvas.evaluate((el) => el.isConnected)).toBe(true);
   expect(socket?.isClosed()).toBe(false);
@@ -84,4 +84,60 @@ test("browsing retains moving video and the same chat socket until Close", async
   await expect(page.locator("#player")).toHaveCount(0);
   await expect.poll(() => socket?.isClosed()).toBe(true);
   await expect(page).toHaveURL("/following");
+});
+
+test("a watch address opens directly, survives refresh and replaces the old query form", async ({
+  page,
+}) => {
+  await page.goto("/watch/test");
+  await expectPlaying(page, 1280, 720);
+  await expect(page).toHaveTitle(/test/);
+  await page.reload();
+  await expect(page).toHaveURL("/watch/test");
+  await expectPlaying(page, 1280, 720);
+
+  // An old bookmark lands on the channel's path with its other parameters and fragment.
+  await page.goto("/?broadcast=test.hang&utm_source=bookmark#chat");
+  await expect(page).toHaveURL("/watch/test?utm_source=bookmark#chat");
+  await expectPlaying(page, 1280, 720);
+
+  await page.goto("/watch/Test");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(page.locator("#player")).toHaveCount(0);
+});
+
+test("Back, Forward and old links keep the same player and chat", async ({ page }) => {
+  const sockets: WebSocket[] = [];
+  page.on("websocket", (socket) => {
+    if (socket.url() === chat.gatewayUrl) sockets.push(socket);
+  });
+  await page.goto("/watch/test");
+  await expectPlaying(page, 1280, 720);
+  await expect.poll(() => sockets.some((s) => !s.isClosed())).toBe(true);
+  const socket = sockets.find((s) => !s.isClosed());
+  const canvas = await page.locator("#player canvas").elementHandle();
+  const mini = page.locator(".watch[data-minimized]");
+
+  // A link in the old form to the stream on screen changes nothing.
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "/?broadcast=test.hang";
+    document.body.append(link);
+    link.click();
+    link.remove();
+  });
+  await expect(page).toHaveURL("/watch/test");
+
+  await page.locator(".shell-nav").getByText("Browse").click();
+  await expect(mini).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/watch/test");
+  await expect(mini).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL("/browse");
+  await expect(mini).toBeVisible();
+  await page.goBack();
+  await expectPlaying(page, 1280, 720);
+  expect(await canvas?.evaluate((el) => el.isConnected)).toBe(true);
+  expect(socket?.isClosed()).toBe(false);
 });

@@ -33,7 +33,7 @@ test("cancel a raid, then move live viewers and announce the count", async ({ pa
       timeout: 14000,
     });
     await openSection(page, "Raids and screening");
-    await expect(viewer).toHaveURL(/broadcast=raided.hang/, { timeout: 5000 });
+    await expect(viewer).toHaveURL(/\/watch\/raided$/, { timeout: 5000 });
     await expect(
       target.getByText("Raid from raider with 1 viewers", { exact: true }),
     ).toBeVisible();

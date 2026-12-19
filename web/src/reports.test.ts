@@ -91,5 +91,5 @@ test("a chat report is worded with its sender and links to the channel", () => {
     describeTarget({ ...message, target_type: "chat_user" }),
     "chatter bob in alice.hang",
   );
-  assert.equal(targetPage(message), "/?broadcast=alice.hang");
+  assert.equal(targetPage(message), "/watch/alice");
 });

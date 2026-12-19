@@ -1100,7 +1100,7 @@ Each clip gets its own page,
 `/clips/…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
 
-The page shows the channel, who clipped it, the date, the views and the clip's length (and category, when known). It links to the whole broadcast at the clip's start when the recording is still listed: `/?broadcast=…&recording=…&t=<seconds>`, where `t` is the clip's `started_at` minus the recording's, and the watch page starts the recording there. Without the recording, the clip plays and the link is left out.
+The page shows the channel, who clipped it, the date, the views and the clip's length (and category, when known). It links to the whole broadcast at the clip's start when the recording is still listed: `/watch/<channel>/recordings/<id>?t=<seconds>`, where `t` is the clip's `started_at` minus the recording's, and the watch page starts the recording there. Without the recording, the clip plays and the link is left out.
 
 | Method and path | Body | Result |
 |---|---|---|
@@ -1464,7 +1464,7 @@ at most 48 of the newest finished recordings and visible clips of the channels t
   name when it has no clock; for a clip, when it was made. A clip therefore sorts above its
   own recording.
 - `duration_ms` and `views`.
-- `page`: where it plays, `/?broadcast=…&recording=…` or `/clips/…`.
+- `page`: where it plays, `/watch/<channel>/recordings/<id>` or `/clips/…`.
 
 Recordings come from `recording_stats`, as `last_live_at` does, so a recording nobody has listed
 or played is not here yet; the bucket is read only for the index of each recording shown, to
@@ -2079,7 +2079,7 @@ each recording, in playback order. Add `live=1` to include the growing
 recording. Each entry exposes only `title` and `offset_ms`. The Go method
 `(*vod.Handler).Chapters(ctx, broadcast, recordingIDs)` also returns the
 deck item ID for matching show notes to chapters. Recording links use
-`/?broadcast=NAME&recording=ID&t=SECONDS`, with seconds equal to
+`/watch/CHANNEL/recordings/ID?t=SECONDS`, with seconds equal to
 `offset_ms / 1000`.
 
 ### Show notes and Discord

@@ -19,6 +19,7 @@ import {
   type Tab,
   tabs,
   type VideoSort,
+  watchPage,
 } from "../channel.ts";
 import { homeClips, recentCategories, topClips } from "../channel-home.ts";
 import { type ChannelInfo, hasAbout, infoPath } from "../channel-info.ts";
@@ -218,7 +219,7 @@ function Home({
       {offline && <OfflineBanner broadcast={broadcast} name={name} />}
       {live && (
         <p>
-          <a className="btn fill" href={`/?broadcast=${encodeURIComponent(broadcast)}`}>
+          <a className="btn fill" href={watchPage(broadcast)}>
             Watch live
           </a>
         </p>

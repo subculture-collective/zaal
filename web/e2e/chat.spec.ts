@@ -1093,7 +1093,7 @@ test("viewers report a message or a chatter from the row and the card, and moder
   await expect(reports.nth(2)).toContainText("Harassment or bullying keeps going");
   await expect(reports.nth(2).getByRole("link", { name: "Open channel" })).toHaveAttribute(
     "href",
-    `/?broadcast=${broadcast}`,
+    `/watch/${broadcast.replace(/\.hang$/, "")}`,
   );
   const listed = (await (await pageMod.request.get(`${control.webUrl}/api/reports`)).json()) as {
     reports: { target_type: string; chat?: { text?: string; user: string; sent_at?: string } }[];

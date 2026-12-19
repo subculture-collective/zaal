@@ -23,6 +23,7 @@ import { Shell } from "./components/Shell.tsx";
 import { appPath, canonicalPath, legacyPages } from "./routes.ts";
 import { tabTitleOfPage } from "./tab-title.ts";
 import type { Section } from "./topbar.ts";
+import { watchAddress, watchQuery } from "./watch-url.ts";
 
 const Home = lazy(async () => ({ default: (await import("./components/Home.tsx")).Home }));
 const Watch = lazy(async () => ({ default: (await import("./components/watch/Watch.tsx")).Watch }));
@@ -105,6 +106,12 @@ function ChannelPage() {
   return appPath(pathname) ? <Channel /> : <Missing />;
 }
 
+// The player lives in the layout, so it outlasts these routes; only a malformed address shows here.
+function WatchRoute() {
+  const { pathname, search } = useLocation();
+  return watchQuery(pathname, search) === undefined ? <Missing /> : null;
+}
+
 const pages = [
   { path: "/", title: "Zaal home", section: "home", sidebar: true, load: async () => Index },
   {
@@ -165,6 +172,7 @@ const pages = [
     title: "Zaal clip",
     load: async () => (await import("./components/ClipPage.tsx")).ClipPage,
   },
+  { path: "/watch/*", title: "Page not found · Zaal", load: async () => WatchRoute },
   {
     path: "/:channel",
     title: "Channel · Zaal",
@@ -182,20 +190,25 @@ const pages = [
 
 // A new watch link starts a session. The player's own recording URL updates
 // replace the current entry and keep the same video and chat mounted.
-function PlayerSlot({ active }: { active: boolean }) {
-  const { search, key } = useLocation();
+function PlayerSlot() {
+  const { pathname, search, key } = useLocation();
+  // Both forms of a watch address give the same query, so changing form keeps the player.
+  const query = watchQuery(pathname, search);
+  const active = query !== undefined;
   const action = useNavigationType();
   const navigate = useNavigate();
   const [session, setSession] = useState<{ search: string; key: string }>();
-  if (active && session?.search !== search) {
-    setSession({ search, key: action === "REPLACE" && session ? session.key : key });
+  if (query !== undefined && session?.search !== query) {
+    setSession({ search: query, key: action === "REPLACE" && session ? session.key : key });
   }
   const update = useCallback(
     (next: string) => {
-      if (active && next !== search)
-        void navigate({ search: next }, { replace: true, preventScrollReset: true });
+      if (query === undefined) return;
+      const address = watchAddress(next);
+      if (address !== watchAddress(query))
+        void navigate(address, { replace: true, preventScrollReset: true });
     },
-    [active, search, navigate],
+    [query, navigate],
   );
   if (!session) return null;
   return (
@@ -209,7 +222,7 @@ function PlayerSlot({ active }: { active: boolean }) {
           setSession(undefined);
           if (active) void navigate("/", { replace: true });
         }}
-        onRestore={() => void navigate(`/${session.search}`)}
+        onRestore={() => void navigate(watchAddress(session.search))}
       />
     </Suspense>
   );
@@ -217,8 +230,6 @@ function PlayerSlot({ active }: { active: boolean }) {
 
 function resourceKey(pathname: string, params: URLSearchParams) {
   switch (pathname) {
-    case "/":
-      return params.has("broadcast") ? "watch" : "home";
     case "/search":
       return `search:${params.get("q")}`;
     case "/category":
@@ -240,10 +251,10 @@ function Layout() {
   const routeId = useMatches().at(-1)?.id;
   const page = pages.find((p) => p.path === routeId);
   const params = new URLSearchParams(search);
-  const watching = pathname === "/" && params.has("broadcast");
+  const watching = watchQuery(pathname, search) !== undefined;
   const title = watching ? "Zaal watch" : page?.title;
   // A changed resource gets fresh local state. Tab/filter changes stay in place.
-  const resource = resourceKey(pathname, params);
+  const resource = watching ? "watch" : resourceKey(pathname, params);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each new resource starts at its main landmark, even when two resources have the same title.
   useLayoutEffect(() => {
     if (title) tabTitleOfPage.setBase(title);
@@ -285,7 +296,7 @@ function Layout() {
       sidebar={page?.sidebar}
       app={watching}
     >
-      {!pathname.startsWith("/clips/") && <PlayerSlot active={watching} />}
+      {!pathname.startsWith("/clips/") && <PlayerSlot />}
       <Suspense fallback={<p role="status">Loading page…</p>}>
         <Outlet key={resource} />
       </Suspense>
