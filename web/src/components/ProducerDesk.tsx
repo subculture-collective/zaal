@@ -171,13 +171,21 @@ function Metadata({ channel }: { channel: string }) {
   const [message, setMessage] = useState("Loading stream details…");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
+    // A reply that arrives after this effect is replaced must not overwrite what is typed.
+    let current = true;
     void api<ChannelInfo>("GET", path).then(
       (data) => {
+        if (!current) return;
         setInfo(data);
         setMessage("");
       },
-      () => setMessage("Could not load stream details. Reload to retry."),
+      () => {
+        if (current) setMessage("Could not load stream details. Reload to retry.");
+      },
     );
+    return () => {
+      current = false;
+    };
   }, [path]);
   async function save(event: FormEvent) {
     event.preventDefault();
