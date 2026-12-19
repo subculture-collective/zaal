@@ -84,7 +84,7 @@ pids+=("$!")
 ) &
 pids+=("$!")
 
-echo "dev: watch page at http://127.0.0.1:$web_port/ (Ctrl-C stops everything)"
+echo "dev: watch page at http://127.0.0.1:$web_port/?broadcast=$broadcast (Ctrl-C stops everything)"
 wait -n || true
 echo "dev: a process exited; stopping the rest" >&2
 exit 1

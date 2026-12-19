@@ -53,7 +53,7 @@ test("the warning names the channel", () => {
 });
 
 test("Go home is the app's home page, not a step back", () => {
-  assert.equal(homeHref, "/home.html");
+  assert.equal(homeHref, "/");
 });
 
 test("the preference link opens the Preferences tab for every account", () => {

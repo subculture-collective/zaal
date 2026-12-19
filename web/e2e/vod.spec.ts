@@ -227,7 +227,7 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   expect(Math.abs(Number(shared.searchParams.get("t")) - shareAt)).toBeLessThan(1.5);
 
   const home = await page.context().newPage();
-  await home.goto(`${control.webUrl}/home.html`);
+  await home.goto(`${control.webUrl}/`);
   const resume = home.getByRole("region", { name: "Continue watching" });
   await expect(resume).toBeVisible();
   const href = await resume.locator(".past-link").getAttribute("href");

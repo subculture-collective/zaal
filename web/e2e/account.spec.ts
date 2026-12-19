@@ -76,7 +76,7 @@ test("sign up by email, add a passkey, and sign in with it", async ({ page }) =>
 });
 
 test("the watch and directory pages lead to sign-up", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await page.getByRole("link", { name: "Sign in or sign up" }).click();
   await expect(page.getByRole("form", { name: "Sign up" })).toBeVisible();
   await page

@@ -29,7 +29,7 @@ export interface MoreLink {
 
 /** The More menu's links, above its theme choice. Support is the page the site and docs name. */
 export const moreLinks: MoreLink[] = [
-  { label: "About Zaal", href: "/" },
+  { label: "About Zaal", href: "/about" },
   { label: "Docs", href: "/docs/" },
   { label: "Source", href: "https://github.com/subculture-collective/zaal" },
   { label: "Support", href: "https://subcult.tv/support" },

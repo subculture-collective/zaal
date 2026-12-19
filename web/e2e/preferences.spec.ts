@@ -73,7 +73,7 @@ test("preferences are kept and applied on the next load", async ({ page }) => {
   await expect(panel.getByLabel("Mature streams")).toHaveValue("hide");
 
   // The watch page opens in theater mode.
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expect(page.getByRole("button", { name: "Leave theater mode" })).toBeAttached();
   await expect(page.locator(".shell-bar")).toBeHidden();
 });
@@ -168,7 +168,7 @@ test("playing mature streams without asking skips the confirmation", async ({ pa
   await page.route("**/api/directory", (route) =>
     route.fulfill({ json: { channels: [{ name: "test", broadcast: "test.hang", viewers: 0 }] } }),
   );
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const gate = page.getByRole("region", { name: "Mature stream" });
   await expect(gate).toBeVisible();
 

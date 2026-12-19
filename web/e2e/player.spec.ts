@@ -213,7 +213,7 @@ test("reports a relay it cannot reach", async ({ page }) => {
 });
 
 test("the watch page's controls drive the player", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const status = page.locator("#status");
   await expect(status).toHaveText(/^live · 720p · \d+\.\d\d s behind live$/, { timeout: 30_000 });
   await page.getByRole("button", { name: "Pause", exact: true }).click();

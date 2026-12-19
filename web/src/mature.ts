@@ -37,7 +37,7 @@ export function confirmMature(
 /** Go home: the app's home page, the one the brand link and the sidebar's Home open. A link, not
  * a step back, so a viewer who came from another site stays on this one. Not `/`, which is the
  * product site on the live host and a watch page in development. */
-export const homeHref = "/home.html";
+export const homeHref = "/";
 
 /** The account page's Preferences tab, where the viewer can choose to play mature streams
  * without asking. The preference is kept in the browser, so it works signed out too. */

@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { type Connect, defineConfig } from "vite";
 
 // Cross-origin isolation gives the player SharedArrayBuffer, and with it a smaller
 // audio buffer (spike S3). Whatever serves a page that embeds the player should
@@ -46,11 +46,44 @@ const input = Object.fromEntries(
   pages.map((page) => [page, fileURLToPath(new URL(`${page}.html`, import.meta.url))]),
 );
 
+// Mirror the public Home and player routes without changing the browser URL.
+function appRoutes({ middlewares }: { middlewares: Connect.Server }) {
+  middlewares.use((req, res, next) => {
+    const { pathname, search, searchParams } = new URL(req.url ?? "/", "http://localhost");
+    if (["/home.html", "/home", "/home/", "/about/"].includes(pathname)) {
+      res.writeHead(308, { Location: (pathname === "/about/" ? "/about" : "/") + search });
+      res.end();
+      return;
+    }
+    if (pathname === "/" && !searchParams.has("broadcast")) req.url = `/home.html${search}`;
+    next();
+  });
+}
+
 // scripts/dev.sh passes the host and port on the command line.
 export default defineConfig({
+  // Caddy serves the product site separately in production.
+  publicDir: "../site",
+  plugins: [
+    {
+      name: "zaal-pages",
+      configureServer(server) {
+        appRoutes(server);
+        server.middlewares.use((req, _res, next) => {
+          const { pathname, search } = new URL(req.url ?? "/", "http://localhost");
+          if (pathname === "/about") req.url = `/index.html${search}`;
+          if (pathname === "/docs/" || pathname === "/viewer-guide/") {
+            req.url = `${pathname}index.html${search}`;
+          }
+          next();
+        });
+      },
+      configurePreviewServer: appRoutes,
+    },
+  ],
   // React pages use the automatic JSX runtime (React 19).
   oxc: { jsx: { runtime: "automatic" } },
   server: { host: "127.0.0.1", headers, proxy },
   preview: { host: "127.0.0.1", headers },
-  build: { rollupOptions: { input } },
+  build: { copyPublicDir: false, rollupOptions: { input } },
 });

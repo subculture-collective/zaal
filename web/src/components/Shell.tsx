@@ -69,7 +69,7 @@ export function Shell({
         Skip to content
       </a>
       <header className="shell-bar">
-        <a className="brand" href="/home.html">
+        <a className="brand" href="/">
           <img src={marks[shownTheme(choice)]} alt="" width="36" height="36" />
           <span className="brand-name">ZAAL</span>
         </a>
@@ -121,7 +121,7 @@ export function Shell({
       )}
       <nav className="phone-tabs" aria-label="Pages">
         {[
-          { label: "Home", href: "/home.html", current: current === "home" },
+          { label: "Home", href: "/", current: current === "home" },
           browse,
           following,
           { label: "Profile", href: "/account.html", current: current === "account" },

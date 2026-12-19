@@ -6,7 +6,7 @@ import { checkPhoneControls } from "./player.ts";
 import { control } from "./stack.ts";
 
 test("the bar's controls, the picture and the keyboard drive the player", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const status = page.locator("#status");
   const bar = page.getByRole("toolbar", { name: "Player controls" });
   const live = page.locator(".player-live");
@@ -46,7 +46,7 @@ test("the bar's controls, the picture and the keyboard drive the player", async 
 });
 
 test("signed out, the bar's Clip says to sign in, and Alt+X does nothing", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
   const bar = page.getByRole("toolbar", { name: "Player controls" });
   const signIn = bar.getByRole("link", { name: "Sign in to clip" });
@@ -61,7 +61,7 @@ test("signed out, the bar's Clip says to sign in, and Alt+X does nothing", async
 });
 
 test("typing in chat does not drive the player", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const status = page.locator("#status");
   await expect(status).toHaveText(/behind live$/, { timeout: 30_000 });
   // A guest's chat has no box, so type into one made for the test.
@@ -76,7 +76,7 @@ test("typing in chat does not drive the player", async ({ page }) => {
 });
 
 test("the bar fades while the pointer rests and the stream plays", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
   const frame = page.locator(".player-frame");
   await page.locator("#player").hover();
@@ -98,7 +98,7 @@ test("touch taps show controls and double taps seek", async ({ browser }) => {
     viewport: { width: 360, height: 800 },
   });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
   const frame = page.locator(".player-frame");
   await page.locator("#player").tap();
@@ -113,7 +113,7 @@ test("touch taps show controls and double taps seek", async ({ browser }) => {
 });
 
 test("full screen and picture in picture", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
   const bar = page.getByRole("toolbar", { name: "Player controls" });
 
@@ -133,7 +133,7 @@ test("full screen and picture in picture", async ({ page }) => {
 
 test("keys pressed in the chat's picker leave the player alone", async ({ page }) => {
   await signUp(page, `viewer_${unique()}`);
-  await page.goto(`${control.webUrl}/`);
+  await page.goto(`${control.webUrl}/?broadcast=test.hang`);
   await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
   await page.keyboard.press("m");
   const bar = page.getByRole("toolbar", { name: "Player controls" });
@@ -153,7 +153,7 @@ test("keys pressed in the chat's picker leave the player alone", async ({ page }
 test("? opens the shortcuts dialog, Escape closes it, and the player's keys wait while it is open", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const status = page.locator("#status");
   await expect(status).toHaveText(/behind live$/, { timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -200,7 +200,7 @@ test("? opens the shortcuts dialog, Escape closes it, and the player's keys wait
 test("the settings menu's Keyboard shortcuts item opens the dialog, and focus goes back to the menu button", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
   const bar = page.getByRole("toolbar", { name: "Player controls" });
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -225,7 +225,7 @@ test("the settings menu's Keyboard shortcuts item opens the dialog, and focus go
 test("? with the focus on a button opens the dialog and the focus goes back to that button", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
   const mute = page.getByRole("toolbar", { name: "Player controls" }).getByRole("button", {
     name: "Mute",
@@ -241,7 +241,7 @@ test("? with the focus on a button opens the dialog and the focus goes back to t
 
 test("? in the chat box types a question mark and opens nothing", async ({ page }) => {
   await signUp(page, `viewer_${unique()}`);
-  await page.goto(`${control.webUrl}/`);
+  await page.goto(`${control.webUrl}/?broadcast=test.hang`);
   const status = page.locator("#status");
   await expect(status).toHaveText(/behind live$/, { timeout: 30_000 });
   const box = page.getByLabel("Message", { exact: true });
@@ -253,7 +253,7 @@ test("? in the chat box types a question mark and opens nothing", async ({ page 
 });
 
 test("the dialog shows over the picture in full screen and in theater mode", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expect(page.locator("#status")).toHaveText(/behind live$/, { timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   // What the viewer sees at the dialog's centre: the dialog itself, not what is behind it.

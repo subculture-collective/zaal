@@ -5,7 +5,7 @@ import { expectPlaying } from "./player.ts";
 test("the watch page marks an unlisted broadcast live during playback", async ({ page }) => {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: [] } }));
   await page.route("**/api/channels/test/info", (route) => route.fulfill({ status: 404 }));
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expectPlaying(page, 1280, 720);
   await expect(page.locator(".channel-what")).toHaveText("Live on Zaal");
   await expect(page.locator(".channel-badge .live-tag")).toBeVisible();
@@ -13,7 +13,7 @@ test("the watch page marks an unlisted broadcast live during playback", async ({
 
 test("the watch page has a Follow button that follows at once", async ({ page }) => {
   const follows = await signedInFollows(page, []);
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const follow = page.getByRole("button", { name: /^Follow \S+/ });
   await expect(follow).toBeVisible();
   await follow.click();
@@ -24,7 +24,7 @@ test("the watch page has a Follow button that follows at once", async ({ page })
 
 test("a phone keeps the picture above switchable watch sections", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const watch = page.locator(".watch");
   await expect(watch).toHaveAttribute("data-phone-tab", "chat");
   await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveAttribute(
@@ -125,7 +125,7 @@ test("a channel that is not live makes its latest broadcast the next action", as
   );
   const follows = await signedInFollows(page, []);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const card = page.getByRole("region", { name: "Offline" });
   await expect(card).toBeVisible();
   await expect(card.getByText("Offline", { exact: true })).toBeVisible();
@@ -151,7 +151,7 @@ test("a channel that is not live makes its latest broadcast the next action", as
 
 test("a channel with no recordings explains that it has nothing to watch yet", async ({ page }) => {
   await stubChannel(page, [], []);
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const card = page.getByRole("region", { name: "Offline" });
   await expect(card.getByText("Offline", { exact: true })).toBeVisible();
   await expect(card.getByText("This channel has no past broadcasts yet.")).toBeVisible();
@@ -165,7 +165,7 @@ test("when the channel goes live the card gives way to the player, with no reloa
 }) => {
   test.setTimeout(90_000);
   const stub = await stubChannel(page, [recording("last", day)], []);
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const card = page.getByRole("region", { name: "Offline" });
   await expect(card).toBeVisible();
   await page.evaluate(() => {
@@ -188,7 +188,7 @@ test("a live channel that leaves the directory gets the card on the second answe
   stub.hold = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expectPlaying(page, 1280, 720);
   const card = page.getByRole("region", { name: "Offline" });
   await expect(card).toHaveCount(0);
@@ -213,7 +213,7 @@ test("watch credit starts with a moving live picture", async ({ page }) => {
     samples.push(new URL(route.request().url()).search);
     await route.fulfill({ status: 204 });
   });
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await expectPlaying(page, 1280, 720);
   await expect.poll(() => samples).toEqual(["?played_ms=0"]);
 });

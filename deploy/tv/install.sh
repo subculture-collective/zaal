@@ -111,7 +111,7 @@ install -m 755 "$here/backup.sh" "$lib/backup.sh"
 rm -rf "$lib/web.new"
 install -d -m 755 "$lib/web.new/node_modules"
 cp -a "$root/web/dist" "$lib/web.new/dist"
-# The product site and docs, which the web front serves at / (front.Caddyfile).
+# The product site and docs, served at /about and /docs/ (front.Caddyfile).
 cp -a "$root/site" "$lib/web.new/site"
 rm -f "$lib/web.new/site/README.md"
 install -m 644 "$root/web/package.json" "$lib/web.new/package.json"
