@@ -174,7 +174,8 @@ export function PlayerFrame({
   }, [wake]);
 
   const togglePlay = useCallback(() => {
-    if (recording || liveRecording) {
+    // Only a recording is a video to drive; a live MoQ picture is a canvas, recorded or not.
+    if (recording) {
       const video = container.current?.querySelector("video");
       if (!video) return;
       if (video.paused) void video.play();
@@ -186,7 +187,7 @@ export function PlayerFrame({
     if (player.paused) player.play();
     else player.pause();
     changed();
-  }, [player, changed, recording, liveRecording, container]);
+  }, [player, changed, recording, container]);
   const audioTarget = useCallback(
     () => (recordingPlaylist ? recordingVideo.current : player),
     [recordingPlaylist, player],

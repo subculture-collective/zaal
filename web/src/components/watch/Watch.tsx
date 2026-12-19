@@ -22,6 +22,7 @@ import {
   matureWarning,
   preferencesHref,
 } from "../../mature.ts";
+import { mediaAbout } from "../../media-session.ts";
 import { formatDuration, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
 import { watchPoints } from "../../player-points.ts";
 import { savePosition } from "../../progress.ts";
@@ -57,6 +58,7 @@ import { useStored } from "./stored.ts";
 import { useChannelInfoState } from "./useChannelInfo.ts";
 import { useClip } from "./useClip.ts";
 import { useLiveChannels } from "./useLiveChannels.ts";
+import { useMediaSession } from "./useMediaSession.ts";
 import { useLastBroadcast, useMisses } from "./useOffline.ts";
 import { useRaid } from "./useRaid.ts";
 
@@ -111,9 +113,12 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
   // Playlist moments use the same player and maturity gate as a full recording.
   const end = useMemo(() => Number(new URLSearchParams(initialSearch).get("end")), [initialSearch]);
   const mediaRef = useRef<HTMLVideoElement | null>(null);
+  // The same element as state, so what follows it (the system's media controls) sees it change.
+  const [media, setMediaElement] = useState<HTMLVideoElement | null>(null);
   const setMedia = useCallback(
     (video: HTMLVideoElement | null) => {
       mediaRef.current = video;
+      setMediaElement(video);
       if (!video || !requestedRecording || !Number.isFinite(end) || end <= (rewindPosition ?? 0))
         return;
       const stop = () => {
@@ -196,6 +201,16 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
       current = false;
     };
   }, [stream, requestedRecording]);
+
+  // Nothing is named before the mature warning is answered: the player and video are null then.
+  useMediaSession({
+    player: mode === "live" ? player : null,
+    paused: status.paused,
+    video: mode === "rewind" || mode === "recording" ? media : null,
+    recorded: (recording?.duration_ms ?? 0) / 1000,
+    about: mediaAbout(name, info, recording, location.origin),
+    changed,
+  });
 
   const broadcast = listed?.broadcast;
   useEffect(() => {
