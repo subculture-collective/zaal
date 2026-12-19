@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/subculture-collective/zaal/control/deck/extract"
+	"github.com/subculture-collective/zaal/control/internal/watchurl"
 )
 
 type card struct {
@@ -59,7 +60,7 @@ func loadCard(ctx context.Context, reader *extract.Extractor, duration func(cont
 	}
 	if m.Kind == "zaal_recording" {
 		u, _ := url.Parse(raw)
-		q := u.Query()
+		q, _ := watchurl.Query(u)
 		info.Seconds = int(duration(ctx, q.Get("broadcast"), q.Get("recording")).Round(time.Second) / time.Second)
 	}
 	return info

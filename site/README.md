@@ -1,6 +1,6 @@
 # Zaal website
 
-The [web front](../deploy/tv/README.md) serves the marketing page at <https://zaal.subcult.tv/about> and the guides at `/docs/` and `/viewer-guide/`. Share `/about` for marketing and `/about#run` for installation instructions. The app serves Home at `/` and the player at `/?broadcast=…`. Old `/home.html` links redirect to `/`.
+The [web front](../deploy/tv/README.md) serves the marketing page at <https://zaal.subcult.tv/about> and the guides at `/docs/` and `/viewer-guide/`. Share `/about` for marketing and `/about#run` for installation instructions. The app serves Home at `/` and the player at `/watch/…` (and `/?broadcast=…` for broadcasts that are not a channel's). Old `/home.html` links redirect to `/`.
 
 The site is static HTML. `install.sh` copies this folder without this README to `/usr/local/lib/switch-tv/web/site`.
 

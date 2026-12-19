@@ -11,6 +11,8 @@ export type ClipWindow = (typeof clipWindows)[number];
 /** How the clips tab lists clips; the default is recent, of all time. */
 export type ClipView = { sort: ClipSort; window: ClipWindow };
 
+import { watchAddress } from "./watch-url.ts";
+
 /** The channel name of a broadcast: `alice.hang` is `alice`. */
 export function channelOf(broadcast: string): string {
   return broadcast.replace(/\.hang$/, "");
@@ -18,7 +20,7 @@ export function channelOf(broadcast: string): string {
 
 /** Watch the full broadcast, including any rendition path. */
 export function watchPage(broadcast: string): string {
-  return `/?${new URLSearchParams({ broadcast })}`;
+  return watchAddress({ broadcast });
 }
 
 /** The broadcast a channel streams on. */

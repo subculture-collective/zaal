@@ -172,7 +172,7 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await expect(entry.getByText(/^1 view( · |$)/)).toBeVisible();
 
   await entry.getByRole("link").first().click();
-  await expect(page).toHaveURL(/\?broadcast=.*&recording=/);
+  await expect(page).toHaveURL(/\/watch\/[^/]+\/recordings\//);
   await expect(page.locator("#chat-status")).toHaveText(`3 messages in chat:${stream}`);
   const video = page.locator("video");
   await expect(video).toHaveJSProperty("videoWidth", 1280, { timeout: 30_000 });
@@ -219,11 +219,9 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
   await page.keyboard.press("Escape");
   const shared = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-  expect(shared.pathname).toBe("/");
-  expect(shared.searchParams.get("broadcast")).toBe(stream);
-  expect(shared.searchParams.get("recording")).toBe(
-    new URL(page.url()).searchParams.get("recording"),
-  );
+  // The link is the recording's own path, with only the start time in the query.
+  expect(shared.pathname).toBe(new URL(page.url()).pathname);
+  expect(shared.pathname).toMatch(new RegExp(`^/watch/${stream.replace(".hang", "")}/recordings/`));
   expect(Math.abs(Number(shared.searchParams.get("t")) - shareAt)).toBeLessThan(1.5);
 
   const home = await page.context().newPage();
@@ -232,11 +230,12 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await expect(resume).toBeVisible();
   const href = await resume.locator(".past-link").getAttribute("href");
   const resumed = new URL(href ?? "", home.url());
-  expect(resumed.searchParams.get("recording")).toBe(shared.searchParams.get("recording"));
+  expect(resumed.pathname).toBe(shared.pathname);
   expect(Number(resumed.searchParams.get("t"))).toBeGreaterThan(0);
   await home.close();
 
   await checkSeekLabel(page, browser);
+  await checkStartTime(page, stream, recording.id);
 
   // It ends on the recording's last picture, still dated.
   await video.evaluate((v: HTMLVideoElement) => {
@@ -280,11 +279,37 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
     .getByRole("link", { name: /Last broadcast: .*(just now|\d+ minutes? ago)/ });
   await expect(last).toBeVisible({ timeout: 30_000 });
   await last.click();
-  await expect(watcher).toHaveURL(/\?broadcast=.*&recording=/);
+  await expect(watcher).toHaveURL(/\/watch\/[^/]+\/recordings\//);
   await expect(watcher.locator("video")).toHaveJSProperty("videoWidth", 1280, { timeout: 30_000 });
   await visitor.close();
   await stop(recorder.child);
 });
+
+/**
+ * A recording's own address starts at its `t`, on a direct load and on a refresh, and so does an
+ * old bookmark, which moves to that address.
+ */
+async function checkStartTime(page: Page, stream: string, id: string): Promise<void> {
+  const address = `/watch/${stream.replace(".hang", "")}/recordings/${id}?t=5`;
+  const tab = await page.context().newPage();
+  const video = tab.locator("video");
+  const seeked = async () => {
+    await expect(video).toHaveJSProperty("videoWidth", 1280, { timeout: 30_000 });
+    await expect.poll(() => position(tab)).toBeGreaterThanOrEqual(5);
+    expect(await position(tab)).toBeLessThan(15);
+  };
+  await tab.goto(`${control.webUrl}${address}`);
+  await seeked();
+  await tab.reload();
+  await expect(tab).toHaveURL(`${control.webUrl}${address}`);
+  await seeked();
+  await tab.goto(
+    `${control.webUrl}/vod.html?${new URLSearchParams({ broadcast: stream, recording: id, t: "5" })}`,
+  );
+  await expect(tab).toHaveURL(`${control.webUrl}${address}`);
+  await seeked();
+  await tab.close();
+}
 
 /**
  * Each replayed message shows its place in the video, as the seek bar would write it, and its

@@ -35,7 +35,7 @@ test("lists a channel while it is live, with its viewers", async ({ context, pag
   await expect(first).toHaveURL(`/@${listed.name.replace(/\.hang$/, "")}`);
   await expect(first.getByTestId("channel-live")).toContainText("LIVE");
   await first.getByRole("link", { name: "Watch live" }).click();
-  await expect(first).toHaveURL(`/?broadcast=${listed.name}`);
+  await expect(first).toHaveURL(`/watch/${listed.owner}`);
   await expect(first.locator("#status")).toHaveText(/s behind live/, { timeout: 20_000 });
   await expect(entry.locator(".card-live")).toContainText(/\b1 viewer\b/, { timeout: 5_000 });
   const second = await context.newPage();
@@ -124,7 +124,7 @@ test("a card shows the title, channel, category, tags, viewers and LIVE", async 
   const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "Any% tonight" });
   await expect(card.getByRole("link", { name: "Any% tonight" })).toHaveAttribute(
     "href",
-    "/?broadcast=chan00.hang",
+    "/watch/chan00",
   );
   await expect(card.getByRole("link", { name: "Chan00", exact: true })).toBeVisible();
   await expect(card).toContainText("Speedrunning");
@@ -516,12 +516,12 @@ test("home lists live channels, then recordings and clips, and no featured strea
   const live = main.getByRole("region", { name: "Live channels" });
   await expect(live.getByRole("link", { name: "Any% tonight" })).toHaveAttribute(
     "href",
-    "/?broadcast=chan00.hang",
+    "/watch/chan00",
   );
   const recording = main.getByRole("region", { name: "Recent recordings" });
   await expect(recording.getByRole("link", { name: "Last night's run" })).toHaveAttribute(
     "href",
-    "/?broadcast=chan00.hang&recording=20261210T100000Z",
+    "/watch/chan00/recordings/20261210T100000Z",
   );
   await expect(recording).toContainText("1:02:05");
   const clip = main.getByRole("region", { name: "Top clips" });
@@ -859,7 +859,7 @@ test("the bell counts unread live sessions, and opening one goes to the watch pa
   await expect(menu).not.toContainText("Cleo");
 
   await menu.getByRole("menuitem", { name: /Alice is live/ }).click();
-  await expect(page).toHaveURL("/?broadcast=alice.hang");
+  await expect(page).toHaveURL("/watch/alice");
   await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
 
   // The same session stays read after a reload; a new session of the channel is unread again.

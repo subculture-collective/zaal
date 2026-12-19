@@ -46,7 +46,7 @@ test("formatDuration writes M:SS and H:MM:SS", () => {
 test("vodPage names the stream and recording", () => {
   assert.equal(
     vodPage("alice.hang", "20261205T211135.123456Z"),
-    "/?broadcast=alice.hang&recording=20261205T211135.123456Z",
+    "/watch/alice/recordings/20261205T211135.123456Z",
   );
 });
 

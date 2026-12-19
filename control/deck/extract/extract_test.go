@@ -98,6 +98,8 @@ func TestDetect(t *testing.T) {
 		"https://i.redd.it/image.png":                        "article",
 		"https://twitter.com/u/status/1":                     "twitter",
 		origin + "/vod.html?broadcast=s.hang&recording=id":   "zaal_recording",
+		origin + "/watch/sam/recordings/20261201T000000Z":    "zaal_recording",
+		origin + "/watch/sam":                                "article",
 		"https://zaal.example:443/clip.html?id=abc":          "zaal_clip",
 		"https://zaal.example:443/clips/abc":                 "zaal_clip",
 		"https://zaal.example:9443/clip.html?id=abc":         "article",
