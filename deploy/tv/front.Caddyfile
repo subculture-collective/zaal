@@ -84,6 +84,8 @@ http://:4700 {
 	handle {
 		root * /usr/local/lib/switch-tv/web/site
 		header Cache-Control "no-cache"
+		# Named here so it does not depend on the host's MIME table.
+		header /manifest.webmanifest Content-Type application/manifest+json
 		import isolated
 		file_server
 	}
