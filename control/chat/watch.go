@@ -55,3 +55,30 @@ func (s *Service) watchAction(ctx context.Context, a Action) {
 	}
 	s.watch(ctx, msg, a.Type, a.Moderator)
 }
+
+// The warning reference stays off the public event and the chat audit log.
+func (s *Service) warningBan(ctx context.Context, stream, actor, warning, viewer, action string) (string, error) {
+	refused := &refusal{codeForbidden, "warning unavailable"}
+	owner := ownerOf(stream)
+	if s.control == nil || owner == "" || stream != owner+".hang" {
+		return "", refused
+	}
+	body, _ := json.Marshal(map[string]any{"Channel": owner, "Actor": actor, "Warning": warning, "UserID": viewer, "Action": action, "AtMS": time.Now().UnixMilli()})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.control.base+"/internal/safety", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := s.control.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if action == "confirm-ban" && resp.StatusCode == 204 {
+		return viewer, nil
+	}
+	if action == "check-ban" && resp.StatusCode == 200 && json.NewDecoder(resp.Body).Decode(&viewer) == nil && viewer != "" {
+		return viewer, nil
+	}
+	return "", refused
+}

@@ -214,6 +214,10 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.commandSettings(r.Context(), req.Data.Channel, from, req.Data.Commands)
 	case methodHistory:
 		data, err = s.recent(r.Context(), req.Data.Channel, from)
+		// The live client reads history after subscription and on reconnect.
+		if err == nil && from.id != "" {
+			s.watch(r.Context(), Message{Channel: req.Data.Channel, UserID: from.id, ReceivedAtMS: receivedAt.UnixMilli()}, "arrival", "")
+		}
 	case methodReplay:
 		data, err = s.replay(r.Context(), req.Data.Channel, req.Data.FromMS, req.Data.ToMS, req.Data.After)
 	case methodModerate:

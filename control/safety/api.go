@@ -30,12 +30,16 @@ type message struct {
 	Actions json.RawMessage `json:"actions"`
 }
 type page struct {
+	Audiences  json.RawMessage `json:"audiences"`
+	Removals   json.RawMessage `json:"removals"`
 	Flags      json.RawMessage `json:"flags"`
 	Shares     json.RawMessage `json:"shares"`
 	Conditions []string        `json:"conditions"`
 	Watching   []string        `json:"watching"`
 	Messages   []message       `json:"messages"`
 }
+
+const warningRoute = "GET /api/channels/{channel}/watch/warnings"
 
 func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) {
 	handle := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +73,10 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 			w.WriteHeader(403)
 			return
 		}
+		if r.Pattern == warningRoute {
+			readWarnings(w, r, db, room)
+			return
+		}
 		if r.Method == "POST" {
 			manage(w, r, db, room, actor.ID)
 			return
@@ -96,6 +104,11 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 		}
 		_ = response.WriteJSON(w, 200, result)
 	})
+	groupRoutes(mux, db, user)
+	admin := adminFlags(db, user)
+	mux.Handle("GET /api/safety/misuse", admin)
+	mux.Handle("POST /api/safety/misuse", http.NewCrossOriginProtection().Handler(admin))
+	mux.Handle(warningRoute, handle)
 	mux.Handle("POST /api/safety/read", http.NewCrossOriginProtection().Handler(readShare(db)))
 	mux.Handle("POST /api/channels/{channel}/watch", http.NewCrossOriginProtection().Handler(handle))
 	mux.Handle("GET /api/channels/{channel}/watch", handle)
@@ -161,12 +174,26 @@ func list(ctx context.Context, db *pgxpool.Pool, room string) (page, error) {
 		return out, err
 	}
 	err = db.QueryRow(ctx, `SELECT
- to_jsonb(ARRAY(SELECT jsonb_build_object('id',f.id,'name',u.name,'category',f.category,'context',f.context,'expires',f.expires_at,
+ to_jsonb(ARRAY(SELECT jsonb_build_object('source',s.id,'name',g.name,'owner',o.name,
+ 'members',ARRAY(SELECT jsonb_build_object('id',r.id,'name',u.name)
+ FROM safety_current_members r JOIN users u ON u.id=r.channel_id
+ WHERE r.group_id=s.group_id AND r.id<>s.id ORDER BY u.name))
+ FROM safety_current_members s JOIN safety_groups g ON g.id=s.group_id JOIN users o ON o.id=g.owner_id
+ WHERE s.channel_id=$1 ORDER BY s.joined_at)),
+ to_jsonb(ARRAY(SELECT jsonb_build_object('id',f.id,'name',u.name,'category',f.category,'reason',f.removal_reason)
+ FROM chatter_flags f JOIN users u ON u.id=f.user_id WHERE f.channel_id=$1 AND f.removal_reason IS NOT NULL
+ AND f.withdrawn_at>now()-interval '720 hours' ORDER BY f.withdrawn_at DESC)),
+ to_jsonb(ARRAY(SELECT jsonb_build_object('created',f.created_at,
+ 'publications',ARRAY(SELECT jsonb_build_object('id',p.id,'source',p.source_id,'explanation',p.explanation,
+ 'members',ARRAY(SELECT r.name FROM safety_active_deliveries d JOIN users r ON r.id=d.recipient WHERE d.publication_id=p.id ORDER BY r.name))
+ FROM safety_publications p JOIN safety_current_members s ON s.id=p.source_id
+ WHERE p.flag_id=f.id AND p.revoked_at IS NULL ORDER BY p.shared_at),
+ 'id',f.id,'name',u.name,'category',f.category,'context',f.context,'expires',f.expires_at,
  'evidence',ARRAY(SELECT jsonb_build_object('id',m.id,'at',m.sent_at,'text',m.body)
  FROM chatter_flag_messages e JOIN safety_messages m ON m.id=e.message_id WHERE e.flag_id=f.id ORDER BY m.sent_at,m.id))
  FROM chatter_flags f JOIN users u ON u.id=f.user_id
  WHERE f.channel_id=$1 AND withdrawn_at IS NULL AND expires_at>now() ORDER BY f.id DESC)),
  to_jsonb(ARRAY(SELECT jsonb_build_object('id',s.id,'name',u.name,'label',s.label,'record',s.record,'expires',s.expires_at)
- FROM safety_shares s JOIN users u ON u.id=s.user_id WHERE s.channel_id=$1 AND expires_at>now() ORDER BY s.id DESC))`, room).Scan(&out.Flags, &out.Shares)
+ FROM safety_shares s JOIN users u ON u.id=s.user_id WHERE s.channel_id=$1 AND expires_at>now() ORDER BY s.id DESC))`, room).Scan(&out.Audiences, &out.Removals, &out.Flags, &out.Shares)
 	return out, err
 }

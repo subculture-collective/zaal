@@ -50,6 +50,7 @@ import (
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/raid"
 	"github.com/subculture-collective/zaal/control/report"
+	"github.com/subculture-collective/zaal/control/reputation"
 	"github.com/subculture-collective/zaal/control/safety"
 	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/session"
@@ -120,6 +121,9 @@ func main() {
 	}
 	if err == nil {
 		err = safety.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = reputation.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = deck.Migrate(migrateCtx, db)
@@ -204,6 +208,9 @@ func main() {
 			}
 			if err := deck.Prune(ctx, db); err != nil {
 				log.Printf("deck prune: %v", err)
+			}
+			if err := reputation.Prune(ctx, db); err != nil {
+				log.Printf("reputation prune: %v", err)
 			}
 			if err := safety.Prune(ctx, db); err != nil {
 				log.Printf("watch log prune: %v", err)
@@ -309,6 +316,9 @@ func main() {
 	}
 	go decks.RunEnrichment(ctx, provider)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	reputation.Routes(public, db, service.SessionUser, os.Getenv("REPUTATION_ENABLED") == "true", func(ctx context.Context, id string, since time.Time) ([]chat.ActiveBan, error) {
+		return chat.ActiveBans(ctx, broker, id, since)
+	})
 	evasion.Routes(public, db, broker, service.SessionUser, cfg.Addresses.Recording() && os.Getenv("EVASION_REVIEW") == "true")
 	if broker != nil {
 		points.WatchRoute(public, db, service.SessionUser, live.Live, func(ctx context.Context, broadcast, user string) (bool, error) {
