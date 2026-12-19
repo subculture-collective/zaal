@@ -57,7 +57,7 @@ test("a channel page shows who is live and keeps its tab in the address", async 
   await expect(page.getByTestId("channel-followers")).toHaveText("3 followers");
   await expect(page.getByRole("link", { name: "Watch live" })).toHaveAttribute(
     "href",
-    "/?broadcast=alice.hang",
+    "/watch/alice",
   );
 
   const tabs = page.getByRole("navigation", { name: "Channel" });

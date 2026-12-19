@@ -63,7 +63,9 @@ async function answer(route: Route, url: URL): Promise<boolean> {
     return true;
   };
 
-  const file = /^\/api\/vods\/alice\.hang\/rec1\/((?:(?:video|audio)\/)?[\w.]+)$/.exec(pathname);
+  const file = /^\/api\/vods\/alice\.hang\/20260110T180000Z\/((?:(?:video|audio)\/)?[\w.]+)$/.exec(
+    pathname,
+  );
   if (file) {
     const type = file[1].endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp4";
     await route.fulfill({ path: path.join(media, file[1]), contentType: type });

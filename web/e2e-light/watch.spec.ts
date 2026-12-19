@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./api.ts";
 
-const address = "/?broadcast=alice.hang&recording=rec1";
+const address = "/watch/alice/recordings/20260110T180000Z";
 
 /** Whether this engine decodes what recordings hold, H.264 and AAC, through Media Source. */
 function decodes(page: Page) {

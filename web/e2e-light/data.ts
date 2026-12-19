@@ -44,10 +44,10 @@ export const channels: Channel[] = [
 
 /** alice's past broadcast: the 12 s of test pattern and tone in media/. */
 export const recording: Recording = {
-  id: "rec1",
+  id: "20260110T180000Z",
   started_at: "2026-01-10T18:00:00Z",
   duration_ms: 12_000,
-  playlist: "/api/vods/alice.hang/rec1/index.m3u8",
+  playlist: "/api/vods/alice.hang/20260110T180000Z/index.m3u8",
   views: 12,
   title: "Synth building, part one",
   category: "Music",
