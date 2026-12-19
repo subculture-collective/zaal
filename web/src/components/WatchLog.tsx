@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { ApiError, api, messageOf } from "../account-api.ts";
+import { useState } from "react";
+import { api, messageOf } from "../account-api.ts";
+
+import { type Audience, type Flag, PublishFlag, usePrivateView } from "./FlagSharing.tsx";
 
 const reasons = {
   watching: "Marked as watching",
@@ -10,14 +12,9 @@ const reasons = {
 };
 type Condition = keyof typeof reasons;
 type Log = {
-  flags: {
-    id: number;
-    name: string;
-    category: string;
-    context: string;
-    expires: string;
-    evidence: { id: string; at: string; text: string }[];
-  }[];
+  flags: Flag[];
+  audiences: Audience[];
+  removals: { id: number; name: string; category: string; reason: string }[];
   shares: { id: number; label: string; name: string; record: boolean; expires: string }[];
   conditions: Condition[];
   watching: string[];
@@ -33,29 +30,12 @@ type Log = {
 
 export function WatchLog({ channel }: { channel: string }) {
   const path = `/api/channels/${encodeURIComponent(channel)}/watch`;
-  const [log, setLog] = useState<Log>();
-  const [status, show] = useState("Loading watch log…");
+  const { value: log, error, refresh } = usePrivateView<Log>(path);
+  const [status, show] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, select] = useState<string[]>([]);
   const chatter = log?.messages.find((m) => selected.includes(m.id))?.name;
   const [link, setLink] = useState("");
-  useEffect(() => {
-    let live = true;
-    api<Log>("GET", path).then(
-      (data) => {
-        if (live) {
-          setLog(data);
-          show("");
-        }
-      },
-      (err) => {
-        if (live) show(messageOf(err));
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [path]);
   async function manage(body: object, success: string) {
     setBusy(true);
     setLink("");
@@ -64,9 +44,9 @@ export function WatchLog({ channel }: { channel: string }) {
       if (token) setLink(`${location.origin}/evidence.html#${token}`);
       select([]);
       show(success);
-      setLog(await api<Log>("GET", path));
+      refresh();
     } catch (err) {
-      if (!(err instanceof ApiError && err.status === 400)) setLog(undefined);
+      refresh();
       show(messageOf(err));
     } finally {
       setBusy(false);
@@ -77,10 +57,11 @@ export function WatchLog({ channel }: { channel: string }) {
     setLink("");
     setBusy(true);
     try {
-      setLog(await api<Log>(body ? "PUT" : "GET", path, body));
+      if (body) await api<Log>("PUT", path, body);
+      refresh();
       show(body ? "Watch settings saved." : "Watch log refreshed.");
     } catch (err) {
-      if (!(err instanceof ApiError && err.status === 400)) setLog(undefined);
+      refresh();
       show(messageOf(err));
     } finally {
       setBusy(false);
@@ -96,7 +77,7 @@ export function WatchLog({ channel }: { channel: string }) {
         <button type="button" disabled={busy} onClick={() => update()}>
           Refresh watch log
         </button>
-        <p aria-live="polite">{status}</p>
+        <p aria-live="polite">{error || status || (!log ? "Loading watch log…" : "")}</p>
         {log?.messages.length === 0 && <p>No matching messages.</p>}
         <ul aria-label="Watched messages">
           {log?.messages.map((m) => (
@@ -230,6 +211,11 @@ export function WatchLog({ channel }: { channel: string }) {
               </button>
             </div>
           )}
+          {log.removals.map((r) => (
+            <p key={r.id}>
+              Site admin removed {r.category} flag for {r.name} · {r.reason}
+            </p>
+          ))}
           <h3>Active flags</h3>
           <ul aria-label="Active flags">
             {log.flags.map((f) => (
@@ -247,6 +233,13 @@ export function WatchLog({ channel }: { channel: string }) {
                     </p>
                   ))}
                 </details>
+                <PublishFlag
+                  channel={channel}
+                  flag={f}
+                  audiences={log.audiences}
+                  manage={manage}
+                  busy={busy}
+                />
                 <button
                   type="button"
                   disabled={busy}

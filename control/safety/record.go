@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -15,6 +16,8 @@ import (
 var conditions = []string{"watching", "new", "first", "held", "reported"}
 
 type event struct {
+	Warning                                      uuid.UUID
+	Actor                                        string
 	Channel, UserID, ID, Text, Action, Moderator string
 	Held                                         bool
 	AtMS                                         int64
@@ -25,8 +28,12 @@ type event struct {
 func Internal(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var e event
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&e); err != nil || e.Channel == "" || e.UserID == "" || e.AtMS <= 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&e); err != nil || e.Channel == "" || (e.UserID == "" && e.Action != "check-ban") || e.AtMS <= 0 {
 			w.WriteHeader(400)
+			return
+		}
+		if e.Action == "check-ban" || e.Action == "confirm-ban" {
+			warningBan(w, r, db, e)
 			return
 		}
 		if err := record(r.Context(), db, e); err != nil {
@@ -40,6 +47,14 @@ func Internal(db *pgxpool.Pool) http.HandlerFunc {
 
 func record(ctx context.Context, db *pgxpool.Pool, e event) error {
 	at := time.UnixMilli(e.AtMS)
+	if e.Action == "arrival" {
+		// Never keep general presence history. Only update an existing delivery.
+		_, err := db.Exec(ctx, `UPDATE safety_deliveries d SET arrived_at=$3
+ FROM safety_active_deliveries a JOIN users c ON c.id=a.recipient
+ WHERE d.id=a.id AND lower(c.name)=$1 AND a.user_id=$2 AND a.shared_at<=$3
+ AND (d.arrived_at IS NULL OR d.arrived_at<$3)`, e.Channel, e.UserID, at)
+		return err
+	}
 	if e.Action != "" {
 		// A message action follows that exact message. An account action
 		// follows the latest matching message from that viewer in the room.
@@ -49,9 +64,15 @@ func record(ctx context.Context, db *pgxpool.Pool, e event) error {
  ORDER BY m.sent_at DESC LIMIT 1`, e.Channel, e.UserID, e.ID, at, e.Moderator, e.Action)
 		return err
 	}
+	// A client may skip history. Fill only missing arrivals on existing
+	// deliveries, independently of the room's watch-log settings.
 	// A unique insert chooses just one first message across chatd replicas.
 	_, err := db.Exec(ctx, `WITH room AS (
  SELECT id FROM users WHERE lower(name)=$1 AND role IN ('streamer','admin')
+ ), first_arrival AS (
+ UPDATE safety_deliveries d SET arrived_at=$4
+ FROM safety_active_deliveries a JOIN room c ON c.id=a.recipient
+ WHERE d.id=a.id AND d.arrived_at IS NULL AND a.user_id=$2 AND a.shared_at<=$4
  ), first_send AS (
  INSERT INTO safety_seen SELECT id,$2::uuid FROM room ON CONFLICT DO NOTHING RETURNING user_id
  ), matches AS (
