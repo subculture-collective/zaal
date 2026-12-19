@@ -87,7 +87,8 @@ func single(h http.Header, name string) string {
 	return values[0]
 }
 
-func (v Verifier) verified(r *http.Request) netip.Addr {
+// Verified returns an invalid address unless the current request passed every front check.
+func (v Verifier) Verified(r *http.Request) netip.Addr {
 	var none netip.Addr
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil || peer.Addr().Unmap() != v.peer {
@@ -114,7 +115,24 @@ func (v Verifier) verified(r *http.Request) netip.Addr {
 	}
 	ip := cf.Unmap()
 	xff, err := netip.ParseAddr(single(r.Header, "X-Forwarded-For"))
-	if err != nil || xff.Zone() != "" || xff.Unmap() != ip || ip == v.peer || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+	if err != nil || xff.Zone() != "" || xff.Unmap() != ip {
+		return none
+	}
+	return v.exact(ip)
+}
+
+// Exact applies the same exclusions to a single administrative target.
+func (v Verifier) Exact(raw string) netip.Addr {
+	addr, err := netip.ParseAddr(raw)
+	if err != nil || addr.Zone() != "" {
+		return netip.Addr{}
+	}
+	return v.exact(addr.Unmap())
+}
+
+func (v Verifier) exact(ip netip.Addr) netip.Addr {
+	var none netip.Addr
+	if !v.peer.IsValid() || ip == v.peer || !ip.IsGlobalUnicast() || ip.IsPrivate() {
 		return none
 	}
 	if ip.Is6() && !globalIPv6.Contains(ip) {
@@ -134,7 +152,7 @@ func (v Verifier) verified(r *http.Request) netip.Addr {
 }
 
 // Reliable describes only this request's path. It does not identify a person.
-func (v Verifier) Reliable(r *http.Request) bool { return v.verified(r).IsValid() }
+func (v Verifier) Reliable(r *http.Request) bool { return v.Verified(r).IsValid() }
 
 func (v Verifier) Recording() bool { return len(v.key) != 0 }
 
@@ -142,7 +160,7 @@ func (v Verifier) tag(r *http.Request) []byte {
 	if !v.Recording() {
 		return nil
 	}
-	ip := v.verified(r)
+	ip := v.Verified(r)
 	if !ip.IsValid() {
 		return nil
 	}

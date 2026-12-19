@@ -212,6 +212,67 @@ reviewer ID, decision and time. Exclude it from dumps. Startup and hourly
 cleanup remove decisions after 24 hours even when review is off. Deleting
 either account removes the decision and deleting a reviewer clears their ID.
 
+## Temporary IP bans
+
+Off by default. Owner review of scope, duration, recovery and the
+[ingress contract](../deploy/tv/README.md#temporary-ban-ingress) is required
+before activation. This feature does not require chat observation collection.
+
+In Account → Security, a current site admin enters one exact public IPv4 or IPv6
+address, selects a reason and enters 5–1440 whole minutes. Use a trusted incident
+source. Never paste an address into a ticket or chat. The server applies the
+front's infrastructure exclusions and treats mapped IPv4 as IPv4. It refuses
+ranges, self-blocks, expired previews and duplicate active bans. The preview
+warns about shared networks and shows the scope. Only its author can confirm
+it, once, within two minutes. The timer starts on confirmation.
+
+* Block registration, email verification, password sign-in, both passkey sign-in
+  steps, second-factor sign-in, password-reset confirmation (which signs in),
+  display name changes and every human `chat:send`, including commands.
+* Keep viewing, account help, reset requests, sign-out, chat tokens, reading,
+  moderation, channel appeals and other actions available. Existing sessions
+  stay signed in. A person who cannot sign in can appeal through
+  [SUBCULT support](https://subcult.tv/contact). Review the time and ban ID
+  privately. A household, carrier or school can share an address and a person
+  can switch networks. An address alone cannot establish who acted.
+* Refresh the private list to see ban IDs, reasons, durations and expiry times.
+  Lift by ID. An IP lift never undoes a channel ban. Every covered action queries
+  Postgres with database time. No process caches decisions. With enforcement
+  enabled, a failed check returns 503 and a match returns 403.
+
+The uncached admin API uses `GET /api/admin/ip-bans` and JSON POSTs below
+it. `/preview` takes `address`, `minutes` and `reason` (Repeated spam,
+Repeated harassment or Repeated ban evasion). `/confirm` and `/revoke` each
+take only `id`. The address stays in the admin's local form and the preview
+request body. The response contains no address or match code.
+
+The private `ip_bans` table has independent Goose history in `ipban_db_version`.
+It stores an HMAC of the canonical address under a separate key and a lifecycle
+record with the acting admin ID, fixed reason, duration, confirmation and expiry
+times and any revocation time and actor. Revocation clears the HMAC immediately.
+Startup and hourly cleanup remove stale previews, record elapsed bans at their
+scheduled expiry and clear their HMACs, even with enforcement off. The audit
+record expires 30 days after the end. Restrict database and WAL access. Exclude
+these rows from dumps. Restoring a nightly dump loses bans and their audit.
+
+### Lockout recovery
+
+An admin with an existing session can still lift a ban, even from the blocked
+network. Otherwise use another verified network or ask another site admin.
+For operator recovery on the control host, use the service database environment
+and find the active ID without selecting private match material.
+
+```sql
+SELECT id, reason, created_at, expires_at FROM ip_bans
+WHERE expires_at > now() AND revoked_at IS NULL ORDER BY created_at DESC;
+```
+
+Run `controld lift-ip-ban ID` with that UUID. This records `operator` as
+revoker and needs no browser session. Check that the row now has a revocation
+time and sign-in works again. If verification itself is broken, disable
+`IP_BANS` on every controld and chatd together, restore the prior socket route
+and reconnect clients. Unexpired bans resume on reactivation with the same key.
+
 ## Roles
 
 Each user has one role: `viewer` (the default), `streamer`, `moderator` or

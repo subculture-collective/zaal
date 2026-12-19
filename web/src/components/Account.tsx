@@ -27,6 +27,7 @@ import { ChannelModerators } from "./ChannelModerators.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
+import { IPBans } from "./IPBans.tsx";
 import { Passkeys } from "./Passkeys.tsx";
 import { PointSettings } from "./PointSettings.tsx";
 import { Preferences } from "./Preferences.tsx";
@@ -211,6 +212,7 @@ function SignedIn({ user, onUser, onProfile, onStatus, onSignedOut }: SignedInPr
               <TwoFactor onStatus={onStatus} />
               <Sessions />
               <Passkeys onSignedOut={onSignedOut} />
+              {user.role === "admin" && <IPBans />}
             </>
           ),
           preferences: <Preferences />,

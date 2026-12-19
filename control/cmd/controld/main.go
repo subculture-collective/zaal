@@ -30,6 +30,7 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/address"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/intake"
+	"github.com/subculture-collective/zaal/control/internal/ipban"
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
@@ -82,6 +83,9 @@ func main() {
 	}
 	if err == nil {
 		err = evasion.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = ipban.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = intake.Migrate(migrateCtx, db)
@@ -147,6 +151,8 @@ func main() {
 
 	if len(os.Args) > 1 {
 		switch {
+		case len(os.Args) == 3 && os.Args[1] == "lift-ip-ban":
+			err = ipban.Revoke(ctx, db, os.Args[2], "operator")
 		case len(os.Args) == 4 && os.Args[1] == "set-role":
 			err = auth.SetRole(ctx, db, os.Args[2], auth.Role(os.Args[3]))
 		case len(os.Args) == 3 && os.Args[1] == "disable-two-factor":
@@ -154,7 +160,7 @@ func main() {
 		case os.Args[1] == "qoe-report":
 			err = qoeReport(ctx, db, os.Args[2:])
 		default:
-			log.Fatal("usage: controld [set-role EMAIL ROLE | disable-two-factor EMAIL | qoe-report -h]")
+			log.Fatal("usage: controld [lift-ip-ban ID | set-role EMAIL ROLE | disable-two-factor EMAIL | qoe-report -h]")
 		}
 		if err != nil {
 			log.Fatal(err)
@@ -168,10 +174,20 @@ func main() {
 	}
 	cfg.Addresses, err = address.FromEnv()
 	if err != nil {
+		if enabled, _ := ipban.Enabled(); enabled {
+			log.Fatal("IP bans require verified addresses")
+		}
 		log.Printf("address verification disabled: %v", err)
 	}
 	if err := evasion.Prune(ctx, db); err != nil {
 		log.Print("evasion decision cleanup failed")
+	}
+	cfg.IPBans, err = ipban.FromEnv(cfg.Addresses)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := ipban.Prune(ctx, db); err != nil {
+		log.Print("temporary ban cleanup failed")
 	}
 	if err := address.Prune(ctx, db); err != nil {
 		log.Print("address observation cleanup failed")
@@ -202,6 +218,9 @@ func main() {
 		for range time.Tick(time.Hour) {
 			if err := evasion.Prune(ctx, db); err != nil {
 				log.Print("evasion decision cleanup failed")
+			}
+			if err := ipban.Prune(ctx, db); err != nil {
+				log.Print("temporary ban cleanup failed")
 			}
 			if err := address.Prune(ctx, db); err != nil {
 				log.Print("address observation cleanup failed")
@@ -320,6 +339,14 @@ func main() {
 		return chat.ActiveBans(ctx, broker, id, since)
 	})
 	evasion.Routes(public, db, broker, service.SessionUser, cfg.Addresses.Recording() && os.Getenv("EVASION_REVIEW") == "true")
+	if cfg.IPBans != nil {
+		gateway, err := cfg.IPBans.Gateway(os.Getenv("IP_BAN_GATEWAY"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		public.Handle("GET /connection/websocket", gateway)
+		cfg.IPBans.SendCheck(internalMux, db)
+	}
 	if broker != nil {
 		points.WatchRoute(public, db, service.SessionUser, live.Live, func(ctx context.Context, broadcast, user string) (bool, error) {
 			return chat.CanEarn(ctx, broker, broadcast, user)

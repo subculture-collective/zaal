@@ -166,6 +166,7 @@ type Room struct {
 // Config sets the limits. The zero value has no blocklist and the default rate
 // limit and batching.
 type Config struct {
+	CheckSend func(*http.Request) int
 	// Builtin returns the command kind for an admitted human message, or "".
 	Builtin func(channel, text string) string
 	// Blocklist holds words and phrases that no message may contain.
@@ -194,6 +195,7 @@ type Config struct {
 
 // Service sends and moderates messages and reads history.
 type Service struct {
+	checkSend          func(*http.Request) int
 	builtin            func(channel, text string) string
 	spam               spamWindowLog
 	apiClient          *http.Client
@@ -372,7 +374,7 @@ func newService(cfg Config) (*Service, error) {
 		cfg.ClassifyTimeout = DefaultClassifyTimeout
 	}
 	return &Service{
-		builtin: cfg.Builtin, apiClient: newAPIClient(), apiSlots: make(chan struct{}, 8),
+		checkSend: cfg.CheckSend, builtin: cfg.Builtin, apiClient: newAPIClient(), apiSlots: make(chan struct{}, 8),
 		blocklist:       blocked,
 		perUser:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),
 		lookups:         ratelimit.New(cfg.UserInterval, cfg.UserBurst),

@@ -27,6 +27,7 @@ import (
 
 	"github.com/subculture-collective/zaal/control/internal/address"
 	"github.com/subculture-collective/zaal/control/internal/chattoken"
+	"github.com/subculture-collective/zaal/control/internal/ipban"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
 
@@ -73,6 +74,7 @@ type Config struct {
 	TrustProxy bool
 	// Addresses verifies the HTTP front independently of rate limiting.
 	Addresses address.Verifier
+	IPBans    *ipban.Policy
 	Mailer    Mailer
 	// SignupPauseFile, when present, pauses registration without restarting the service.
 	SignupPauseFile string
