@@ -50,7 +50,7 @@ async function answer(page: Page): Promise<void> {
 const pages: { name: string; url: string; setup?: (page: Page) => Promise<void> }[] = [
   { name: "Browse", url: "/directory.html?tab=live" },
   { name: "a category page", url: "/category.html?name=chess" },
-  { name: "Home", url: "/home.html" },
+  { name: "Home", url: "/" },
   {
     name: "Following",
     url: "/following.html",

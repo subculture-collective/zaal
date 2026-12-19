@@ -474,7 +474,7 @@ test("home lists live channels, then recordings and clips, and no featured strea
   page,
 }) => {
   await answerHome(page);
-  await page.goto("/home.html");
+  await page.goto("/");
   const main = page.getByRole("main");
   const headings = main.getByRole("heading", { level: 2 });
   await expect(headings).toHaveText([
@@ -517,7 +517,7 @@ test("home links to the six most watched categories and the full Browse list", a
   await page.route("**/api/directory", (route) =>
     route.fulfill({ json: { channels: live.toReversed() } }),
   );
-  await page.goto("/home.html");
+  await page.goto("/");
   const row = page.getByRole("region", { name: "Categories" });
   await expect(row.locator(".tile-name")).toHaveText([
     "Game 0",
@@ -535,7 +535,7 @@ test("home links to the six most watched categories and the full Browse list", a
 
 test("with no one live, home says so in one line and the other rows move up", async ({ page }) => {
   await answerHome(page, { live: 0 });
-  await page.goto("/home.html");
+  await page.goto("/");
   const live = page.getByRole("region", { name: "Live channels" });
   await expect(live.getByText("No one is live right now.")).toBeVisible();
   await expect(live.locator(".cards > li")).toHaveCount(0);
@@ -553,7 +553,7 @@ test("with no one live, home says so in one line and the other rows move up", as
 
 test("a row that fails says so and the other rows still show", async ({ page }) => {
   await answerHome(page, { vods: 500 });
-  await page.goto("/home.html");
+  await page.goto("/");
   await expect(page.getByText("Cannot load the recordings right now.")).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Live channels" }).locator(".cards > li"),
@@ -566,9 +566,9 @@ test("a row that fails says so and the other rows still show", async ({ page }) 
 test("a viewer who hides mature streams does not see them on home", async ({ page }) => {
   await answerHome(page);
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
-  await page.goto("/home.html");
+  await page.goto("/");
   await page.evaluate(() => localStorage.setItem("zaal-mature", '"hide"'));
-  await page.goto("/home.html");
+  await page.goto("/");
   const live = page.getByRole("region", { name: "Live channels" });
   await expect(live.locator(".card .channel")).toHaveText(["Ann"]);
 });
@@ -593,7 +593,7 @@ test("signed in, home starts with followed live channels, then recommends the re
     if (query.has("channel")) asked.push(query.getAll("channel"));
     return route.fulfill({ json: { clips: top } });
   });
-  await page.goto("/home.html");
+  await page.goto("/");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 2 })).toHaveText([
     "Followed channels",
@@ -624,7 +624,7 @@ test("signed in with no followed channel live, home says so and recommends other
 }) => {
   await answerHome(page, { live: 2 });
   await signedInFollows(page, [followed("Quiet")]);
-  await page.goto("/home.html");
+  await page.goto("/");
   const main = page.getByRole("main");
   await expect(main.getByText("None of the channels you follow is live right now.")).toBeVisible();
   await expect(
@@ -640,7 +640,7 @@ test("a new account's home offers categories to find channels in", async ({ page
       json: { categories: [{ name: "Just Chatting", slug: "just-chatting", channels: 2 }] },
     }),
   );
-  await page.goto("/home.html");
+  await page.goto("/");
   const followedRow = page.getByRole("region", { name: "Followed channels" });
   await expect(followedRow).toContainText("You do not follow any channels yet.");
   await expect(followedRow.getByRole("link", { name: "Just Chatting" })).toHaveAttribute(

@@ -36,7 +36,7 @@ test("More lists About Zaal, Docs, Source and Support", () => {
   assert.deepEqual(
     moreLinks.map((link) => [link.label, link.href]),
     [
-      ["About Zaal", "/"],
+      ["About Zaal", "/about"],
       ["Docs", "/docs/"],
       ["Source", "https://github.com/subculture-collective/zaal"],
       ["Support", "https://subcult.tv/support"],

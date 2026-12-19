@@ -502,7 +502,7 @@ test("Clip follows dialog sign-in without a reload and returns to sign-in on log
     }),
   );
   await page.route("**/api/clips", (route) => route.fulfill({ status: 503 }));
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const prompt = page.getByRole("link", { name: "Sign in to clip" });
   await expect(prompt).toBeVisible();
   const opened = await page.evaluate(() => performance.timeOrigin);

@@ -112,9 +112,9 @@ test("Go home leaves without playing anything", async ({ page }) => {
   expect(media).toEqual([]);
 
   // A link to the home page, not a step back: a viewer who came from outside stays on the site.
-  await expect(gate.getByRole("link", { name: "Go home" })).toHaveAttribute("href", "/home.html");
+  await expect(gate.getByRole("link", { name: "Go home" })).toHaveAttribute("href", "/");
   await gate.getByRole("link", { name: "Go home" }).click();
-  await expect(page).toHaveURL((url) => url.pathname === "/home.html" && url.search === "");
+  await expect(page).toHaveURL((url) => url.pathname === "/" && url.search === "");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator("video")).toHaveCount(0);
   expect(media).toEqual([]);

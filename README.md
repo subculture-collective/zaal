@@ -48,7 +48,7 @@ make dev
 
 This installs the web dependencies and the pinned MoQ binaries, then starts
 moq-relay, a 720p30 test-pattern publisher (broadcast `test.hang`) and the web
-app, all on 127.0.0.1. Open <http://127.0.0.1:5180/> in Chromium. Ctrl-C stops
+app, all on 127.0.0.1. Open <http://127.0.0.1:5180/?broadcast=test.hang> in Chromium. Ctrl-C stops
 all three.
 
 | Variable | Default |

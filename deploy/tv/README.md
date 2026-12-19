@@ -2,7 +2,7 @@
 
 Issue #134. Everything the phase 2 exit show needs, as system services on Kvant, beside the relay ([deploy/relay](../relay/README.md)) and LiveKit ([deploy/stage](../stage/README.md)) already running there. The owner chose:
 
-- the product site and the web app at `https://zaal.subcult.tv`, through the Cloudflare tunnel and Caddy on Almaz (the site answers `/` and `/docs/`; [front.Caddyfile](front.Caddyfile) has the routes);
+- the product site and the web app at `https://zaal.subcult.tv`, through the Cloudflare tunnel and Caddy on Almaz (Home answers `/`, the player answers `/?broadcast=…` and the product site answers `/about` and `/docs/`; [front.Caddyfile](front.Caddyfile) has the routes);
 - everything on Kvant, Postgres and NATS included;
 - streamers and Stage guests on the LAN only.
 

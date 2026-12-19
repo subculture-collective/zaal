@@ -12,7 +12,7 @@ test("desktop: channels, video and chat side by side; chat width and collapse ar
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await playing(page);
   const rail = page.getByRole("navigation", { name: "Live channels" });
   const video = page.locator(".player-frame");
@@ -61,7 +61,7 @@ test("desktop: channels, video and chat side by side; chat width and collapse ar
 
 test("chat settings open from the chat header and are kept", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   const chat = page.getByRole("complementary", { name: "Stream chat" });
   await chat.getByRole("button", { name: "Chat settings" }).click();
   const menu = chat.getByRole("dialog", { name: "Chat settings" });
@@ -80,7 +80,7 @@ test("chat settings open from the chat header and are kept", async ({ page }) =>
 
 test("theater mode fills the window with the video beside chat", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await playing(page);
   await page.keyboard.press("t");
   await expect(page.locator(".shell-bar")).toBeHidden();
@@ -93,7 +93,7 @@ test("theater mode fills the window with the video beside chat", async ({ page }
 
 test("phone: one column with chat under the video and no sideways scroll", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto("/");
+  await page.goto("/?broadcast=test.hang");
   await playing(page);
   const video = await page.locator(".player-frame").boundingBox();
   const chat = await page.getByRole("complementary", { name: "Stream chat" }).boundingBox();
@@ -125,6 +125,24 @@ async function quiet(page: Page): Promise<void> {
   );
 }
 
+test("old Home links keep their query and About Zaal leads back to Home", async ({ page }) => {
+  await quiet(page);
+  await page.goto("/home.html?from=bookmark");
+  await expect(page).toHaveURL("/?from=bookmark");
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await expect(page.locator(".shell-bar .brand")).toHaveAttribute("href", "/");
+  const { menu } = await openMore(page);
+  await menu.getByRole("menuitem", { name: "About Zaal" }).click();
+  await expect(page).toHaveURL("/about");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    "https://zaal.subcult.tv/about",
+  );
+  await page.getByRole("link", { name: "Watch who's live" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+});
+
 test("the bar has Following and Browse, and marks the page you are on", async ({ page }) => {
   await quiet(page);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -138,7 +156,7 @@ test("the bar has Following and Browse, and marks the page you are on", async ({
     ["/directory.html", ["Browse"]],
     ["/category.html?name=chess", ["Browse"]],
     ["/account.html", []],
-    ["/home.html", []],
+    ["/", []],
   ] as const) {
     await page.goto(path);
     await expect(links).toHaveText(["Following", "Browse"]);
@@ -171,7 +189,7 @@ test("More lists About Zaal, Docs, Source, Support and the theme, and closes on 
   await expect(items).toHaveCount(4);
   const hrefs = await items.evaluateAll((all) => all.map((a) => a.getAttribute("href")));
   expect(hrefs).toEqual([
-    "/",
+    "/about",
     "/docs/",
     "https://github.com/subculture-collective/zaal",
     "https://subcult.tv/support",
@@ -253,7 +271,7 @@ test("screenshots in each theme", async ({ page }) => {
     await page.setViewportSize({ width, height });
     for (const theme of ["light", "dark", "violet"]) {
       await page.addInitScript((choice) => localStorage.setItem("zaal-theme", choice), theme);
-      await page.goto("/");
+      await page.goto("/?broadcast=test.hang");
       await playing(page);
       await page.waitForTimeout(3_500);
       await page.screenshot({ path: `${folder}/watch-${size}-${theme}.png` });

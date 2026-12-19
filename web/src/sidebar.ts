@@ -13,7 +13,7 @@ export function sideLinks(current: "home" | "directory" | undefined): SideLink[]
   return [
     {
       label: "Home",
-      href: "/home.html",
+      href: "/",
       icon: "M4 11 12 4l8 7M6 10v9h4v-5h4v5h4v-9",
       current: current === "home",
     },

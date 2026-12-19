@@ -38,21 +38,35 @@ http://:4700 {
 		reverse_proxy 127.0.0.1:4707
 	}
 
-	# The app's watch page answers / with ?broadcast=, as the directory, VOD and
-	# clip pages link to it.
-	@watch {
-		path /
-		query broadcast=*
+	# Keep query strings on old bookmarks and campaign links.
+	map {query} {suffix} {
+		"" ""
+		default "?{query}"
 	}
-	handle @watch {
+	@oldHome path /home.html /home /home/
+	redir @oldHome /{suffix} 308
+	redir /about/ /about{suffix} 308
+
+	# Only a broadcast selects the player. Other queries still land on Home.
+	handle / {
 		root * /usr/local/lib/switch-tv/web/dist
-		rewrite * /index.html
+		@watch query broadcast=*
+		rewrite @watch /index.html
+		rewrite * /home.html
+		header Cache-Control "no-cache"
 		import isolated
 		file_server
 	}
 
-	# The app's other pages and hashed assets: any file the build has, except its
-	# index.html, which the product site replaces at /.
+	handle /about {
+		root * /usr/local/lib/switch-tv/web/site
+		rewrite * /index.html
+		header Cache-Control "no-cache"
+		import isolated
+		file_server
+	}
+
+	# Other app pages and hashed assets.
 	@app {
 		not path / /index.html
 		file {
