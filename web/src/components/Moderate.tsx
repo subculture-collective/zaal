@@ -15,6 +15,7 @@ import { AppealInbox } from "./Appeals.tsx";
 import { Warnings } from "./FlagSharing.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
+import { Reputation } from "./Reputation.tsx";
 import { Screening } from "./Screening.tsx";
 import { Shell } from "./Shell.tsx";
 import { Triage, triagePath } from "./Triage.tsx";
@@ -154,6 +155,7 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
   return (
     <div className="console">
       <section id="channel" aria-labelledby="channel-title">
+        {admin && <Reputation key={desk.user?.id} account={desk.user?.name ?? ""} />}
         <h2 id="channel-title">Chat in {channel}</h2>
         <a
           href={`/desk.html?channel=${encodeURIComponent(channel.replace(/^chat:/, "").replace(/\.hang$/, ""))}`}
