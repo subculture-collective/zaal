@@ -130,6 +130,24 @@ apply. A 429 includes `Retry-After`. See the [operator guide](../deploy/tv/READM
 - Passwords, tokens and email addresses are not logged. Unexpected errors are
   logged without request bodies, and role changes are logged with user IDs.
 
+## Site admin access checks
+
+Only site admins can use [account review](reputation/README.md), address
+diagnostics, ban evasion review and temporary IP bans. A channel moderator
+cannot review a ban evasion case even when it comes from their own channel.
+
+Run the access checks from the repository root.
+
+```sh
+scripts/install-chat.sh
+cd control
+go test -count=1 -run '^(TestReview|TestAddressProxy|TestTemporaryIPBans)$' ./auth ./reputation ./evasion
+```
+
+The tests use disposable services. They confirm that a channel grant works
+before checking that the admin endpoints refuse the same account. They also
+check streamer and platform moderator sessions. Production features can stay off.
+
 ## Private address matching
 
 Collection is off by default. Get owner approval for the collection point,
