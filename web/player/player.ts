@@ -170,6 +170,11 @@ export interface Engine {
   setAudio(muted: boolean, volume: number): void;
   setRung(rung: Rung | undefined): void;
   setPlaybackRate(rate: number): void;
+  /**
+   * Keeps decoding and drawing while the page does not show the picture, because something
+   * else does, such as a picture-in-picture window. Only an engine that would stop has it.
+   */
+  keepDrawing?(keep: boolean): void;
   /** The capture wall-clock time of the frame on screen, in Unix milliseconds. */
   wallClock(): number | undefined;
   /** Stops playing and removes what the engine added to the container. */
@@ -436,6 +441,14 @@ export class Player {
     if (this.#closed) return;
     if (this.#trial?.engine.tier === "stage") this.#endTrial();
     else if (this.tier === "stage") this.#leaveStage();
+  }
+
+  /**
+   * Keeps the picture on screen moving while the tab is hidden or the player is scrolled away,
+   * for a picture-in-picture window that shows it. A change of tier ends it.
+   */
+  keepDrawing(keep: boolean): void {
+    if (!this.#closed) this.#active.engine.keepDrawing?.(keep);
   }
 
   close(): void {
