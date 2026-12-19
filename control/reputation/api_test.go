@@ -59,6 +59,9 @@ func TestReview(t *testing.T) {
 		exec("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", sum[:], id)
 	}
 	exec("INSERT INTO channel_moderators VALUES($1,$2)", ids["owner"], ids["channel"])
+	if ok, err := auth.CanModerate(ctx, db, ids["channel"], ids["owner"]); err != nil || !ok {
+		t.Fatalf("expected active channel grant, got %v, %v", ok, err)
+	}
 	service, err := auth.New(db, auth.Config{PublicURL: "https://localhost", Mailer: &auth.DirMailer{Dir: t.TempDir()}})
 	if err != nil {
 		t.Fatal(err)

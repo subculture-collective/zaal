@@ -65,6 +65,9 @@ func TestAddressProxy(t *testing.T) {
 	expect(t, "anonymous diagnostic", anon.get(status), 401)
 	expect(t, "anonymous token", anon.get(chat), 401)
 	expect(t, "viewer diagnostic", viewer.get(status), 403)
+	channelMod := e.channelModerator(t)
+	channelMod.base = trusted
+	expect(t, "channel moderator diagnostic", channelMod.get(status), 403)
 	for _, role := range []auth.Role{auth.Streamer, auth.Moderator} {
 		if err := auth.SetRole(t.Context(), e.db, "viewer705@example.com", role); err != nil {
 			t.Fatal(err)

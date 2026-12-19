@@ -93,10 +93,16 @@ func TestReview(t *testing.T) {
 		return id
 	}
 	admin := create("admin", "admin")
+	channelMod := create("RoomMod", "viewer")
 	original := create("MountainFox", "viewer")
 	third := create("OtherUser", "viewer")
 	create("moderator", "moderator")
-	create("streamer", "streamer")
+	owner := create("room", "streamer")
+	run("INSERT INTO channel_moderators VALUES ($1,$2)", owner, channelMod)
+	if ok, err := auth.CanModerate(ctx, db, channelMod, owner); err != nil || !ok {
+		t.Fatalf("expected active channel grant, got %v, %v", ok, err)
+	}
+	sessions["channel moderator"] = sessions[channelMod]
 	proof := strings.Repeat("ab", 32)
 	t.Setenv("ADDRESS_PROXY_PEER", "127.0.0.1")
 	t.Setenv("ADDRESS_PROXY_TOKEN", proof)
@@ -125,6 +131,9 @@ func TestReview(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		if w.Code != want || want != 404 && w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("%s %s got %d want %d", role, method, w.Code, want)
+		}
+		if (want == 401 || want == 403) && w.Body.Len() != 0 {
+			t.Fatalf("%s %s returned a body on denied access", role, method)
 		}
 		var items []review
 		if want == 200 {
@@ -206,11 +215,12 @@ func TestReview(t *testing.T) {
 		t.Fatal("wrong review details")
 	}
 	decide := func(id, decision string) string { return fmt.Sprintf(`{"id":%q,"decision":%q}`, id, decision) }
-	for role, code := range map[string]int{"": 401, "viewer": 403, "moderator": 403, "streamer": 403} {
+	for role, code := range map[string]int{"": 401, "viewer": 403, "moderator": 403, "streamer": 403, "channel moderator": 403} {
 		request(role, "", code)
 		request(role, decide(item.ID, "confirm"), code)
 		request(role, decide(item.ID, "dismiss"), code)
 	}
+	list(1) // Denied decisions must leave the case open for the site admin.
 	request("admin", decide(item.ID, "ban"), 400)
 	run("UPDATE users SET role='moderator' WHERE id=$1", admin)
 	request("admin", "", 403)
