@@ -64,7 +64,7 @@ const (
 // Config configures the service.
 type Config struct {
 	// PublicURL is the web app's origin, such as https://switch.subcult.tv.
-	// Emailed links open its /account.html, and passkeys are bound to its host
+	// Emailed links open its /account, and passkeys are bound to its host
 	// name. Browsers refuse passkeys on an IP address, so use localhost locally.
 	PublicURL string
 	// SessionTTL is how long a sign-in lasts; DefaultSessionTTL if zero.
@@ -270,7 +270,7 @@ func (s *Service) sendLinkTo(ctx context.Context, u *User, purpose, newEmail str
 	if err != nil {
 		return err
 	}
-	link := s.publicURL.String() + "/account.html#" + purpose + "=" + token
+	link := s.publicURL.String() + "/account#" + purpose + "=" + token
 	return s.cfg.Mailer.Send(ctx, Message{
 		To:      to,
 		Subject: subject,
@@ -285,7 +285,7 @@ func (s *Service) sendNotice(ctx context.Context, u *User) error {
 		Subject: "You already have a Zaal account",
 		Text: fmt.Sprintf("Hello %s,\n\nSomeone tried to sign up for Zaal with this email address, which already has an account. "+
 			"If it was you, sign in, or reset your password from the sign-in page:\n\n%s\n\nOtherwise you can ignore this email.",
-			u.Name, s.publicURL.String()+"/account.html"),
+			u.Name, s.publicURL.String()+"/account"),
 	})
 }
 

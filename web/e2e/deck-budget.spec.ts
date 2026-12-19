@@ -10,7 +10,7 @@ test("an admin saves both limits without granting access and sees monthly spend"
   const host = await browser.newPage();
   await signUp(host, owner, "streamer");
   await signUp(page, `boss_${unique()}`, "admin");
-  await page.goto(`${control.webUrl}/moderate.html?broadcast=${owner}.hang`);
+  await page.goto(`${control.webUrl}/moderate?broadcast=${owner}.hang`);
   const panel = page.getByRole("region", { name: "Deck AI" });
   await panel.getByLabel("Monthly channel budget").fill("1.000123");
   await panel.getByLabel("Monthly channel call limit").fill("17");
@@ -54,7 +54,7 @@ test("the producer sees why summaries stopped and can refresh after reset", asyn
       return route.fulfill({ json: { items: [], ai_pause: pause } });
     return route.fulfill({ status: 404 });
   });
-  await page.goto("/desk.html");
+  await page.goto("/desk");
   const panel = page.getByRole("region", { name: "Link deck" });
   await expect(panel.getByText(pause)).toBeVisible();
   pause = "The platform reached its monthly AI budget.";

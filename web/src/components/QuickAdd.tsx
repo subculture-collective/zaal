@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { api, fields, messageOf } from "../account-api.ts";
-import { Shell } from "./Shell.tsx";
 
 const base = "/api/me/deck/quick-add";
 type Status = { active: boolean; ready: boolean; channel: string };
@@ -8,7 +7,7 @@ type Shelf = { id: string; name: string };
 
 // Runs on an untrusted page. Never interpolate a token or user data here.
 // Leave userinfo and fragments behind, including fragments used for share links.
-const bookmark = `javascript:void window.open('${location.origin}/account.html?quick-add#'+encodeURIComponent(location.origin+location.pathname+location.search),'_blank','noopener,noreferrer')`;
+const bookmark = `javascript:void window.open('${location.origin}/account?quick-add#'+encodeURIComponent(location.origin+location.pathname+location.search),'_blank','noopener,noreferrer')`;
 
 export function QuickAddSettings() {
   const [status, setStatus] = useState<Pick<Status, "active" | "ready">>();
@@ -57,7 +56,7 @@ export function QuickAddSettings() {
             <p>
               Drag{" "}
               <a
-                href="/account.html?quick-add"
+                href="/account?quick-add"
                 ref={(node) => {
                   if (node) node.href = bookmark;
                 }}
@@ -140,52 +139,50 @@ export function QuickAdd({ url }: { url: string }) {
     }
   }
   return (
-    <Shell>
-      <div className="account">
-        <h1>Quick add</h1>
-        {saved ? (
-          <p role="status">{saved} You can close this tab.</p>
-        ) : (
-          target && (
-            <form
-              className="panel"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void add(event.currentTarget);
-              }}
-            >
-              <h2>{target.channel}</h2>
-              <label>
-                Page address
-                <textarea dir="ltr" name="url" rows={4} required defaultValue={url} />
-              </label>
-              <p>
-                Remove private details before saving. Deck links are approved immediately. Anyone
-                with a shelf’s share link can see its contents.
-              </p>
-              <label>
-                Destination
-                <select name="shelf">
-                  <option value="">Deck</option>
-                  {target.shelves.map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      Shelf · {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button className="btn fill" disabled={busy} type="submit">
-                Add link
-              </button>
-            </form>
-          )
-        )}
-        {error && (
-          <p role="alert">
-            {error} <a href="/account.html#channel">Account settings</a>
-          </p>
-        )}
-      </div>
-    </Shell>
+    <div className="account">
+      <h1>Quick add</h1>
+      {saved ? (
+        <p role="status">{saved} You can close this tab.</p>
+      ) : (
+        target && (
+          <form
+            className="panel"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void add(event.currentTarget);
+            }}
+          >
+            <h2>{target.channel}</h2>
+            <label>
+              Page address
+              <textarea dir="ltr" name="url" rows={4} required defaultValue={url} />
+            </label>
+            <p>
+              Remove private details before saving. Deck links are approved immediately. Anyone with
+              a shelf’s share link can see its contents.
+            </p>
+            <label>
+              Destination
+              <select name="shelf">
+                <option value="">Deck</option>
+                {target.shelves.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    Shelf · {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn fill" disabled={busy} type="submit">
+              Add link
+            </button>
+          </form>
+        )
+      )}
+      {error && (
+        <p role="alert">
+          {error} <a href="/account#channel">Account settings</a>
+        </p>
+      )}
+    </div>
   );
 }

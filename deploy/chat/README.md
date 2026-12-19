@@ -31,7 +31,7 @@ make control  # in a second terminal: accounts, which issue chat tokens
 make dev      # in a third: the web app
 ```
 
-Sign up at <http://localhost:5180/account.html> (see
+Sign up at <http://localhost:5180/account> (see
 [control](../../control/README.md)), then open <http://localhost:5180/>, the watch
 page with chat beside the video, or <http://localhost:5180/chat.html>, chat alone.
 `?broadcast=live.hang` picks another stream's channel; the default is `test.hang`.
@@ -397,7 +397,7 @@ the sender's screen drops it. Only one decision counts: a second moderator gets
 
 ## Moderator console
 
-`/moderate.html?broadcast=NAME` is the moderators' page for one stream's chat
+`/moderate?broadcast=NAME` is the moderators' page for one stream's chat
 ([web/src/components/Moderate.tsx](../../web/src/components/Moderate.tsx)). It shows the channel's
 messages as they arrive, without holding them for the video. Each message has a
 Delete button, and its sender's name opens that user's recent messages and the
@@ -520,7 +520,7 @@ older than two days. Failed handlers retry after five seconds.
 
 On Account → Channel, enter an account name under Chat moderators. The owner can
 remove the grant there too. Open the moderation console for that broadcast at
-`/moderate.html?broadcast=alice.hang` (for Alice). Grants apply only to that
+`/moderate?broadcast=alice.hang` (for Alice). Grants apply only to that
 room. Platform moderators and admins still moderate every room. Reload chat to
 refresh the controls after a grant changes.
 

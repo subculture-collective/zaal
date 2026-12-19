@@ -15,10 +15,10 @@ test("without a tab, or with one that is not listed, the page is the Overview", 
 });
 
 test("the Overview keeps the page's own address, and every tab's address reads back as itself", () => {
-  assert.equal(followingTabPage("overview"), "/following.html");
-  assert.equal(followingTabPage("live"), "/following.html?tab=live");
-  assert.equal(followingTabPage("videos"), "/following.html?tab=videos");
-  assert.equal(followingTabPage("channels"), "/following.html?tab=channels");
+  assert.equal(followingTabPage("overview"), "/following");
+  assert.equal(followingTabPage("live"), "/following?tab=live");
+  assert.equal(followingTabPage("videos"), "/following?tab=videos");
+  assert.equal(followingTabPage("channels"), "/following?tab=channels");
   for (const tab of followingTabs) {
     assert.equal(parseFollowingTab(new URL(followingTabPage(tab), "http://x").search), tab);
   }

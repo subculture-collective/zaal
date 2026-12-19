@@ -11,7 +11,7 @@ npx playwright install chromium
 node obs/launch.mjs 3< ~/.config/zaal/obs-password
 ```
 
-Sign in in the new window and return to https://zaal.subcult.tv/desk.html.
+Sign in in the new window and return to https://zaal.subcult.tv/desk.
 Enter your exact account name in the terminal to grant access to all saved
 scenes. Type y for each scene item the desk may show or hide. Any script in
 that desk tab can use the approved controls. The password stays in the launcher.

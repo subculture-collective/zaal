@@ -120,7 +120,7 @@ export function Screening({
           <h3>Spam limits</h3>
           <p>
             Each limit applies per viewer. The first enforcing limit wins. See all log-only matches
-            on the <a href="/desk.html">producer desk</a>.
+            on the <a href="/desk">producer desk</a>.
           </p>
           {limits.map(([key, label]) => (
             <p key={key}>

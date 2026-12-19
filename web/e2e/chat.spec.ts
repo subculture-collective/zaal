@@ -971,7 +971,7 @@ test("moderators delete, time out and ban from the chat column, and viewers have
   // Every action is in the admin's audit log.
   const pageBoss = await open(browser);
   await signUp(pageBoss, boss, "admin");
-  await pageBoss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await pageBoss.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const log = pageBoss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
   await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
     new RegExp(`${mod} unbanned ${alice} in`),
@@ -1075,7 +1075,7 @@ test("viewers report a message or a chatter from the row and the card, and moder
   // Moderators read them with the channel's link, and the report keeps what was said.
   const pageMod = await open(browser);
   await signUp(pageMod, mod, "moderator");
-  await pageMod.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await pageMod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const reports = pageMod
     .getByRole("list", { name: "Open reports" })
     .getByRole("listitem")

@@ -97,7 +97,7 @@ const origin = "https://zaal.example";
 
 test("only paths on this site are taken", () => {
   assert.equal(sameOriginPath("/?broadcast=a.hang", origin), "/?broadcast=a.hang");
-  assert.equal(sameOriginPath("/directory.html", origin), "/directory.html");
+  assert.equal(sameOriginPath("/browse", origin), "/browse");
   for (const bad of [
     "//evil.example/x",
     "/\\evil.example",

@@ -48,12 +48,12 @@ async function answer(page: Page): Promise<void> {
 }
 
 const pages: { name: string; url: string; setup?: (page: Page) => Promise<void> }[] = [
-  { name: "Browse", url: "/directory.html?tab=live" },
-  { name: "a category page", url: "/category.html?name=chess" },
+  { name: "Browse", url: "/browse?tab=live" },
+  { name: "a category page", url: "/category?name=chess" },
   { name: "Home", url: "/" },
   {
     name: "Following",
-    url: "/following.html",
+    url: "/following",
     setup: (page) =>
       signedInFollows(
         page,
@@ -129,7 +129,7 @@ for (const where of pages) {
 
 test("a long title stops at two lines, and the full title is on the link", async ({ page }) => {
   await answer(page);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const title = cardOf(page, "Ann").locator(".card-title");
   await expect(title).toHaveText(longTitle);
   await expect(title).toHaveAttribute("title", longTitle);
@@ -151,7 +151,7 @@ test("a long title stops at two lines, and the full title is on the link", async
 
 test("a card shows at most four tags and counts the rest", async ({ page }) => {
   await answer(page);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const many = cardOf(page, "Ann").getByRole("list", { name: "Tags" });
   await expect(many.locator("li:not(.card-tags-more)")).toHaveText(["one", "two", "three", "four"]);
   await expect(many.locator(".card-tags-more")).toHaveText("+3 more tags");
@@ -166,7 +166,7 @@ test("the still slot is there with no image, links to the stream and is not read
   page,
 }) => {
   await answer(page);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const card = cardOf(page, "Ann");
   const still = card.locator(".card-still");
   await expect(still).toHaveAttribute("href", "/?broadcast=ann.hang");
@@ -187,17 +187,17 @@ test("the still slot is there with no image, links to the stream and is not read
 
 test("the channel avatar opens the channel", async ({ page }) => {
   await answer(page);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await expect(
     cardOf(page, "Ann").getByRole("link", { name: "Open Ann's channel" }),
-  ).toHaveAttribute("href", "/channel.html?name=ann");
+  ).toHaveAttribute("href", "/@ann");
 });
 
 test("the cards fit the page from a phone to a wide screen", async ({ page }) => {
   await answer(page);
   for (const width of [320, 360, 600, 768, 1024, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/directory.html?tab=live");
+    await page.goto("/browse?tab=live");
     const card = cardOf(page, "Ann");
     await expect(card).toBeVisible();
     const box = await boxOf(card);
@@ -223,7 +223,7 @@ test("the chips are readable in the light, dark and violet themes", async ({ pag
   await answer(page);
   for (const theme of ["light", "dark", "violet"]) {
     await page.addInitScript((value) => localStorage.setItem("zaal-theme", value), theme);
-    await page.goto("/directory.html?tab=live");
+    await page.goto("/browse?tab=live");
     await expect(page.locator(":root")).toHaveAttribute("data-theme", theme);
     const card = cardOf(page, "Ann");
     const colours = await card.evaluate((node) => {
@@ -274,7 +274,7 @@ test("live stills load lazily and change only with the directory URL", async ({ 
   await page.route("**/api/directory", (route) =>
     route.fulfill({ json: { channels: [{ ...live[0], still, viewers }, live[1]] } }),
   );
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const card = cardOf(page, "Ann");
   const image = card.locator(".card-still-image");
   await expect(cardOf(page, "Bo").locator(".card-still-initial")).toHaveText("B");

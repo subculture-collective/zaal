@@ -2,11 +2,10 @@
 // live ones as cards with their category and viewers, then the offline ones with when they were
 // last live. Live: the live cards. Videos: recent recordings and clips. Channels: a tile for each.
 // Signed out, a prompt to sign in.
-import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
 import { livePage } from "../browse-tabs.ts";
 import { channelPage } from "../channel.ts";
 import {
-  type FollowingTab,
   followingTabLabels,
   followingTabPage,
   followingTabs,
@@ -21,28 +20,29 @@ import { Card } from "./Directory.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { FollowingChannels } from "./FollowingChannels.tsx";
 import { FollowingVideos } from "./FollowingVideos.tsx";
-import { Shell } from "./Shell.tsx";
 import { useFollows } from "./useFollows.ts";
 
 export function Following() {
   const [{ status, channels }] = useFollows();
   const live = channels.filter((channel) => channel.live);
   const offline = channels.filter((channel) => !channel.live);
-  const [tab, setTab] = useState(() => parseFollowingTab(window.location.search));
-  useEffect(() => {
-    const onPop = () => setTab(parseFollowingTab(window.location.search));
-    addEventListener("popstate", onPop);
-    return () => removeEventListener("popstate", onPop);
-  }, []);
+  const tab = parseFollowingTab(useLocation().search);
   const following = status === "ready" && channels.length > 0;
   return (
-    <Shell current="following" sidebar>
+    <>
       <h1>Following</h1>
-      <a href="/playlist.html">Playlists</a>{" "}
-      {status === "ready" && <a href="/clip.html?favourites">My favourites</a>}
+      <a href="/playlists">Playlists</a>{" "}
+      {status === "ready" && <a href="/clips?favourites">My favourites</a>}
       <nav className="channel-tabs" aria-label="Following sections">
         {followingTabs.map((id) => (
-          <TabLink key={id} id={id} current={id === tab} choose={setTab} />
+          <Link
+            key={id}
+            to={followingTabPage(id)}
+            aria-current={id === tab ? "page" : undefined}
+            preventScrollReset
+          >
+            {followingTabLabels[id]}
+          </Link>
         ))}
       </nav>
       {status === "loading" && (
@@ -52,7 +52,7 @@ export function Following() {
       )}
       {status === "signedOut" && (
         <p>
-          <a href="/account.html">Log in or sign up</a> to follow channels and see them here.
+          <a href="/account">Log in or sign up</a> to follow channels and see them here.
         </p>
       )}
       {status === "ready" && channels.length === 0 && (
@@ -102,32 +102,6 @@ export function Following() {
           </ul>
         </>
       )}
-    </Shell>
-  );
-}
-
-/** A tab's link: it works as a link (new tab, copy), and a plain click only switches the tab. */
-function TabLink({
-  id,
-  current,
-  choose,
-}: {
-  id: FollowingTab;
-  current: boolean;
-  choose: (tab: FollowingTab) => void;
-}) {
-  return (
-    <a
-      href={followingTabPage(id)}
-      aria-current={current ? "page" : undefined}
-      onClick={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-        event.preventDefault();
-        history.pushState(null, "", followingTabPage(id));
-        choose(id);
-      }}
-    >
-      {followingTabLabels[id]}
-    </a>
+    </>
   );
 }

@@ -97,7 +97,7 @@ export function targetPage(
 ): string | undefined {
   if (report.chat) return `/?broadcast=${encodeURIComponent(report.chat.channel)}`;
   return report.target_type === "clip"
-    ? `/clip.html?id=${encodeURIComponent(report.target_id)}`
+    ? `/clips/${encodeURIComponent(report.target_id)}`
     : undefined;
 }
 

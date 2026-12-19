@@ -9,7 +9,7 @@ test("viewers suggest and vote once, and guests see the owner's decision", async
 }) => {
   const name = `ideas_${unique()}`;
   await signUpStreamer(page, name);
-  const url = `${control.webUrl}/channel.html?name=${name.toLowerCase()}`;
+  const url = `${control.webUrl}/@${name.toLowerCase()}`;
   const viewer = await browser.newPage();
   await signUp(viewer, `fan_${unique()}`);
   await viewer.goto(url);

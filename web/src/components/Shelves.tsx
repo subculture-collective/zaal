@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { api, fields, messageOf, type User } from "../account-api.ts";
 import { tabsFor } from "../account-tabs.ts";
 import { watchViewer } from "../viewer.ts";
-import { Shell } from "./Shell.tsx";
 
 interface SavedLink {
   url: string;
@@ -55,6 +55,7 @@ function Links<T extends SavedLink & { id?: string }>({
 }
 
 export function SharedShelf() {
+  const navigate = useNavigate();
   const [user, setUser] = useState<User | null>();
   const [shelf, setShelf] = useState<SharedList>();
   const [error, show] = useState("");
@@ -88,14 +89,14 @@ export function SharedShelf() {
     setBusy(true);
     try {
       const copy = await api<{ id: string }>("POST", `${path(channel)}/import`, { token });
-      location.assign(`/desk.html?list=${copy.id}#shelves`);
+      void navigate(`/desk?list=${copy.id}#shelves`);
     } catch (error) {
       show(messageOf(error));
       setBusy(false);
     }
   }
   return (
-    <Shell>
+    <>
       <h1>Shared shelf</h1>
       <div className="producer">
         <section className="link-deck">
@@ -123,7 +124,7 @@ export function SharedShelf() {
           )}
         </section>
       </div>
-    </Shell>
+    </>
   );
 }
 
@@ -262,7 +263,7 @@ function ShelfEditor({
         return;
       }
       if (suffix === "/share")
-        setShare(reply.token ? `${location.origin}/desk.html?shelf#${reply.token}` : "");
+        setShare(reply.token ? `${location.origin}/desk?shelf#${reply.token}` : "");
       if (suffix === "/send") show("Sent to the deck.");
       form?.reset();
       setShelf(await api<Shelf>("GET", url));

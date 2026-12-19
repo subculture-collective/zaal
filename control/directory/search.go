@@ -221,7 +221,7 @@ func (d *Directory) clips(ctx context.Context, needle string, limit int) ([]Clip
 		if err := rows.Scan(&c.ID, &c.Broadcast, &c.By, &c.DurationMS, &c.CreatedAt, &c.Title, &c.Category, &c.Views); err != nil {
 			return nil, err
 		}
-		c.Page = "/clip.html?id=" + c.ID
+		c.Page = "/clips/" + c.ID
 		c.Poster = "/api/clips/" + c.ID + "/poster.jpg"
 		clips = append(clips, c)
 	}

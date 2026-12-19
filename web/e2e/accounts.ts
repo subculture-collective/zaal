@@ -50,7 +50,7 @@ export async function signUp(page: Page, name: string, role = "viewer"): Promise
   expect(sent.status()).toBe(202);
   let mail: Mail | undefined;
   await expect.poll(async () => (mail = await lastMailTo(email))).toBeTruthy();
-  const link = mail?.text.match(/http:\/\/localhost:\d+\/account\.html#verify=[\w-]+/)?.[0];
+  const link = mail?.text.match(/http:\/\/localhost:\d+\/account#verify=[\w-]+/)?.[0];
   expect(link, mail?.text).toBeTruthy();
   // Following the link confirms the address and signs in.
   await page.goto(link as string);

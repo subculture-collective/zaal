@@ -37,10 +37,10 @@ test("suggestions are channels then categories, each with its kind, and a search
   assert.deepEqual(
     list.map((s) => [s.kind, s.label, s.href, s.live?.viewers]),
     [
-      ["channel", "alice", "/channel.html?name=alice", 2],
-      ["channel", "alan", "/channel.html?name=alan", undefined],
-      ["category", "Jazz", "/category.html?name=jazz", undefined],
-      ["search", "Search for al", "/search.html?q=al", undefined],
+      ["channel", "alice", "/@alice", 2],
+      ["channel", "alan", "/@alan", undefined],
+      ["category", "Jazz", "/category?name=jazz", undefined],
+      ["search", "Search for al", "/search?q=al", undefined],
     ],
   );
 });
@@ -70,7 +70,7 @@ test("the search row is there when nothing matches, and not for a blank term", (
   const nothing = { ...results, channels: [], categories: [] };
   assert.deepEqual(
     suggestions(nothing, " zz ").map((s) => [s.kind, s.href]),
-    [["search", "/search.html?q=zz"]],
+    [["search", "/search?q=zz"]],
   );
   assert.deepEqual(suggestions(nothing, "  "), []);
 });

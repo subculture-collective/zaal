@@ -130,7 +130,7 @@ func TestListsFollowedVideos(t *testing.T) {
 		t.Errorf("recording with no clock starts at %v", v.At)
 	}
 	if c := byID["aaaaaaaaaaaa"]; c.Channel != "Alice" || c.By != "viewer_2" || c.Title != "A fork" || c.Views != 2 ||
-		c.DurationMS != 5000 || c.Page != "/clip.html?id=aaaaaaaaaaaa" || !c.At.Equal(*stamp("2026-12-06T12:00:00Z")) {
+		c.DurationMS != 5000 || c.Page != "/clips/aaaaaaaaaaaa" || !c.At.Equal(*stamp("2026-12-06T12:00:00Z")) {
 		t.Errorf("clip = %+v", c)
 	}
 	if c := byID["bbbbbbbbbbbb"]; c.Channel != "Bob" || c.Title != "" {

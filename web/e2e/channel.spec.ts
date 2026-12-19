@@ -6,7 +6,7 @@ import { signUp, unique } from "./accounts.ts";
 import { followed, signedInFollows } from "./follows.ts";
 import { control } from "./stack.ts";
 
-const page0 = "/channel.html?name=alice";
+const page0 = "/@alice";
 
 async function answer(page: Page, live: boolean): Promise<void> {
   await page.route("**/api/directory", (route) =>
@@ -38,7 +38,7 @@ async function answer(page: Page, live: boolean): Promise<void> {
             duration_ms: 20_000,
             created_at: "2026-12-02T10:00:00Z",
             playlist: "",
-            page: "/clip.html?id=c1",
+            page: "/clips/c1",
           },
         ],
       },
@@ -105,19 +105,21 @@ test("each tab has its own address and survives a reload", async ({ page }) => {
   await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
 
   await tabs.getByRole("link", { name: "Videos" }).click();
-  await expect(page).toHaveURL("/channel.html?name=alice&tab=videos");
-  await expect(page.locator(".channel-list a")).toBeVisible();
+  await expect(page).toHaveURL("/@alice?tab=videos");
+  await expect(
+    page.getByRole("region", { name: "Videos" }).locator(".channel-list a"),
+  ).toBeVisible();
   await expect(page.getByText("1:05")).toBeVisible();
 
   await tabs.getByRole("link", { name: "Clips" }).click();
-  await expect(page).toHaveURL("/channel.html?name=alice&tab=clips");
+  await expect(page).toHaveURL("/@alice?tab=clips");
   await expect(page.getByRole("link", { name: /Clip by Bob/ })).toHaveAttribute(
     "href",
-    "/clip.html?id=c1",
+    "/clips/c1",
   );
 
   await tabs.getByRole("link", { name: "About" }).click();
-  await expect(page).toHaveURL("/channel.html?name=alice&tab=about");
+  await expect(page).toHaveURL("/@alice?tab=about");
 
   await page.reload();
   await expect(tabs.getByRole("link", { name: "About" })).toHaveAttribute("aria-current", "page");
@@ -127,9 +129,9 @@ test("each tab has its own address and survives a reload", async ({ page }) => {
   await expect(tabs.getByRole("link", { name: "Clips" })).toHaveAttribute("aria-current", "page");
 
   // Straight to a tab, and a tab that does not exist falls back to home.
-  await page.goto("/channel.html?name=alice&tab=clips");
+  await page.goto("/@alice?tab=clips");
   await expect(tabs.getByRole("link", { name: "Clips" })).toHaveAttribute("aria-current", "page");
-  await page.goto("/channel.html?name=alice&tab=nope");
+  await page.goto("/@alice?tab=nope");
   await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
 });
 
@@ -163,7 +165,7 @@ test("the videos tab shows date, length, category and views, sorted recent or po
   );
   await page.route("**/new/poster.jpg", (route) => route.fulfill({ status: 404 }));
   const rows = page.locator(".channel-video");
-  await page.goto("/channel.html?name=alice&tab=videos");
+  await page.goto("/@alice?tab=videos");
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator(".past-poster img")).toHaveJSProperty("hidden", true);
   await expect(rows.first().locator(".past-duration")).toBeVisible();
@@ -182,7 +184,7 @@ test("the videos tab shows date, length, category and views, sorted recent or po
   const sort = page.getByRole("navigation", { name: "Sort videos" });
   await expect(sort.getByRole("link", { name: "Recent" })).toHaveAttribute("aria-current", "true");
   await sort.getByRole("link", { name: "Popular" }).click();
-  await expect(page).toHaveURL("/channel.html?name=alice&tab=videos&sort=popular");
+  await expect(page).toHaveURL("/@alice?tab=videos&sort=popular");
   await expect(rows.nth(0)).toContainText("40 views");
 
   // The sort survives a reload and a visit straight to it, and back goes to recent.
@@ -190,7 +192,7 @@ test("the videos tab shows date, length, category and views, sorted recent or po
   await expect(rows.nth(0)).toContainText("40 views");
   await page.goBack();
   await expect(rows.nth(0)).toContainText("2 views");
-  await page.goto("/channel.html?name=alice&tab=videos&sort=popular");
+  await page.goto("/@alice?tab=videos&sort=popular");
   await expect(sort.getByRole("link", { name: "Popular" })).toHaveAttribute("aria-current", "true");
 });
 
@@ -204,7 +206,7 @@ const clipOf = (id: string, views: number) => ({
   duration_ms: 20_000,
   created_at: "2026-12-02T10:00:00Z",
   playlist: "",
-  page: `/clip.html?id=${id}`,
+  page: `/clips/${id}`,
   views,
 });
 
@@ -219,7 +221,7 @@ test("Browse pages the Hot feed and resets the cursor when changing feeds", asyn
         : { clips: [clipOf("first", 1)], next: "page-two" },
     });
   });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page
     .getByRole("navigation", { name: "Browse" })
     .getByRole("link", { name: "Clips" })
@@ -260,14 +262,14 @@ test("home shows the first four clips in vote order, linking to the clips tab", 
   await expect(clips.nth(1)).toContainText("Clip d");
   await expect(clips.nth(2)).toContainText("Clip e");
   await expect(clips.nth(3)).toContainText("Clip a");
-  await expect(clips.nth(0).getByRole("link")).toHaveAttribute("href", "/clip.html?id=b");
+  await expect(clips.nth(0).getByRole("link")).toHaveAttribute("href", "/clips/b");
   expect(asked[0]).toContain("sort=top");
   expect(asked[0]).toContain("limit=4");
 
   const all = row.getByRole("link", { name: "View all clips" });
-  await expect(all).toHaveAttribute("href", "/channel.html?name=alice&tab=clips&sort=top");
+  await expect(all).toHaveAttribute("href", "/@alice?tab=clips&sort=top");
   await all.click();
-  await expect(page).toHaveURL("/channel.html?name=alice&tab=clips&sort=top");
+  await expect(page).toHaveURL("/@alice?tab=clips&sort=top");
   await expect(
     page.getByRole("navigation", { name: "Sort clips" }).getByRole("link", { name: "Top" }),
   ).toHaveAttribute("aria-current", "true");
@@ -313,9 +315,9 @@ test("home lists the categories of recent recordings once each, linking to their
   const links = row.getByRole("link");
   await expect(links).toHaveCount(2);
   await expect(links.nth(0)).toHaveText("Just Chatting");
-  await expect(links.nth(0)).toHaveAttribute("href", "/category.html?name=just-chatting");
+  await expect(links.nth(0)).toHaveAttribute("href", "/category?name=just-chatting");
   await expect(links.nth(1)).toHaveText("Chess");
-  await expect(links.nth(1)).toHaveAttribute("href", "/category.html?name=chess");
+  await expect(links.nth(1)).toHaveAttribute("href", "/category?name=chess");
 });
 
 test("home hides the clips and categories rows for a channel with none", async ({ page }) => {
@@ -357,20 +359,17 @@ test("the clips tab sorts Hot, Top or New within a time window, and each clip op
             duration_ms: 20_000,
             created_at: "2026-12-02T10:00:00Z",
             playlist: "",
-            page: "/clip.html?id=c9",
+            page: "/clips/c9",
             views: 5,
           },
         ],
       },
     });
   });
-  await page.goto("/channel.html?name=alice&tab=clips");
+  await page.goto("/@alice?tab=clips");
   const sort = page.getByRole("navigation", { name: "Sort clips" });
   const from = page.getByRole("navigation", { name: "Clips from" });
-  await expect(page.getByRole("link", { name: /The save/ })).toHaveAttribute(
-    "href",
-    "/clip.html?id=c9",
-  );
+  await expect(page.getByRole("link", { name: /The save/ })).toHaveAttribute("href", "/clips/c9");
   await expect(sort.getByRole("link", { name: "New" })).toHaveAttribute("aria-current", "true");
   await expect(from.getByRole("link", { name: "All time" })).toHaveAttribute(
     "aria-current",
@@ -381,9 +380,8 @@ test("the clips tab sorts Hot, Top or New within a time window, and each clip op
 
   await sort.getByRole("link", { name: "Top" }).click();
   await from.getByRole("link", { name: "Last 7 days" }).click();
-  await expect(page).toHaveURL("/channel.html?name=alice&tab=clips&sort=top&window=7d");
-  await expect.poll(() => asked.at(-1)).toContain("sort=top");
-  expect(asked.at(-1)).toContain("window=7d");
+  await expect(page).toHaveURL("/@alice?tab=clips&sort=top&window=7d");
+  await expect.poll(() => asked.at(-1)).toContain("sort=top&window=7d");
 
   // The choice survives a reload, and back undoes the last step.
   await page.reload();
@@ -393,7 +391,7 @@ test("the clips tab sorts Hot, Top or New within a time window, and each clip op
     "true",
   );
   await page.goBack();
-  await expect(page).toHaveURL("/channel.html?name=alice&tab=clips&sort=top");
+  await expect(page).toHaveURL("/@alice?tab=clips&sort=top");
   await expect(from.getByRole("link", { name: "All time" })).toHaveAttribute(
     "aria-current",
     "true",
@@ -409,7 +407,7 @@ test("the watch page no longer lists past broadcasts", async ({ page }) => {
 
 test("the watch page and the directory link to the channel page", async ({ page }) => {
   await answer(page, true);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await page.getByRole("main").getByRole("link", { name: "Alice", exact: true }).click();
   await expect(page).toHaveURL(page0);
 
@@ -460,7 +458,7 @@ test("the about tab shows the bio and links, which open in a new tab", async ({ 
       },
     }),
   );
-  await page.goto(`${page0}&tab=about`);
+  await page.goto(`${page0}?tab=about`);
   await expect(page.getByText("I run platformers.")).toBeVisible();
   const link = page.getByRole("link", { name: "Schedule" });
   await expect(link).toHaveAttribute("href", "https://example.com/schedule");
@@ -486,7 +484,7 @@ test("a channel with no bio says so, and only its owner is offered the edit", as
     }),
   );
   await page.route("**/api/me", (route) => route.fulfill({ status: 401, json: {} }));
-  await page.goto(`${page0}&tab=about`);
+  await page.goto(`${page0}?tab=about`);
   await expect(page.getByTestId("about-empty")).toHaveText(/has not written a bio yet/);
   await expect(page.getByRole("link", { name: /Add one/ })).toHaveCount(0);
 
@@ -497,7 +495,7 @@ test("a channel with no bio says so, and only its owner is offered the edit", as
   await page.reload();
   await expect(page.getByRole("link", { name: /Add one/ })).toHaveAttribute(
     "href",
-    "/account.html#channel",
+    "/account#channel",
   );
 });
 
@@ -508,9 +506,9 @@ test("Follow signs a visitor in first, in a dialog, and follows after, and the f
   const channel = `fch_${unique()}`;
   const viewer = `fvw_${unique()}`;
   await signUp(page, channel, "streamer");
-  await page.goto(`${control.webUrl}/channel.html?name=${channel}`);
+  await page.goto(`${control.webUrl}/@${channel}`);
   const edit = page.getByRole("link", { name: "Edit channel" });
-  await expect(edit).toHaveAttribute("href", "/account.html#channel");
+  await expect(edit).toHaveAttribute("href", "/account#channel");
   await expect(page.getByTestId("channel-followers")).toHaveText("0 followers");
   // Each link signs the browser in, so it starts again from nothing before the next account;
   // a link that differs only in its fragment would not reload the page.
@@ -519,7 +517,7 @@ test("Follow signs a visitor in first, in a dialog, and follows after, and the f
   await signUp(page, viewer);
   await page.context().clearCookies();
 
-  const here = `${control.webUrl}/channel.html?name=${channel}`;
+  const here = `${control.webUrl}/@${channel}`;
   await page.goto(here);
   await page.getByRole("button", { name: `Follow ${channel}` }).click();
   // A dialog over the channel page (#390); the viewer has an account, so they log in.

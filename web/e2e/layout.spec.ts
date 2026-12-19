@@ -152,20 +152,21 @@ test("the bar has Following and Browse, and marks the page you are on", async ({
       all.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent),
     );
   for (const [path, marked] of [
-    ["/following.html", ["Following"]],
-    ["/directory.html", ["Browse"]],
-    ["/category.html?name=chess", ["Browse"]],
-    ["/account.html", []],
+    ["/following", ["Following"]],
+    ["/browse", ["Browse"]],
+    ["/category?name=chess", ["Browse"]],
+    ["/account", []],
     ["/", []],
   ] as const) {
     await page.goto(path);
     await expect(links).toHaveText(["Following", "Browse"]);
-    await expect(links.first()).toHaveAttribute("href", "/following.html");
-    await expect(links.last()).toHaveAttribute("href", "/directory.html");
+    await expect(links.first()).toHaveAttribute("href", "/following");
+    await expect(links.last()).toHaveAttribute("href", "/browse");
     expect(await current(), path).toEqual(marked);
   }
   // The mark is visible, not only in the markup: the current link is underlined, the other is not.
-  await page.goto("/directory.html");
+  await page.goto("/browse");
+  await expect(links).toHaveCount(2);
   const lines = await links.evaluateAll((all) =>
     all.map((a) => getComputedStyle(a).textDecorationLine),
   );
@@ -181,7 +182,7 @@ test("More lists About Zaal, Docs, Source, Support and the theme, and closes on 
 }) => {
   await quiet(page);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const { button, menu } = await openMore(page);
   await expect(button).toHaveAttribute("aria-expanded", "true");
   const items = menu.getByRole("menuitem");
@@ -237,13 +238,13 @@ test("More lists About Zaal, Docs, Source, Support and the theme, and closes on 
 test("at 390 px the bar fits on one row, without More", async ({ page }) => {
   await quiet(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of ["/directory.html", "/following.html", "/account.html"]) {
+  for (const path of ["/browse", "/following", "/account"]) {
     await page.goto(path);
     await expect(bar(page)).toBeVisible();
     const box = await bar(page).boundingBox();
     expect(box?.height ?? 0, path).toBeLessThan(60);
     // The account page's own form is 13 px too wide on a phone, with or without the bar.
-    if (path !== "/account.html") {
+    if (path !== "/account") {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         path,

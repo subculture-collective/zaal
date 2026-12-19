@@ -72,15 +72,11 @@ func originPort(u *url.URL) string {
 func (e *Extractor) kind(u *url.URL) string {
 	q := u.Query()
 	if u.Scheme == e.origin.Scheme && strings.EqualFold(u.Hostname(), e.origin.Hostname()) && originPort(u) == originPort(e.origin) {
-		switch u.Path {
-		case "/clip.html":
-			if q.Has("id") {
-				return "zaal_clip"
-			}
-		case "/", "/vod.html":
-			if q.Has("recording") {
-				return "zaal_recording"
-			}
+		if localClipID(u) != "" {
+			return "zaal_clip"
+		}
+		if (u.Path == "/" || u.Path == "/vod.html") && q.Has("recording") {
+			return "zaal_recording"
 		}
 	}
 	switch strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.") {
@@ -113,6 +109,21 @@ func (e *Extractor) kind(u *url.URL) string {
 		return "reddit"
 	}
 	return "article"
+}
+
+// localClipID accepts both the current path address and the old query address.
+// The router redirects the old form, while the extractor keeps it for submitted links.
+func localClipID(u *url.URL) string {
+	if u.Path == "/clip.html" {
+		return u.Query().Get("id")
+	}
+	if strings.HasPrefix(u.Path, "/clips/") {
+		id := strings.TrimPrefix(u.Path, "/clips/")
+		if id != "" && !strings.Contains(id, "/") {
+			return id
+		}
+	}
+	return ""
 }
 
 var errUnavailable = errors.New("no link metadata available")
@@ -152,14 +163,15 @@ func (e *Extractor) local(ctx context.Context, u *url.URL, m Metadata) (Metadata
 	q := u.Query()
 	var err error
 	if m.Kind == "zaal_clip" {
+		id := localClipID(u)
 		err = e.db.QueryRow(ctx, `SELECT c.title, c.broadcast, u.name, c.created_at,
 			ceil(c.duration_ms / 1000.0)::int
 			FROM clips c JOIN users u ON u.id = c.user_id
 			WHERE c.id=$1 AND c.hidden_at IS NULL AND c.deleted_at IS NULL AND c.gone_at IS NULL`,
-			q.Get("id")).Scan(&m.Title, &m.Publisher, &m.Author, &m.PublishedAt, &m.DurationSeconds)
+			id).Scan(&m.Title, &m.Publisher, &m.Author, &m.PublishedAt, &m.DurationSeconds)
 		if err == nil {
 			m.Title = cmp.Or(m.Title, "Clip by "+m.Author)
-			m.Thumbnail = "/api/clips/" + url.PathEscape(q.Get("id")) + "/poster.jpg"
+			m.Thumbnail = "/api/clips/" + url.PathEscape(id) + "/poster.jpg"
 		}
 	} else {
 		err = e.db.QueryRow(ctx, `SELECT coalesce(nullif(title,''), 'Recording of ' || broadcast), broadcast

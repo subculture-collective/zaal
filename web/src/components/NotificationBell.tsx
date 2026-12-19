@@ -49,7 +49,10 @@ export function NotificationBell() {
               className="bell-item"
               data-unread={!seen.has(key) || undefined}
               href={watchPage(channel.broadcast)}
-              onClick={() => store.markRead([key])}
+              onClick={() => {
+                store.markRead([key]);
+                menu.setOpen(false);
+              }}
             >
               <Avatar name={channel.name} url={channel.avatar_url} />
               <span className="bell-text">

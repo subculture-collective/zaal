@@ -93,7 +93,7 @@ DATABASE_URL="postgres://postgres:postgres@127.0.0.1:$db_port/postgres?sslmode=d
 pids+=("$!")
 wait_for controld "$!" curl -fs -o /dev/null "http://127.0.0.1:$port/healthz"
 
-echo "control: API on http://127.0.0.1:$port, internal API on http://127.0.0.1:$internal_port; open http://localhost:$web_port/account.html; emails in $mail_dir (Ctrl-C stops everything)"
+echo "control: API on http://127.0.0.1:$port, internal API on http://127.0.0.1:$internal_port; open http://localhost:$web_port/account; emails in $mail_dir (Ctrl-C stops everything)"
 wait -n || true
 echo "control: a process exited; stopping the rest" >&2
 exit 1

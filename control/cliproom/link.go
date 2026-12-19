@@ -35,7 +35,7 @@ func link(public, raw string) (string, string, error) {
 		switch u.Path {
 		case "/clip.html":
 			if id := q.Get("id"); clipID.MatchString(id) {
-				return site.Scheme + "://" + site.Host + "/clip.html?id=" + id, "clip", nil
+				return site.Scheme + "://" + site.Host + "/clips/" + id, "clip", nil
 			}
 		case "/", "/vod.html":
 			recording, broadcast := q.Get("recording"), q.Get("broadcast")
@@ -48,6 +48,11 @@ func link(public, raw string) (string, string, error) {
 				return "", "", errors.New("include a recording time in seconds using t= on the link.")
 			}
 			return site.Scheme + "://" + site.Host + "/?broadcast=" + broadcast + "&recording=" + recording + "&t=" + strconv.FormatUint(seconds, 10), "recording", nil
+		}
+		if strings.HasPrefix(u.Path, "/clips/") {
+			if id := strings.TrimPrefix(u.Path, "/clips/"); clipID.MatchString(id) {
+				return site.Scheme + "://" + site.Host + "/clips/" + id, "clip", nil
+			}
 		}
 		return "", "", invalid
 	}

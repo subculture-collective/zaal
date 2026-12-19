@@ -308,7 +308,7 @@ export function ResetForm(props: Props) {
             token,
             ...body,
           });
-          history.replaceState(null, "", location.pathname);
+          history.replaceState(history.state, "", location.pathname);
           // A reset does not turn off two-factor: an account with it still needs a code.
           proceed(reply, props);
         });

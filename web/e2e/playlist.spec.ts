@@ -15,7 +15,7 @@ test("share a playlist with a clip and a timed recording", async ({ page, browse
   const publisher = publishBarcode(stream, children);
   await expect.poll(recorder.started, { timeout: 30_000 }).toBe(true);
   await signUp(page, `pl_${run}`);
-  await page.goto(`${control.webUrl}/playlist.html`);
+  await page.goto(`${control.webUrl}/playlists`);
   await page.getByLabel("Playlist title").fill("Weekend");
   await page.getByRole("button", { name: "Create playlist" }).click();
   await expect(
@@ -31,7 +31,7 @@ test("share a playlist with a clip and a timed recording", async ({ page, browse
   await page.getByRole("button", { name: "Invite editor" }).click();
   const revoke = page.getByRole("button", { name: `Remove editor ${name}` });
   await expect(revoke).toBeVisible();
-  await editor.goto(`${control.webUrl}/playlist.html`);
+  await editor.goto(`${control.webUrl}/playlists`);
   await editor.getByRole("link", { name: "Weekend" }).click();
   await expect(editor.getByRole("button", { name: "Add item" })).toBeVisible();
   await expect(editor.getByLabel("Visibility")).toHaveCount(0);
@@ -187,7 +187,7 @@ test("share a playlist with a clip and a timed recording", async ({ page, browse
           : { clips: [{ ...clip, id: "unavailable1", title: "Stale title" }], next: "more" },
     });
   });
-  await guest.goto(`${control.webUrl}/directory.html?tab=clips`);
+  await guest.goto(`${control.webUrl}/browse?tab=clips`);
   await guest.getByRole("button", { name: "Play feed" }).click();
   await expect(status).toHaveText("Opening");
   await expect(previous).toBeDisabled();

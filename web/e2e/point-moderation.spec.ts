@@ -24,7 +24,7 @@ test("a moderator adjusts points and only the owner can confirm a reset", async 
   await page.getByRole("button", { name: "Add moderator" }).click();
   await expect(page.getByRole("button", { name: `Remove ${helper}` })).toBeVisible();
 
-  await mod.goto(`${control.webUrl}/desk.html?channel=${owner}`);
+  await mod.goto(`${control.webUrl}/desk?channel=${owner}`);
   await mod.getByLabel("Viewer name").fill(viewer);
   await expect(mod.getByRole("button", { name: "Reset all points" })).toHaveCount(0);
   await mod.getByLabel("Amount", { exact: true }).fill("80");
@@ -36,7 +36,7 @@ test("a moderator adjusts points and only the owner can confirm a reset", async 
   await expect(mod.getByText(`Removed 30 points from ${viewer}.`)).toBeVisible();
   expect(await balance()).toEqual({ balance: 50 });
 
-  await page.goto(`${control.webUrl}/desk.html`);
+  await page.goto(`${control.webUrl}/desk`);
   const reset = page.getByRole("button", { name: "Reset all points" });
   page.once("dialog", (dialog) => void dialog.dismiss());
   await reset.click();
@@ -48,7 +48,7 @@ test("a moderator adjusts points and only the owner can confirm a reset", async 
 
   const admin = await browser.newPage();
   await signUp(admin, `admin_${run}`, "admin");
-  await admin.goto(`${control.webUrl}/moderate.html?broadcast=${owner}.hang`);
+  await admin.goto(`${control.webUrl}/moderate?broadcast=${owner}.hang`);
   const log = admin.getByRole("list", { name: "Audit log" });
   await expect(log).toContainText(`${helper} granted 80 points to ${viewer} in chat:${owner}.hang`);
   await expect(log).toContainText(

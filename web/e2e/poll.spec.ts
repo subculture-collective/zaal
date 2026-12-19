@@ -15,7 +15,7 @@ test("desk poll updates chat and a single-use paired source on free and paid vot
   ).toBe(204);
   await viewer.goto(`${control.webUrl}/chat.html?broadcast=${owner}.hang`);
   await expect(viewer.locator("#status")).toContainText("joined");
-  await page.goto(`${control.webUrl}/desk.html`);
+  await page.goto(`${control.webUrl}/desk`);
   const setup = page.waitForEvent("popup");
   await page.getByText("Pair poll browser source").click();
   const popup = await setup;
@@ -76,7 +76,7 @@ test("channel moderator opens the poll desk from help without owner controls", a
   await signUp(page, owner, "streamer");
   const mod = await browser.newPage();
   await signUp(mod, name);
-  await mod.goto(`${control.webUrl}/desk.html?channel=${owner}`);
+  await mod.goto(`${control.webUrl}/desk?channel=${owner}`);
   await expect(mod.getByText(/need permission/)).toBeVisible();
   await page.goto(control.accountUrl);
   await page.getByRole("tab", { name: "Channel" }).click();

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Clip } from "../clips.ts";
 import { ClipCard } from "./PastCard.tsx";
-import { Shell } from "./Shell.tsx";
 
 const size = 20;
 export function ClipLibrary() {
@@ -31,7 +30,7 @@ export function ClipLibrary() {
     return () => controller.abort();
   }, [offset]);
   return (
-    <Shell>
+    <>
       <h1>My favourites</h1>
       {message && <p role="status">{message}</p>}
       <ul className="cards">
@@ -50,6 +49,6 @@ export function ClipLibrary() {
           Show more
         </button>
       )}
-    </Shell>
+    </>
   );
 }

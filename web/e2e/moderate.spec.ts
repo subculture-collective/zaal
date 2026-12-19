@@ -55,11 +55,11 @@ test("moderators act from the console, and admins read the audit log", async ({ 
   await expect(bob.getByRole("listitem")).toHaveCount(3);
 
   // Viewers cannot open the console or call its methods.
-  await alice.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await alice.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await expect(alice.getByRole("status")).toHaveText("moderators only");
   await expect(alice.getByRole("list", { name: "Messages", exact: true })).toBeHidden();
   const guest = await (await browser.newContext()).newPage();
-  await guest.goto(`${control.webUrl}/moderate.html`);
+  await guest.goto(`${control.webUrl}/moderate`);
   await expect(guest.getByRole("status")).toHaveText(
     "moderators only: sign in on the account page",
   );
@@ -70,7 +70,7 @@ test("moderators act from the console, and admins read the audit log", async ({ 
 
   const mod = await account(browser, modName, "moderator");
   expect(await callAs(mod, "chat:audit", { channel })).toBe(403);
-  await mod.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await mod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await expect(mod.getByRole("status")).toHaveText(`moderating ${channel} as ${modName}`);
   await expect(mod.locator("#audit")).toBeHidden();
   const messages = mod.getByRole("list", { name: "Messages", exact: true }).getByRole("listitem");
@@ -143,7 +143,7 @@ test("moderators act from the console, and admins read the audit log", async ({ 
 
   // The admin's console has the audit log, newest first. Other tests' actions may be in it too.
   const boss = await account(browser, bossName, "admin");
-  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await boss.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
   const ours = log.filter({ hasText: ` in ${channel}` });
   await expect(ours).toHaveText([
@@ -167,7 +167,7 @@ test("held messages wait for a moderator, and only their sender sees them", asyn
   const bob = await account(browser, bobName);
   const mod = await account(browser, modName, "moderator");
 
-  await mod.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await mod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await expect(mod.getByRole("status")).toHaveText(`moderating ${channel} as ${modName}`);
   const holdLinks = mod.getByLabel("Hold messages with links for review");
   await expect(holdLinks).not.toBeChecked();
@@ -337,7 +337,7 @@ test("moderators set slow mode and link holding from the chat settings menu", as
 
   // The changes are in the audit log, newest first.
   const boss = await account(browser, bossName, "admin");
-  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await boss.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
   await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
     new RegExp(`${modName} stopped holding messages with links in`),
@@ -405,7 +405,7 @@ test("a moderator clears chat for everyone from the chat settings menu, the over
 
   // Each clear is in the audit log.
   const boss = await account(browser, bossName, "admin");
-  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await boss.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
   await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
     new RegExp(`${modName} cleared chat in`),
@@ -473,7 +473,7 @@ test("moderators act with slash commands, and viewers get /help", async ({ brows
   await expect(box(mod)).toHaveValue(`/ban nobody_${run}`);
 
   const boss = await account(browser, bossName, "admin");
-  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await boss.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
   await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
     new RegExp(`${modName} stopped holding messages with links in`),
@@ -561,7 +561,7 @@ test("followers-only chat lets followers in, and Follow in the chat lets a viewe
   await expect(blocked).toHaveCount(0);
 
   const boss = await account(browser, bossName, "admin");
-  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await boss.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
   await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
     new RegExp(`${modName} turned followers-only chat off in`),
@@ -612,7 +612,7 @@ test("emote-only chat lets only emotes and emoji through, set from the menu or a
   await expect(mod.locator("#log li").last()).toHaveText(/: words again$/);
 
   const boss = await account(browser, bossName, "admin");
-  await boss.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await boss.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const log = boss.getByRole("list", { name: "Audit log" }).getByRole("listitem");
   await expect(log.filter({ hasText: ` in ${channel}` })).toHaveText([
     new RegExp(`${modName} turned emote-only chat off in`),
@@ -630,7 +630,7 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   const owner = await account(browser, name, "streamer");
   const viewer = await account(browser, `reader_${run}`);
   const mod = await account(browser, `mod_${run}`, "moderator");
-  await owner.goto(`${control.webUrl}/moderate.html`);
+  await owner.goto(`${control.webUrl}/moderate`);
   await owner.getByLabel(/Words or phrases/).fill("spam here");
   await owner.getByLabel("Blocked terms").selectOption("hold");
   await owner.getByRole("combobox", { name: "Links" }).selectOption("delete");
@@ -639,7 +639,7 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   await expect(owner.getByRole("status")).toHaveText("Screening rules saved");
   await owner.reload();
   await expect(owner.getByLabel(/Words or phrases/)).toHaveValue("spam here");
-  await mod.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await mod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await join(owner, broadcast, name);
   await join(viewer, broadcast, `reader_${run}`);
   await send(viewer, "Spam here!");
@@ -662,7 +662,7 @@ test("moderator confirms only previewed deletions", async ({ browser }) => {
   const mod = await account(browser, `mod_${run}`, "moderator");
   await join(viewer, broadcast, name);
   await send(viewer, "BUY here");
-  await mod.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await mod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await expect(mod.getByRole("status")).toContainText("moderating");
   await mod.getByText("Delete messages by phrase").click();
   await mod.getByLabel("Phrase", { exact: true }).fill("buy");
@@ -689,13 +689,13 @@ test("a streamer can grant and revoke moderation in just their room", async ({ b
   const channel = `chat:${broadcast}`;
   const owner = await account(browser, ownerName, "streamer");
   const viewer = await account(browser, name);
-  await owner.goto(`${control.webUrl}/account.html`);
+  await owner.goto(`${control.webUrl}/account`);
   await owner.getByRole("tab", { name: "Channel" }).click();
   await owner.getByLabel("Moderator name").fill(name);
   await owner.getByRole("button", { name: "Add moderator" }).click();
   const remove = owner.getByRole("button", { name: `Remove ${name}` });
   await expect(remove).toBeVisible();
-  await viewer.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await viewer.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await expect(viewer.getByRole("status")).toHaveText(`moderating ${channel} as ${name}`);
   expect(await callAs(viewer, "chat:slow", { channel, seconds: 2 })).toBeUndefined();
   expect(await callAs(viewer, "chat:clear", { channel: "chat:other.hang" })).toBe(403);
@@ -739,7 +739,7 @@ test("a moderator starts and stops raid mode from chat", async ({ browser }) => 
     broadcast = `${name}.hang`;
   const owner = await account(browser, name, "streamer");
   const helper = await account(browser, `mod_${run}`, "moderator");
-  await owner.goto(`${control.webUrl}/desk.html`);
+  await owner.goto(`${control.webUrl}/desk`);
   await expect(owner.getByText("Raid mode off.")).toBeVisible();
   await join(helper, broadcast, `mod_${run}`);
   await send(helper, "/raidmode");
@@ -759,7 +759,7 @@ test("streamers choose what the watch log keeps and see moderation follow-up", a
     broadcast = `${name}.hang`;
   const owner = await account(browser, name, "streamer");
   const fan = await account(browser, viewer);
-  await owner.goto(`${control.webUrl}/moderate.html`);
+  await owner.goto(`${control.webUrl}/moderate`);
   await owner.getByRole("link", { name: "Watch log" }).click();
   await owner.getByLabel("Account name", { exact: true }).fill(viewer);
   await owner.getByRole("button", { name: "Watch account" }).click();
@@ -805,7 +805,7 @@ test("watch log flags and private links use only the chosen evidence", async ({ 
   await expect(fan.getByRole("listitem")).toHaveCount(2);
   await send(fan, "https://example.com/evidence.html#zaal_watch_example");
   await expect(fan.getByText("Keep private watch links out of chat.")).toBeVisible();
-  await owner.goto(`${control.webUrl}/moderate.html?tab=watch`);
+  await owner.goto(`${control.webUrl}/moderate?tab=watch`);
   const log = owner.getByRole("list", { name: "Watched messages" });
   const first = log.getByRole("listitem").filter({ hasText: "sample one" }).getByRole("checkbox");
   await first.check();

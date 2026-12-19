@@ -4,6 +4,7 @@
 // the tab panel; the videos, about and clips tabs (#249, #250, #255) replace their panels.
 
 import { type ReactNode, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 import { livePage } from "../browse-tabs.ts";
 import { categoryPage } from "../category.ts";
 import {
@@ -13,7 +14,7 @@ import {
   type ClipWindow,
   channelPage,
   clipWindows,
-  parseChannelQuery,
+  parseChannelLocation,
   parseClipView,
   type Tab,
   tabs,
@@ -39,7 +40,6 @@ import { FollowButton } from "./FollowButton.tsx";
 import { ChannelLevels } from "./Levels.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
 import { Schedule } from "./Schedule.tsx";
-import { Shell } from "./Shell.tsx";
 import { Suggestions } from "./Suggestions.tsx";
 import { WatchQueue } from "./WatchQueue.tsx";
 import { About } from "./watch/About.tsx";
@@ -55,13 +55,9 @@ const tabLabels: Record<Tab, string> = {
 };
 
 export function Channel() {
-  const [{ name, tab, sort, clips }, setPlace] = useState(() => parseChannelQuery(location.search));
-  useEffect(() => {
-    const onPop = () => setPlace(parseChannelQuery(location.search));
-    addEventListener("popstate", onPop);
-    return () => removeEventListener("popstate", onPop);
-  }, []);
-
+  const route = useLocation();
+  const navigate = useNavigate();
+  const { name, tab, sort, clips } = parseChannelLocation(route.pathname, route.search);
   const broadcast = broadcastOf(name);
   const channels = useLiveChannels();
   const listed = channels?.find((channel) => channel.broadcast === broadcast);
@@ -87,110 +83,99 @@ export function Channel() {
 
   if (!name) {
     return (
-      <Shell>
+      <div className="channel-page">
         <h1>Channel</h1>
         <p>
           No channel was named. <a href={livePage()}>See who is live.</a>
         </p>
-      </Shell>
+      </div>
     );
   }
 
-  const go = (next: Tab) => {
-    history.pushState(null, "", channelPage(broadcast, next));
-    setPlace({ name, tab: next, sort: "recent", clips: { sort: "recent", window: "all" } });
-  };
+  const move = (to: string) => void navigate(to, { preventScrollReset: true });
 
   return (
-    <Shell sidebar>
-      <div className="channel-page">
-        <div className="channel-banner" aria-hidden="true" />
-        <header className="channel-head">
-          <div className="channel-avatar" aria-hidden="true">
-            <Avatar name={shownName} url={avatar} />
-            {listed && <span className="live-tag">LIVE</span>}
-          </div>
-          <div className="channel-title">
-            <h1>{shownName}</h1>
-            <p className="channel-meta">
-              {listed ? (
-                <span className="channel-live" data-testid="channel-live">
-                  <strong>LIVE</strong> · {viewers(listed.viewers)}
-                </span>
-              ) : (
-                channels !== undefined && <span className="quiet">Offline</span>
-              )}
-              {followers !== undefined && (
-                <span className="quiet" data-testid="channel-followers">
-                  {followers} {followers === 1 ? "follower" : "followers"}
-                </span>
-              )}
-            </p>
-          </div>
-          <div className="channel-actions">
-            <PointBalance channel={name} />
-            <FollowButton
-              channel={{ ...listed, name: shownName, broadcast }}
-              live={listed !== undefined}
-            />
-            {owner && <a href="/account.html#channel">Edit channel</a>}
-            <ShareButton />
-          </div>
-        </header>
-        <ChannelLevels key={name} channel={name} />
-        <MyAppeals key={broadcast} channel={`chat:${broadcast}`} />
-        <nav className="channel-tabs" aria-label="Channel">
-          {tabs.map((id) => (
-            <a
-              key={id}
-              href={channelPage(broadcast, id)}
-              aria-current={id === tab ? "page" : undefined}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-                event.preventDefault();
-                go(id);
-              }}
-            >
-              {tabLabels[id]}
-            </a>
-          ))}
-        </nav>
-        <section className="channel-panel" aria-label={tabLabels[tab]}>
-          {tab === "home" && (
-            <Home
-              broadcast={broadcast}
-              name={shownName}
-              live={listed !== undefined}
-              offline={channels !== undefined && listed === undefined}
-            />
-          )}
-          {tab === "home" && <Schedule key={name} owner={owner} name={name} />}
-          {tab === "videos" && (
-            <VideosTab
-              broadcast={broadcast}
-              sort={sort}
-              onSort={(next) => {
-                history.pushState(null, "", channelPage(broadcast, "videos", next));
-                setPlace({ name, tab, sort: next, clips });
-              }}
-            />
-          )}
-          {tab === "clips" && (
-            <ClipsTab
-              filter={{ channel: broadcast }}
-              href={(next) => channelPage(broadcast, "clips", "recent", next)}
-              view={clips}
-              onView={(next) => {
-                history.pushState(null, "", channelPage(broadcast, "clips", sort, next));
-                setPlace({ name, tab, sort, clips: next });
-              }}
-            />
-          )}
-          {tab === "home" && <Suggestions key={`suggestions-${name}`} name={name} />}
-          {tab === "about" && <AboutTab owner={owner} name={name} shownName={shownName} />}
-        </section>
-      </div>
-    </Shell>
+    <div className="channel-page">
+      <div className="channel-banner" aria-hidden="true" />
+      <header className="channel-head">
+        <div className="channel-avatar" aria-hidden="true">
+          <Avatar name={shownName} url={avatar} />
+          {listed && <span className="live-tag">LIVE</span>}
+        </div>
+        <div className="channel-title">
+          <h1>{shownName}</h1>
+          <p className="channel-meta">
+            {listed ? (
+              <span className="channel-live" data-testid="channel-live">
+                <strong>LIVE</strong> · {viewers(listed.viewers)}
+              </span>
+            ) : (
+              channels !== undefined && <span className="quiet">Offline</span>
+            )}
+            {followers !== undefined && (
+              <span className="quiet" data-testid="channel-followers">
+                {followers} {followers === 1 ? "follower" : "followers"}
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="channel-actions">
+          <PointBalance channel={name} />
+          <FollowButton
+            channel={{ ...listed, name: shownName, broadcast }}
+            live={listed !== undefined}
+          />
+          {owner && <a href="/account#channel">Edit channel</a>}
+          <ShareButton />
+        </div>
+      </header>
+      <ChannelLevels key={name} channel={name} />
+      <MyAppeals key={broadcast} channel={`chat:${broadcast}`} />
+      <nav className="channel-tabs" aria-label="Channel">
+        {tabs.map((id) => (
+          <Link
+            key={id}
+            to={channelPage(broadcast, id)}
+            aria-current={id === tab ? "page" : undefined}
+            preventScrollReset
+          >
+            {tabLabels[id]}
+          </Link>
+        ))}
+      </nav>
+      <section className="channel-panel" aria-label={tabLabels[tab]}>
+        {tab === "home" && (
+          <Home
+            broadcast={broadcast}
+            name={shownName}
+            live={listed !== undefined}
+            offline={channels !== undefined && listed === undefined}
+          />
+        )}
+        {tab === "home" && <Schedule key={name} owner={owner} name={name} />}
+        {tab === "videos" && (
+          <VideosTab
+            broadcast={broadcast}
+            sort={sort}
+            onSort={(next) => {
+              move(channelPage(broadcast, "videos", next));
+            }}
+          />
+        )}
+        {tab === "clips" && (
+          <ClipsTab
+            filter={{ channel: broadcast }}
+            href={(next) => channelPage(broadcast, "clips", "recent", next)}
+            view={clips}
+            onView={(next) => {
+              move(channelPage(broadcast, "clips", sort, next));
+            }}
+          />
+        )}
+        {tab === "home" && <Suggestions key={`suggestions-${name}`} name={name} />}
+        {tab === "about" && <AboutTab owner={owner} name={name} shownName={shownName} />}
+      </section>
+    </div>
   );
 }
 
@@ -209,7 +194,7 @@ function AboutTab({ owner, name, shownName }: { owner: boolean; name: string; sh
         ) : (
           <p className="quiet" data-testid="about-empty">
             {shownName} has not written a bio yet.{" "}
-            {owner && <a href="/account.html#channel">Add one on your account page.</a>}
+            {owner && <a href="/account#channel">Add one on your account page.</a>}
           </p>
         )
       }
@@ -443,10 +428,11 @@ export function ClipsTab({
 
 /** Browse and tag pages use ordinary links so reload and Back keep the feed. */
 export function ClipFeed({ base, tag }: { base: string; tag?: string }) {
+  const route = useLocation();
   return (
     <ClipsTab
       filter={tag ? { tag } : {}}
-      view={parseClipView(location.search, { sort: "hot", window: "all" })}
+      view={parseClipView(route.search, { sort: "hot", window: "all" })}
       href={({ sort, window }) => `${base}&sort=${sort}&window=${window}`}
     />
   );
@@ -556,7 +542,7 @@ function RecentCategories({ broadcast }: { broadcast: string }) {
 function ShareButton() {
   const [copied, setCopied] = useState(false);
   const share = () => {
-    void navigator.clipboard?.writeText(location.href).then(() => {
+    void navigator.clipboard?.writeText(window.location.href).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });

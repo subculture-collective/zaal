@@ -129,7 +129,7 @@ test("a Stage room is mixed into the stream's broadcast, and the streamer's feed
       const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
       return b > 110 && g > 50 && r < 60;
     });
-  await page.goto(`${control.webUrl}/desk.html`);
+  await page.goto(`${control.webUrl}/desk`);
   await page.getByLabel("Ticker items").fill("On the air");
   await page.getByText("Save goal and ticker").click();
   await expect(page.getByText("Goal and ticker saved.")).toBeVisible();
@@ -344,7 +344,7 @@ async function sample({ module, tile }: { module: string; tile: Tile }): Promise
 test("desk commands reach the compositor with alerts hidden", async ({ page }) => {
   const name = `desk_${unique()}`;
   await signUp(page, name, "streamer");
-  await page.goto(`${control.webUrl}/desk.html`);
+  await page.goto(`${control.webUrl}/desk`);
   await expect(page.getByText("Connected", { exact: true })).toBeVisible({ timeout: 15000 });
   // The same internal read bridge as mixer.mjs, without encoding a second broadcast.
   await page.exposeFunction("readMix", async (grant: boolean) => {

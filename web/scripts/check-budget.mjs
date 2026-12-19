@@ -10,6 +10,8 @@ import { gzipSync } from "node:zlib";
 
 /** The pages with a budget, in bytes gzipped. */
 const budgets = [
+  // The shared app shell. Keep the player and producer tools in route chunks.
+  { page: "index.html", limit: 150 * 1024 },
   // A browser source in OBS starts on every scene change. React with react-dom is about 67 KB
   // alone, so the overlay does not use it (src/overlay.ts).
   { page: "overlay.html", limit: 60 * 1024 },

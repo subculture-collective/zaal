@@ -9,7 +9,7 @@ async function participants(owner: Page, viewer: Page) {
   await signUp(viewer, `v${unique()}`);
   const follow = await viewer.request.put(`${control.webUrl}/api/channels/${channel}/follow`);
   expect(follow.ok()).toBeTruthy();
-  await owner.goto(`${control.webUrl}/desk.html`);
+  await owner.goto(`${control.webUrl}/desk`);
   return { channel, watch: `${control.webUrl}/?broadcast=${channel}.hang` };
 }
 

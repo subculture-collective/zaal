@@ -43,7 +43,7 @@ const videos = [
     at: "2026-12-06T12:00:00Z",
     duration_ms: 25_000,
     views: 1,
-    page: "/clip.html?id=aaaaaaaaaaaa",
+    page: "/clips/aaaaaaaaaaaa",
   },
   {
     kind: "recording",
@@ -74,7 +74,7 @@ const tabs = (page: Page) => page.getByRole("navigation", { name: "Following sec
 
 test("the page has four tabs, and with no tab it is today's page", async ({ page }) => {
   const { asked } = await signedIn(page);
-  await page.goto("/following.html");
+  await page.goto("/following");
   await expect(tabs(page).getByRole("link")).toHaveText(["Overview", "Live", "Videos", "Channels"]);
   await expect(tabs(page).getByRole("link", { name: "Overview" })).toHaveAttribute(
     "aria-current",
@@ -94,7 +94,7 @@ test("the page has four tabs, and with no tab it is today's page", async ({ page
 
 test("an unknown tab is the Overview", async ({ page }) => {
   await signedIn(page);
-  await page.goto("/following.html?tab=nope");
+  await page.goto("/following?tab=nope");
   await expect(tabs(page).getByRole("link", { name: "Overview" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -106,7 +106,7 @@ test("each tab opens by its address, is marked, and shows its own content", asyn
   await signedIn(page);
   const links = tabs(page).getByRole("link");
 
-  await page.goto("/following.html?tab=live");
+  await page.goto("/following?tab=live");
   await expect(tabs(page).getByRole("link", { name: "Live" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -119,14 +119,14 @@ test("each tab opens by its address, is marked, and shows its own content", asyn
     0,
   );
 
-  await page.goto("/following.html?tab=videos");
+  await page.goto("/following?tab=videos");
   await expect(links.filter({ hasText: "Videos" })).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("list", { name: "Recent videos from followed channels" }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Live now" })).toHaveCount(0);
 
-  await page.goto("/following.html?tab=channels");
+  await page.goto("/following?tab=channels");
   await expect(links.filter({ hasText: "Channels" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("list", { name: "Followed channels", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Offline" })).toHaveCount(0);
@@ -134,15 +134,15 @@ test("each tab opens by its address, is marked, and shows its own content", asyn
 
 test("choosing a tab keeps it in the URL, and Back returns to the one before", async ({ page }) => {
   await signedIn(page);
-  await page.goto("/following.html");
+  await page.goto("/following");
   await tabs(page).getByRole("link", { name: "Channels" }).click();
-  await expect(page).toHaveURL("/following.html?tab=channels");
+  await expect(page).toHaveURL("/following?tab=channels");
   await expect(tabs(page).getByRole("link", { name: "Channels" })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await tabs(page).getByRole("link", { name: "Videos" }).click();
-  await expect(page).toHaveURL("/following.html?tab=videos");
+  await expect(page).toHaveURL("/following?tab=videos");
   // A reload stays on the tab.
   await page.reload();
   await expect(tabs(page).getByRole("link", { name: "Videos" })).toHaveAttribute(
@@ -150,10 +150,10 @@ test("choosing a tab keeps it in the URL, and Back returns to the one before", a
     "page",
   );
   await page.goBack();
-  await expect(page).toHaveURL("/following.html?tab=channels");
+  await expect(page).toHaveURL("/following?tab=channels");
   await expect(page.getByRole("list", { name: "Followed channels", exact: true })).toBeVisible();
   await tabs(page).getByRole("link", { name: "Overview" }).click();
-  await expect(page).toHaveURL("/following.html");
+  await expect(page).toHaveURL("/following");
   await expect(page.getByRole("heading", { level: 2, name: "Live now" })).toBeVisible();
 });
 
@@ -161,17 +161,17 @@ test("the Live tab lists only the live channels, and says so when none is live",
   page,
 }) => {
   await signedIn(page, [followed("Bob"), followed("Dan")]);
-  await page.goto("/following.html?tab=live");
+  await page.goto("/following?tab=live");
   await expect(page.getByText("None of the channels you follow is live.")).toBeVisible();
   await page.getByRole("link", { name: "Browse live channels" }).click();
-  await expect(page).toHaveURL("/directory.html?tab=live");
+  await expect(page).toHaveURL("/browse?tab=live");
 });
 
 test("Videos lists recordings and clips as the server sorts them, each linking to where it plays", async ({
   page,
 }) => {
   const { asked } = await signedIn(page);
-  await page.goto("/following.html?tab=videos");
+  await page.goto("/following?tab=videos");
   const cards = page
     .getByRole("list", { name: "Recent videos from followed channels" })
     .getByRole("listitem");
@@ -187,12 +187,9 @@ test("Videos lists recordings and clips as the server sorts them, each linking t
   );
   await expect(cards.nth(1).getByRole("link", { name: "Clip by Viewer_9" })).toHaveAttribute(
     "href",
-    "/clip.html?id=aaaaaaaaaaaa",
+    "/clips/aaaaaaaaaaaa",
   );
-  await expect(cards.nth(0).getByRole("link", { name: "Bob" })).toHaveAttribute(
-    "href",
-    "/channel.html?name=bob",
-  );
+  await expect(cards.nth(0).getByRole("link", { name: "Bob" })).toHaveAttribute("href", "/@bob");
   await expect(cards.nth(0)).toContainText("Chess");
   await expect(cards.nth(0)).toContainText("Recording");
   await expect(cards.nth(0)).toContainText("1:02:05 · 3 views");
@@ -206,7 +203,7 @@ test("Videos says so when the followed channels have none, and when it cannot lo
   page,
 }) => {
   await signedIn(page, follows(), []);
-  await page.goto("/following.html?tab=videos");
+  await page.goto("/following?tab=videos");
   await expect(
     page.getByText("No recordings or clips from the channels you follow yet."),
   ).toBeVisible();
@@ -223,7 +220,7 @@ test("Channels is a tile for every followed channel, the live ones first, then b
   page,
 }) => {
   await signedIn(page);
-  await page.goto("/following.html?tab=channels");
+  await page.goto("/following?tab=channels");
   const tiles = page
     .getByRole("list", { name: "Followed channels", exact: true })
     .getByRole("listitem");
@@ -233,10 +230,7 @@ test("Channels is a tile for every followed channel, the live ones first, then b
   await expect(tiles.nth(1)).toContainText("1 viewer");
   await expect(tiles.nth(2)).toContainText("Last live 3 days ago");
   await expect(tiles.nth(3)).toContainText("No past broadcast known");
-  await expect(tiles.nth(2).getByRole("link", { name: /Bob/ })).toHaveAttribute(
-    "href",
-    "/channel.html?name=bob",
-  );
+  await expect(tiles.nth(2).getByRole("link", { name: /Bob/ })).toHaveAttribute("href", "/@bob");
   // Each has its Follow button, and unfollowing from here takes the tile away.
   await expect(tiles.getByRole("button", { name: /^Following / })).toHaveCount(4);
   await tiles.nth(3).getByRole("button", { name: "Following Dan" }).click();
@@ -247,7 +241,7 @@ test("Channels is a tile for every followed channel, the live ones first, then b
 test("with no follows every tab asks to follow a channel", async ({ page }) => {
   const { asked } = await signedIn(page, []);
   for (const tab of ["", "?tab=live", "?tab=videos", "?tab=channels"]) {
-    await page.goto(`/following.html${tab}`);
+    await page.goto(`/following${tab}`);
     await expect(page.getByText("You do not follow any channels yet.")).toBeVisible();
   }
   expect(asked.videos).toBe(0);
@@ -261,7 +255,7 @@ test("signed out, every tab shows the sign-in prompt and asks for no videos", as
     return route.fulfill({ status: 401, json: { error: "sign in first" } });
   });
   for (const tab of ["", "?tab=live", "?tab=videos", "?tab=channels"]) {
-    await page.goto(`/following.html${tab}`);
+    await page.goto(`/following${tab}`);
     await expect(page.getByRole("link", { name: "Log in or sign up" })).toBeVisible();
     await expect(tabs(page).getByRole("link")).toHaveCount(4);
     await expect(page.getByRole("list", { name: /Followed channels|Recent videos/ })).toHaveCount(
@@ -278,7 +272,7 @@ test("the Videos and Channels tabs reach a phone with no sideways scroll", async
   ]);
   await page.setViewportSize({ width: 360, height: 740 });
   for (const tab of ["videos", "channels"]) {
-    await page.goto(`/following.html?tab=${tab}`);
+    await page.goto(`/following?tab=${tab}`);
     await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

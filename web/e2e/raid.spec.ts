@@ -10,7 +10,7 @@ test("cancel a raid, then move live viewers and announce the count", async ({ pa
   await signUp(target, "raided", "streamer");
   const publishers = raidStreams.map((stream) => publishSrt(stream.srtUrl));
   try {
-    await page.goto(`${control.webUrl}/desk.html`);
+    await page.goto(`${control.webUrl}/desk`);
     await target.goto(`${control.webUrl}/?broadcast=raided.hang`);
     const viewer = await browser.newPage();
     await viewer.goto(`${control.webUrl}/?broadcast=raider.hang`);

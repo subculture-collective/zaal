@@ -33,8 +33,7 @@ test("chat arrivals respect private audiences, revocation and independent channe
     await groups(p, { action: "accept", membership: invite?.id });
     return invite?.id;
   }
-  const watch = (room: string) =>
-    `${control.webUrl}/moderate.html?tab=watch&broadcast=${room}.hang`;
+  const watch = (room: string) => `${control.webUrl}/moderate?tab=watch&broadcast=${room}.hang`;
   const warning = (p: Page) => p.getByRole("region", { name: "Shared warnings" });
   try {
     const src = await account(host),
@@ -166,7 +165,7 @@ test("chat arrivals respect private audiences, revocation and independent channe
     await reports.getByRole("button", { name: "Remove flag" }).click();
     await expect(warning(direct)).toHaveCount(0);
     await expect(src.getByText(/Site admin removed/)).toContainText("Incorrect category");
-    await admin.goto(`${control.webUrl}/moderate.html?broadcast=${partner}.hang`);
+    await admin.goto(`${control.webUrl}/moderate?broadcast=${partner}.hang`);
     expect(leaked).toBe(false);
     await expect(admin.locator("#audit")).toContainText(`banned ${fan}`);
   } finally {

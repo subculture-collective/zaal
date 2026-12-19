@@ -38,7 +38,7 @@ export function ChatReport({ target, channel, viewer, close }: Props) {
       {viewer === null ? (
         <>
           <p>
-            <a href="/account.html">Sign in</a> to report {subject}.
+            <a href="/account">Sign in</a> to report {subject}.
           </p>
           <button type="button" className="btn" onClick={shut}>
             Close

@@ -152,7 +152,7 @@ export function Predictions({
             })}
           </ol>
           {mode === "chat" && moderator && (
-            <a href={`/desk.html?predictions=${encodeURIComponent(channel)}`}>Manage prediction</a>
+            <a href={`/desk?predictions=${encodeURIComponent(channel)}`}>Manage prediction</a>
           )}
           {!source && !moderator && (desk ? pool.seconds === 0 : pool.seconds > 0) && (
             <form

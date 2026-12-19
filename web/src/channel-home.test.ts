@@ -13,7 +13,7 @@ const clip = (id: string, views: number, created_at = "2026-12-01T10:00:00Z"): C
   duration_ms: 20_000,
   created_at,
   playlist: "",
-  page: `/clip.html?id=${id}`,
+  page: `/clips/${id}`,
   views,
 });
 

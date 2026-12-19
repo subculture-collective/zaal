@@ -23,12 +23,12 @@ test("a link from before the tabs, with a sort or filter, opens Live channels", 
 });
 
 test("the live list's address is the old one, or ?tab=live when nothing is chosen", () => {
-  assert.equal(livePage(), "/directory.html?tab=live");
-  assert.equal(livePage("viewers", noFilters), "/directory.html?tab=live");
-  assert.equal(livePage("recent"), "/directory.html?sort=recent");
+  assert.equal(livePage(), "/browse?tab=live");
+  assert.equal(livePage("viewers", noFilters), "/browse?tab=live");
+  assert.equal(livePage("recent"), "/browse?sort=recent");
   assert.equal(
     livePage("recent", { lang: "en", tag: "pb", mature: "hide" }),
-    "/directory.html?sort=recent&lang=en&tag=pb&mature=hide",
+    "/browse?sort=recent&lang=en&tag=pb&mature=hide",
   );
   // Every address the list makes reads back as the live tab.
   for (const address of [
@@ -41,10 +41,10 @@ test("the live list's address is the old one, or ?tab=live when nothing is chose
 });
 
 test("the tab addresses", () => {
-  assert.equal(browseTabPage("clips"), "/directory.html?tab=clips");
+  assert.equal(browseTabPage("clips"), "/browse?tab=clips");
   assert.equal(parseBrowseTab("?tab=clips&sort=hot"), "clips");
-  assert.equal(browseTabPage("categories"), "/directory.html");
-  assert.equal(browseTabPage("live"), "/directory.html?tab=live");
+  assert.equal(browseTabPage("categories"), "/browse");
+  assert.equal(browseTabPage("live"), "/browse?tab=live");
 });
 
 test("a tile for each category, most watched first, ties by name", () => {

@@ -215,7 +215,7 @@ func TestClipsARecording(t *testing.T) {
 	// its fragment at 11 s.
 	clip := ct.create(t, `{"broadcast":"alice.hang","recording":"`+rec+`","start_ms":5500,"duration_ms":5000}`)
 	if clip.Broadcast != "alice.hang" || clip.Recording != rec || clip.By != "viewer_1" || clip.DurationMS != 7000 ||
-		!clip.StartedAt.Equal(clipStart.Add(4*time.Second)) || clip.Page != "/clip.html?id="+clip.ID ||
+		!clip.StartedAt.Equal(clipStart.Add(4*time.Second)) || clip.Page != "/clips/"+clip.ID ||
 		clip.Playlist != "/api/clips/"+clip.ID+"/index.m3u8" {
 		t.Errorf("clip = %+v", clip)
 	}

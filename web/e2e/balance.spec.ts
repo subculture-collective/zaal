@@ -25,7 +25,7 @@ test("points follow the signed-in viewer across chat and the channel", async ({
     page.locator("#log li").filter({ hasText: `@${viewer} you have 300 channel points.` }),
   ).toHaveCount(1);
   await expect(page.locator("#log .chat-badge.bot")).toHaveCount(1);
-  await page.goto(`${control.webUrl}/channel.html?name=${owner}`);
+  await page.goto(`${control.webUrl}/@${owner}`);
   await expect(balance).toHaveText("300 points");
   await desk.goto(page.url());
   await expect(desk.getByTitle("Your channel points")).toHaveText("0 points");

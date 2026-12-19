@@ -211,7 +211,7 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   await page.keyboard.press("Enter");
   await expect(copy).toHaveText("Link copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
-  expect(page.url()).toContain(`/clip.html?id=${past.id}`);
+  expect(page.url()).toContain(`/clips/${past.id}`);
   const full = page.locator("#clip-broadcast");
   await expect(full).toHaveAttribute("href", new RegExp(`recording=${recording?.id}&t=1[12]$`));
   await full.click();
@@ -388,7 +388,7 @@ test("a clip's maker or the channel's streamer deletes it, and nobody else can",
     clips.push(await made.json());
   }
   const [mine, theirs, kept] = clips;
-  const tab = (id: string) => page.locator(`a[href="/clip.html?id=${id}"]`);
+  const tab = (id: string) => page.locator(`a[href="/clips/${id}"]`);
 
   // Signed out, the API refuses the delete.
   const signedOut = await (await request.newContext({ baseURL: control.webUrl })).delete(
@@ -397,7 +397,7 @@ test("a clip's maker or the channel's streamer deletes it, and nobody else can",
   expect(signedOut.status()).toBe(401);
 
   // The channel's Clips tab lists all three.
-  await page.goto(`${control.webUrl}/channel.html?name=${channel}&tab=clips`);
+  await page.goto(`${control.webUrl}/@${channel}?tab=clips`);
   for (const clip of clips) await expect(tab(clip.id)).toBeVisible();
 
   // The maker is asked first; Cancel keeps the clip.
@@ -439,7 +439,7 @@ test("a clip's maker or the channel's streamer deletes it, and nobody else can",
   await owner.close();
 
   // Deleted clips are gone from the Clips tab and from search; the other clip is not.
-  await page.goto(`${control.webUrl}/channel.html?name=${channel}&tab=clips`);
+  await page.goto(`${control.webUrl}/@${channel}?tab=clips`);
   await expect(tab(kept.id)).toBeVisible();
   await expect(tab(mine.id)).toHaveCount(0);
   await expect(tab(theirs.id)).toHaveCount(0);
@@ -454,8 +454,8 @@ async function followClip(page: Page): Promise<Clip> {
     timeout: 30_000,
   });
   await link.click();
-  await expect(page).toHaveURL(/\/clip\.html\?id=/);
-  const id = new URL(page.url()).searchParams.get("id");
+  await expect(page).toHaveURL(/\/clips\/[^/?]+$/);
+  const id = new URL(page.url()).pathname.split("/").at(-1);
   const response = await page.request.get(`/api/clips/${id}`);
   expect(response.ok()).toBe(true);
   return response.json();

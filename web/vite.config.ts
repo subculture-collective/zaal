@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { type Connect, defineConfig } from "vite";
+import { appPath, legacyPages } from "./src/routes.ts";
 
 // Cross-origin isolation gives the player SharedArrayBuffer, and with it a smaller
 // audio buffer (spike S3). Whatever serves a page that embeds the player should
@@ -16,30 +17,18 @@ const proxy = { "/api": process.env.CONTROL_URL || "http://127.0.0.1:4484" };
 // `vite build` builds every page, not only index.html (deploy/web).
 const pages = [
   "index",
-  "account",
   "alerts",
-  "category",
-  "channel",
   "chat",
-  "clip",
   "cliproom",
   "deck-overlay",
-  "playlist",
   "compositor",
-  "directory",
-  "desk",
-  "home",
-  "following",
-  "moderate",
   "evidence",
   "overlay",
   "goals",
   "prediction",
   "poll",
   "presentation",
-  "search",
   "stage",
-  "tag",
   "vod",
 ];
 const input = Object.fromEntries(
@@ -49,13 +38,14 @@ const input = Object.fromEntries(
 // Mirror the public Home and player routes without changing the browser URL.
 function appRoutes({ middlewares }: { middlewares: Connect.Server }) {
   middlewares.use((req, res, next) => {
-    const { pathname, search, searchParams } = new URL(req.url ?? "/", "http://localhost");
+    const { pathname, search } = new URL(req.url ?? "/", "http://localhost");
     if (["/home.html", "/home", "/home/", "/about/"].includes(pathname)) {
       res.writeHead(308, { Location: (pathname === "/about/" ? "/about" : "/") + search });
       res.end();
       return;
     }
-    if (pathname === "/" && !searchParams.has("broadcast")) req.url = `/home.html${search}`;
+    const path = pathname.replace(/\/$/, "") || "/";
+    if (appPath(path) || legacyPages.has(path)) req.url = `/${search}`;
     next();
   });
 }

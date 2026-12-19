@@ -19,7 +19,7 @@ export function sideLinks(current: "home" | "directory" | undefined): SideLink[]
     },
     {
       label: "Browse",
-      href: "/directory.html",
+      href: "/browse",
       icon: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
       current: current === "directory",
     },

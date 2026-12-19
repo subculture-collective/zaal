@@ -51,7 +51,7 @@ export const control = {
   // Where controld writes the emails it would send.
   mailDir: path.resolve(import.meta.dirname, `../../.tools/control/e2e-mail-${controlPort}`),
   webUrl: signedInUrl,
-  accountUrl: `${signedInUrl}/account.html`,
+  accountUrl: `${signedInUrl}/account`,
 };
 
 // The local LiveKit server that hosts Stage rooms (deploy/stage/dev.sh).

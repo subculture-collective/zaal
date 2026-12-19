@@ -4,7 +4,7 @@
 // for streamers, Channel. It calls the control plane's /api on the same origin; see
 // control/README.md.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   api,
@@ -35,7 +35,6 @@ import { Profile, SignInDetails } from "./Profile.tsx";
 import { QuickAddSettings } from "./QuickAdd.tsx";
 import { SafetyGroups } from "./SafetyGroups.tsx";
 import { Sessions } from "./Sessions.tsx";
-import { Shell } from "./Shell.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
 import { TwoFactor } from "./TwoFactor.tsx";
 
@@ -62,7 +61,7 @@ async function start(): Promise<Start> {
   const link = emailLink(location.hash);
   if (link.kind === "verify") {
     // The token leaves the address bar once used.
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(history.state, "", location.pathname);
     try {
       const reply = await api<SignInReply>("POST", "/api/auth/verify-email", {
         token: link.token,
@@ -79,14 +78,14 @@ async function start(): Promise<Start> {
   if (link.kind === "email") {
     try {
       const user = await api<User>("POST", "/api/me/email/confirm", { token: link.token });
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(history.state, "", location.pathname);
       return { kind: "signedIn", user, status: `email address changed to ${user.email}` };
     } catch (error) {
       // Signed out, the link is kept: it works once the owner signs in and opens it again.
       if (error instanceof ApiError && error.status === 401) {
         return { kind: "signedOut", status: "sign in, then open the link in your email again" };
       }
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(history.state, "", location.pathname);
       const reason = messageOf(error);
       try {
         const user = await readViewer();
@@ -106,21 +105,19 @@ async function start(): Promise<Start> {
   }
 }
 
-// An emailed token works once, and React StrictMode runs an effect twice while developing, so
-// every run shares the one start.
-let started: Promise<Start> | undefined;
-
 const signedInAs = (user: User) => `signed in as ${user.name} (${user.role})`;
 const twoFactorStatus = "enter your two-factor code";
 
 export function Account() {
+  // Share single-use token checks across StrictMode effects but never across visits.
+  const started = useRef<Promise<Start> | undefined>(undefined);
   const [session, setSession] = useState<Session>({ kind: "loading" });
   const [status, setStatus] = useState("loading");
 
   useEffect(() => {
     let current = true;
-    started ??= start();
-    void started.then(({ status, ...first }) => {
+    started.current ??= start();
+    void started.current.then(({ status, ...first }) => {
       if (!current) return;
       setSession(first);
       setStatus(status);
@@ -142,49 +139,47 @@ export function Account() {
   };
 
   return (
-    <Shell current="account">
-      <div className="account">
-        <h1>Account</h1>
-        <p role="status" className="status">
-          {status}
-        </p>
-        {(session.kind === "signedOut" ||
-          session.kind === "reset" ||
-          session.kind === "twoFactor" ||
-          session.kind === "failed") && <Preferences />}
-        {session.kind === "signedOut" && (
-          <SignedOutForms onSignedIn={signedIn} onChallenge={challenged} onStatus={setStatus} />
-        )}
-        {session.kind === "reset" && <ResetForm onSignedIn={signedIn} onChallenge={challenged} />}
-        {session.kind === "twoFactor" && (
-          <SecondFactorForm
-            challenge={session.challenge}
-            onSignedIn={signedIn}
-            onCancel={() => {
-              setSession({ kind: "signedOut" });
-              setStatus("signed out");
-            }}
-          />
-        )}
-        {session.kind === "signedIn" && (
-          <SignedIn
-            user={session.user}
-            onUser={(user) => setSession({ kind: "signedIn", user })}
-            onProfile={(user) => {
-              setSession({ kind: "signedIn", user });
-              setStatus(signedInAs(user));
-              window.dispatchEvent(new Event(sessionChanged));
-            }}
-            onStatus={setStatus}
-            onSignedOut={() => {
-              setSession({ kind: "signedOut" });
-              setStatus("signed out");
-              window.dispatchEvent(new Event(sessionChanged));
-            }}
-          />
-        )}
-      </div>
-    </Shell>
+    <div className="account">
+      <h1>Account</h1>
+      <p role="status" className="status">
+        {status}
+      </p>
+      {(session.kind === "signedOut" ||
+        session.kind === "reset" ||
+        session.kind === "twoFactor" ||
+        session.kind === "failed") && <Preferences />}
+      {session.kind === "signedOut" && (
+        <SignedOutForms onSignedIn={signedIn} onChallenge={challenged} onStatus={setStatus} />
+      )}
+      {session.kind === "reset" && <ResetForm onSignedIn={signedIn} onChallenge={challenged} />}
+      {session.kind === "twoFactor" && (
+        <SecondFactorForm
+          challenge={session.challenge}
+          onSignedIn={signedIn}
+          onCancel={() => {
+            setSession({ kind: "signedOut" });
+            setStatus("signed out");
+          }}
+        />
+      )}
+      {session.kind === "signedIn" && (
+        <SignedIn
+          user={session.user}
+          onUser={(user) => setSession({ kind: "signedIn", user })}
+          onProfile={(user) => {
+            setSession({ kind: "signedIn", user });
+            setStatus(signedInAs(user));
+            window.dispatchEvent(new Event(sessionChanged));
+          }}
+          onStatus={setStatus}
+          onSignedOut={() => {
+            setSession({ kind: "signedOut" });
+            setStatus("signed out");
+            window.dispatchEvent(new Event(sessionChanged));
+          }}
+        />
+      )}
+    </div>
   );
 }
 

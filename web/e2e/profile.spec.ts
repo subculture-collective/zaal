@@ -38,7 +38,7 @@ test("change the name, the password and the email address", async ({ page }) => 
 
   let mail: Mail | undefined;
   await expect.poll(async () => (mail = await lastMailTo(newEmail))).toBeTruthy();
-  const link = mail?.text.match(/http:\/\/localhost:\d+\/account\.html#email=[\w-]+/)?.[0];
+  const link = mail?.text.match(/http:\/\/localhost:\d+\/account#email=[\w-]+/)?.[0];
   expect(link, mail?.text).toBeTruthy();
   await page.goto("about:blank");
   await page.goto(link as string);

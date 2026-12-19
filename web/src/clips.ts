@@ -1,5 +1,5 @@
 // Clips: up to 60 s of a recording, or the last 30 s of a live stream, that a signed-in viewer
-// marks. controld keeps them (control/README.md#clips); each has its own page, clip.html.
+// marks. controld keeps them (control/README.md#clips); each has its own page at /clips/<id>.
 
 export interface Reactions {
   votes: number;
@@ -31,6 +31,26 @@ export interface Clip {
   can_rename?: boolean;
   /** Set on the clip page when the viewer made the clip or streams the channel it was made on. */
   can_delete?: boolean;
+}
+
+/** A clip has a durable, shareable address. Legacy clip.html?id= links remain supported. */
+export function clipPage(id: string): string {
+  return `/clips/${encodeURIComponent(id)}`;
+}
+
+/** Reads a clip ID from either its clean path or its old query-string address. */
+export function clipID(pathname: string, search: string): string {
+  if (pathname.startsWith("/clips/")) {
+    const segment = pathname.slice("/clips/".length);
+    if (segment && !segment.includes("/")) {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return "";
+      }
+    }
+  }
+  return new URLSearchParams(search).get("id") ?? "";
 }
 
 /** The longest title, in characters; controld enforces it too. */
@@ -146,5 +166,5 @@ export interface Tag {
 }
 
 export function tagLink(slug: string) {
-  return `/tag.html?tag=${encodeURIComponent(slug)}`;
+  return `/tag?tag=${encodeURIComponent(slug)}`;
 }

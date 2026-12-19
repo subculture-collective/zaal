@@ -44,7 +44,7 @@ test("the live tab is the default, with the category's channels and their viewer
   page,
 }) => {
   await answer(page);
-  await page.goto("/category.html?name=just-chatting");
+  await page.goto("/category?name=just-chatting");
   await expect(page.getByRole("heading", { name: "Just Chatting" })).toBeVisible();
   await expect(page.getByTestId("category-viewers")).toContainText("8 viewers");
   await expect(page.getByTestId("category-viewers")).toContainText("2 live channels");
@@ -55,12 +55,12 @@ test("the live tab is the default, with the category's channels and their viewer
   const names = page.locator(".cards .card .channel");
   await expect(names).toHaveText(["Alice", "Bob"]);
   await page.getByRole("link", { name: "Recently started" }).click();
-  await expect(page).toHaveURL("/category.html?name=just-chatting&sort=recent");
+  await expect(page).toHaveURL("/category?name=just-chatting&sort=recent");
   await expect(names).toHaveText(["Bob", "Alice"]);
   await page.reload();
   await expect(names).toHaveText(["Bob", "Alice"]);
   await page.getByRole("link", { name: "Viewers (low to high)" }).click();
-  await expect(page).toHaveURL("/category.html?name=just-chatting&sort=viewers-low");
+  await expect(page).toHaveURL("/category?name=just-chatting&sort=viewers-low");
   await expect(names).toHaveText(["Bob", "Alice"]);
   await page.reload();
   await expect(page.getByRole("link", { name: "Viewers (low to high)" })).toHaveAttribute(
@@ -69,7 +69,7 @@ test("the live tab is the default, with the category's channels and their viewer
   );
   await expect(names).toHaveText(["Bob", "Alice"]);
   await page.getByRole("link", { name: "Viewers (high to low)" }).click();
-  await expect(page).toHaveURL("/category.html?name=just-chatting");
+  await expect(page).toHaveURL("/category?name=just-chatting");
   await expect(names).toHaveText(["Alice", "Bob"]);
 });
 
@@ -77,7 +77,7 @@ test("a category page has no Follow button, since categories cannot be followed"
   page,
 }) => {
   await answer(page);
-  await page.goto("/category.html?name=just-chatting");
+  await page.goto("/category?name=just-chatting");
   await expect(page.getByRole("heading", { name: "Just Chatting" })).toBeVisible();
   await expect(page.getByTestId("category-viewers")).toContainText("8 viewers");
   // The channel cards below have their own Follow buttons; the header has none.
@@ -86,16 +86,13 @@ test("a category page has no Follow button, since categories cannot be followed"
 
 test("the videos tab lists past broadcasts of the category", async ({ page }) => {
   const asked = await answer(page);
-  await page.goto("/category.html?name=Just+Chatting");
+  await page.goto("/category?name=Just+Chatting");
   await page.getByRole("link", { name: "Videos" }).click();
-  await expect(page).toHaveURL("/category.html?name=just-chatting&tab=videos");
+  await expect(page).toHaveURL("/category?name=just-chatting&tab=videos");
   const video = page.getByRole("list", { name: "Past broadcasts" }).getByRole("listitem");
   await expect(video).toContainText("Morning talk");
   await expect(video).toContainText("1:05");
-  await expect(video.getByRole("link", { name: "alice" })).toHaveAttribute(
-    "href",
-    "/channel.html?name=alice",
-  );
+  await expect(video.getByRole("link", { name: "alice" })).toHaveAttribute("href", "/@alice");
   await expect(video.getByRole("link", { name: "Morning talk" })).toHaveAttribute(
     "href",
     "/?broadcast=alice.hang&recording=20261201T100000Z",
@@ -123,7 +120,7 @@ test("the clips tab lists the category's clips, sorted top or recent within a ti
             duration_ms: 20_000,
             created_at: "2026-12-02T10:00:00Z",
             playlist: "",
-            page: "/clip.html?id=c9",
+            page: "/clips/c9",
             views: 5,
             category: "Just Chatting",
           },
@@ -131,13 +128,10 @@ test("the clips tab lists the category's clips, sorted top or recent within a ti
       },
     });
   });
-  await page.goto("/category.html?name=Just+Chatting");
+  await page.goto("/category?name=Just+Chatting");
   await page.getByRole("link", { name: "Clips" }).click();
-  await expect(page).toHaveURL("/category.html?name=just-chatting&tab=clips");
-  await expect(page.getByRole("link", { name: /The save/ })).toHaveAttribute(
-    "href",
-    "/clip.html?id=c9",
-  );
+  await expect(page).toHaveURL("/category?name=just-chatting&tab=clips");
+  await expect(page.getByRole("link", { name: /The save/ })).toHaveAttribute("href", "/clips/c9");
   const params = () => new URLSearchParams(asked.at(-1));
   expect(params().get("category")).toBe("just-chatting");
   expect(params().has("channel")).toBe(false);
@@ -154,9 +148,7 @@ test("the clips tab lists the category's clips, sorted top or recent within a ti
   );
   await sort.getByRole("link", { name: "New" }).click();
   await from.getByRole("link", { name: "All time" }).click();
-  await expect(page).toHaveURL(
-    "/category.html?name=just-chatting&tab=clips&sort=recent&window=all",
-  );
+  await expect(page).toHaveURL("/category?name=just-chatting&tab=clips&sort=recent&window=all");
   // The first click also requests recent clips, still with the previous window.
   await expect
     .poll(() => [params().get("sort"), params().get("window")])
@@ -170,14 +162,14 @@ test("the clips tab lists the category's clips, sorted top or recent within a ti
     "true",
   );
   await page.goBack();
-  await expect(page).toHaveURL("/category.html?name=just-chatting&tab=clips&sort=recent");
+  await expect(page).toHaveURL("/category?name=just-chatting&tab=clips&sort=recent");
 });
 
 test("a category with no live channel says so", async ({ page }) => {
   await answer(page);
-  await page.goto("/category.html?name=nothing");
+  await page.goto("/category?name=nothing");
   await expect(page.getByText("No one is live in nothing right now.")).toBeVisible();
-  await page.goto("/category.html");
+  await page.goto("/category");
   await expect(page.getByText("No category was named.")).toBeVisible();
 });
 
@@ -185,7 +177,7 @@ test("Browse opens on Categories: a tile for each, most watched first, linking t
   page,
 }) => {
   await answer(page);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const tiles = page.locator(".tiles .tile");
   // Chess has 9 viewers; Just Chatting has 8 in two channels, however it is spelled.
   await expect(tiles).toHaveText([
@@ -193,18 +185,18 @@ test("Browse opens on Categories: a tile for each, most watched first, linking t
     "Just Chatting8 viewers2 live channels",
   ]);
   await expect(tiles.first().locator(".tile-name")).toHaveText("Chess");
-  await expect(tiles.last()).toHaveAttribute("href", "/category.html?name=just-chatting");
+  await expect(tiles.last()).toHaveAttribute("href", "/category?name=just-chatting");
   await expect(page.locator(".cards")).toHaveCount(0);
   await tiles.last().click();
-  await expect(page).toHaveURL("/category.html?name=just-chatting");
+  await expect(page).toHaveURL("/category?name=just-chatting");
   await expect(page.getByTestId("category-viewers")).toContainText("8 viewers");
 });
 
 test("a browse card links to its category", async ({ page }) => {
   await answer(page);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await page.getByRole("link", { name: "Chess", exact: true }).click();
-  await expect(page).toHaveURL("/category.html?name=chess");
+  await expect(page).toHaveURL("/category?name=chess");
 });
 
 test("a category in the search results links to its page", async ({ page }) => {
@@ -220,9 +212,9 @@ test("a category in the search results links to its page", async ({ page }) => {
       },
     }),
   );
-  await page.goto("/search.html?q=ch&tab=categories");
+  await page.goto("/search?q=ch&tab=categories");
   await page.getByRole("link", { name: "Chess" }).click();
-  await expect(page).toHaveURL("/category.html?name=chess");
+  await expect(page).toHaveURL("/category?name=chess");
 });
 
 test("the live tab filters by language and tag, kept in the URL with the sort", async ({
@@ -239,23 +231,23 @@ test("the live tab filters by language and tag, kept in the URL with the sort", 
     mature: false,
   }));
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: live } }));
-  await page.goto("/category.html?name=chess");
+  await page.goto("/category?name=chess");
   const names = page.locator(".cards .card .channel");
   await expect(names).toHaveText(["Ann", "Ben"]);
   await page.getByLabel("Language").selectOption("de");
-  await expect(page).toHaveURL("/category.html?name=chess&lang=de");
+  await expect(page).toHaveURL("/category?name=chess&lang=de");
   await expect(names).toHaveText(["Ben"]);
   // The sort link keeps the filter.
   await page.getByRole("link", { name: "Recently started" }).click();
-  await expect(page).toHaveURL("/category.html?name=chess&sort=recent&lang=de");
+  await expect(page).toHaveURL("/category?name=chess&sort=recent&lang=de");
   // Clear filters keeps the sort and puts focus on the first filter.
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page).toHaveURL("/category.html?name=chess&sort=recent");
+  await expect(page).toHaveURL("/category?name=chess&sort=recent");
   await expect(page.getByLabel("Language")).toBeFocused();
   await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
-  await page.goto("/category.html?name=chess&tag=pb");
+  await page.goto("/category?name=chess&tag=pb");
   await expect(page.getByRole("combobox", { name: /^Tag/ })).toHaveValue("pb");
   await expect(names).toHaveText(["Ann"]);
-  await page.goto("/category.html?name=chess&tag=nope");
+  await page.goto("/category?name=chess&tag=nope");
   await expect(page.getByText("No live channel in Chess matches the filters.")).toBeVisible();
 });

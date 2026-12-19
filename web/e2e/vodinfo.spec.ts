@@ -97,7 +97,7 @@ test("a recording shows its own title, category, age and views, and the tab foll
   await expect(page).toHaveTitle(`First stream · ${name} · Zaal`);
   await expect(bar.locator(".channel-title")).toHaveText("First stream");
   const category = bar.getByRole("link", { name: "Speedrunning" });
-  await expect(category).toHaveAttribute("href", /^\/category\.html\?.*Speedrunning/i);
+  await expect(category).toHaveAttribute("href", /^\/category\?.*Speedrunning/i);
   await expect(bar.getByText("Second title")).toHaveCount(0);
   await expect(bar.getByText("Retro")).toHaveCount(0);
   const age = bar.locator("time.recording-age");

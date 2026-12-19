@@ -72,7 +72,7 @@ export function browseQuery(sort: Sort, filters: Filters = noFilters): URLSearch
 /** The page address of a sort and filters; viewers and no filters are the default, left out. */
 export function browsePage(sort: Sort, filters: Filters = noFilters): string {
   const query = browseQuery(sort, filters).toString();
-  return query ? `/directory.html?${query}` : "/directory.html";
+  return query ? `/browse?${query}` : "/browse";
 }
 
 interface Filterable {

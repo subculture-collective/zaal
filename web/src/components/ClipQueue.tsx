@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { playRecording } from "../../player/recording.ts";
 import { api, messageOf } from "../account-api.ts";
+import { clipID } from "../clips.ts";
 import { formatDuration } from "../past.ts";
 
 interface Item {
@@ -30,13 +31,14 @@ function Playback({ item }: { item: Item }) {
   useEffect(() => {
     const container = holder.current;
     if (!container) return;
-    const q = new URL(url).searchParams;
+    const source = new URL(url);
+    const q = source.searchParams;
     const clip = kind === "clip";
     const video = document.createElement("video");
     video.controls = true;
     const playback = playRecording(container, video, {
       playlist: clip
-        ? `/api/clips/${q.get("id")}/index.m3u8`
+        ? `/api/clips/${encodeURIComponent(clipID(source.pathname, source.search))}/index.m3u8`
         : `/api/vods/${q.get("broadcast")}/${q.get("recording")}/index.m3u8`,
       start: clip ? undefined : Number(q.get("t")),
       sound: null,

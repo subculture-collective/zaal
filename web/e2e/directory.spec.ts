@@ -18,7 +18,7 @@ test("lists a channel while it is live, with its viewers", async ({ context, pag
   const key = await makeKey(page);
 
   const directory = await context.newPage();
-  await directory.goto("/directory.html?tab=live");
+  await directory.goto("/browse?tab=live");
   await expect(directory.getByRole("status")).toHaveText(/live/);
   const entry = directory.getByRole("main").getByRole("listitem").filter({ hasText: listed.owner });
   await expect(entry).toHaveCount(0);
@@ -29,10 +29,10 @@ test("lists a channel while it is live, with its viewers", async ({ context, pag
 
   // Two players watching, then one.
   const first = await context.newPage();
-  await first.goto("/directory.html?tab=live");
+  await first.goto("/browse?tab=live");
   // The name opens the channel's page, which is live with its viewers and links to the player.
   await first.getByRole("main").getByRole("link", { name: listed.owner, exact: true }).click();
-  await expect(first).toHaveURL(`/channel.html?name=${listed.name.replace(/\.hang$/, "")}`);
+  await expect(first).toHaveURL(`/@${listed.name.replace(/\.hang$/, "")}`);
   await expect(first.getByTestId("channel-live")).toContainText("LIVE");
   await first.getByRole("link", { name: "Watch live" }).click();
   await expect(first).toHaveURL(`/?broadcast=${listed.name}`);
@@ -120,7 +120,7 @@ async function answer(page: Page, count: number): Promise<void> {
 
 test("a card shows the title, channel, category, tags, viewers and LIVE", async ({ page }) => {
   await answer(page, 2);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "Any% tonight" });
   await expect(card.getByRole("link", { name: "Any% tonight" })).toHaveAttribute(
     "href",
@@ -136,7 +136,7 @@ test("Browse is titled Browse and opens on the Categories tab, not the live card
   page,
 }) => {
   await answer(page, 3);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await expect(page.getByRole("heading", { name: "Browse", level: 1 })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Browse" });
   await expect(tabs.getByRole("link")).toHaveText(["Categories", "Live channels", "Clips"]);
@@ -153,7 +153,7 @@ test("a category tile counts the viewers and live channels, and leaves out hidde
   page,
 }) => {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const tile = page.locator(".tiles .tile");
   await expect(tile).toHaveText("Chess9 viewers3 live channels");
   await page.evaluate(() => localStorage.setItem("zaal-mature", '"hide"'));
@@ -163,18 +163,18 @@ test("a category tile counts the viewers and live channels, and leaves out hidde
 
 test("with no live channel, Categories says so and offers the live list", async ({ page }) => {
   await answer(page, 0);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await expect(page.getByRole("status")).toContainText("No category has a live channel");
   await page.getByRole("link", { name: "See live channels." }).click();
-  await expect(page).toHaveURL("/directory.html?tab=live");
+  await expect(page).toHaveURL("/browse?tab=live");
 });
 
 test("the tab is kept in the URL, and Back returns to the one before", async ({ page }) => {
   await answer(page, 3);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const tabs = page.getByRole("navigation", { name: "Browse" });
   await tabs.getByRole("link", { name: "Live channels" }).click();
-  await expect(page).toHaveURL("/directory.html?tab=live");
+  await expect(page).toHaveURL("/browse?tab=live");
   await expect(page.locator(".cards .card .channel")).toHaveText(["Chan00", "Chan01", "Chan02"]);
   await expect(tabs.getByRole("link", { name: "Live channels" })).toHaveAttribute(
     "aria-current",
@@ -184,10 +184,10 @@ test("the tab is kept in the URL, and Back returns to the one before", async ({ 
   await page.reload();
   await expect(page.locator(".cards .card")).toHaveCount(3);
   await tabs.getByRole("link", { name: "Categories" }).click();
-  await expect(page).toHaveURL("/directory.html");
+  await expect(page).toHaveURL("/browse");
   await expect(page.locator(".tiles .tile")).toHaveCount(1);
   await page.goBack();
-  await expect(page).toHaveURL("/directory.html?tab=live");
+  await expect(page).toHaveURL("/browse?tab=live");
   await expect(page.locator(".cards .card")).toHaveCount(3);
   await page.goBack();
   await expect(page.locator(".tiles .tile")).toHaveCount(1);
@@ -199,7 +199,7 @@ test("an old link with a sort or filter opens Live channels, as it did before th
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
   const tabs = page.getByRole("navigation", { name: "Browse" });
   for (const search of ["?sort=recent", "?lang=en", "?tag=race", "?mature=hide", "?sort=viewers"]) {
-    await page.goto(`/directory.html${search}`);
+    await page.goto(`/browse${search}`);
     await expect(tabs.getByRole("link", { name: "Live channels" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -208,9 +208,9 @@ test("an old link with a sort or filter opens Live channels, as it did before th
     await expect(page.locator(".tiles")).toHaveCount(0);
   }
   // The filters still apply, and choosing one keeps the address as it was.
-  await page.goto("/directory.html?lang=en&tag=pb");
+  await page.goto("/browse?lang=en&tag=pb");
   await expect(page.locator(".cards .card .channel")).toHaveText(["Ann"]);
-  await expect(page).toHaveURL("/directory.html?lang=en&tag=pb");
+  await expect(page).toHaveURL("/browse?lang=en&tag=pb");
 });
 
 test("on a phone the category tiles are two or three to a row", async ({ page }) => {
@@ -228,7 +228,7 @@ test("on a phone the category tiles are two or three to a row", async ({ page })
     }),
   );
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const tiles = page.locator(".tiles .tile");
   await expect(tiles).toHaveCount(5);
   const tops = await tiles.evaluateAll((nodes) =>
@@ -261,7 +261,7 @@ test("each sort orders the cards as named and is kept in the URL", async ({ page
     mature: false,
   }));
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: live } }));
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const names = page.locator(".cards .card .channel");
   const sort = page.getByLabel("Sort by");
   await expect(sort.locator("option")).toHaveText([
@@ -272,8 +272,8 @@ test("each sort orders the cards as named and is kept in the URL", async ({ page
   await expect(names).toHaveText(["Bea", "Cal", "Amy"]);
 
   const orders: [string, RegExp, string[]][] = [
-    ["viewers-low", /\/directory\.html\?sort=viewers-low$/, ["Amy", "Cal", "Bea"]],
-    ["recent", /\/directory\.html\?sort=recent$/, ["Cal", "Amy", "Bea"]],
+    ["viewers-low", /\/browse\?sort=viewers-low$/, ["Amy", "Cal", "Bea"]],
+    ["recent", /\/browse\?sort=recent$/, ["Cal", "Amy", "Bea"]],
   ];
   for (const [value, url, order] of orders) {
     await sort.selectOption(value);
@@ -284,13 +284,13 @@ test("each sort orders the cards as named and is kept in the URL", async ({ page
     await expect(names).toHaveText(order);
   }
   await sort.selectOption("viewers");
-  await expect(page).toHaveURL(/\/directory\.html\?tab=live$/);
+  await expect(page).toHaveURL(/\/browse\?tab=live$/);
   await expect(names).toHaveText(["Bea", "Cal", "Amy"]);
 });
 
 test("an unknown sort in the URL is viewers, high to low", async ({ page }) => {
   await answer(page, 3);
-  await page.goto("/directory.html?sort=nope");
+  await page.goto("/browse?sort=nope");
   await expect(page.getByLabel("Sort by")).toHaveValue("viewers");
   await expect(page.locator(".cards .card .channel")).toHaveText(["Chan00", "Chan01", "Chan02"]);
 });
@@ -298,7 +298,7 @@ test("an unknown sort in the URL is viewers, high to low", async ({ page }) => {
 test("scrolling to the end loads more cards, and the button does too", async ({ page }) => {
   await answer(page, 60);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const cards = page.locator(".cards .card");
   await expect(cards).toHaveCount(24);
   const more = page.getByRole("button", { name: "Load more" });
@@ -326,12 +326,12 @@ test("language, tag and mature filters narrow the cards and are kept in the URL"
   page,
 }) => {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const names = page.locator(".cards .card .channel");
   await expect(names).toHaveText(["Ann", "Ben", "Cy"]);
 
   await page.getByLabel("Language").selectOption("en");
-  await expect(page).toHaveURL(/\/directory\.html\?lang=en$/);
+  await expect(page).toHaveURL(/\/browse\?lang=en$/);
   await expect(names).toHaveText(["Ann", "Cy"]);
   await page.getByRole("combobox", { name: /^Tag/ }).selectOption("race");
   await expect(page).toHaveURL(/\?lang=en&tag=race$/);
@@ -342,11 +342,11 @@ test("language, tag and mature filters narrow the cards and are kept in the URL"
   await expect(names).toHaveText(["Cy"]);
 
   // A shared URL shows the same selection, and a filter that matches nothing says so.
-  await page.goto("/directory.html?sort=recent&tag=pb&mature=hide");
+  await page.goto("/browse?sort=recent&tag=pb&mature=hide");
   await expect(page.getByRole("combobox", { name: /^Tag/ })).toHaveValue("pb");
   await expect(page.getByLabel("Mature")).toHaveValue("hide");
   await expect(names).toHaveText(["Ann"]);
-  await page.goto("/directory.html?lang=fr");
+  await page.goto("/browse?lang=fr");
   await expect(page.getByLabel("Language")).toHaveValue("fr");
   await expect(page.getByRole("status")).toHaveText("no live channel matches the filters");
 });
@@ -355,7 +355,7 @@ test("the language filter names languages for the reader and keeps the code in t
   page,
 }) => {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   // The test browser reads English.
   await expect(page.getByLabel("Language").locator("option")).toHaveText([
     "Any",
@@ -363,7 +363,7 @@ test("the language filter names languages for the reader and keeps the code in t
     "German",
   ]);
   await page.getByLabel("Language").selectOption({ label: "German" });
-  await expect(page).toHaveURL(/\/directory\.html\?lang=de$/);
+  await expect(page).toHaveURL(/\/browse\?lang=de$/);
   await expect(page.locator(".cards .card .channel")).toHaveText(["Ben"]);
 });
 
@@ -372,7 +372,7 @@ test.describe("a German reader", () => {
 
   test("sees language names in German", async ({ page }) => {
     await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
-    await page.goto("/directory.html?tab=live");
+    await page.goto("/browse?tab=live");
     await expect(page.getByLabel("Language").locator("option")).toHaveText([
       "Any",
       "Deutsch",
@@ -386,7 +386,7 @@ test("Clear filters shows only with a filter set, and clears all of them but the
 }) => {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
   const clear = page.getByRole("button", { name: "Clear filters" });
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await expect(page.locator(".cards .card .channel")).toHaveText(["Ann", "Ben", "Cy"]);
   await expect(clear).toHaveCount(0);
 
@@ -398,7 +398,7 @@ test("Clear filters shows only with a filter set, and clears all of them but the
   await expect(page).toHaveURL(/\?sort=viewers-low&lang=en&tag=race&mature=hide$/);
 
   await clear.click();
-  await expect(page).toHaveURL(/\/directory\.html\?sort=viewers-low$/);
+  await expect(page).toHaveURL(/\/browse\?sort=viewers-low$/);
   await expect(page.locator(".cards .card .channel")).toHaveText(["Cy", "Ben", "Ann"]);
   await expect(page.getByLabel("Sort by")).toHaveValue("viewers-low");
   await expect(page.getByLabel("Language")).toHaveValue("");
@@ -409,7 +409,7 @@ test("Clear filters shows only with a filter set, and clears all of them but the
   await expect(page.getByLabel("Language")).toBeFocused();
 
   // A shared link with a mature filter alone shows it too.
-  await page.goto("/directory.html?mature=only");
+  await page.goto("/browse?mature=only");
   await expect(clear).toBeVisible();
 });
 
@@ -417,13 +417,13 @@ test("a viewer who hides mature streams has no mature filter, and none is shown"
   page,
 }) => {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await page.evaluate(() => localStorage.setItem("zaal-mature", '"hide"'));
-  await page.goto("/directory.html?mature=only");
+  await page.goto("/browse?mature=only");
   await expect(page.getByLabel("Language")).toBeVisible();
   await expect(page.getByLabel("Mature")).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveText("no live channel matches the filters");
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await expect(page.locator(".cards .card .channel")).toHaveText(["Ann"]);
 });
 
@@ -450,7 +450,7 @@ const top = [
     duration_ms: 30_000,
     created_at: "2026-12-10T11:00:00Z",
     playlist: "/api/clips/c1/index.m3u8",
-    page: "/clip.html?id=c1",
+    page: "/clips/c1",
     views: 9,
   },
 ];
@@ -499,16 +499,13 @@ test("home lists live channels, then recordings and clips, and no featured strea
   const clip = main.getByRole("region", { name: "Top clips" });
   await expect(clip.getByRole("link", { name: "Clip by Zed" })).toHaveAttribute(
     "href",
-    "/clip.html?id=c1",
+    "/clips/c1",
   );
 
   // Home is the current page in the sidebar, and the sidebar's Browse goes to the grid.
   const side = page.getByRole("navigation", { name: "Sidebar" });
   await expect(side.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await expect(side.getByRole("link", { name: "Browse" })).toHaveAttribute(
-    "href",
-    "/directory.html",
-  );
+  await expect(side.getByRole("link", { name: "Browse" })).toHaveAttribute("href", "/browse");
 });
 
 test("home links to the six most watched categories and the full Browse list", async ({ page }) => {
@@ -529,7 +526,7 @@ test("home links to the six most watched categories and the full Browse list", a
   ]);
   await expect(row.getByRole("link", { name: "Browse all categories" })).toHaveAttribute(
     "href",
-    "/directory.html",
+    "/browse",
   );
 });
 
@@ -645,7 +642,7 @@ test("a new account's home offers categories to find channels in", async ({ page
   await expect(followedRow).toContainText("You do not follow any channels yet.");
   await expect(followedRow.getByRole("link", { name: "Just Chatting" })).toHaveAttribute(
     "href",
-    /^\/category\.html\?/,
+    /^\/category\?/,
   );
   // With no one live there is nothing to recommend, and the page still has the past.
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
@@ -666,7 +663,7 @@ test("a card's Follow shows at once, offers Undo on unfollow, and works from the
   follows.hold = new Promise((resolve) => {
     release = resolve;
   });
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const card = page.getByRole("main").getByRole("listitem").filter({ hasText: "Any% tonight" });
   await card.getByRole("button", { name: "Follow Chan00" }).click();
   // The server has not answered, and the button already says so.
@@ -698,7 +695,7 @@ test("a card's Follow shows at once, offers Undo on unfollow, and works from the
 test("Undo goes away after a few seconds", async ({ page }) => {
   await answer(page, 1);
   await signedInFollows(page, [followed("Chan00", { live: true, viewers: 1 })]);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await page.getByRole("button", { name: "Following Chan00" }).click();
   await page.getByRole("menuitem", { name: "Unfollow" }).click();
   const undo = page.getByRole("button", { name: "Undo" });
@@ -710,7 +707,7 @@ test("a follow the server refuses is taken back with a message", async ({ page }
   await answer(page, 1);
   const follows = await signedInFollows(page, []);
   follows.refuse = { status: 409, error: "you can follow at most 500 channels" };
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await page.getByRole("button", { name: "Follow Chan00" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Could not follow Chan00: you can follow at most 500 channels",
@@ -734,7 +731,7 @@ test("the following page lists live channels with category and viewers, then off
     followed("Bob", { last_live_at: new Date(Date.now() - 3 * 86_400_000).toISOString() }),
     followed("Cleo"),
   ]);
-  await page.goto("/following.html");
+  await page.goto("/following");
   await expect(page.getByRole("heading", { level: 1, name: "Following" })).toBeVisible();
   const live = page.getByRole("list", { name: "Followed channels that are live" });
   await expect(live).toContainText("Alice");
@@ -745,10 +742,7 @@ test("the following page lists live channels with category and viewers, then off
   await expect(offline.getByRole("listitem").filter({ hasText: "Bob" })).toContainText(
     "Last live 3 days ago",
   );
-  await expect(offline.getByRole("link", { name: "Bob" })).toHaveAttribute(
-    "href",
-    "/channel.html?name=bob",
-  );
+  await expect(offline.getByRole("link", { name: "Bob" })).toHaveAttribute("href", "/@bob");
   // Unfollowing from here works like everywhere else.
   await offline.getByRole("button", { name: "Following Bob" }).click();
   await page.getByRole("menuitem", { name: "Unfollow" }).click();
@@ -767,7 +761,7 @@ test("the following page reaches a phone with no sideways scroll", async ({ page
     followed("Bob_the_channel_with_a_long_name", { last_live_at: "2026-12-01T10:00:00Z" }),
   ]);
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto("/following.html");
+  await page.goto("/following");
   await expect(page.getByRole("heading", { level: 2, name: "Offline" })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -779,12 +773,12 @@ test("signed out, the following page asks to sign in, and the top bar links to i
   page,
 }) => {
   await answer(page, 0);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Following" })
     .click();
-  await expect(page).toHaveURL("/following.html");
+  await expect(page).toHaveURL("/following");
   await expect(page.getByRole("link", { name: "Log in or sign up" })).toBeVisible();
   await expect(page.getByRole("list", { name: /Followed channels/ })).toHaveCount(0);
 });
@@ -792,7 +786,7 @@ test("signed out, the following page asks to sign in, and the top bar links to i
 test("phone tabs reach Following from Browse and leave the footer clear", async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 740 });
   await answer(page, 0);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const tabs = page.getByRole("navigation", { name: "Pages" });
   await expect(tabs.getByRole("link")).toHaveText(["Home", "Browse", "Following", "Profile"]);
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Browse");
@@ -802,7 +796,7 @@ test("phone tabs reach Following from Browse and leave the footer clear", async 
     (await tabs.boundingBox())?.y ?? 0,
   );
   await tabs.getByText("Following").click();
-  await expect(page).toHaveURL("/following.html");
+  await expect(page).toHaveURL("/following");
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Following");
   await page.setViewportSize({ width: 641, height: 740 });
   await expect(tabs).toBeHidden();
@@ -823,7 +817,7 @@ test("the bell counts unread live sessions, and opening one goes to the watch pa
 }) => {
   await answer(page, 0);
   const follows = await signedInFollows(page, [alice, bob, followed("Cleo")]);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const bell = page.getByRole("button", { name: "Notifications, 2 unread" });
   await expect(bell).toBeVisible();
   await bell.click();
@@ -854,7 +848,7 @@ test("the bell counts unread live sessions, and opening one goes to the watch pa
 test("Mark all as read clears the count, and Escape closes the menu", async ({ page }) => {
   await answer(page, 0);
   await signedInFollows(page, [alice, bob]);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const bell = page.getByRole("button", { name: "Notifications, 2 unread" });
   await bell.focus();
   await page.keyboard.press("Enter");
@@ -868,7 +862,7 @@ test("Mark all as read clears the count, and Escape closes the menu", async ({ p
 
 test("the bell is for signed-in viewers only, and fits a phone", async ({ page }) => {
   await answer(page, 0);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Notifications/ })).toHaveCount(0);
 
@@ -894,7 +888,7 @@ test("a channel with notifications off has no bell entry, and the choice goes to
     followed("Chan00", { live: true, viewers: 1, started_at: sessionOne }),
     followed("Bob", { live: true, viewers: 2, started_at: "2026-12-08T09:00:00Z", notify: false }),
   ]);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   // Bob is live but silenced: one notification, not two.
   await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
 
@@ -918,7 +912,7 @@ test("a notification setting the server refuses is put back with a message", asy
     followed("Chan00", { live: true, viewers: 1, started_at: sessionOne }),
   ]);
   follows.refuse = { status: 429, error: "too many changes; wait 2 s" };
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   await page.getByRole("button", { name: "Notifications for Chan00: all" }).click();
   await page.getByRole("menuitemradio", { name: "Off" }).click();
   await expect(page.getByRole("alert")).toContainText(

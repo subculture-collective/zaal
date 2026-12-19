@@ -13,7 +13,6 @@ import { ContinueWatching } from "./home/ContinueWatching.tsx";
 import { FollowedClipsRow, FollowedRow } from "./home/FollowedRows.tsx";
 import { LiveRow } from "./home/LiveRow.tsx";
 import { ClipsRow, RecordingsRow } from "./home/PastRows.tsx";
-import { Shell } from "./Shell.tsx";
 import { useFollows } from "./useFollows.ts";
 
 export function Home() {
@@ -21,11 +20,11 @@ export function Home() {
   const signedIn = status === "ready";
   const own = useOwnBroadcast(signedIn);
   return (
-    <Shell current="home" sidebar>
+    <>
       <h1>Home</h1>
       {status === "signedOut" && (
         <p>
-          <a href="/account.html">Sign in or sign up</a> to chat. Watching needs no account.
+          <a href="/account">Sign in or sign up</a> to chat. Watching needs no account.
         </p>
       )}
       {signedIn && <FollowedRow channels={channels} />}
@@ -34,7 +33,7 @@ export function Home() {
       {signedIn && <FollowedClipsRow channels={channels} />}
       <RecordingsRow />
       <ClipsRow />
-    </Shell>
+    </>
   );
 }
 

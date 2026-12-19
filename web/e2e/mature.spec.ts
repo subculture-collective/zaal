@@ -141,7 +141,7 @@ test("the settings link opens Preferences, signed out and signed in", async ({ p
   await page.context().clearCookies();
   await page.goto(`/?broadcast=${channel}.hang`);
   await gate.getByRole("link", { name: "Change mature content settings" }).click();
-  await expect(page).toHaveURL(/\/account\.html#preferences$/);
+  await expect(page).toHaveURL(/\/account#preferences$/);
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(setting).toBeVisible();
 

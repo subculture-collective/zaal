@@ -14,7 +14,7 @@ test("only a current site admin can review a live ban and correct its effect", a
     admin = `boss_${run}`;
   const base = control.webUrl;
   const channel = `chat:${owner}.hang`;
-  const consoleUrl = `${base}/moderate.html?broadcast=${owner}.hang`;
+  const consoleUrl = `${base}/moderate?broadcast=${owner}.hang`;
   const path = `${base}/api/admin/reputation/${target}`;
   const viewer = await browser.newPage(),
     staff = await browser.newPage(),

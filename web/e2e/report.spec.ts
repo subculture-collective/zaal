@@ -57,7 +57,7 @@ test("viewers report a channel and a past broadcast, and moderators read the rep
   await alice.getByRole("button", { name: "Close" }).click();
 
   // A past broadcast.
-  await alice.goto(`${control.webUrl}/channel.html?name=${stream.replace(".hang", "")}&tab=videos`);
+  await alice.goto(`${control.webUrl}/@${stream.replace(".hang", "")}?tab=videos`);
   await alice
     .locator(".channel-video")
     .getByRole("button", { name: /More about the broadcast/ })
@@ -70,7 +70,7 @@ test("viewers report a channel and a past broadcast, and moderators read the rep
   // Viewers cannot read them; moderators can.
   expect((await alice.request.get(`${control.webUrl}/api/reports`)).status()).toBe(403);
   const moderator = await account(browser, mod, "moderator");
-  await moderator.goto(`${control.webUrl}/moderate.html?broadcast=${stream}`);
+  await moderator.goto(`${control.webUrl}/moderate?broadcast=${stream}`);
   // Other tests' reports are in the list too.
   const reports = moderator
     .getByRole("list", { name: "Open reports" })
@@ -101,7 +101,7 @@ async function reportAClip(viewer: Page): Promise<void> {
     views: 3,
     title: "",
     playlist: `/api/clips/${id}/index.m3u8`,
-    page: `/clip.html?id=${id}`,
+    page: `/clips/${id}`,
   };
   // The clip and its media are made up; what is real is the sign-in and the page.
   await viewer.route(`**/api/clips/${id}*`, (route) =>
@@ -114,7 +114,7 @@ async function reportAClip(viewer: Page): Promise<void> {
     sent = route.request().postDataJSON();
     return route.fulfill({ status: 202, json: { status: "received" } });
   });
-  await viewer.goto(`${control.webUrl}/clip.html?id=${id}`);
+  await viewer.goto(`${control.webUrl}/clips/${id}`);
   await viewer.getByRole("button", { name: "More about this clip" }).click();
   await viewer.getByRole("menuitem", { name: "Report" }).click();
   const form = viewer.getByRole("dialog", { name: "Report this clip" });

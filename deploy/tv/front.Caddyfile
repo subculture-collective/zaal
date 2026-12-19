@@ -47,12 +47,12 @@ http://:4700 {
 	redir @oldHome /{suffix} 308
 	redir /about/ /about{suffix} 308
 
-	# Only a broadcast selects the player. Other queries still land on Home.
-	handle / {
+	# Only app URLs get the React Router entry. Old bookmarks are normalized in
+	# the browser so URL fragments, including verification tokens, survive.
+	@routes path_regexp ^/(?:browse|following|account|category|search|desk|moderate|playlists|tag|channel|@[^/]+|clips(?:/[^/]+)?|(?:directory|following|account|category|search|desk|moderate|playlist|tag|channel|clip|index)\.html)?/?$
+	handle @routes {
 		root * /usr/local/lib/switch-tv/web/dist
-		@watch query broadcast=*
-		rewrite @watch /index.html
-		rewrite * /home.html
+		rewrite * /index.html
 		header Cache-Control "no-cache"
 		import isolated
 		file_server

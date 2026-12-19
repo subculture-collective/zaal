@@ -82,16 +82,16 @@ To record every rendition to an S3-compatible bucket, set the store's variables
 and run `make record`. See [services/recorder](services/recorder/README.md).
 
 To chat, run `make chat` and `make control` in two more terminals and sign up at
-<http://localhost:5180/account.html>. The watch page
+<http://localhost:5180/account>. The watch page
 (<http://localhost:5180/?broadcast=test.hang>) shows the stream's chat beside the
 video, [live and replay](web/chat/README.md#live-and-replay); <http://localhost:5180/chat.html> is
 chat alone. Ports, the client protocol and moderation are in
 [deploy/chat](deploy/chat/README.md).
 
 For accounts, run `make control` in another terminal and open
-<http://localhost:5180/account.html>. Emails are written to
+<http://localhost:5180/account>. Emails are written to
 `.tools/control/mail-4484/` instead of sent. Live channels and their viewer
-counts are on <http://localhost:5180/directory.html?tab=live>. Cards load recent frames
+counts are on <http://localhost:5180/browse?tab=live>. Cards load recent frames
 lazily and refresh them when the directory supplies a new image URL. If a frame
 is missing or fails to load, the card shows the channel’s initial. See
 [control](control/README.md). Without `make control` the watch page still plays,
@@ -102,6 +102,24 @@ an account a streamer (above) and open <http://localhost:5180/stage.html>. Invit
 links open the same page. See [deploy/stage](deploy/stage/README.md). To mix the room
 into the stream, give the stream a mix port in `make ingest` and run `make mix`
 ([services/mixer](services/mixer/README.md)).
+
+## Web routes
+
+Home lives at `/`. Share `/about` for marketing and `/about#run` for installation instructions.
+The React Router app uses `/browse`, `/following`, `/search?q=…`, `/@alice`, `/clips/<id>`,
+`/playlists`, `/account`, `/desk` and `/moderate`. Old HTML bookmarks still open their
+destination, including emailed sign-in links.
+
+Open `/?broadcast=test.hang` to watch the local test stream. Following a link to Browse
+keeps playback and chat connected in a small player. Choose **Return to player** to
+restore it or **Close player** to disconnect. A different stream or an individual clip
+replaces playback. A reload, a new tab or a visit to a separate document starts fresh.
+
+[React Router](web/src/app.tsx) loads pages on demand inside the shared shell.
+Keep its paths in sync with the [URL helpers](web/src/routes.ts) and
+[web front](deploy/tv/front.Caddyfile). Caddy serves the app entry for those paths,
+including on refresh. Marketing, documentation, OBS sources, Stage, pop-out chat
+and private evidence links keep their separate documents. Unknown paths return 404.
 
 ## Check
 

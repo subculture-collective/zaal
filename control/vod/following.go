@@ -113,7 +113,7 @@ func (c *Clips) followedClips(r *http.Request, userID string) ([]FollowingVideo,
 			&video.Views, &video.Category, &video.Title); err != nil {
 			return nil, err
 		}
-		video.Page = "/clip.html?id=" + video.ID
+		video.Page = "/clips/" + video.ID
 		videos = append(videos, video)
 	}
 	return videos, rows.Err()

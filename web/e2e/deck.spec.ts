@@ -30,9 +30,9 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
   expect((await review.request.get(`${base}/api/channels/${owner}/watch`)).status()).toBe(403);
   expect((await review.request.post(`${base}/api/channel/events/token`)).status()).toBe(403);
 
-  await page.goto(`${base}/moderate.html`);
+  await page.goto(`${base}/moderate`);
   await page.getByRole("link", { name: "Triage" }).press("Enter");
-  await review.goto(`${base}/moderate.html?broadcast=${broadcast}`);
+  await review.goto(`${base}/moderate?broadcast=${broadcast}`);
   await expect(review.getByText("Live updates on")).toBeVisible();
   await expect(page.getByText("Live updates on")).toBeVisible();
   await expect(review.getByRole("navigation", { name: "Moderation" }).getByRole("link")).toHaveText(
@@ -43,7 +43,7 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
   await expect(sender.getByRole("status")).toHaveText(`joined chat:${broadcast} as ${viewer}`);
 
   const desk = await page.context().newPage();
-  await desk.goto(`${base}/desk.html`);
+  await desk.goto(`${base}/desk`);
   const panel = desk.getByRole("region", { name: "Link deck" });
   await expect(panel.getByText("Live updates on")).toBeVisible();
   await expect(panel.getByText("No approved links yet.")).toBeVisible();
@@ -126,7 +126,7 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
 
     // A curator can drag between segments but cannot control playback.
     expect((await page.request.put(grant, { data: { can_curate: true } })).status()).toBe(204);
-    await review.goto(`${base}/desk.html?channel=${owner}`);
+    await review.goto(`${base}/desk?channel=${owner}`);
     const shared = review.getByRole("region", { name: "Link deck" });
     await expect(shared.getByText("Live updates on")).toBeVisible();
     await expect(shared.getByRole("button", { name: "Set now playing" })).toHaveCount(0);
@@ -204,7 +204,7 @@ test("the paired deck overlay follows play and finish in under a second", async 
       })
     ).status(),
   ).toBe(204);
-  await desk.goto(`${base}/desk.html`);
+  await desk.goto(`${base}/desk`);
   const panel = desk.getByRole("region", { name: "Link deck" });
   const popup = desk.waitForEvent("popup");
   await desk.getByRole("link", { name: "Pair deck browser source" }).click();
@@ -303,7 +303,7 @@ test("admins grant access separately from the channel owner's AI opt-in", async 
   await page.getByRole("tab", { name: "Channel" }).click();
   const off = page.getByText("AI summaries are off.", { exact: false });
   await expect(off).toBeVisible();
-  await admin.goto(`${control.webUrl}/moderate.html?broadcast=${owner}.hang`);
+  await admin.goto(`${control.webUrl}/moderate?broadcast=${owner}.hang`);
   const allow = admin.getByRole("button", { name: "Allow AI summaries" });
   const revoke = admin.getByRole("button", { name: "Revoke AI access" });
   await allow.click();

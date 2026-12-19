@@ -49,7 +49,7 @@ export function ChannelModerators({ channel }: { channel: string }) {
     <section className="panel">
       <h2>Chat moderators</h2>
       <p>Moderators can review messages, change chat modes and ban viewers in this channel.</p>
-      <a href={`/moderate.html?broadcast=${broadcastOf(channel)}`}>Open moderation console</a>
+      <a href={`/moderate?broadcast=${broadcastOf(channel)}`}>Open moderation console</a>
       <form
         onSubmit={(e) => {
           e.preventDefault();

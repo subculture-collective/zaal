@@ -32,7 +32,7 @@ test("only the admin console requests and decides possible evasion cases", async
           : [{ ...row, id, candidate: decisions.length ? "MountainFox3" : row.candidate }],
     });
   });
-  await page.goto("/moderate.html");
+  await page.goto("/moderate");
   await expect(page.getByRole("navigation", { name: "Moderation" })).toBeVisible();
   expect(requests).toBe(0);
   role = "admin";
