@@ -23,7 +23,7 @@ test("lists Home, Browse and the live channels, and collapses to icons for good"
   await expect(side.getByRole("link", { name: "Home" })).toBeVisible();
   await expect(side.getByRole("link", { name: "Browse" })).toHaveAttribute("aria-current", "page");
   const alice = side.getByRole("link", { name: "Alice" });
-  await expect(alice).toHaveAttribute("href", "/?broadcast=alice.hang");
+  await expect(alice).toHaveAttribute("href", "/watch/alice");
   await expect(side.getByRole("heading", { name: "Live channels" })).toBeVisible();
   const open = (await side.boundingBox())?.width ?? 0;
   expect(open).toBeGreaterThan(200);
@@ -93,7 +93,7 @@ test("signed in, it lists the followed channels, live first, and a channel that 
   await expect(entries.first()).toContainText("Alice");
   await expect(entries.first()).toContainText("Chess");
   await expect(entries.first()).toContainText("3");
-  await expect(entries.first()).toHaveAttribute("href", "/?broadcast=alice.hang");
+  await expect(entries.first()).toHaveAttribute("href", "/watch/alice");
   await side.getByRole("button", { name: "Show more" }).click();
   await expect(entries).toHaveCount(2);
   await expect(entries.last()).toHaveAttribute("href", "/@bob");

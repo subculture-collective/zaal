@@ -4,6 +4,7 @@ import { clipID, clipPage, MAX_TITLE } from "./clips.ts";
 import { ShareControl } from "./components/ShareControl.tsx";
 import { WatchQueue } from "./components/WatchQueue.tsx";
 import type { PlaylistItem as Item } from "./watch-queue.ts";
+import { watchAddress, watchQuery } from "./watch-url.ts";
 import "./styles/playlist.css";
 
 type Playlist = {
@@ -20,13 +21,12 @@ type Playlist = {
 };
 type Index = { playlists: Playlist[]; signed_in: boolean };
 function moment(item: Item) {
-  const query = new URLSearchParams({
+  return watchAddress({
     broadcast: item.broadcast,
     recording: item.recording ?? "",
     t: String(item.start_ms / 1000),
     end: String(item.end_ms / 1000),
   });
-  return `/?${query}`;
 }
 
 export function PlaylistPage() {
@@ -97,16 +97,17 @@ export function PlaylistPage() {
       const url = new URL(String(data.get("link")), location.origin);
       if (url.origin !== location.origin) throw new Error("Use a Zaal link from this site.");
       const clip = clipID(url.pathname, url.search);
+      const watch = new URLSearchParams(watchQuery(url.pathname, url.search));
       let body: object;
       if ((url.pathname === "/clip.html" || url.pathname.startsWith("/clips/")) && clip)
         body = { clip_id: clip };
-      else if (["/", "/vod.html"].includes(url.pathname) && url.searchParams.has("recording")) {
-        const start = Number(data.get("start") || url.searchParams.get("t"));
-        const end = Number(data.get("end") || url.searchParams.get("end"));
+      else if (watch.has("recording")) {
+        const start = Number(data.get("start") || watch.get("t"));
+        const end = Number(data.get("end") || watch.get("end"));
         if (!(end > start)) throw new Error("Enter an end time after the start.");
         body = {
-          broadcast: url.searchParams.get("broadcast"),
-          recording: url.searchParams.get("recording"),
+          broadcast: watch.get("broadcast"),
+          recording: watch.get("recording"),
           start_ms: Math.round(start * 1000),
           end_ms: Math.round(end * 1000),
         };

@@ -2,7 +2,7 @@
 // and the related searches offered when a term finds nothing.
 
 import { categoryPage } from "./category.ts";
-import { channelOf, channelPage } from "./channel.ts";
+import { channelOf, channelPage, watchPage } from "./channel.ts";
 import type { Clip } from "./clips.ts";
 
 export const tabs = ["all", "channels", "live", "videos", "clips", "categories"] as const;
@@ -139,7 +139,7 @@ export function hits(results: SearchResults): Record<Group, Hit[]> {
     live: results.live.map((c) => ({
       key: c.broadcast,
       label: c.name,
-      href: `/?broadcast=${encodeURIComponent(c.broadcast)}`,
+      href: watchPage(c.broadcast),
       note: viewers(c.viewers),
       face: { name: c.name, url: c.avatar_url ?? "" },
     })),

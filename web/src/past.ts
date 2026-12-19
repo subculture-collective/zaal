@@ -1,5 +1,6 @@
 // A stream's finished broadcasts, listed on its channel page's videos tab from controld's /api/vods.
 import type { VideoSort } from "./channel.ts";
+import { watchAddress } from "./watch-url.ts";
 
 export interface Recording {
   id: string;
@@ -45,7 +46,7 @@ export function formatDuration(ms: number): string {
 export function vodPage(broadcast: string, recording: string, startSeconds = 0): string {
   const params = new URLSearchParams({ broadcast, recording });
   if (startSeconds > 0) params.set("t", String(Math.floor(startSeconds)));
-  return `/?${params}`;
+  return watchAddress(params);
 }
 
 /**

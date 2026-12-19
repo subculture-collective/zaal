@@ -73,7 +73,7 @@ test("hits link to the channel, the player and the clip", () => {
     url: "/api/avatars/alice/0123456789abcdef.jpg",
   });
   assert.deepEqual(groups.live[0]?.face, { name: "Alice", url: "" });
-  assert.equal(groups.live[0]?.href, "/?broadcast=alice.hang");
+  assert.equal(groups.live[0]?.href, "/watch/alice");
   assert.equal(groups.live[0]?.note, "2 viewers");
   assert.equal(groups.clips[0]?.note, "1:05");
   assert.equal(groups.categories[0]?.href, "/category?name=chess");

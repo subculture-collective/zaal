@@ -213,9 +213,9 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
   expect(page.url()).toContain(`/clips/${past.id}`);
   const full = page.locator("#clip-broadcast");
-  await expect(full).toHaveAttribute("href", new RegExp(`recording=${recording?.id}&t=1[12]$`));
+  await expect(full).toHaveAttribute("href", new RegExp(`/recordings/${recording?.id}\\?t=1[12]$`));
   await full.click();
-  await expect(page).toHaveURL(/\/\?broadcast=.*&recording=.*&t=1[12]/);
+  await expect(page).toHaveURL(/\/watch\/[^/]+\/recordings\/[^/?]+\?t=1[12]$/);
   const watching = page.locator("video");
   await expect(watching).toHaveJSProperty("videoWidth", 1280, { timeout: 30_000 });
   await expect

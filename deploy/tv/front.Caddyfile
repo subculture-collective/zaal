@@ -49,7 +49,7 @@ http://:4700 {
 
 	# Only app URLs get the React Router entry. Old bookmarks are normalized in
 	# the browser so URL fragments, including verification tokens, survive.
-	@routes path_regexp ^/(?:browse|following|account|category|search|desk|moderate|playlists|tag|channel|@[^/]+|clips(?:/[^/]+)?|(?:directory|following|account|category|search|desk|moderate|playlist|tag|channel|clip|index)\.html)?/?$
+	@routes path_regexp ^/(?:watch/[a-z0-9_]{3,25}(?:/recordings/[0-9]{8}T[0-9]{6}(?:\.[0-9]{1,9})?Z)?|browse|following|account|category|search|desk|moderate|playlists|tag|channel|@[^/]+|clips(?:/[^/]+)?|(?:directory|following|account|category|search|desk|moderate|playlist|tag|channel|clip|index)\.html)?/?$
 	handle @routes {
 		root * /usr/local/lib/switch-tv/web/dist
 		rewrite * /index.html

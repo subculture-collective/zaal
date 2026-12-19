@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/internal/watchurl"
 )
 
 // followingListed is how many videos GET /api/following/videos returns.
@@ -155,7 +156,7 @@ func (c *Clips) followedRecordings(r *http.Request, userID string) ([]FollowingV
 		}
 		video.At = recordingStart(video.ID, index.Segments[0].Capture)
 		video.DurationMS = playable(index.Segments).Milliseconds()
-		video.Page = "/?" + url.Values{"broadcast": {video.Broadcast}, "recording": {video.ID}}.Encode()
+		video.Page = watchurl.Path(url.Values{"broadcast": {video.Broadcast}, "recording": {video.ID}})
 		videos = append(videos, video)
 	}
 	return videos, rows.Err()

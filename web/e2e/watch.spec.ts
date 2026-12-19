@@ -135,7 +135,7 @@ test("a channel that is not live makes its latest broadcast the next action", as
   await expect(last).toContainText("Watch latest broadcast");
   await expect(last).toContainText("Last broadcast: Speedrun night, 3 days ago");
   await expect(last).toContainText("1:00:00");
-  await expect(last).toHaveAttribute("href", "/?broadcast=test.hang&recording=last");
+  await expect(last).toHaveAttribute("href", "/watch/test?recording=last");
   // No player behind it, and the frame is the player's 16:9.
   await expect(page.locator("#player")).toHaveCount(0);
   const box = await card.boundingBox();

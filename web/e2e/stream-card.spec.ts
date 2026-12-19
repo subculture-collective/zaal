@@ -169,7 +169,7 @@ test("the still slot is there with no image, links to the stream and is not read
   await page.goto("/browse?tab=live");
   const card = cardOf(page, "Ann");
   const still = card.locator(".card-still");
-  await expect(still).toHaveAttribute("href", "/?broadcast=ann.hang");
+  await expect(still).toHaveAttribute("href", "/watch/ann");
   await expect(still).toHaveAttribute("aria-hidden", "true");
   await expect(still).toHaveAttribute("tabindex", "-1");
   // No image yet: the channel's initial fills the slot, and nothing is a broken image.
@@ -182,7 +182,7 @@ test("the still slot is there with no image, links to the stream and is not read
   await expect(card.getByRole("link", { name: longTitle })).toHaveCount(1);
   // Pressing the slot, even under the LIVE chip, opens the stream.
   await still.click({ position: { x: 6, y: 6 } });
-  await expect(page).toHaveURL("/?broadcast=ann.hang");
+  await expect(page).toHaveURL("/watch/ann");
 });
 
 test("the channel avatar opens the channel", async ({ page }) => {

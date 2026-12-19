@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/subculture-collective/zaal/control/internal/watchurl"
 	"github.com/subculture-collective/zaal/control/preview"
 )
 
@@ -75,7 +76,7 @@ func (e *Extractor) kind(u *url.URL) string {
 		if localClipID(u) != "" {
 			return "zaal_clip"
 		}
-		if (u.Path == "/" || u.Path == "/vod.html") && q.Has("recording") {
+		if watch, ok := watchurl.Query(u); ok && watch.Has("recording") {
 			return "zaal_recording"
 		}
 	}
@@ -160,7 +161,6 @@ func (e *Extractor) local(ctx context.Context, u *url.URL, m Metadata) (Metadata
 	if e.db == nil {
 		return m, errUnavailable
 	}
-	q := u.Query()
 	var err error
 	if m.Kind == "zaal_clip" {
 		id := localClipID(u)
@@ -174,6 +174,7 @@ func (e *Extractor) local(ctx context.Context, u *url.URL, m Metadata) (Metadata
 			m.Thumbnail = "/api/clips/" + url.PathEscape(id) + "/poster.jpg"
 		}
 	} else {
+		q, _ := watchurl.Query(u)
 		err = e.db.QueryRow(ctx, `SELECT coalesce(nullif(title,''), 'Recording of ' || broadcast), broadcast
 			FROM recording_stats WHERE broadcast=$1 AND recording=$2`,
 			q.Get("broadcast"), q.Get("recording")).Scan(&m.Title, &m.Publisher)

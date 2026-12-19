@@ -27,7 +27,7 @@ import {
   parseBrowseTab,
 } from "../browse-tabs.ts";
 import { categoryPage } from "../category.ts";
-import { channelPage } from "../channel.ts";
+import { channelPage, watchPage } from "../channel.ts";
 import { getMature, listable } from "../preferences.ts";
 import { cardTags, cardTitle, viewers as viewerLabel } from "../stream-card.ts";
 import "../styles/channel.css";
@@ -253,7 +253,7 @@ export function Card({
 }: {
   channel: Channel;
 }) {
-  const watch = `/?broadcast=${encodeURIComponent(broadcast)}`;
+  const watch = watchPage(broadcast);
   const [failedStill, setFailedStill] = useState<string>();
   const text = cardTitle(title, name);
   const { shown, more } = cardTags(tags);

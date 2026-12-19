@@ -3,6 +3,7 @@ import { playRecording } from "../../player/recording.ts";
 import { api, messageOf } from "../account-api.ts";
 import { clipID } from "../clips.ts";
 import { formatDuration } from "../past.ts";
+import { watchQuery } from "../watch-url.ts";
 
 interface Item {
   id: number;
@@ -32,7 +33,7 @@ function Playback({ item }: { item: Item }) {
     const container = holder.current;
     if (!container) return;
     const source = new URL(url);
-    const q = source.searchParams;
+    const q = new URLSearchParams(watchQuery(source.pathname, source.search));
     const clip = kind === "clip";
     const video = document.createElement("video");
     video.controls = true;

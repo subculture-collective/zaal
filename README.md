@@ -64,6 +64,13 @@ them.
 
 For example, `RELAY_PORT=4600 WEB_PORT=5600 make dev`.
 
+A channel's stream, `<channel>.hang`, plays at `/watch/<channel>` and its recordings at
+`/watch/<channel>/recordings/<id>`, with `t` and `end` (seconds) in the query. Any other broadcast,
+such as `live.hang/transcode.hang`, plays at `/?broadcast=…`. Old `/?broadcast=…` links to a
+channel move to its path and keep their other parameters. Build and read these addresses with
+[web/src/watch-url.ts](web/src/watch-url.ts) and
+[control/internal/watchurl](control/internal/watchurl/watchurl.go).
+
 To go live from OBS or ffmpeg, run `make control` and then
 `make ingest STREAMS=<name>.hang:4481:4482:4479` in other terminals, make a stream key
 in the Channel section of the account page, and open <http://127.0.0.1:5180/?broadcast=<name>.hang>.
@@ -106,7 +113,7 @@ into the stream, give the stream a mix port in `make ingest` and run `make mix`
 ## Web routes
 
 Home lives at `/`. Share `/about` for marketing and `/about#run` for installation instructions.
-The React Router app uses `/browse`, `/following`, `/search?q=…`, `/@alice`, `/clips/<id>`,
+The React Router app uses `/watch/<channel>` (above), `/browse`, `/following`, `/search?q=…`, `/@alice`, `/clips/<id>`,
 `/playlists`, `/account`, `/desk` and `/moderate`. Old HTML bookmarks still open their
 destination, including emailed sign-in links.
 

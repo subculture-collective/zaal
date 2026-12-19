@@ -2,6 +2,8 @@
 // controld's /api/reports, and the open reports moderators read. The calls are described in
 // control/README.md#reports.
 
+import { watchPage } from "./channel.ts";
+
 export type ReportTarget =
   | { type: "channel"; id: string }
   /** A past broadcast: `id` is `<stream>/<recording>`. */
@@ -95,7 +97,7 @@ export function reasonLabel(reason: string): string {
 export function targetPage(
   report: Pick<OpenReport, "target_type" | "target_id" | "chat">,
 ): string | undefined {
-  if (report.chat) return `/?broadcast=${encodeURIComponent(report.chat.channel)}`;
+  if (report.chat) return watchPage(report.chat.channel);
   return report.target_type === "clip"
     ? `/clips/${encodeURIComponent(report.target_id)}`
     : undefined;

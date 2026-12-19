@@ -123,7 +123,7 @@ func TestListsFollowedVideos(t *testing.T) {
 	if recording.Channel != "Alice" || recording.Broadcast != "alice.hang" || recording.Title != "Rook endgames" ||
 		recording.Category != "Chess" || recording.Views != 3 || recording.DurationMS != 4000 ||
 		!recording.At.Equal(*stamp("2026-12-05T21:00:00Z")) ||
-		recording.Page != "/?broadcast=alice.hang&recording=20261205T210000Z" {
+		recording.Page != "/watch/alice/recordings/20261205T210000Z" {
 		t.Errorf("recording = %+v", recording)
 	}
 	if v := byID["20261207T080000.5Z"]; !v.At.Equal(time.Date(2026, 12, 7, 8, 0, 0, 500_000_000, time.UTC)) {

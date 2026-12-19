@@ -31,7 +31,7 @@ const videos = [
     at: "2026-12-07T08:00:00Z",
     duration_ms: 3_725_000,
     views: 3,
-    page: "/?broadcast=bob.hang&recording=20261207T080000Z",
+    page: "/watch/bob/recordings/20261207T080000Z",
   },
   {
     kind: "clip",
@@ -54,7 +54,7 @@ const videos = [
     at: "2026-12-05T21:00:00Z",
     duration_ms: 600_000,
     views: 0,
-    page: "/?broadcast=alice.hang&recording=20261205T210000Z",
+    page: "/watch/alice/recordings/20261205T210000Z",
   },
 ];
 
@@ -183,7 +183,7 @@ test("Videos lists recordings and clips as the server sorts them, each linking t
   ]);
   await expect(cards.nth(0).getByRole("link", { name: "Rook endgames" })).toHaveAttribute(
     "href",
-    "/?broadcast=bob.hang&recording=20261207T080000Z",
+    "/watch/bob/recordings/20261207T080000Z",
   );
   await expect(cards.nth(1).getByRole("link", { name: "Clip by Viewer_9" })).toHaveAttribute(
     "href",

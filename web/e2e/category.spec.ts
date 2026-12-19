@@ -95,7 +95,7 @@ test("the videos tab lists past broadcasts of the category", async ({ page }) =>
   await expect(video.getByRole("link", { name: "alice" })).toHaveAttribute("href", "/@alice");
   await expect(video.getByRole("link", { name: "Morning talk" })).toHaveAttribute(
     "href",
-    "/?broadcast=alice.hang&recording=20261201T100000Z",
+    "/watch/alice/recordings/20261201T100000Z",
   );
   expect([...new Set(asked)]).toEqual(["?category=just-chatting"]);
 });
