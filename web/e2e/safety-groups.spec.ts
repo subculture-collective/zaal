@@ -20,10 +20,18 @@ test("private groups and direct partners in separate channel settings sessions",
   };
   try {
     await signUpStreamer(page, hostName);
+    await expect(panel(page).getByLabel("Group name")).toBeEnabled();
     await signUpStreamer(delegate, adminName);
     await signUpStreamer(peer, peerName);
     await panel(page).getByLabel("Group name").fill("Night shift");
     await click(page, "Create group");
+    const group = page.getByText("Night shift", { exact: true });
+    await expect(group).toBeVisible();
+    // The tab panel stays mounted, but its private roster must be discarded.
+    await page.getByRole("tab", { name: "Profile" }).click();
+    await expect(group).toHaveCount(0);
+    await page.goBack();
+    await expect(group).toBeVisible();
     await invite(page, adminName);
     await click(delegate, "Accept");
     await click(page, `Make admin ${adminName}`);
