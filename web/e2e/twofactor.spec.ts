@@ -1,6 +1,7 @@
 // Two-factor sign-in (#304). The API is answered by the tests, so no account is made (sign-ups
 // are rate limited); the Go tests cover the server.
 import { expect, type Page, test } from "@playwright/test";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 
 const user = { email: "alice@example.com", name: "Alice_1", role: "viewer" };
@@ -60,7 +61,7 @@ test("sign-in asks for a code after the password when two-factor is on", async (
     { challenge: "chal-1", code: "000000" },
     { challenge: "chal-1", code: "123456" },
   ]);
-  await page.getByRole("tab", { name: "Security" }).click();
+  await openSection(page, "Security");
   await expect(page.getByRole("region", { name: "Two-factor sign-in" })).toContainText(
     "Two-factor is on. 9 of 10 backup codes left.",
   );

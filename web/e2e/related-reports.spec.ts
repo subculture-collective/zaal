@@ -34,7 +34,7 @@ test("the desk searches only on request and removes reports when access ends", a
       ],
     });
   });
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#deck`);
   await page.getByRole("button", { name: /Bridge repairs/ }).click();
   const reports = page.getByRole("region", { name: "Related reports" });
   await expect(reports.getByText(/SearXNG/)).toBeVisible();

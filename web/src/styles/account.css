@@ -6,41 +6,25 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-/* The tabs of a signed-in account (#391): a row that scrolls sideways on a narrow screen. */
-.account-tabs {
+/* Signed in: the sections fill the page, and the forms keep a readable width beside the list. */
+.account:has(> .sections) {
   display: flex;
-  gap: 4px;
-  margin: 0 0 20px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--rule);
+  flex: 1;
+  max-width: none;
 }
-.account-tabs [role="tab"] {
-  flex: none;
-  min-height: 44px;
-  padding: 0 16px;
-  font: 600 16px var(--display);
+.account .sections-page > * {
+  max-width: 46rem;
+}
+.sections-head .status {
+  font-size: 15px;
+  font-weight: 400;
   color: var(--quiet);
-  background: none;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  cursor: pointer;
-}
-.account-tabs [role="tab"]:hover {
-  color: var(--ink);
-}
-.account-tabs [role="tab"][aria-selected="true"] {
-  color: var(--ink);
-  border-bottom-color: var(--mint);
-}
-.account-tabs [role="tab"]:focus-visible {
-  outline: 3px solid var(--mint);
-  outline-offset: -3px;
 }
 .panel {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   margin: 0 0 24px;
-  padding: 20px;
+  padding: var(--card, 20px);
   background: var(--board);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
@@ -51,6 +35,25 @@
 }
 .panel p {
   margin: 0;
+}
+.panel form {
+  display: grid;
+  gap: 16px;
+}
+/* A file or date field is wider than a phone card unless the column may shrink it. */
+.panel,
+.panel :is(form, fieldset, label) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel input {
+  min-width: 0;
+}
+.panel .btn {
+  justify-self: start;
+}
+/* A last message with nothing in it yet leaves no gap under the card. */
+.panel:has(> :is(p, ul):empty:last-child) {
+  padding-bottom: calc(var(--card, 20px) - 16px);
 }
 .panel label {
   display: grid;
@@ -87,6 +90,10 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--rule);
   overflow-wrap: anywhere;
+}
+:is(.passkeys, .emotes) li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 /* Authenticator apps read a QR code best as dark on light, with a quiet margin, in any theme. */
 .qr {
@@ -160,12 +167,14 @@
 .panel textarea {
   resize: vertical;
 }
-.panel label.check {
+.panel label:has(> input[type="checkbox"]) {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  font-weight: 400;
 }
-.panel label.check input {
+.panel input[type="checkbox"] {
+  margin: 0;
   width: 18px;
   height: 18px;
   min-height: 0;
@@ -182,6 +191,12 @@
   padding: 12px;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
+}
+/* A fieldset with no legend only switches its fields off together. */
+.panel fieldset:not(:has(> legend)) {
+  gap: 16px;
+  padding: 0;
+  border: 0;
 }
 .panel legend {
   padding: 0 4px;

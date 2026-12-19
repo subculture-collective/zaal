@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { sectionLink } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("an admin previews shared impact, cancels, confirms and lifts a temporary ban", async ({
@@ -43,7 +44,7 @@ test("an admin previews shared impact, cancels, confirms and lifts a temporary b
   });
   const panel = page.getByRole("region", { name: "Temporary IP bans" });
   await page.goto(`${control.accountUrl}#security`);
-  await expect(page.getByRole("tab", { name: "Security" })).toBeVisible();
+  await expect(sectionLink(page, "Security")).toBeVisible();
   await expect(panel).toHaveCount(0);
   role = "admin";
   await page.reload();

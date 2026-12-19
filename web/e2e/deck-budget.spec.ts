@@ -54,7 +54,7 @@ test("the producer sees why summaries stopped and can refresh after reset", asyn
       return route.fulfill({ json: { items: [], ai_pause: pause } });
     return route.fulfill({ status: 404 });
   });
-  await page.goto("/desk");
+  await page.goto("/desk#deck");
   const panel = page.getByRole("region", { name: "Link deck" });
   await expect(panel.getByText(pause)).toBeVisible();
   pause = "The platform reached its monthly AI budget.";

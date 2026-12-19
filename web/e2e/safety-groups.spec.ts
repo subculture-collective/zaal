@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { signUpStreamer } from "./streamer.ts";
 
 test("private groups and direct partners in separate channel settings sessions", async ({
@@ -20,15 +21,18 @@ test("private groups and direct partners in separate channel settings sessions",
   };
   try {
     await signUpStreamer(page, hostName);
+    await openSection(page, "Chat");
     await expect(panel(page).getByLabel("Group name")).toBeEnabled();
     await signUpStreamer(delegate, adminName);
+    await openSection(delegate, "Chat");
     await signUpStreamer(peer, peerName);
+    await openSection(peer, "Chat");
     await panel(page).getByLabel("Group name").fill("Night shift");
     await click(page, "Create group");
     const group = page.getByText("Night shift", { exact: true });
     await expect(group).toBeVisible();
-    // The tab panel stays mounted, but its private roster must be discarded.
-    await page.getByRole("tab", { name: "Profile" }).click();
+    // The section stays mounted, but its private roster must be discarded.
+    await openSection(page, "Profile");
     await expect(group).toHaveCount(0);
     await page.goBack();
     await expect(group).toBeVisible();

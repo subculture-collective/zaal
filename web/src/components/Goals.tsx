@@ -47,7 +47,7 @@ export function Goals({ channel }: { channel: string }) {
       <h2>Goal and ticker</h2>
       {data && (
         <form onSubmit={save}>
-          <fieldset disabled={busy} className="goal-fields">
+          <fieldset disabled={busy}>
             <label>
               Goal type
               <select
@@ -99,28 +99,31 @@ export function Goals({ channel }: { channel: string }) {
             <p className="quiet">
               One per line, up to 20 items of 160 characters each. Leave blank to hide the ticker.
             </p>
-            <button className="btn" type="submit">
+            <button className="btn fill" type="submit">
               Save goal and ticker
             </button>
           </fieldset>
         </form>
       )}
       <p role="status">{message}</p>
-      <label>
-        Goal and ticker source
-        <input
-          readOnly
-          value={`${location.origin}/goals.html`}
-          onFocus={(e) => e.target.select()}
-        />
-      </label>
-      <a href="/goals.html?setup=1" target="_blank" rel="noreferrer">
-        Pair OBS
-      </a>{" "}
-      ·{" "}
-      <a href="/goals.html?demo=1" target="_blank" rel="noreferrer">
-        Preview sample
-      </a>
+      <div className="desk-foot">
+        <label>
+          Goal and ticker source
+          <input
+            readOnly
+            value={`${location.origin}/goals.html`}
+            onFocus={(e) => e.target.select()}
+          />
+        </label>
+        <div className="desk-links">
+          <a href="/goals.html?setup=1" target="_blank" rel="noreferrer">
+            Pair OBS
+          </a>
+          <a href="/goals.html?demo=1" target="_blank" rel="noreferrer">
+            Preview sample
+          </a>
+        </div>
+      </div>
     </section>
   );
 }

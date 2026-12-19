@@ -2,6 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
 import { publishBarcode, record, stopAll } from "./recording.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
 
@@ -11,6 +12,7 @@ test("a streamer renames !clip and a submission gets one bot response", async ({
 }) => {
   const name = `room_${unique()}`;
   await signUpStreamer(page, name);
+  await openSection(page, "Chat");
   await page.getByLabel("Clip room command").fill("show");
   await page.getByLabel("Command replies").fill("show duplicate reply");
   await page.getByRole("button", { name: "Save chat commands" }).click();
@@ -27,7 +29,7 @@ test("a streamer renames !clip and a submission gets one bot response", async ({
   await expect(fan.locator("#log")).toContainText(`@${viewer} the clip room is closed.`);
   await expect(fan.locator("#log .chat-badge.bot")).toHaveCount(1);
   await expect(fan.locator("#log")).not.toContainText("duplicate reply");
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#clips`);
   await page.getByLabel("Clip approval").selectOption("auto");
   const end = new Date(Date.now() + 3600000);
   const localEnd = new Date(end.getTime() - end.getTimezoneOffset() * 60000)
@@ -51,6 +53,7 @@ test("only the owner controls the window in chat, even when the clip command is 
 }) => {
   const name = `room_${unique()}`;
   await signUpStreamer(page, name);
+  await openSection(page, "Chat");
   await page.getByLabel("Clip room command").fill("room");
   await page.getByRole("button", { name: "Save chat commands" }).click();
   await expect(page.getByText("Chat commands saved.")).toBeVisible();
@@ -76,7 +79,7 @@ test("only the owner controls the window in chat, even when the clip command is 
   await owner.fill("!room open 4s");
   await owner.press("Enter");
   await expect(page.locator("#log li").filter({ hasText: "clip room open." })).toHaveCount(2);
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#clips`);
   await expect(page.getByText(/^Open until /)).toBeVisible();
   await expect(page.getByText("Submissions closed.")).toBeVisible({ timeout: 10000 });
   await viewer.fill("!room https://clips.twitch.tv/Expired");
@@ -105,7 +108,7 @@ async function submit(browser: Browser, channel: string, url: string) {
 test("review, order and play chat submissions with buttons and keys", async ({ page, browser }) => {
   const name = `room_${unique()}`;
   await signUpStreamer(page, name);
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#clips`);
   const room = page.getByRole("region", { name: "Clip room" });
   const pending = room.getByRole("list", { name: "Pending" });
   const approved = room.getByRole("list", { name: "Approved" });
@@ -162,7 +165,7 @@ test("the audit log identifies desk removals and restrictions clear pending clip
 }) => {
   const name = `room_${unique()}`;
   await signUpStreamer(page, name);
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#clips`);
   const room = page.getByRole("region", { name: "Clip room" });
   const pending = room.getByRole("list", { name: "Pending" });
   await room.getByRole("button", { name: "Open room" }).click();
@@ -234,7 +237,7 @@ test("play a Zaal clip and seek to a submitted recording time", async ({ page, b
     const publisher = publishBarcode(stream, children);
     await expect.poll(recorder.started, { timeout: 30000 }).toBe(true);
     await signUpStreamer(page, name);
-    await page.goto(`${control.webUrl}/desk`);
+    await page.goto(`${control.webUrl}/desk#clips`);
     const room = page.getByRole("region", { name: "Clip room" });
     await room.getByLabel("Clip approval").selectOption("auto");
     await room.getByRole("button", { name: "Open room" }).click();

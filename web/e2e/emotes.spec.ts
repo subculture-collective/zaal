@@ -3,6 +3,7 @@
 // image is refused whatever its name says.
 import { expect, test } from "@playwright/test";
 import { unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
 
@@ -16,6 +17,7 @@ test("a streamer uploads, lists and deletes an emote", async ({ page, playwright
   const name = `emo_${unique()}`;
   const channel = name.toLowerCase();
   await signUpStreamer(page, name);
+  await openSection(page, "Chat");
   const section = page.getByRole("region", { name: "Emotes" });
   const form = section.getByRole("form", { name: "Add an emote" });
 

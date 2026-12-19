@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("a moderator adjusts points and only the owner can confirm a reset", async ({
@@ -19,7 +20,7 @@ test("a moderator adjusts points and only the owner can confirm a reset", async 
     (await fan.request.get(`${control.webUrl}/api/channels/${owner}/points`)).json();
 
   await page.goto(control.accountUrl);
-  await page.getByRole("tab", { name: "Channel" }).click();
+  await openSection(page, "Chat");
   await page.getByLabel("Moderator name").fill(helper);
   await page.getByRole("button", { name: "Add moderator" }).click();
   await expect(page.getByRole("button", { name: `Remove ${helper}` })).toBeVisible();
@@ -36,7 +37,7 @@ test("a moderator adjusts points and only the owner can confirm a reset", async 
   await expect(mod.getByText(`Removed 30 points from ${viewer}.`)).toBeVisible();
   expect(await balance()).toEqual({ balance: 50 });
 
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#points`);
   const reset = page.getByRole("button", { name: "Reset all points" });
   page.once("dialog", (dialog) => void dialog.dismiss());
   await reset.click();

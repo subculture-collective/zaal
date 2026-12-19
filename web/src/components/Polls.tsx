@@ -23,7 +23,7 @@ export function PollDesk({ channel, owner = true }: { channel: string; owner?: b
     );
   return (
     <section>
-      <h2>Start a poll in {channel}</h2>
+      <h2>Poll</h2>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -47,7 +47,7 @@ export function PollDesk({ channel, owner = true }: { channel: string; owner?: b
           }
         }}
       >
-        <fieldset className="goal-fields" disabled={busy}>
+        <fieldset disabled={busy}>
           <label>
             Poll question
             <input required maxLength={120} name="question" />
@@ -56,28 +56,30 @@ export function PollDesk({ channel, owner = true }: { channel: string; owner?: b
             Choices (2–5, one per line)
             <textarea name="choices" rows={5} required />
           </label>
-          <label>
-            Duration in seconds
-            <input name="seconds" type="number" min={5} max={3600} defaultValue={60} required />
-          </label>
-          <label>
-            Points per extra vote (0 disables)
-            <input name="cost" type="number" min={0} max={2147483647} defaultValue={0} required />
-          </label>
-          <button type="submit" className="btn">
+          <div className="field-row">
+            <label>
+              Duration in seconds
+              <input name="seconds" type="number" min={5} max={3600} defaultValue={60} required />
+            </label>
+            <label>
+              Points per extra vote (0 disables)
+              <input name="cost" type="number" min={0} max={2147483647} defaultValue={0} required />
+            </label>
+          </div>
+          <button type="submit" className="btn fill">
             Start poll
           </button>
         </fieldset>
       </form>
       {message && <p>{message}</p>}
-      <p>
+      <div className="desk-foot">
         <a href={`/chat.html?broadcast=${encodeURIComponent(channel)}.hang`}>Open channel chat</a>
-      </p>
-      {owner && (
-        <a href="/poll.html?setup=1" target="_blank" rel="noreferrer">
-          Pair poll browser source
-        </a>
-      )}
+        {owner && (
+          <a href="/poll.html?setup=1" target="_blank" rel="noreferrer">
+            Pair poll browser source
+          </a>
+        )}
+      </div>
     </section>
   );
 }

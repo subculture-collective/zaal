@@ -6,6 +6,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { unique } from "./accounts.ts";
 import { sql } from "./database.ts";
 import { twoColourPng } from "./images.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
 
@@ -215,7 +216,7 @@ test("a streamer uploads, replaces and removes an avatar that is served from the
 
   // It stays after a reload and a save of the rest of the form, and the watch page shows it.
   await page.reload();
-  await page.getByRole("tab", { name: "Channel" }).click();
+  await openSection(page, "Channel");
   await expect(preview).toHaveAttribute("src", first);
   const form = page.getByRole("form", { name: "Stream and channel" });
   await form.getByLabel("Stream title").fill("With a face");
@@ -232,7 +233,7 @@ test("a streamer uploads, replaces and removes an avatar that is served from the
 
   // Another picture takes its place under another name, and the old file is gone.
   await page.goto(control.accountUrl);
-  await page.getByRole("tab", { name: "Channel" }).click();
+  await openSection(page, "Channel");
   await choose({
     name: "small.png",
     mimeType: "image/png",
@@ -254,7 +255,7 @@ test("a streamer uploads, replaces and removes an avatar that is served from the
   expect((await (await anonymous.get(`/api/channels/${channel}/info`)).json()).avatar_url).toBe("");
   expect((await anonymous.get(second)).status()).toBe(404);
   await page.reload();
-  await page.getByRole("tab", { name: "Channel" }).click();
+  await openSection(page, "Channel");
   await expect(group.getByRole("button", { name: "Upload an image" })).toBeVisible();
   await expect(preview).toBeHidden();
   await anonymous.dispose();
@@ -323,7 +324,7 @@ test("an avatar URL pasted before uploads shows until the streamer uploads one",
      ON CONFLICT (user_id) DO UPDATE SET avatar_url = EXCLUDED.avatar_url`,
   );
   await page.reload();
-  await page.getByRole("tab", { name: "Channel" }).click();
+  await openSection(page, "Channel");
 
   const group = avatarGroup(page);
   const preview = group.getByRole("img", { name: "Your avatar" });
@@ -361,7 +362,7 @@ test("an avatar URL pasted before uploads shows until the streamer uploads one",
     pasted,
   );
   await page.goto(control.accountUrl);
-  await page.getByRole("tab", { name: "Channel" }).click();
+  await openSection(page, "Channel");
   await group.getByLabel("Avatar image file").setInputFiles({
     name: "new.png",
     mimeType: "image/png",

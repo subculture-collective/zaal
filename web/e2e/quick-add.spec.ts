@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
 
@@ -9,6 +10,7 @@ test("a credential-free bookmark opens a private confirmation for deck and shelf
 }) => {
   const owner = `host_${unique()}`;
   await signUpStreamer(page, owner);
+  await openSection(page, "Link deck");
   const settings = page.getByRole("region", { name: "Quick add" });
   await settings.getByRole("button", { name: "Create quick-add token" }).click();
   const token = settings.getByLabel("Quick-add token", { exact: true });

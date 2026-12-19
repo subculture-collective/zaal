@@ -142,6 +142,10 @@ a {
   outline-offset: 3px;
   border-radius: 4px;
 }
+/* The page takes focus on navigation, for screen readers and the keyboard; it is not a control. */
+#main:focus-visible {
+  outline: none;
+}
 h1,
 h2,
 h3 {
@@ -627,7 +631,18 @@ img.side-badge {
 .shell-pass {
   display: contents;
 }
+/* The page is at least as tall as the window, so the footer sits at the bottom of a short one. */
+#root:has(> .shell-bar) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.shell-bar,
+.shell-footer {
+  flex: none;
+}
 .shell-main {
+  flex: 1 0 auto;
   width: min(1120px, 100% - 32px);
   margin: 24px auto 48px;
 }

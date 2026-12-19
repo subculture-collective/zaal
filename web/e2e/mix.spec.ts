@@ -14,6 +14,7 @@ import type { Tile } from "../src/mix-layout.ts";
 import { signUp, unique } from "./accounts.ts";
 import { guest, sees } from "./guests.ts";
 import { barcodeArgs } from "./publish-barcode.ts";
+import { openSection } from "./sections.ts";
 import { control, mixed, subscribeUrl, webUrl } from "./stack.ts";
 
 interface Sample {
@@ -130,9 +131,11 @@ test("a Stage room is mixed into the stream's broadcast, and the streamer's feed
       return b > 110 && g > 50 && r < 60;
     });
   await page.goto(`${control.webUrl}/desk`);
+  await openSection(page, "Overlays and goals");
   await page.getByLabel("Ticker items").fill("On the air");
   await page.getByText("Save goal and ticker").click();
   await expect(page.getByText("Goal and ticker saved.")).toBeVisible();
+  await openSection(page, "Live controls");
   const toggle = page.getByRole("checkbox", { name: "Ticker", exact: true });
   await expect(toggle).not.toBeChecked();
   expect(await ticker()).toBe(false);

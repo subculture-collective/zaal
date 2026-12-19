@@ -1,6 +1,6 @@
 // A signed-in account's profile (#299): change the name, the password and the email address.
 // A new address takes effect only once the link sent to it is opened. The account page puts the
-// name on its Profile tab and the address and password on its Security tab (#391).
+// name in its Profile section and the address and password in Security.
 
 import { api, fields, type User } from "../account-api.ts";
 import { FormError, useAttempt } from "./useAttempt.tsx";

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { chat, control } from "./stack.ts";
 
 test("chat links reach triage and keyboard decisions update another reviewer", async ({
@@ -43,7 +44,7 @@ test("chat links reach triage and keyboard decisions update another reviewer", a
   await expect(sender.getByRole("status")).toHaveText(`joined chat:${broadcast} as ${viewer}`);
 
   const desk = await page.context().newPage();
-  await desk.goto(`${base}/desk`);
+  await desk.goto(`${base}/desk#deck`);
   const panel = desk.getByRole("region", { name: "Link deck" });
   await expect(panel.getByText("Live updates on")).toBeVisible();
   await expect(panel.getByText("No approved links yet.")).toBeVisible();
@@ -204,10 +205,12 @@ test("the paired deck overlay follows play and finish in under a second", async 
       })
     ).status(),
   ).toBe(204);
-  await desk.goto(`${base}/desk`);
+  await desk.goto(`${base}/desk#deck`);
   const panel = desk.getByRole("region", { name: "Link deck" });
+  await openSection(desk, "Overlays and goals");
   const popup = desk.waitForEvent("popup");
   await desk.getByRole("link", { name: "Pair deck browser source" }).click();
+  await openSection(desk, "Link deck");
   const setup = await popup;
   const code = (await setup.locator("#overlay p").textContent())?.trim().split(" ").at(-1) ?? "";
   await setup.close();
@@ -300,7 +303,7 @@ test("admins grant access separately from the channel owner's AI opt-in", async 
   await signUp(page, owner, "streamer");
   await signUp(admin, `boss_${unique()}`, "admin");
   await page.reload();
-  await page.getByRole("tab", { name: "Channel" }).click();
+  await openSection(page, "Link deck");
   const off = page.getByText("AI summaries are off.", { exact: false });
   await expect(off).toBeVisible();
   await admin.goto(`${control.webUrl}/moderate?broadcast=${owner}.hang`);

@@ -20,13 +20,13 @@ interface Group {
 const path = "/api/safety/groups";
 
 export function SafetyGroups() {
-  const onChannel = useLocation().hash === "#channel";
+  const open = useLocation().hash === "#chat";
   const [groups, setGroups] = useState<Group[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
 
-  // Account tabs stay mounted. Discard hidden rosters and ignore reads
+  // Account sections stay mounted. Discard hidden rosters and ignore reads
   // started before a mutation, navigation or session change.
   useEffect(() => {
     if (busy) return;
@@ -35,7 +35,7 @@ export function SafetyGroups() {
     function refresh() {
       window.clearTimeout(timer);
       const current = ++generation;
-      if (document.hidden || !onChannel) {
+      if (document.hidden || !open) {
         setGroups(undefined);
         return;
       }
@@ -65,7 +65,7 @@ export function SafetyGroups() {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [busy, onChannel]);
+  }, [busy, open]);
 
   async function change(
     action: string,
@@ -99,7 +99,9 @@ export function SafetyGroups() {
         <label>
           {label} <input name="name" required maxLength={action === "create" ? 60 : 25} />
         </label>
-        <button type="submit">{button}</button>
+        <button className="btn" type="submit">
+          {button}
+        </button>
       </form>
     );
   }
@@ -131,10 +133,10 @@ export function SafetyGroups() {
                   {g.from} invited you{!direct && ` to a group owned by ${g.owner}`}. Expires{" "}
                   {g.expires && new Date(g.expires).toLocaleString()}.
                 </p>
-                <button type="button" onClick={() => void change("accept", g.id)}>
+                <button className="btn" type="button" onClick={() => void change("accept", g.id)}>
                   Accept
                 </button>{" "}
-                <button type="button" onClick={() => void change("decline", g.id)}>
+                <button className="btn" type="button" onClick={() => void change("decline", g.id)}>
                   Decline
                 </button>
               </div>
@@ -154,6 +156,7 @@ export function SafetyGroups() {
                       {(!direct || pending) && ` (${m.role})`}{" "}
                       {!direct && owner && !pending && m.id !== g.id && (
                         <button
+                          className="btn"
                           type="button"
                           onClick={() =>
                             void change(m.role === "admin" ? "demote" : "grant", g.id, m.id)
@@ -164,6 +167,7 @@ export function SafetyGroups() {
                       )}{" "}
                       {canRemove && (pending || !direct) && (
                         <button
+                          className="btn"
                           type="button"
                           onClick={() => void change(pending ? "revoke" : "remove", g.id, m.id)}
                         >
@@ -176,6 +180,7 @@ export function SafetyGroups() {
               </ul>
               {!g.members.some((m) => direct && m.role === "invited") && (
                 <button
+                  className="btn"
                   type="button"
                   onClick={() => {
                     if (!owner || direct || window.confirm(`Dissolve ${title} for everyone?`))

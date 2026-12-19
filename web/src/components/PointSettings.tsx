@@ -29,7 +29,7 @@ export function PointSettings() {
     };
   }, []);
   return (
-    <section>
+    <section className="panel">
       <h2>Channel points</h2>
       <p>Set a bonus to zero to turn it off.</p>
       {settings && (
@@ -66,7 +66,9 @@ export function PointSettings() {
                 />
               </label>
             ))}
-            <button type="submit">Save point settings</button>
+            <button className="btn fill" type="submit">
+              Save point settings
+            </button>
           </fieldset>
         </form>
       )}

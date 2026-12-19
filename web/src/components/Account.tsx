@@ -1,10 +1,9 @@
 // Sign up, sign in with a password or a passkey, reset a password, manage passkeys, and for
-// streamers make a stream key and manage their channel's info and emotes. Signed in, the panels
-// sit on four tabs named by the address fragment (#391): Profile, Security, Preferences and,
-// for streamers, Channel. It calls the control plane's /api on the same origin; see
-// control/README.md.
+// streamers make a stream key and manage their channel. Signed in, a sidebar lists the sections
+// (sections.ts), each named by the address fragment. It calls the control plane's /api on the
+// same origin; see control/README.md.
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   api,
@@ -15,12 +14,11 @@ import {
   type User,
 } from "../account-api.ts";
 import "../styles/account.css";
-import { tabsFor } from "../account-tabs.ts";
 import { channelOf } from "../emotes.ts";
 import { followStore } from "../follow-store.ts";
+import { accountSections, ownsChannel } from "../sections.ts";
 import { readViewer, sessionChanged } from "../viewer.ts";
 import { ResetForm, SecondFactorForm, SignedOutForms } from "./AccountForms.tsx";
-import { AccountTabs } from "./AccountTabs.tsx";
 import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators } from "./ChannelModerators.tsx";
@@ -34,6 +32,7 @@ import { Preferences } from "./Preferences.tsx";
 import { Profile, SignInDetails } from "./Profile.tsx";
 import { QuickAddSettings } from "./QuickAdd.tsx";
 import { SafetyGroups } from "./SafetyGroups.tsx";
+import { SectionLayout } from "./SectionLayout.tsx";
 import { Sessions } from "./Sessions.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
 import { TwoFactor } from "./TwoFactor.tsx";
@@ -138,12 +137,19 @@ export function Account() {
     setStatus(twoFactorStatus);
   };
 
+  const statusLine = (
+    <p role="status" className="status">
+      {status}
+    </p>
+  );
   return (
     <div className="account">
-      <h1>Account</h1>
-      <p role="status" className="status">
-        {status}
-      </p>
+      {session.kind !== "signedIn" && (
+        <>
+          <h1>Account</h1>
+          {statusLine}
+        </>
+      )}
       {(session.kind === "signedOut" ||
         session.kind === "reset" ||
         session.kind === "twoFactor" ||
@@ -164,6 +170,7 @@ export function Account() {
       )}
       {session.kind === "signedIn" && (
         <SignedIn
+          status={statusLine}
           user={session.user}
           onUser={(user) => setSession({ kind: "signedIn", user })}
           onProfile={(user) => {
@@ -184,6 +191,7 @@ export function Account() {
 }
 
 interface SignedInProps {
+  status: ReactNode;
   user: User;
   onUser: (user: User) => void;
   onProfile: (user: User) => void;
@@ -191,41 +199,56 @@ interface SignedInProps {
   onSignedOut: () => void;
 }
 
-/** The signed-in page: the date-of-birth prompt, then the tabs. */
-function SignedIn({ user, onUser, onProfile, onStatus, onSignedOut }: SignedInProps) {
+/** The signed-in page: the sections, under the date-of-birth prompt if one is needed. */
+function SignedIn({ status, user, onUser, onProfile, onStatus, onSignedOut }: SignedInProps) {
   const channel = channelOf(user.name);
   return (
-    <>
-      {user.needs_birth_date && <BirthDatePrompt onUser={onUser} />}
-      <AccountTabs
-        tabs={tabsFor(user.role)}
-        panels={{
-          profile: <Profile user={user} onUser={onProfile} />,
-          security: (
-            <>
-              <SignInDetails user={user} onStatus={onStatus} />
-              <TwoFactor onStatus={onStatus} />
-              <Sessions />
-              <Passkeys onSignedOut={onSignedOut} />
-              {user.role === "admin" && <IPBans />}
-            </>
-          ),
-          preferences: <Preferences />,
-          channel: (
-            <>
-              <StreamKeySection onUser={onUser} />
-              <PointSettings key={channel} />
-              <ChannelInfoSection channel={channel} />
-              <ChannelModerators channel={channel} />
-              <SafetyGroups key={`groups-${channel}`} />
-              <ChatCommands channel={channel} />
-              <EmotesSection channel={channel} />
-              <DeckSettings key={channel} />
-              <QuickAddSettings key={`quick-${channel}`} />
-            </>
-          ),
-        }}
-      />
-    </>
+    <SectionLayout
+      title="Account"
+      label="Account sections"
+      status={status}
+      notice={user.needs_birth_date && <BirthDatePrompt onUser={onUser} />}
+      sections={accountSections(user.role)}
+      links={ownsChannel(user.role) ? ownerLinks : []}
+      panels={{
+        profile: <Profile user={user} onUser={onProfile} />,
+        security: (
+          <>
+            <SignInDetails user={user} onStatus={onStatus} />
+            <TwoFactor onStatus={onStatus} />
+            <Sessions />
+            <Passkeys onSignedOut={onSignedOut} />
+            {user.role === "admin" && <IPBans />}
+          </>
+        ),
+        preferences: <Preferences />,
+        channel: (
+          <>
+            <StreamKeySection onUser={onUser} />
+            <ChannelInfoSection channel={channel} />
+          </>
+        ),
+        chat: (
+          <>
+            <ChannelModerators channel={channel} />
+            <ChatCommands channel={channel} />
+            <EmotesSection channel={channel} />
+            <SafetyGroups key={`groups-${channel}`} />
+          </>
+        ),
+        points: <PointSettings key={channel} />,
+        deck: (
+          <>
+            <DeckSettings key={channel} />
+            <QuickAddSettings key={`quick-${channel}`} />
+          </>
+        ),
+      }}
+    />
   );
 }
+
+const ownerLinks = [
+  { label: "Producer desk", href: "/desk" },
+  { label: "Moderation", href: "/moderate" },
+];

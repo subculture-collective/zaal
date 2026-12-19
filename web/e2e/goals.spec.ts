@@ -78,7 +78,7 @@ test("desk saves a custom goal and clears it without removing ticker items", asy
     }
     return route.fulfill({ status: 404 });
   });
-  await page.goto("/desk");
+  await page.goto("/desk#overlays");
   await page.getByLabel("Goal type").selectOption("custom");
   await page.getByLabel("Goal label").fill("Wins");
   await page.getByLabel("Current value").fill("3");

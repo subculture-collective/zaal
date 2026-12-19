@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("desk poll updates chat and a single-use paired source on free and paid votes", async ({
@@ -15,7 +16,7 @@ test("desk poll updates chat and a single-use paired source on free and paid vot
   ).toBe(204);
   await viewer.goto(`${control.webUrl}/chat.html?broadcast=${owner}.hang`);
   await expect(viewer.locator("#status")).toContainText("joined");
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#polls`);
   const setup = page.waitForEvent("popup");
   await page.getByText("Pair poll browser source").click();
   const popup = await setup;
@@ -79,7 +80,7 @@ test("channel moderator opens the poll desk from help without owner controls", a
   await mod.goto(`${control.webUrl}/desk?channel=${owner}`);
   await expect(mod.getByText(/need permission/)).toBeVisible();
   await page.goto(control.accountUrl);
-  await page.getByRole("tab", { name: "Channel" }).click();
+  await openSection(page, "Chat");
   await page.getByLabel("Moderator name").fill(name);
   await page.getByRole("button", { name: "Add moderator" }).click();
   await expect(page.getByRole("button", { name: `Remove ${name}` })).toBeVisible();

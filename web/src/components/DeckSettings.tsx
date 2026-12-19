@@ -76,9 +76,12 @@ export function DeckSettings() {
               <input type="checkbox" name={k} defaultChecked={helper?.[k]} /> {powers[k]}
             </label>
           ))}
-          <button type="submit">{helper ? "Update permissions" : "Add helper"}</button>
+          <button className="btn fill" type="submit">
+            {helper ? "Update permissions" : "Add helper"}
+          </button>
           {helper && (
             <button
+              className="btn"
               type="button"
               onClick={() =>
                 void save("DELETE", `${base}/helpers/${encodeURIComponent(helper.name)}`)
@@ -92,7 +95,7 @@ export function DeckSettings() {
     );
   }
   return (
-    <section>
+    <section className="panel">
       <h2>Link deck</h2>
       {deck && (
         <>
@@ -121,7 +124,9 @@ export function DeckSettings() {
                   <input type="checkbox" name={k} defaultChecked={deck.settings[k]} /> {flags[k]}
                 </label>
               ))}
-              <button type="submit">Save deck settings</button>
+              <button className="btn fill" type="submit">
+                Save deck settings
+              </button>
             </fieldset>
           </form>
           <h3>AI summaries</h3>
@@ -134,6 +139,7 @@ export function DeckSettings() {
                 this off stops new searches and cancels queued summaries.
               </p>
               <button
+                className="btn"
                 type="button"
                 disabled={saving}
                 onClick={() => void save("PUT", `${base}/ai`, { enabled: !deck.ai_enabled })}

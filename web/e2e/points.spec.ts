@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { openGroup, openSettings } from "./settings-menu.ts";
 import { control } from "./stack.ts";
 
@@ -21,6 +22,7 @@ test("redeem with private text, show the alert, refund and fulfil from the desk"
   const overlay = await browser.newPage();
   try {
     const { watch } = await participants(page, viewer);
+    await openSection(page, "Points and rewards");
     await page.getByLabel("Reward title").fill("Play a song");
     await page.getByLabel("Point cost").fill("300");
     await page.getByLabel("Stock (").fill("1");
@@ -74,6 +76,7 @@ test("open, stake, hide, lock and settle, then cancel a chat prediction", async 
   const source = await browser.newPage();
   try {
     const { watch, channel } = await participants(page, viewer);
+    await openSection(page, "Polls and giveaways");
     await page.getByLabel("Prediction question").fill("Who wins?");
     await page.getByLabel("Outcomes (").fill("Red | Blue");
     await page.getByLabel("Window in seconds").fill("30");

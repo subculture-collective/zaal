@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { api, fields, messageOf, type User } from "../account-api.ts";
-import { tabsFor } from "../account-tabs.ts";
+import { ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
 
 interface SavedLink {
@@ -106,7 +106,7 @@ export function SharedShelf() {
               <h2>{shelf.name}</h2>
               <p>Read only. Changes to your copy won’t affect this shelf.</p>
               <Links items={shelf.items} />
-              {user && tabsFor(user.role).includes("channel") ? (
+              {user && ownsChannel(user.role) ? (
                 <button
                   className="btn"
                   type="button"
@@ -180,7 +180,7 @@ export function Shelves({ channel }: { channel: string }) {
       </p>
       {message && <p role="alert">{message}</p>}
       {index && (
-        <fieldset className="goal-fields" disabled={busy}>
+        <fieldset disabled={busy}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -191,7 +191,7 @@ export function Shelves({ channel }: { channel: string }) {
               New shelf name
               <input name="name" required maxLength={80} />
             </label>
-            <button className="btn" type="submit">
+            <button className="btn fill" type="submit">
               Create shelf
             </button>
           </form>
@@ -279,7 +279,7 @@ function ShelfEditor({
     <>
       {message && <p role="status">{message}</p>}
       {shelf && (
-        <fieldset className="goal-fields" disabled={busy}>
+        <fieldset disabled={busy}>
           <h3>{shelf.name}</h3>
           <p>
             {shelf.shared
@@ -357,7 +357,7 @@ function ShelfEditor({
               Notes
               <textarea name="notes" maxLength={1000} />
             </label>
-            <button className="btn" type="submit">
+            <button className="btn fill" type="submit">
               Save link
             </button>
           </form>

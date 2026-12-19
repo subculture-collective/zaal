@@ -1,6 +1,7 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { closeGroup, openGroup, openSettings } from "./settings-menu.ts";
 import { chat, control } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
@@ -1608,6 +1609,7 @@ test("channel commands reply as the badged zaal bot", async ({ browser }) => {
   const name = `cmd_${run}`;
   const owner = await open(browser);
   await signUpStreamer(owner, name);
+  await openSection(owner, "Chat");
   await owner.getByLabel("Command replies").fill("hello Hi $(user), $(1)!");
   await owner.getByRole("button", { name: "Save chat commands" }).click();
   await expect(owner.getByText("Chat commands saved.")).toBeVisible();

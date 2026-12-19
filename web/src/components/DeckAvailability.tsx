@@ -80,7 +80,7 @@ export function DeckAvailability({ channel }: { channel: string }) {
   if (!entries && !error) return null;
   return (
     <section className="link-deck" aria-label="Team availability">
-      <h2>Team availability · {channel}</h2>
+      <h2>Team availability</h2>
       {error && <p role="alert">{error}</p>}
       {entries && (
         <>
