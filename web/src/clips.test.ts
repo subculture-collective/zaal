@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
   CLIP_DELETED,
+  clipID,
+  clipPage,
   clipRequest,
   clipTitle,
   createClip,
@@ -19,13 +21,10 @@ test("createClip posts JSON and returns the clip", async () => {
   let sent: RequestInit | undefined;
   globalThis.fetch = async (_url, init) => {
     sent = init;
-    return Response.json(
-      { id: "abcdefghijkl", page: "/clip.html?id=abcdefghijkl" },
-      { status: 201 },
-    );
+    return Response.json({ id: "abcdefghijkl", page: "/clips/abcdefghijkl" }, { status: 201 });
   };
   const clip = await createClip({ broadcast: "alice.hang", duration_ms: 30_000 });
-  assert.equal(clip.page, "/clip.html?id=abcdefghijkl");
+  assert.equal(clip.page, "/clips/abcdefghijkl");
   assert.equal(sent?.method, "POST");
   assert.deepEqual(JSON.parse(String(sent?.body)), {
     broadcast: "alice.hang",
@@ -61,6 +60,13 @@ test("renameClip patches the title and reports the server's refusal", async () =
 test("clipTitle falls back to who made the clip", () => {
   assert.equal(clipTitle({ by: "ann" }), "Clip by ann");
   assert.equal(clipTitle({ by: "ann", title: "The save" }), "The save");
+});
+
+test("clip addresses use a path and old links still identify the clip", () => {
+  assert.equal(clipPage("a/b c"), "/clips/a%2Fb%20c");
+  assert.equal(clipID("/clips/abcdefghijkl", ""), "abcdefghijkl");
+  assert.equal(clipID("/clip.html", "?id=abcdefghijkl"), "abcdefghijkl");
+  assert.equal(clipID("/clips/abc%ZZ", ""), "");
 });
 
 test("clipRequest on a recording starts at the position on screen", () => {

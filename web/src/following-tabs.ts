@@ -1,6 +1,6 @@
 // The tabs of the Following page: Overview (the page as it was), Live, Videos and Channels. The
-// tab is kept in the URL (following.html?tab=videos), as Browse's is (browse-tabs.ts). Without a
-// tab, or with one that is not listed, the page is the Overview, so following.html is as before.
+// tab is kept in the URL (/following?tab=videos), as Browse's is (browse-tabs.ts). Without a
+// tab, or with one that is not listed, the page is the Overview, so /following still opens there.
 
 import type { Followed } from "./follows.ts";
 
@@ -15,7 +15,7 @@ export const followingTabLabels: Record<FollowingTab, string> = {
 };
 
 /** The Overview is the page itself, so its address has no query. */
-export const followingPage = "/following.html";
+export const followingPage = "/following";
 
 /** The tab named by ?tab=; any other value, or none, is the Overview. */
 export function parseFollowingTab(search: string): FollowingTab {

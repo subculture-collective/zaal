@@ -10,7 +10,7 @@ The site is static HTML. `install.sh` copies this folder without this README to 
 python3 -m http.server 18790 --bind 127.0.0.1 --directory site
 ```
 
-Open `http://127.0.0.1:18790/`, `/docs/` and `/nope` (the 404 page only shows through the web front; locally the server's own 404 appears). Links to app pages such as `directory.html` work only on the deployed site.
+Open `http://127.0.0.1:18790/`, `/docs/` and `/nope` (the 404 page only shows through the web front; locally the server's own 404 appears). Links to app pages such as `browse` work only on the deployed site.
 
 ## Keeping it accurate
 

@@ -14,7 +14,7 @@ test("renaming a level updates badges in an open chat", async ({ page, browser }
   await box.press("Enter");
   const badge = reader.locator(".chat-badge.level");
   await expect(badge).toHaveText("Newcomer");
-  await page.goto(`${control.webUrl}/channel.html?name=${owner}`);
+  await page.goto(`${control.webUrl}/@${owner}`);
   await page.getByText("Channel levels", { exact: true }).click();
   await page.getByLabel("0 points", { exact: true }).fill("Rookie");
   await page.getByLabel("Show leaderboard").check();

@@ -28,5 +28,5 @@ test("Home goes to the home page and is current there, Browse stays the director
     ["Home"],
   );
   assert.equal(home[0].href, "/");
-  assert.equal(home[1].href, "/directory.html");
+  assert.equal(home[1].href, "/browse");
 });

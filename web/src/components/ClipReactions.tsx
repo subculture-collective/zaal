@@ -44,10 +44,10 @@ export function ClipReactions({ id, initial }: { id: string; initial: Reactions 
           >
             {state.favourite ? "Remove favourite" : "Favourite"}
           </button>
-          <a href="/clip.html?favourites">My favourites</a>
+          <a href="/clips?favourites">My favourites</a>
         </>
       ) : (
-        <a href="/account.html">Sign in to vote or favourite</a>
+        <a href="/account">Sign in to vote or favourite</a>
       )}
       {error && <span role="alert">{error}</span>}
     </div>

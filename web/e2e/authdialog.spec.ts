@@ -1,6 +1,6 @@
 // The sign-in dialog (#390): Log in, Sign up and a signed-out Follow open it over the current page.
 // Most tests answer the control plane themselves, so no account is made (sign-ups are rate
-// limited); the last one signs up for real. /account.html keeps working: account.spec.ts and
+// limited); the last one signs up for real. /account keeps working: account.spec.ts and
 // twofactor.spec.ts sign in on it.
 import { expect, type Page, test } from "@playwright/test";
 import { lastMailTo, type Mail, signUp, unique } from "./accounts.ts";
@@ -68,14 +68,14 @@ async function signIn(page: Page, password = "correct horse battery"): Promise<v
 async function channelPage(page: Page): Promise<void> {
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: [] } }));
   await page.route("**/api/vods?*", (route) => route.fulfill({ json: { recordings: [] } }));
-  await page.goto("/channel.html?name=alice");
+  await page.goto("/@alice");
 }
 
 test("Log in opens a dialog over the page, and signing in updates it without a reload", async ({
   page,
 }) => {
   const stub = await stubControl(page);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   // Set before the click: a reload or a new page would lose it.
   await page.evaluate(() => {
     (window as unknown as { kept: boolean }).kept = true;
@@ -85,7 +85,7 @@ test("Log in opens a dialog over the page, and signing in updates it without a r
 
   const dialog = page.getByRole("dialog", { name: dialogName });
   await expect(dialog).toBeVisible();
-  await expect(page).toHaveURL(/\/directory\.html$/);
+  await expect(page).toHaveURL(/\/browse$/);
   await expect(dialog.getByRole("button", { name: "Log in" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -102,7 +102,7 @@ test("Log in opens a dialog over the page, and signing in updates it without a r
   await expect(dialog).toBeHidden();
   await expect(bar.getByRole("button", { name: "Account menu" })).toBeVisible();
   await expect(bar.getByRole("link", { name: "Log in" })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/directory\.html$/);
+  await expect(page).toHaveURL(/\/browse$/);
   expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
   expect(stub.signIns).toEqual(["alice", "alice"]);
 });
@@ -122,7 +122,7 @@ test("Sign up opens on the sign-up form, and the tabs switch between the forms",
   await page.route("**/api/auth/name-available**", (route) =>
     route.fulfill({ json: { available: true } }),
   );
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.locator(".shell-bar").getByRole("link", { name: "Sign up" }).click();
   const dialog = page.getByRole("dialog", { name: dialogName });
   await expect(dialog.getByRole("button", { name: "Sign up" }).first()).toHaveAttribute(
@@ -141,7 +141,7 @@ test("Sign up opens on the sign-up form, and the tabs switch between the forms",
   await expect(dialog).toHaveCount(1);
   await dialog.getByRole("button", { name: "Sign up" }).first().click();
   await expect(signUp).toBeVisible();
-  await expect(page).toHaveURL(/\/directory\.html$/);
+  await expect(page).toHaveURL(/\/browse$/);
 
   await signUp.getByLabel("Email").fill("new@example.com");
   await signUp.getByLabel("Name").fill("new_1");
@@ -168,7 +168,7 @@ test("paused viewer signups keep sign-in and recovery available in the dialog", 
   await page.route("**/api/auth/sign-up/status", (route) =>
     route.fulfill({ json: { open: false } }),
   );
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.locator(".shell-bar").getByRole("link", { name: "Sign up" }).click();
   const dialog = page.getByRole("dialog", { name: dialogName });
   await expect(
@@ -202,7 +202,7 @@ test("a signup pause that starts during submission replaces the sign-up form", a
   await page.route("**/api/auth/name-available**", (route) =>
     route.fulfill({ json: { available: true } }),
   );
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.locator(".shell-bar").getByRole("link", { name: "Sign up" }).click();
   const dialog = page.getByRole("dialog", { name: dialogName });
   const signUp = dialog.getByRole("form", { name: "Sign up" });
@@ -232,7 +232,7 @@ test("two-factor sign-in completes inside the dialog", async ({ page }) => {
     stub.signedIn = true;
     return route.fulfill({ json: user });
   });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.locator(".shell-bar").getByRole("link", { name: "Log in" }).click();
   const dialog = page.getByRole("dialog", { name: dialogName });
   await signIn(page);
@@ -256,7 +256,7 @@ test("two-factor sign-in completes inside the dialog", async ({ page }) => {
     { challenge: "chal-1", code: "000000" },
     { challenge: "chal-1", code: "123456" },
   ]);
-  await expect(page).toHaveURL(/\/directory\.html$/);
+  await expect(page).toHaveURL(/\/browse$/);
 });
 
 test("Back from the code returns to the password form", async ({ page }) => {
@@ -264,7 +264,7 @@ test("Back from the code returns to the password form", async ({ page }) => {
   await page.route("**/api/auth/sign-in", (route) =>
     route.fulfill({ status: 202, json: { two_factor_required: true, challenge: "chal-1" } }),
   );
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.locator(".shell-bar").getByRole("link", { name: "Log in" }).click();
   const dialog = page.getByRole("dialog", { name: dialogName });
   await signIn(page);
@@ -335,7 +335,7 @@ test("the sidebar shows the new account without a reload", async ({ page }) => {
   );
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: [] } }));
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   await expect(side.getByRole("link", { name: /Carol/ })).toHaveCount(0);
   await page.locator(".shell-bar").getByRole("link", { name: "Log in" }).click();
@@ -346,7 +346,7 @@ test("the sidebar shows the new account without a reload", async ({ page }) => {
 
 test("Escape closes the dialog and gives the focus back", async ({ page }) => {
   await stubControl(page);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const log = page.locator(".shell-bar").getByRole("link", { name: "Log in" });
   await log.click();
   const dialog = page.getByRole("dialog", { name: dialogName });
@@ -369,7 +369,7 @@ test("Escape closes the dialog and gives the focus back", async ({ page }) => {
 
 test("Tab and Shift+Tab stay inside the dialog", async ({ page }) => {
   await stubControl(page);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.locator(".shell-bar").getByRole("link", { name: "Log in" }).click();
   const dialog = page.getByRole("dialog", { name: dialogName });
   await expect(dialog).toBeVisible();
@@ -391,28 +391,28 @@ test("a Ctrl-click or a middle click on Log in opens the account page, not the d
   context,
 }) => {
   await stubControl(page);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const log = page.locator(".shell-bar").getByRole("link", { name: "Log in" });
-  await expect(log).toHaveAttribute("href", "/account.html");
+  await expect(log).toHaveAttribute("href", "/account");
 
   for (const click of [{ modifiers: ["Control" as const] }, { button: "middle" as const }]) {
     const opened = context.waitForEvent("page");
     await log.click(click);
     const tab = await opened;
-    await expect(tab).toHaveURL(/\/account\.html$/);
+    await expect(tab).toHaveURL(/\/account$/);
     await tab.close();
   }
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/directory\.html$/);
+  await expect(page).toHaveURL(/\/browse$/);
 });
 
 test("on the account page, Log in is the page's own form", async ({ page }) => {
   await stubControl(page);
-  await page.goto("/account.html");
+  await page.goto("/account");
   await page.locator(".shell-bar").getByRole("link", { name: "Log in" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("form", { name: "Sign in" })).toBeVisible();
-  await expect(page).toHaveURL(/\/account\.html$/);
+  await expect(page).toHaveURL(/\/account$/);
 });
 
 test("a Follow before signing up follows once the emailed link is opened", async ({ page }) => {
@@ -433,7 +433,7 @@ test("a Follow before signing up follows once the emailed link is opened", async
   await signUp(page, channel, "streamer");
   await page.context().clearCookies();
   await page.goto("about:blank");
-  const here = `${control.webUrl}/channel.html?name=${channel}`;
+  const here = `${control.webUrl}/@${channel}`;
   await page.goto(here);
   await page.getByRole("button", { name: `Follow ${channel}` }).click();
 
@@ -450,7 +450,7 @@ test("a Follow before signing up follows once the emailed link is opened", async
 
   let mail: Mail | undefined;
   await expect.poll(async () => (mail = await lastMailTo(email))).toBeTruthy();
-  const link = mail?.text.match(/http:\/\/localhost:\d+\/account\.html#verify=[\w-]+/)?.[0];
+  const link = mail?.text.match(/http:\/\/localhost:\d+\/account#verify=[\w-]+/)?.[0];
   expect(link, mail?.text).toBeTruthy();
   await page.goto(link as string);
   // The link signs in and leads back to the channel, which is followed.

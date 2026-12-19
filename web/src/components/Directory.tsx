@@ -1,3 +1,4 @@
+import { Link, useLocation, useNavigate } from "react-router";
 // Browse: three tabs, kept in the URL (browse-tabs.ts). Categories, the default, is a tile for each
 // category with a live channel. Live channels is the channels that are live now as cards, with
 // their approximate viewer counts, sorted by viewers, high to low or low to high, or by when they started (kept in the URL). It asks the
@@ -35,7 +36,6 @@ import { Avatar } from "./Avatar.tsx";
 import { BrowseFilters } from "./BrowseFilters.tsx";
 import { ClipFeed } from "./Channel.tsx";
 import { FollowButton } from "./FollowButton.tsx";
-import { Shell } from "./Shell.tsx";
 import { useLiveChannels } from "./watch/useLiveChannels.ts";
 
 export interface Channel {
@@ -70,40 +70,29 @@ const tabLabels: Record<BrowseTab, string> = {
 };
 
 export function Directory() {
-  const [tab, setTab] = useState(() => parseBrowseTab(window.location.search));
-  useEffect(() => {
-    const onPop = () => setTab(parseBrowseTab(window.location.search));
-    addEventListener("popstate", onPop);
-    return () => removeEventListener("popstate", onPop);
-  }, []);
-
+  const tab = parseBrowseTab(useLocation().search);
   return (
-    <Shell current="directory" sidebar>
+    <>
       <h1>Browse</h1>
       <p>
-        <a href="/account.html">Sign in or sign up</a> to chat. Watching needs no account.
+        <a href="/account">Sign in or sign up</a> to chat. Watching needs no account.
       </p>
       <nav className="channel-tabs" aria-label="Browse">
         {browseTabs.map((id) => (
-          <a
+          <Link
             key={id}
-            href={browseTabPage(id)}
+            to={browseTabPage(id)}
             aria-current={id === tab ? "page" : undefined}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-              event.preventDefault();
-              history.pushState(null, "", browseTabPage(id));
-              setTab(id);
-            }}
+            preventScrollReset
           >
             {tabLabels[id]}
-          </a>
+          </Link>
         ))}
       </nav>
       {tab === "categories" && <Categories />}
       {tab === "live" && <LiveChannels />}
       {tab === "clips" && <ClipFeed base={browseTabPage("clips")} />}
-    </Shell>
+    </>
   );
 }
 
@@ -151,8 +140,10 @@ export function CategoryTiles({ tiles }: { tiles: ReturnType<typeof categoryTile
 
 function LiveChannels() {
   const [listing, setListing] = useState<Listing>({ channels: [], status: "loading" });
-  const [sort, setSort] = useState<Sort>(() => parseSort(window.location.search));
-  const [filters, setFilters] = useState<Filters>(() => parseFilters(window.location.search));
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const sort = parseSort(search);
+  const filters = parseFilters(search);
   const [shown, setShown] = useState(pageSize);
 
   useEffect(() => {
@@ -187,10 +178,8 @@ function LiveChannels() {
   const channels = sortChannels(filterChannels(listing.channels, filters), sort);
 
   function choose(next: Sort, nextFilters: Filters = filters) {
-    setSort(next);
-    setFilters(nextFilters);
     setShown(pageSize);
-    history.replaceState(null, "", livePage(next, nextFilters));
+    void navigate(livePage(next, nextFilters), { replace: true, preventScrollReset: true });
   }
 
   return (

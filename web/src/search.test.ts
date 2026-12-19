@@ -32,8 +32,8 @@ test("the query is read back, and an unknown tab is All", () => {
 });
 
 test("the page address keeps the tab, and All needs none", () => {
-  assert.equal(searchPage("a b"), "/search.html?q=a+b");
-  assert.equal(searchPage("a", "live"), "/search.html?q=a&tab=live");
+  assert.equal(searchPage("a b"), "/search?q=a+b");
+  assert.equal(searchPage("a", "live"), "/search?q=a&tab=live");
 });
 
 test("hits link to the channel, the player and the clip", () => {
@@ -61,12 +61,12 @@ test("hits link to the channel, the player and the clip", () => {
         duration_ms: 65000,
         created_at: "2026-01-01T00:00:00Z",
         views: 5,
-        page: "/clip.html?id=c1",
+        page: "/clips/c1",
       },
     ],
   };
   const groups = hits(results);
-  assert.equal(groups.channels[0]?.href, "/channel.html?name=alice");
+  assert.equal(groups.channels[0]?.href, "/@alice");
   assert.equal(groups.channels[0]?.note, "live, 1 viewer");
   assert.deepEqual(groups.channels[0]?.face, {
     name: "Alice",
@@ -76,10 +76,10 @@ test("hits link to the channel, the player and the clip", () => {
   assert.equal(groups.live[0]?.href, "/?broadcast=alice.hang");
   assert.equal(groups.live[0]?.note, "2 viewers");
   assert.equal(groups.clips[0]?.note, "1:05");
-  assert.equal(groups.categories[0]?.href, "/category.html?name=chess");
+  assert.equal(groups.categories[0]?.href, "/category?name=chess");
   assert.equal(groups.categories[0]?.note, "2 live channels, 5 viewers");
   assert.equal(groups.categories[1]?.note, "No live channels");
-  assert.equal(firstHit(results)?.href, "/channel.html?name=alice");
+  assert.equal(firstHit(results)?.href, "/@alice");
   assert.equal(firstHit(none), undefined);
 });
 

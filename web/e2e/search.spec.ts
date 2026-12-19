@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { signedInFollows } from "./follows.ts";
 
-for (const path of ["/directory.html", "/account.html", "/search.html"]) {
+for (const path of ["/browse", "/account", "/search"]) {
   test(`search field on ${path} goes to the search page by keyboard`, async ({ page }) => {
     await page.goto(path);
     const field = page.getByRole("combobox", { name: "Search Zaal" });
@@ -10,7 +10,7 @@ for (const path of ["/directory.html", "/account.html", "/search.html"]) {
     await field.focus();
     await page.keyboard.type("jazz & more");
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/search\.html\?q=jazz\+%26\+more$/);
+    await expect(page).toHaveURL(/\/search\?q=jazz\+%26\+more$/);
     await expect(page.getByTestId("search-term")).toHaveText("jazz & more");
     await expect(page.getByRole("combobox", { name: "Search Zaal" })).toBeVisible();
   });
@@ -50,7 +50,7 @@ const found = {
       broadcast: "alice.hang",
       by: "dave",
       duration_ms: 65000,
-      page: "/clip.html?id=c1",
+      page: "/clips/c1",
     },
   ],
 };
@@ -58,7 +58,7 @@ const empty = { ...found, suggestions: [], channels: [], live: [], clips: [] };
 
 test("results are grouped, with show more per group and a tab per type", async ({ page }) => {
   await page.route("**/api/search?*", (route) => route.fulfill({ json: found }));
-  await page.goto("/search.html?q=al");
+  await page.goto("/search?q=al");
   const channels = page.getByRole("region", { name: "Channels" });
   await expect(channels.getByRole("listitem")).toHaveCount(3);
   await page.getByRole("button", { name: /Show more channels/ }).click();
@@ -81,7 +81,7 @@ test("clip results show the poster and metadata on both tabs", async ({ page }) 
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"/>',
     }),
   );
-  await page.goto("/search.html?q=al");
+  await page.goto("/search?q=al");
   const card = page.getByRole("region", { name: "Clips" }).getByRole("listitem");
   await expect(card.locator("img")).toHaveJSProperty("naturalWidth", 640);
   await expect(card.locator(".past-duration")).toHaveText("1:05");
@@ -89,7 +89,7 @@ test("clip results show the poster and metadata on both tabs", async ({ page }) 
   await expect(card).toContainText("Clutch by dave");
   await expect(card).toContainText("Chess");
   await expect(card).toContainText(/17 views · .* ago/);
-  await expect(card.locator(".past-link")).toHaveAttribute("href", "/clip.html?id=c1");
+  await expect(card.locator(".past-link")).toHaveAttribute("href", "/clips/c1");
 });
 
 test("a term with no results says so and lists related searches", async ({ page }) => {
@@ -99,16 +99,16 @@ test("a term with no results says so and lists related searches", async ({ page 
       json: { channels: [{ name: "alice", broadcast: "alice.hang", viewers: 1 }] },
     }),
   );
-  await page.goto("/search.html?q=zzzz");
+  await page.goto("/search?q=zzzz");
   await expect(page.getByTestId("search-empty")).toContainText("Nothing matches zzzz");
   const related = page.getByRole("list", { name: "Related searches" });
   await related.getByRole("link", { name: "alice" }).click();
-  await expect(page).toHaveURL(/\/search\.html\?q=alice$/);
+  await expect(page).toHaveURL(/\/search\?q=alice$/);
 });
 
 test("Tab reaches the tabs, and Enter opens the first result", async ({ page }) => {
   await page.route("**/api/search?*", (route) => route.fulfill({ json: found }));
-  await page.goto("/search.html?q=al");
+  await page.goto("/search?q=al");
   await expect(page.getByRole("region", { name: "Channels" })).toBeVisible();
   await page.getByRole("combobox", { name: "Search Zaal" }).focus();
   const all = page.getByRole("tab", { name: "All" });
@@ -118,7 +118,7 @@ test("Tab reaches the tabs, and Enter opens the first result", async ({ page }) 
   await expect(all).toBeFocused();
   await all.blur();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/channel.html?name=alice");
+  await expect(page).toHaveURL("/@alice");
 });
 
 // Suggestions under the top bar's field (#250), with GET /api/search answered from the test.
@@ -136,7 +136,7 @@ test("suggestions mark live channels, and arrows, Enter and Escape drive them", 
     queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
     return route.fulfill({ json: suggestFor("al") });
   });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const field = page.getByRole("combobox", { name: "Search Zaal" });
   await field.click();
   await page.keyboard.type("al");
@@ -160,7 +160,7 @@ test("suggestions mark live channels, and arrows, Enter and Escape drive them", 
 
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/channel.html?name=alice");
+  await expect(page).toHaveURL("/@alice");
 });
 
 test("typing quickly asks once", async ({ page }) => {
@@ -169,7 +169,7 @@ test("typing quickly asks once", async ({ page }) => {
     queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
     return route.fulfill({ json: suggestFor("ali") });
   });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.getByRole("combobox", { name: "Search Zaal" }).click();
   await page.keyboard.type("ali", { delay: 20 });
   await expect(page.getByRole("listbox").getByRole("option").first()).toBeVisible();
@@ -178,7 +178,7 @@ test("typing quickly asks once", async ({ page }) => {
 
 test("recent searches are kept in this browser, and Clear removes them", async ({ page }) => {
   await page.route("**/api/search?*", (route) => route.fulfill({ json: empty }));
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const field = page.getByRole("combobox", { name: "Search Zaal" });
   await field.click();
   await page.keyboard.type("jazz");
@@ -200,7 +200,7 @@ test("a failed request keeps the typed text and offers a retry", async ({ page }
       ? route.fulfill({ status: 500, body: "no" })
       : route.fulfill({ json: suggestFor("al") }),
   );
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const field = page.getByRole("combobox", { name: "Search Zaal" });
   await field.click();
   await page.keyboard.type("al");
@@ -224,7 +224,7 @@ const kinds = {
 
 test("suggestions say Channel or Category, with viewers for a live channel", async ({ page }) => {
   await page.route("**/api/search?*", (route) => route.fulfill({ json: kinds }));
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.getByRole("combobox", { name: "Search Zaal" }).click();
   await page.keyboard.type("al");
   const options = page.getByRole("listbox").getByRole("option");
@@ -243,7 +243,7 @@ test("suggestions say Channel or Category, with viewers for a live channel", asy
 
 test("the last suggestion searches for the typed text, and arrows reach it", async ({ page }) => {
   await page.route("**/api/search?*", (route) => route.fulfill({ json: kinds }));
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const field = page.getByRole("combobox", { name: "Search Zaal" });
   await field.click();
   await page.keyboard.type("al");
@@ -257,18 +257,18 @@ test("the last suggestion searches for the typed text, and arrows reach it", asy
     (await options.last().getAttribute("id")) ?? "",
   );
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/search\.html\?q=al$/);
+  await expect(page).toHaveURL(/\/search\?q=al$/);
 });
 
 test("a term with no matches still offers to search for it", async ({ page }) => {
   await page.route("**/api/search?*", (route) => route.fulfill({ json: empty }));
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.getByRole("combobox", { name: "Search Zaal" }).click();
   await page.keyboard.type("zzzz");
   const options = page.getByRole("listbox").getByRole("option");
   await expect(options).toHaveText(["Search for zzzz"]);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/search\.html\?q=zzzz$/);
+  await expect(page).toHaveURL(/\/search\?q=zzzz$/);
 });
 
 // An exact channel match leads the results as a card (#384).
@@ -286,12 +286,9 @@ test("an exact channel match leads as a card with a working Follow button", asyn
     queries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
     return route.fulfill({ json: lead });
   });
-  await page.goto("/search.html?q=%40ALICE");
+  await page.goto("/search?q=%40ALICE");
   const card = page.getByRole("region", { name: "Best match" });
-  await expect(card.getByRole("link", { name: /alice/ })).toHaveAttribute(
-    "href",
-    "/channel.html?name=alice",
-  );
+  await expect(card.getByRole("link", { name: /alice/ })).toHaveAttribute("href", "/@alice");
   await expect(card).toContainText("Live, 12 viewers");
   // The "@" is left out of what the API is asked.
   expect(queries.length).toBeGreaterThan(0);
@@ -317,9 +314,9 @@ test("an offline exact match leads too, and a partial match does not", async ({ 
       json: { ...lead, query: new URL(route.request().url()).searchParams.get("q") },
     }),
   );
-  await page.goto("/search.html?q=alan");
+  await page.goto("/search?q=alan");
   await expect(page.getByRole("region", { name: "Best match" })).toContainText("Offline");
-  await page.goto("/search.html?q=ali");
+  await page.goto("/search?q=ali");
   await expect(page.getByRole("region", { name: "Channels" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Best match" })).toHaveCount(0);
 });
@@ -337,7 +334,7 @@ test("category results show their live channels and viewers", async ({ page }) =
       },
     }),
   );
-  await page.goto("/search.html?q=j&tab=categories");
+  await page.goto("/search?q=j&tab=categories");
   const items = page.getByRole("region", { name: "Categories" }).getByRole("listitem");
   await expect(items).toHaveCount(3);
   await expect(items.nth(0)).toContainText("Jazz 3 live channels, 41 viewers");

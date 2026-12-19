@@ -5,7 +5,7 @@ import { pastBroadcasts, type Recording } from "../past.ts";
 import { watchViewer } from "../viewer.ts";
 
 function summaryURL(broadcast: string, id: string) {
-  return `/desk.html?${new URLSearchParams({ broadcast, recording: id })}#summary`;
+  return `/desk?${new URLSearchParams({ broadcast, recording: id })}#summary`;
 }
 
 export function SummaryLink({ broadcast, id }: { broadcast: string; id: string }) {
@@ -120,7 +120,7 @@ function Report({ broadcast, id }: { broadcast: string; id: string }) {
           )}
         </>
       )}
-      <a href="/desk.html#summary">All broadcasts</a>
+      <a href="/desk#summary">All broadcasts</a>
     </>
   );
 }

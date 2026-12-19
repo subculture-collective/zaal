@@ -60,7 +60,7 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
       }
       return route.fulfill({ status: 404 });
     });
-    await page.goto("/desk.html?broadcast=bob.hang");
+    await page.goto("/desk?broadcast=bob.hang");
     if (role !== "streamer" && role !== "admin") {
       await expect(page.getByText(/Sign in as a channel owner/)).toBeVisible();
       await expect(page.getByLabel("Stream title")).toHaveCount(0);
@@ -139,7 +139,7 @@ test("the owner deck refetches on reconnect and shows risk without a summary", a
       });
     return route.fulfill({ status: 404 });
   });
-  await page.goto("/desk.html");
+  await page.goto("/desk");
   const panel = page.getByRole("region", { name: "Link deck" });
   await expect(panel.getByText("Live updates on")).toBeVisible();
   await panel.getByRole("button", { name: /One/ }).click();

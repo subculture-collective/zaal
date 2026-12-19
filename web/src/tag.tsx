@@ -1,18 +1,18 @@
-import { type FormEvent, StrictMode, useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { type FormEvent, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { type Tag, tagLink } from "./clips.ts";
 import { ClipFeed } from "./components/Channel.tsx";
-import { Shell } from "./components/Shell.tsx";
 
 type Result = {
   tag: Tag;
   admin: boolean;
 };
-const query = new URLSearchParams(location.search);
-const slug = query.get("tag") ?? "";
-const path = `/api/tags/${encodeURIComponent(slug)}`;
+export function TagPage() {
+  const navigate = useNavigate();
+  const query = new URLSearchParams(useLocation().search);
+  const slug = query.get("tag") ?? "";
+  const path = `/api/tags/${encodeURIComponent(slug)}`;
 
-function TagPage() {
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -28,7 +28,7 @@ function TagPage() {
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, []);
+  }, [path]);
 
   async function edit(action: object, destination = tagLink(slug)) {
     setError("");
@@ -39,7 +39,8 @@ function TagPage() {
         body: JSON.stringify(action),
       });
       if (!res.ok) throw new Error((await res.json()).error);
-      location.assign(destination);
+      if (destination === tagLink(slug)) location.reload();
+      else void navigate(destination);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -51,7 +52,7 @@ function TagPage() {
       void edit({ merge_into: target }, tagLink(target));
   }
   return (
-    <Shell>
+    <>
       {error && <p role="alert">{error}</p>}
       {result && (
         <>
@@ -85,7 +86,7 @@ function TagPage() {
                 type="button"
                 onClick={() => {
                   if (confirm("Remove this tag from every clip and block future use?"))
-                    void edit({ block: true }, "/search.html");
+                    void edit({ block: true }, "/search");
                 }}
               >
                 Block tag
@@ -95,13 +96,6 @@ function TagPage() {
           <ClipFeed base={tagLink(slug)} tag={slug} />
         </>
       )}
-    </Shell>
+    </>
   );
 }
-const root = document.getElementById("root");
-if (!root) throw new Error("page has no root");
-createRoot(root).render(
-  <StrictMode>
-    <TagPage />
-  </StrictMode>,
-);

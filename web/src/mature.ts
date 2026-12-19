@@ -41,7 +41,7 @@ export const homeHref = "/";
 
 /** The account page's Preferences tab, where the viewer can choose to play mature streams
  * without asking. The preference is kept in the browser, so it works signed out too. */
-export const preferencesHref = "/account.html#preferences";
+export const preferencesHref = "/account#preferences";
 
 /** What the warning says. The streamer's name leads the heading so it is the first thing read. */
 export function matureWarning(channel: string): { heading: string; text: string } {

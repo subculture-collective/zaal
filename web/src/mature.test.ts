@@ -58,7 +58,7 @@ test("Go home is the app's home page, not a step back", () => {
 
 test("the preference link opens the Preferences tab for every account", () => {
   const hash = preferencesHref.slice(preferencesHref.indexOf("#"));
-  assert.equal(preferencesHref.split("#")[0], "/account.html");
+  assert.equal(preferencesHref.split("#")[0], "/account");
   for (const role of ["viewer", "streamer", "admin"]) {
     assert.equal(tabFromHash(hash, tabsFor(role)), "preferences");
   }

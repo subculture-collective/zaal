@@ -18,7 +18,6 @@ import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Reputation } from "./Reputation.tsx";
 import { Screening } from "./Screening.tsx";
-import { Shell } from "./Shell.tsx";
 import { Triage, triagePath } from "./Triage.tsx";
 import { useDesk } from "./useDesk.ts";
 import { WatchLog } from "./WatchLog.tsx";
@@ -93,12 +92,12 @@ export function Moderate() {
   const watching = params.get("tab") === "watch";
   const room = owner || channelOf(chatConfig(import.meta.env, location.search).channel.slice(5));
   params.delete("tab");
-  const main = `/moderate.html?${params}`;
+  const main = `/moderate?${params}`;
   params.set("tab", "watch");
-  const watch = `/moderate.html?${params}`;
+  const watch = `/moderate?${params}`;
   params.set("tab", "triage");
   return (
-    <Shell>
+    <>
       <h1>Zaal moderation</h1>
       <p role="status" className="quiet">
         {status}
@@ -115,7 +114,7 @@ export function Moderate() {
               </a>
             </>
           )}
-          <a aria-current={triaging ? "page" : undefined} href={`/moderate.html?${params}`}>
+          <a aria-current={triaging ? "page" : undefined} href={`/moderate?${params}`}>
             Triage
           </a>
         </nav>
@@ -136,7 +135,7 @@ export function Moderate() {
           {access?.platform && <ReportList />}
         </>
       )}
-    </Shell>
+    </>
   );
 }
 
@@ -160,7 +159,7 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
         {admin && <Reputation key={desk.user?.id} account={desk.user?.name ?? ""} />}
         <h2 id="channel-title">Chat in {channel}</h2>
         <a
-          href={`/desk.html?channel=${encodeURIComponent(channel.replace(/^chat:/, "").replace(/\.hang$/, ""))}`}
+          href={`/desk?channel=${encodeURIComponent(channel.replace(/^chat:/, "").replace(/\.hang$/, ""))}`}
         >
           Open mix commands
         </a>

@@ -101,17 +101,17 @@ test("closing forgets a follow unless the viewer signed in or is waiting for the
 });
 
 test("a plain left click opens the dialog; the others follow the link", () => {
-  assert.equal(opensDialog(plain, "/directory.html"), true);
-  assert.equal(opensDialog({ ...plain, button: 1 }, "/directory.html"), false);
-  assert.equal(opensDialog({ ...plain, button: 2 }, "/directory.html"), false);
+  assert.equal(opensDialog(plain, "/browse"), true);
+  assert.equal(opensDialog({ ...plain, button: 1 }, "/browse"), false);
+  assert.equal(opensDialog({ ...plain, button: 2 }, "/browse"), false);
   for (const key of ["ctrlKey", "metaKey", "shiftKey", "altKey"] as const) {
-    assert.equal(opensDialog({ ...plain, [key]: true }, "/directory.html"), false, key);
+    assert.equal(opensDialog({ ...plain, [key]: true }, "/browse"), false, key);
   }
-  assert.equal(opensDialog({ ...plain, defaultPrevented: true }, "/directory.html"), false);
+  assert.equal(opensDialog({ ...plain, defaultPrevented: true }, "/browse"), false);
 });
 
 test("the account page has the forms itself, so a click there follows the link", () => {
-  assert.equal(opensDialog(plain, "/account.html"), false);
+  assert.equal(opensDialog(plain, "/account"), false);
 });
 
 test("Tab wraps at the ends of the dialog", () => {

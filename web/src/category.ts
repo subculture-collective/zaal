@@ -1,6 +1,6 @@
 import { asSort, browseQuery, type Filters, noFilters } from "./browse.ts";
 
-// The address of a category's page: category.html?name=<slug>&tab=<tab>. The slug is the key
+// The address of a category's page: /category?name=<slug>&tab=<tab>. The slug is the key
 // controld goes by (GET /api/categories), so "Just Chatting" and "just-chatting" are one page.
 
 import { type ClipView, clipViewQuery } from "./channel.ts";
@@ -32,7 +32,7 @@ export function categoryPage(
       query.set(key, value);
     }
   }
-  return `/category.html?${query}`;
+  return `/category?${query}`;
 }
 
 /** Reads the category slug and tab from a query string; an unknown tab is live. */

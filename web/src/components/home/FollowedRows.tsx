@@ -28,7 +28,7 @@ export function FollowedRow({ channels }: { channels: Followed[] }) {
       title="Followed channels"
       state={{ kind: "ready", items: live }}
       empty="None of the channels you follow is live right now."
-      more={<a href="/following.html">All followed</a>}
+      more={<a href="/following">All followed</a>}
     >
       {(items) =>
         sortChannels(

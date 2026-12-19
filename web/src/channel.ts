@@ -1,5 +1,6 @@
-// The address of a channel's page: channel.html?name=<channel>&tab=<tab>. The channel is the
-// broadcast name without its ".hang" ending, so `alice.hang` is channel `alice`.
+// The address of a channel's page is /@<channel>. The channel is the broadcast name without its
+// ".hang" ending, so `alice.hang` is channel `alice`. The old channel.html address is accepted
+// while existing links move to the shorter form.
 
 export const tabs = ["home", "videos", "clips", "about"] as const;
 export type Tab = (typeof tabs)[number];
@@ -35,28 +36,47 @@ export function channelPage(
   sort: VideoSort = "recent",
   clips: ClipView = { sort: "recent", window: "all" },
 ): string {
-  const query = new URLSearchParams({ name: channelOf(broadcast) });
+  const query = new URLSearchParams();
   if (tab !== "home") query.set("tab", tab);
   if (tab === "videos" && sort === "popular") query.set("sort", sort);
   if (tab === "clips") clipViewQuery(query, clips);
-  return `/channel.html?${query}`;
+  const channel = encodeURIComponent(channelOf(broadcast));
+  return query.size ? `/@${channel}?${query}` : `/@${channel}`;
 }
 
-/** Reads the channel, tab and video sort from a query string; unknown ones are home and recent. */
-export function parseChannelQuery(search: string): {
+export type ChannelPlace = {
   name: string;
   tab: Tab;
   sort: VideoSort;
   clips: ClipView;
-} {
+};
+
+/** Reads a clean or legacy channel address. Unknown tabs and sorts use their defaults. */
+export function parseChannelLocation(pathname: string, search: string): ChannelPlace {
   const query = new URLSearchParams(search);
   const tab = query.get("tab");
+  let name = query.get("name") ?? "";
+  if (pathname.startsWith("/@")) {
+    const candidate = pathname.slice(2);
+    if (!candidate.includes("/")) {
+      try {
+        name = decodeURIComponent(candidate);
+      } catch {
+        name = "";
+      }
+    }
+  }
   return {
-    name: (query.get("name") ?? "").trim(),
+    name: name.trim(),
     tab: (tabs as readonly string[]).includes(tab ?? "") ? (tab as Tab) : "home",
     sort: query.get("sort") === "popular" ? "popular" : "recent",
     clips: parseClipView(search),
   };
+}
+
+/** Reads the legacy query form of a channel address. */
+export function parseChannelQuery(search: string): ChannelPlace {
+  return parseChannelLocation("/channel.html", search);
 }
 
 /** Where a clips tab starts without a choice in the address: the channel page's default. */

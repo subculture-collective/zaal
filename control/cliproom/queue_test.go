@@ -19,6 +19,7 @@ func TestMain(m *testing.M) { testDB.Run(m) }
 func TestLinks(t *testing.T) {
 	for raw, want := range map[string]string{
 		site + "/clip.html?id=abcdefghij12&ref=x":                            "clip",
+		site + "/clips/abcdefghij12?ref=x":                                   "clip",
 		site + "/?broadcast=abc.hang&recording=20261205T211135.123456Z&t=45": "recording",
 		"https://youtube.com/shorts/abcdefghijk":                             "youtube",
 		"https://youtu.be/abcdefghijk":                                       "youtube",
@@ -111,6 +112,11 @@ func TestQueue(t *testing.T) {
 	if n != 200 || votes != 2 {
 		t.Fatalf("queue %d votes %d", n, votes)
 	}
+	// A room at capacity from before the router upgrade must still accept votes.
+	_, err = db.Exec(ctx, "UPDATE cliproom_items SET url=$1,kind='clip' WHERE url=$2", site+"/clip.html?id=abcdefghij12", "https://clips.twitch.tv/1")
+	check(err)
+	expect(fan, 130000, site+"/clips/abcdefghij12", "Added your vote")
+	expect(fan, 160000, site+"/clip.html?id=abcdefghij12", "already voted")
 	_, err = db.Exec(ctx, "DELETE FROM users WHERE id=$1", owner)
 	check(err)
 	check(db.QueryRow(ctx, "SELECT (SELECT count(*) FROM cliproom_votes)+(SELECT count(*) FROM cliproom_items)+(SELECT count(*) FROM cliproom_last_submission)+(SELECT count(*) FROM cliproom_windows)").Scan(&n))

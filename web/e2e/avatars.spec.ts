@@ -65,7 +65,7 @@ test("an uploaded avatar shows in every list, and a channel without one shows it
   await fan.setViewportSize({ width: 1280, height: 800 });
 
   // Followed channels in the sidebar, offline ones behind Show more, and the Following page.
-  await fan.goto(site("/directory.html"));
+  await fan.goto(site("/browse"));
   const side = fan.getByRole("navigation", { name: "Sidebar" });
   await side.getByRole("button", { name: "Show more" }).click();
   const row = side.getByRole("link", { name: new RegExp(`^${channel}`) });
@@ -83,7 +83,7 @@ test("an uploaded avatar shows in every list, and a channel without one shows it
   );
   expect(sizes[0]).toEqual(sizes[1]);
 
-  await fan.goto(site("/following.html"));
+  await fan.goto(site("/following"));
   const offline = fan.getByRole("list", { name: "Followed channels that are offline" });
   await expect(
     offline.getByRole("listitem").filter({ hasText: channel }).locator("img"),
@@ -97,14 +97,14 @@ test("an uploaded avatar shows in every list, and a channel without one shows it
   await field.fill(channel);
   const option = fan.getByRole("option", { name: new RegExp(`^${channel}, Channel`) });
   await expect(option.locator("img")).toHaveAttribute("src", avatar);
-  await fan.goto(site(`/search.html?q=${channel}`));
+  await fan.goto(site(`/search?q=${channel}`));
   await expect(fan.getByRole("region", { name: "Best match" }).locator("img")).toHaveAttribute(
     "src",
     avatar,
   );
   const hits = fan.getByRole("list", { name: "Channels results" });
   await expect(hits.locator("img")).toHaveAttribute("src", avatar);
-  await fan.goto(site(`/search.html?q=${plain}`));
+  await fan.goto(site(`/search?q=${plain}`));
   await expect(fan.getByRole("region", { name: "Best match" }).locator("img")).toHaveCount(0);
   await expect(fan.getByRole("region", { name: "Best match" }).locator(".badge")).toHaveText("Z");
 
@@ -124,7 +124,7 @@ test("an uploaded avatar shows in every list, and a channel without one shows it
       },
     });
   });
-  await fan.goto(site("/directory.html"));
+  await fan.goto(site("/browse"));
   const liveRow = fan
     .getByRole("navigation", { name: "Sidebar" })
     .getByRole("link", { name: new RegExp(`^${channel}`) });
@@ -174,7 +174,7 @@ test("an uploaded avatar shows in every list, and a channel without one shows it
       },
     }),
   );
-  await fan.goto(site("/directory.html?tab=live"));
+  await fan.goto(site("/browse?tab=live"));
   const card = fan.getByRole("list", { name: "Live channels" }).getByRole("listitem");
   await expect(card.locator(".card-meta img")).toHaveAttribute("src", avatar);
   await loaded(card.locator(".card-meta img"));
@@ -183,7 +183,7 @@ test("an uploaded avatar shows in every list, and a channel without one shows it
   await expect(
     fan.getByRole("navigation", { name: "Live channels" }).locator("img"),
   ).toHaveAttribute("src", avatar);
-  await fan.goto(site(`/channel.html?name=${channel}`));
+  await fan.goto(site(`/@${channel}`));
   await expect(fan.locator(".channel-avatar img")).toHaveAttribute("src", avatar);
   await loaded(fan.locator(".channel-avatar img"));
 });
@@ -202,7 +202,7 @@ test("an image that does not load falls back to the initial, in the same circle"
   );
   const fan = await followerOf(browser, channel);
   await fan.route("https://images.example/**", (route) => route.fulfill({ status: 404, body: "" }));
-  await fan.goto(site("/directory.html"));
+  await fan.goto(site("/browse"));
   const side = fan.getByRole("navigation", { name: "Sidebar" });
   await side.getByRole("button", { name: "Show more" }).click();
   const row = side.getByRole("link", { name: new RegExp(`^${channel}`) });

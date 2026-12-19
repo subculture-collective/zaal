@@ -93,7 +93,7 @@ make control   # in a second terminal: accounts and the key check
 make ingest STREAMS=<name>.hang:4481:4482:4479   # in a third, with your lower-case name
 ```
 
-Sign up on <http://localhost:5180/account.html>, give yourself the streamer role
+Sign up on <http://localhost:5180/account>, give yourself the streamer role
 (see [control](../../control/README.md#run-locally)), and make a stream key.
 Stream to one of these URLs with the key, then open
 <http://127.0.0.1:5180/?broadcast=<name>.hang>.

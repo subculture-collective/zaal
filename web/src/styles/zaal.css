@@ -623,6 +623,10 @@ img.side-badge {
     font-size: 14px;
   }
 }
+/* Keep the same parent for the player when the sidebar toggles. */
+.shell-pass {
+  display: contents;
+}
 .shell-main {
   width: min(1120px, 100% - 32px);
   margin: 24px auto 48px;

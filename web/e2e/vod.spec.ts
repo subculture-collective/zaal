@@ -165,7 +165,7 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
 
   // The channel's videos tab lists it with its duration and the one view this test made by
   // fetching its playlist above.
-  await page.goto(`${control.webUrl}/channel.html?name=${stream.replace(".hang", "")}&tab=videos`);
+  await page.goto(`${control.webUrl}/@${stream.replace(".hang", "")}?tab=videos`);
   const entry = page.locator(".channel-video");
   await expect(entry).toHaveCount(1);
   await expect(entry.locator(".past-duration")).toHaveText(minutesSeconds(recording.duration_ms));

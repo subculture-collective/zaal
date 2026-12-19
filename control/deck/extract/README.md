@@ -23,7 +23,7 @@ public origin. An empty key disables the YouTube Data API and caption requests.
 | `youtube_playlist` | One oEmbed card or page preview. No playlist expansion. |
 | `twitter` (X), `tiktok`, `reddit` | oEmbed title and post text when present. Embedded scripts and frames are discarded. |
 | `instagram`, `twitch_clip`, `twitch_vod` | Page metadata only. No sign-in or media download. |
-| `zaal_clip` | The configured origin's `/clip.html?id=…`. Read the clip and creator from PostgreSQL. Hidden, deleted and gone clips yield no metadata. |
+| `zaal_clip` | The configured origin's `/clips/<id>`, or an older `/clip.html?id=…` link. Read the clip and creator from PostgreSQL. Hidden, deleted and gone clips yield no metadata. |
 | `zaal_recording` | The same origin's `/` or `/vod.html` with `broadcast` and `recording`. Read the matching `recording_stats` row. Unlisted recordings may lack a row. A row does not prove the recording still plays. |
 
 For the clip room, call `e.Video(ctx, rawURL)` after intake has canonicalized

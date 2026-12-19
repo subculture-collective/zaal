@@ -22,7 +22,7 @@ export function ClipControl({ signedIn, label, busy, onClip }: ClipBar) {
   );
   if (!signedIn) {
     return (
-      <a className="player-button player-pill" href="/account.html">
+      <a className="player-button player-pill" href="/account">
         {icon}
         <span>Sign in to clip</span>
       </a>

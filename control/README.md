@@ -14,7 +14,7 @@ make control   # Postgres on 127.0.0.1:4483, controld on 127.0.0.1:4484 and 4485
 make dev       # in another terminal; the web app proxies /api to controld
 ```
 
-Open <http://localhost:5180/account.html>. Use `localhost`, not `127.0.0.1`:
+Open <http://localhost:5180/account>. Use `localhost`, not `127.0.0.1`:
 browsers refuse passkeys on an IP address. Emails are written as JSON files to
 `.tools/control/mail-4484/`; open the link from the newest one. The Postgres data
 stays in `.tools/control/db-4483/` between runs. `deploy/control/dev.sh` lists the
@@ -27,7 +27,7 @@ cd control && DATABASE_URL=postgres://postgres:postgres@127.0.0.1:4483/postgres 
 ```
 
 Use `streamer` instead of `admin` to try stream keys with `make ingest`. Live
-channels are listed on <http://localhost:5180/directory.html?tab=live>.
+channels are listed on <http://localhost:5180/browse?tab=live>.
 
 ## Accounts
 
@@ -70,28 +70,28 @@ channels are listed on <http://localhost:5180/directory.html?tab=live>.
     checking who is asking: `controld disable-two-factor EMAIL`.
   - Codes and secrets are never logged; turning two-factor on or off is logged
     with the user ID.
-- **Links** put their token in the URL fragment (`/account.html#verify=…`), which
+- **Links** put their token in the URL fragment (`/account#verify=…`), which
   browsers do not send to servers, so the token stays out of proxy logs.
 - **The sign-in dialog** (`web/src/components/AuthDialog.tsx`, rules in
   `web/src/auth-dialog.ts`) is on every page with the top bar. A plain click on Log in
   or Sign up there, or on Follow while signed out, opens it over the page instead of
-  going to `/account.html`. It is a modal `<dialog>`: the page behind is inert, Tab
+  going to `/account`. It is a modal `<dialog>`: the page behind is inert, Tab
   stays inside, Escape closes it and the focus goes back to what opened it. Its tabs,
   Log in and Sign up, switch between the account page's own forms, and Log in holds
   the passkey, the two-factor code and the reset-link request. Both links stay links
-  to `/account.html`, so a middle click or Ctrl-click opens the page. A Follow opens
+  to `/account`, so a middle click or Ctrl-click opens the page. A Follow opens
   it on Sign up with a line on what following gives. After a sign-in the dialog sends
   the `zaal-session-changed` event: the account menu, the follow store (so the follow
   buttons, the sidebar and the bell) and the chat room ask again, and a Follow that
   opened the dialog is carried out, with no reload. Sign-up waits for the emailed link,
   so the dialog says so, and the follow is kept for the page the link leads back to.
   Closing the dialog without signing in drops the follow. Password resets, email
-  changes and the emailed links stay on `/account.html`, and so do the prompts that
+  changes and the emailed links stay on `/account`, and so do the prompts that
   link to it, such as "Sign in or sign up to chat".
 - **Account menu** shows your avatar or initial and your name. Start streaming
   opens the stream key settings on the Channel tab for streamers and admins.
   Other viewers see how to request the streamer role.
-- **Account page tabs** are the fragment too: `/account.html#profile`, `#security`,
+- **Account page tabs** are the fragment too: `/account#profile`, `#security`,
   `#preferences` and, for streamers and admins, `#channel`. With no fragment, or one
   for a tab the account lacks, the page opens Profile. Signed out it shows the sign-in
   forms and Preferences, with no tabs.
@@ -379,9 +379,9 @@ never route it through the public proxy.
 
 ## Directory and viewer counts
 
-`/directory.html` is Browse. It opens on a Categories tab: a tile for each category with a live
+`/browse` is Browse. It opens on a Categories tab: a tile for each category with a live
 channel, most watched first, with its viewers and live channels. The Live channels tab
-(`/directory.html?tab=live`) lists the channels that are live, with approximate viewer counts, and
+(`/browse?tab=live`) lists the channels that are live, with approximate viewer counts, and
 asks again every 2 s. It sorts by viewers, high to low (the default, left out of the address),
 by viewers, low to high (`?sort=viewers-low`), or by when the stream started (`?sort=recent`); an
 unknown sort is the default. Its filters are a language, a tag and mature streams (`?lang=`,
@@ -392,12 +392,12 @@ mature streams a viewer chose to hide; it does not call `GET /api/categories`. A
 tabs, with `sort`, `lang`, `tag` or `mature` and no `tab`, opens Live channels. Neither endpoint
 needs a session.
 
-A category's page is `/category.html?name=<slug>&tab=<tab>`, where the slug is the one
+A category's page is `/category?name=<slug>&tab=<tab>`, where the slug is the one
 `GET /api/categories` gives (`just-chatting` for "Just Chatting") and the tab is `live` (the
 default, left out of the address; it takes the same `&sort=` and filters as Browse), `videos` (past broadcasts from
 `GET /api/vods?category=`) or `clips` (a placeholder until clips are listed by category).
 
-A channel's page is `/channel.html?name=<channel>&tab=<tab>`, where the channel is the
+A channel's page is `/@<channel>?tab=<tab>`, where the channel is the
 broadcast name without `.hang` (`alice` for `alice.hang`) and the tab is `home` (the
 default, left out of the address), `videos`, `clips` or `about`. Channel names in the
 directory and on the watch page link to it. It uses `/api/directory`, `/api/vods` and
@@ -660,7 +660,7 @@ and `controld` issues them, in `auth/stage.go` and `internal/livekit`:
 
 Owners use **Mix commands** on the producer desk. Moderators can open the
 same panel from the channel’s moderation page or use
-`/desk.html?channel=alice`. That view omits owner settings. Controld checks
+`/desk?channel=alice`. That view omits owner settings. Controld checks
 the current owner, platform role and channel grant for every command.
 Moderator requests go to the chat audit log.
 
@@ -1056,7 +1056,7 @@ the lowercase slug, so "Big Win" and "big-win" select the same tag.
 - `GET /api/clips/{id}/tags` returns the tags and `can_edit`. POST a JSON
   `name` there to attach a tag. DELETE `/api/clips/{id}/tags/{slug}`
   to remove it. A sixth tag or a blocked slug returns 409.
-- Follow a tag to `/tag.html?tag=big-win`. The page reads the tag and
+- Follow a tag to `/tag?tag=big-win`. The page reads the tag and
   admin flag from `GET /api/tags/{slug}?metadata=1` and loads clips from
   `GET /api/clips?tag={slug}`. The older `GET /api/tags/{slug}?offset=0`
   still returns groups of 20 clips, newest first.
@@ -1079,7 +1079,7 @@ video. Arrow keys move either handle by one second. Enter a title and choose **S
 link under the video. **Cancel** and Escape ask before discarding the draft.
 Signed-out viewers see **Sign in to clip**. Older `/vod.html` links open the same watch page.
 Each clip gets its own page,
-`/clip.html?id=…`, which anyone with the link can open. It plays in hls.js, or
+`/clips/…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
 
 The page shows the channel, who clipped it, the date, the views and the clip's length (and category, when known). It links to the whole broadcast at the clip's start when the recording is still listed: `/?broadcast=…&recording=…&t=<seconds>`, where `t` is the clip's `started_at` minus the recording's, and the watch page starts the recording there. Without the recording, the clip plays and the link is left out.
@@ -1163,7 +1163,7 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
   of `GET /api/clips/{id}` and its playlists, which answer 404 unless the
   viewer made the clip or is a moderator or admin.
 - **Votes and favourites.** On a visible clip, sign in and choose Vote up or
-  Favourite. Following links to your favourites at `/clip.html?favourites`.
+  Favourite. Following links to your favourites at `/clips?favourites`.
   `GET /api/clips?favourites=1` lists only your saved clips with the usual
   filters and pagination. It requires a session. The clip detail includes
   `reactions` with the public vote count and your own choices. Use
@@ -1446,7 +1446,7 @@ at most 48 of the newest finished recordings and visible clips of the channels t
   name when it has no clock; for a clip, when it was made. A clip therefore sorts above its
   own recording.
 - `duration_ms` and `views`.
-- `page`: where it plays, `/?broadcast=…&recording=…` or `/clip.html?id=…`.
+- `page`: where it plays, `/?broadcast=…&recording=…` or `/clips/…`.
 
 Recordings come from `recording_stats`, as `last_live_at` does, so a recording nobody has listed
 or played is not here yet; the bucket is read only for the index of each recording shown, to
@@ -1741,7 +1741,7 @@ private query parameters and choose **Deck** or one of your
 
 Deck links are approved immediately. The usual duplicate and AI settings
 apply. Shelf links get metadata only and appear on any active share link.
-If a site blocks bookmarklets or pop-ups, open `/account.html?quick-add`
+If a site blocks bookmarklets or pop-ups, open `/account?quick-add`
 directly and paste the link.
 
 **Replace quick-add token** enables this browser and invalidates the old
@@ -1913,7 +1913,7 @@ Deleting a channel removes its questions.
 ### Triage submitted links
 
 Open Triage on the moderation page. For another channel, use
-`/moderate.html?broadcast=alice.hang&tab=triage` with its broadcast name.
+`/moderate?broadcast=alice.hang&tab=triage` with its broadcast name.
 The streamer, admins, platform moderators, that channel's moderators and
 helpers with **Review submissions** can use it. Helpers with only deck
 permissions see Triage alone.
@@ -1949,7 +1949,7 @@ needs the updated events channel pattern in `deploy/chat/centrifugo.json`.
 ### Deck team availability
 
 Open **Team availability** beside **Link deck** on the producer desk.
-For someone else's channel, use `/desk.html?channel=alice`. Enter an optional
+For someone else's channel, use `/desk?channel=alice`. Enter an optional
 note of up to 200 characters and choose green, yellow or red. Each update
 replaces your status and note for that channel and starts a fresh six hours.
 The desk refreshes every 15 seconds, on focus and on **Refresh availability**.
@@ -1974,8 +1974,8 @@ additional access to approved links, moderator notes, settings or event feeds.
 To prepare a show in advance, [save links to a shelf](deck/SHELVES.md),
 share the list or send approved copies to the deck.
 
-Open **Link deck** on `/desk.html`. Helpers and admins working on another
-channel use `/desk.html?channel=alice`. Approved links appear in segment
+Open **Link deck** on `/desk`. Helpers and admins working on another
+channel use `/desk?channel=alice`. Approved links appear in segment
 order, with unassigned links last. Expand a title to read the notes and
 open its source. Expanding another title closes the first. A missing
 summary does not hide DMCA advice.
@@ -2133,7 +2133,7 @@ passes unseen, the directory cannot distinguish the two broadcasts.
 On the producer desk, open **Manage points**. Enter a viewer's account
 name and a positive whole number, then choose **Grant points** or
 **Remove points**. Moderators can open the desk for a channel such as
-Alice at `/desk.html?channel=alice`. You cannot remove more points than
+Alice at `/desk?channel=alice`. You cannot remove more points than
 the viewer holds.
 
 Only the channel owner can choose **Reset all points**. The desk asks for
@@ -2191,7 +2191,7 @@ viewer name and reward title. Viewer messages stay in the private queue.
 ### Channel predictions
 
 Open one prediction at a time from the producer desk. A moderator can use
-`/desk.html?predictions=arena` for the Arena channel or send
+`/desk?predictions=arena` for the Arena channel or send
 `/predict 60 300 Who wins? | Red | Blue` in that channel's chat. The first
 number is the betting window in seconds (30–1800), the second is the
 largest stake. Separate 2–10 distinct outcomes with vertical bars. Chat

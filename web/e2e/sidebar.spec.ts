@@ -18,7 +18,7 @@ test("lists Home, Browse and the live channels, and collapses to icons for good"
 }) => {
   await answer(page);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   await expect(side.getByRole("link", { name: "Home" })).toBeVisible();
   await expect(side.getByRole("link", { name: "Browse" })).toHaveAttribute("aria-current", "page");
@@ -46,17 +46,17 @@ test("lists Home, Browse and the live channels, and collapses to icons for good"
 test("the channel page has it, and it follows the same choice", async ({ page }) => {
   await answer(page);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   await side.getByRole("button", { name: "Collapse the sidebar" }).click();
-  await page.goto("/channel.html?name=alice");
+  await page.goto("/@alice");
   await expect(side.getByRole("button", { name: "Expand the sidebar" })).toBeVisible();
 });
 
 test("a phone keeps the compact page with no sidebar", async ({ page }) => {
   await answer(page);
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await expect(page.getByRole("heading", { name: "Browse", level: 1 })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeHidden();
   const overflow = await page.evaluate(
@@ -83,7 +83,7 @@ test("signed in, it lists the followed channels, live first, and a channel that 
     followed("Bob", { last_live_at: "2026-12-01T10:00:00Z" }),
   ]);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   await expect(side.getByRole("heading", { name: "Followed channels" })).toBeVisible();
   const list = side.getByRole("list", { name: "Followed channels in the sidebar" });
@@ -96,7 +96,7 @@ test("signed in, it lists the followed channels, live first, and a channel that 
   await expect(entries.first()).toHaveAttribute("href", "/?broadcast=alice.hang");
   await side.getByRole("button", { name: "Show more" }).click();
   await expect(entries).toHaveCount(2);
-  await expect(entries.last()).toHaveAttribute("href", "/channel.html?name=bob");
+  await expect(entries.last()).toHaveAttribute("href", "/@bob");
   // Alice is the only live channel and is already listed above.
   await expect(side.getByRole("heading", { name: "Live channels" })).toHaveCount(0);
 
@@ -119,7 +119,7 @@ test("signed in with no follows, it says how to follow", async ({ page }) => {
   await answer(page);
   await signedInFollows(page, []);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await expect(page.getByRole("navigation", { name: "Sidebar" })).toContainText(
     "Follow a channel to see it here",
   );
@@ -142,7 +142,7 @@ test("lists up to 10 live channels, then Show more reveals dimmed offline rows a
   await answer(page);
   await signedInFollows(page, crowd());
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   await expect(side.getByRole("heading", { name: "Followed channels" })).toBeVisible();
   const list = side.getByRole("list", { name: "Followed channels in the sidebar" });
@@ -164,7 +164,7 @@ test("lists up to 10 live channels, then Show more reveals dimmed offline rows a
   const first = rows.nth(14);
   await expect(first).toContainText("Rest01");
   await expect(first).toContainText("Offline");
-  await expect(first).toHaveAttribute("href", "/channel.html?name=rest01");
+  await expect(first).toHaveAttribute("href", "/@rest01");
   await expect(list.getByText("Offline")).toHaveCount(6);
   // Dimmed: the avatar is faded and the name is the quiet colour, not the ink of a live row.
   expect(await first.locator(".side-badge").evaluate((el) => getComputedStyle(el).opacity)).toBe(
@@ -193,7 +193,7 @@ test("Show more and Show less work from the keyboard", async ({ page }) => {
   await answer(page);
   await signedInFollows(page, crowd());
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const list = page
     .getByRole("navigation", { name: "Sidebar" })
     .getByRole("list", { name: "Followed channels in the sidebar" });
@@ -214,7 +214,7 @@ test("with no one live the offline channels wait behind Show more", async ({ pag
   await answer(page);
   await signedInFollows(page, [followed("Bob"), followed("Cy")]);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   const list = side.getByRole("list", { name: "Followed channels in the sidebar" });
   await expect(list).toContainText("No one you follow is live");
@@ -230,7 +230,7 @@ test("the collapsed rail keeps the avatars of up to 10 live channels, with no Sh
   await answer(page);
   await signedInFollows(page, crowd());
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   await side.getByRole("button", { name: "Collapse the sidebar" }).click();
   const list = side.getByRole("list", { name: "Followed channels in the sidebar" });
@@ -262,7 +262,7 @@ test("the bar stays at the top while the page scrolls, with the sidebar just und
     }),
   );
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const bar = page.locator(".shell-bar");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   // The list shows a page of cards at a time; wait until the page is long enough to scroll.
@@ -323,7 +323,7 @@ async function withCards(page: Page): Promise<void> {
     followed("Bob", { category: "Jazz", last_live_at: "2026-12-01T10:00:00Z" }),
   ]);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
 }
 
 for (const collapsed of [false, true]) {
@@ -379,7 +379,7 @@ test("the card of a channel with no title or category shows just the channel and
   await answer(page);
   await signedInFollows(page, [followed("Cy", { live: true, viewers: 1 })]);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await rows(page).getByRole("link", { name: /Cy/ }).hover();
   const card = page.getByRole("tooltip");
   await expect(card).toContainText("1 viewer");
@@ -408,7 +408,7 @@ test("a visitor who is not signed in gets the card from the directory's title an
     }),
   );
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page
     .getByRole("navigation", { name: "Sidebar" })
     .getByRole("link", { name: "Alice" })
@@ -495,7 +495,7 @@ test("a long title is cut at two lines", async ({ page }) => {
     followed("Alice", { live: true, viewers: 3, title: "A very long title ".repeat(30) }),
   ]);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await rows(page).getByRole("link", { name: /Alice/ }).hover();
   const title = page.getByRole("tooltip").locator(".side-card-title");
   await expect(title).toBeVisible();
@@ -523,7 +523,7 @@ test("the card of the last row stays inside a short window", async ({ page }) =>
   );
   const height = 420;
   await page.setViewportSize({ width: 1280, height });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const last = rows(page).getByRole("link", { name: /Live10/ });
   await last.scrollIntoViewIfNeeded();
   await last.hover();
@@ -543,7 +543,7 @@ test("signed-in discovery excludes follows and ranks categories across all strea
     .map((row, i) => ({ ...row, category: i === 11 ? "Game 0" : `Game ${i}` }));
   await signedInFollows(page, [channels[0]]);
   await page.route("**/api/directory", (route) => route.fulfill({ json: { channels } }));
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   const side = page.getByRole("navigation", { name: "Sidebar" });
   const live = side.getByRole("list", { name: "Live channels in the sidebar" });
   const categories = side.getByRole("list", { name: "Categories in the sidebar" });
@@ -551,7 +551,7 @@ test("signed-in discovery excludes follows and ranks categories across all strea
   await expect(live).not.toContainText("Live01");
   await expect(categories.getByRole("link")).toHaveCount(5);
   const top = categories.getByRole("link").first();
-  await expect(top).toHaveAttribute("href", "/category.html?name=game-0");
+  await expect(top).toHaveAttribute("href", "/category?name=game-0");
   await expect(top).toContainText("189");
   await live.getByText("Show more").click();
   await expect(live.getByRole("link")).toHaveCount(11);

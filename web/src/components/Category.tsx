@@ -1,8 +1,9 @@
 // The page of one category: its name, how many people watch it live and tabs for the live channels
-// in it, its past broadcasts and its clips. The category, tab and live sort live in the URL (category.html?name=<slug>&tab=&sort=), so a reload or shared link keeps them.
+// in it, its past broadcasts and its clips. The category, tab and live sort live in the URL (/category?name=<slug>&tab=&sort=), so a reload or shared link keeps them.
 // The clips tab is the channel page's (Top or Recent, within a time window, kept in the URL).
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useLocation, useNavigate } from "react-router";
 import {
   type Filters,
   filterChannels,
@@ -32,7 +33,6 @@ import { BrowseFilters } from "./BrowseFilters.tsx";
 import { ClipsTab, List, useLoaded } from "./Channel.tsx";
 import { Card } from "./Directory.tsx";
 import { PastCard } from "./PastCard.tsx";
-import { Shell } from "./Shell.tsx";
 import { viewers } from "./watch/ChannelRail.tsx";
 import { useLiveChannels } from "./watch/useLiveChannels.ts";
 
@@ -42,21 +42,16 @@ interface Past extends Recording {
   broadcast: string;
 }
 
-const readPlace = () => ({
-  ...parseCategoryQuery(location.search),
-  sort: parseSort(location.search),
-  filters: parseFilters(location.search),
-  clips: parseClipView(location.search, categoryClips),
+const readPlace = (search: string) => ({
+  ...parseCategoryQuery(search),
+  sort: parseSort(search),
+  filters: parseFilters(search),
+  clips: parseClipView(search, categoryClips),
 });
 
 export function Category() {
-  const [{ slug, tab, sort, filters, clips }, setPlace] = useState(readPlace);
-  useEffect(() => {
-    const onPop = () => setPlace(readPlace());
-    addEventListener("popstate", onPop);
-    return () => removeEventListener("popstate", onPop);
-  }, []);
-
+  const { slug, tab, sort, filters, clips } = readPlace(useLocation().search);
+  const navigate = useNavigate();
   const channels = useLiveChannels();
   // A viewer who chose to hide mature streams (#264) does not see them here either.
   const live =
@@ -73,111 +68,112 @@ export function Category() {
 
   if (!slug) {
     return (
-      <Shell>
+      <>
         <h1>Category</h1>
         <p>
           No category was named. <a href={livePage()}>See who is live.</a>
         </p>
-      </Shell>
+      </>
     );
   }
 
   const go = (next: Tab, nextSort: Sort = "viewers", nextClips: ClipView = categoryClips) => {
-    history.pushState(null, "", categoryPage(slug, next, nextSort, filters, nextClips));
-    setPlace({ slug, tab: next, sort: nextSort, filters, clips: nextClips });
+    void navigate(categoryPage(slug, next, nextSort, filters, nextClips), {
+      preventScrollReset: true,
+    });
   };
   const filter = (next: Filters) => {
-    history.replaceState(null, "", categoryPage(slug, "live", sort, next));
-    setPlace({ slug, tab, sort, filters: next, clips });
+    void navigate(categoryPage(slug, "live", sort, next), {
+      replace: true,
+      preventScrollReset: true,
+    });
   };
   const plain = (event: React.MouseEvent) =>
     !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0);
 
   return (
-    <Shell current="category" sidebar>
-      <div className="channel-page">
-        <header className="category-head">
-          <div>
-            <h1>{name}</h1>
-            <p className="channel-meta" data-testid="category-viewers">
-              {live === undefined ? (
-                <span className="quiet">Loading…</span>
-              ) : (
-                <>
-                  <strong>{viewers(watching)}</strong>
-                  <span className="quiet">
-                    {live.length} live {live.length === 1 ? "channel" : "channels"}
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-        </header>
-        <nav className="channel-tabs" aria-label="Category">
-          {tabs.map((id) => (
-            <a
-              key={id}
-              href={categoryPage(slug, id, "viewers", filters)}
-              aria-current={id === tab ? "page" : undefined}
-              onClick={(event) => {
-                if (!plain(event)) return;
-                event.preventDefault();
-                go(id);
-              }}
-            >
-              {tabLabels[id]}
-            </a>
-          ))}
-        </nav>
-        <section className="channel-panel" aria-label={tabLabels[tab]}>
-          {tab === "live" && (
-            <>
-              <nav className="channel-sort" aria-label="Sort channels">
-                {sorts.map((id) => (
-                  <a
-                    key={id}
-                    href={categoryPage(slug, "live", id, filters)}
-                    aria-current={id === sort ? "true" : undefined}
-                    onClick={(event) => {
-                      if (!plain(event)) return;
-                      event.preventDefault();
-                      go("live", id);
-                    }}
-                  >
-                    {sortLabels[id]}
-                  </a>
+    <div className="channel-page">
+      <header className="category-head">
+        <div>
+          <h1>{name}</h1>
+          <p className="channel-meta" data-testid="category-viewers">
+            {live === undefined ? (
+              <span className="quiet">Loading…</span>
+            ) : (
+              <>
+                <strong>{viewers(watching)}</strong>
+                <span className="quiet">
+                  {live.length} live {live.length === 1 ? "channel" : "channels"}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+      </header>
+      <nav className="channel-tabs" aria-label="Category">
+        {tabs.map((id) => (
+          <a
+            key={id}
+            href={categoryPage(slug, id, "viewers", filters)}
+            aria-current={id === tab ? "page" : undefined}
+            onClick={(event) => {
+              if (!plain(event)) return;
+              event.preventDefault();
+              go(id);
+            }}
+          >
+            {tabLabels[id]}
+          </a>
+        ))}
+      </nav>
+      <section className="channel-panel" aria-label={tabLabels[tab]}>
+        {tab === "live" && (
+          <>
+            <nav className="channel-sort" aria-label="Sort channels">
+              {sorts.map((id) => (
+                <a
+                  key={id}
+                  href={categoryPage(slug, "live", id, filters)}
+                  aria-current={id === sort ? "true" : undefined}
+                  onClick={(event) => {
+                    if (!plain(event)) return;
+                    event.preventDefault();
+                    go("live", id);
+                  }}
+                >
+                  {sortLabels[id]}
+                </a>
+              ))}
+            </nav>
+            {live && live.length > 0 && (
+              <BrowseFilters channels={live} filters={filters} onChange={filter} />
+            )}
+            {live === undefined ? (
+              <p className="quiet">Loading…</p>
+            ) : live.length === 0 ? (
+              <p className="quiet">No one is live in {name} right now.</p>
+            ) : shown?.length === 0 ? (
+              <p className="quiet">No live channel in {name} matches the filters.</p>
+            ) : (
+              <ul className="cards" aria-label="Live channels">
+                {sortChannels(shown ?? [], sort).map((channel) => (
+                  <Card key={channel.broadcast} channel={channel} />
                 ))}
-              </nav>
-              {live && live.length > 0 && (
-                <BrowseFilters channels={live} filters={filters} onChange={filter} />
-              )}
-              {live === undefined ? (
-                <p className="quiet">Loading…</p>
-              ) : live.length === 0 ? (
-                <p className="quiet">No one is live in {name} right now.</p>
-              ) : shown?.length === 0 ? (
-                <p className="quiet">No live channel in {name} matches the filters.</p>
-              ) : (
-                <ul className="cards" aria-label="Live channels">
-                  {sortChannels(shown ?? [], sort).map((channel) => (
-                    <Card key={channel.broadcast} channel={channel} />
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-          {tab === "videos" && <Videos slug={slug} />}
-          {tab === "clips" && (
-            <ClipsTab
-              filter={{ category: slug }}
-              href={(next) => categoryPage(slug, "clips", undefined, filters, next)}
-              view={clips}
-              onView={(next) => go("clips", sort, next)}
-            />
-          )}
-        </section>
-      </div>
-    </Shell>
+              </ul>
+            )}
+          </>
+        )}
+        {tab === "videos" && <Videos slug={slug} />}
+        {tab === "clips" && (
+          <ClipsTab
+            filter={{ category: slug }}
+            href={(next) => categoryPage(slug, "clips", undefined, filters, next)}
+            view={clips}
+            onView={(next) => go("clips", sort, next)}
+          />
+        )}
+      </section>
+    </div>
   );
 }
 

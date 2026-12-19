@@ -51,7 +51,7 @@ test("signed out, the bar's Clip says to sign in, and Alt+X does nothing", async
   const bar = page.getByRole("toolbar", { name: "Player controls" });
   const signIn = bar.getByRole("link", { name: "Sign in to clip" });
   await expect(signIn).toBeVisible();
-  await expect(signIn).toHaveAttribute("href", "/account.html");
+  await expect(signIn).toHaveAttribute("href", "/account");
   await page.keyboard.press("Alt+KeyX");
   await expect(page.locator("#clip-result")).toBeEmpty();
   // The player keeps its other keys and the page stays where it was.

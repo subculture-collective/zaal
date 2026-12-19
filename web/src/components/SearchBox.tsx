@@ -50,7 +50,7 @@ function suggestionText(item: Suggestion) {
   );
 }
 
-export function SearchBox() {
+export function SearchBox({ go }: { go: (url: string) => void }) {
   const id = useId();
   const listId = `${id}-list`;
   const root = useRef<HTMLElement>(null);
@@ -112,7 +112,9 @@ export function SearchBox() {
   const remember = (value: string) => setRecent(addRecent(localStorage, value));
   const choose = (item: Suggestion) => {
     remember(item.kind === "recent" ? item.label : term || item.label);
-    window.location.assign(item.href);
+    close();
+    setText("");
+    go(item.href);
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -140,10 +142,14 @@ export function SearchBox() {
       }}
     >
       <form
-        action="/search.html"
+        action="/search"
         method="get"
-        onSubmit={() => {
+        onSubmit={(event) => {
+          event.preventDefault();
           if (term) remember(term);
+          close();
+          setText("");
+          go(`/search?${new URLSearchParams({ q: term })}`);
         }}
       >
         <label className="sr" htmlFor={`${id}-input`}>

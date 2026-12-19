@@ -45,7 +45,7 @@ test("preferences are kept and applied on the next load", async ({ page }) => {
     await route.fulfill({ json: { show_name: body?.show_name ?? true } });
   });
   // The dev server's origin, which is also the watch page's: storage is per origin.
-  await page.goto("/account.html");
+  await page.goto("/account");
   const panel = page.getByRole("region", { name: "Viewing preferences" });
   await panel.getByLabel("Colour theme").selectOption("violet");
   await panel.getByLabel("Starting quality").selectOption("720");
@@ -112,7 +112,7 @@ test("a viewer can opt out before following", async ({ page }) => {
       },
     }),
   );
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const card = page.getByRole("listitem").filter({ hasText: "Alice" });
   await card.getByRole("button", { name: "Alert privacy" }).click();
   await card.getByLabel("Show my name in stream alerts").uncheck();
@@ -128,7 +128,7 @@ test("a viewer can opt out before following", async ({ page }) => {
 
 test("hiding mature streams leaves them out of browse and search", async ({ page }) => {
   await stub(page);
-  await page.goto("/directory.html?tab=live");
+  await page.goto("/browse?tab=live");
   const cards = page.getByRole("main").getByRole("listitem");
   await expect(cards.filter({ hasText: "adultone" })).toHaveCount(1);
 
@@ -138,7 +138,7 @@ test("hiding mature streams leaves them out of browse and search", async ({ page
   await expect(cards.filter({ hasText: "adultone" })).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveText("1 live now");
 
-  await page.goto("/search.html?q=one&tab=live");
+  await page.goto("/search?q=one&tab=live");
   await expect(page.getByRole("main").getByText("plainone").first()).toBeVisible();
   await expect(page.getByRole("main").getByText("adultone")).toHaveCount(0);
 

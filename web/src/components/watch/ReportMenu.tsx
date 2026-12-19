@@ -46,7 +46,7 @@ export function ReportMenu({ target, subject }: Props) {
       {step === "sign-in" && (
         <div role="dialog" aria-label="Report" className="report-pop">
           <p>
-            <a href="/account.html">Sign in</a> to report {subject}.
+            <a href="/account">Sign in</a> to report {subject}.
           </p>
           <button type="button" onClick={close}>
             Close

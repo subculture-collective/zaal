@@ -44,7 +44,7 @@ func TestBrevo(t *testing.T) {
 	defer server.Close()
 
 	b := &Brevo{BaseURL: server.URL + "/v3/", APIKey: "xkeysib-test", From: "info@subcult.tv", FromName: "switch-tv"}
-	msg := Message{To: "alice@example.com", Subject: "Hi", Text: "Open this:\n\nhttps://localhost/account.html#verify=a<b"}
+	msg := Message{To: "alice@example.com", Subject: "Hi", Text: "Open this:\n\nhttps://localhost/account#verify=a<b"}
 	if err := b.Send(context.Background(), msg); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestBrevo(t *testing.T) {
 		body.Subject != "Hi" || body.TextContent != msg.Text {
 		t.Fatalf("body = %+v", body)
 	}
-	if want := `<p>Open this:</p>` + "\n" + `<p><a href="https://localhost/account.html#verify=a&lt;b">https://localhost/account.html#verify=a&lt;b</a></p>` + "\n"; body.HTMLContent != want {
+	if want := `<p>Open this:</p>` + "\n" + `<p><a href="https://localhost/account#verify=a&lt;b">https://localhost/account#verify=a&lt;b</a></p>` + "\n"; body.HTMLContent != want {
 		t.Fatalf("html = %q, want %q", body.HTMLContent, want)
 	}
 

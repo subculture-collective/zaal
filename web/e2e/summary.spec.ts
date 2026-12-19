@@ -33,8 +33,8 @@ for (const quality of [true, false]) {
         });
       return route.fulfill({ status: 503 });
     });
-    await page.goto("/desk.html");
-    const target = `/desk.html?broadcast=alice.hang&recording=${id}#summary`;
+    await page.goto("/desk");
+    const target = `/desk?broadcast=alice.hang&recording=${id}#summary`;
     await expect(page.getByRole("link", { name: /Opening set/ })).toHaveAttribute("href", target);
     if (quality) {
       await page.goto(`/?broadcast=alice.hang&recording=${id}`);
@@ -42,7 +42,7 @@ for (const quality of [true, false]) {
         "href",
         target,
       );
-      await page.goto("/desk.html");
+      await page.goto("/desk");
     }
     await page.getByRole("link", { name: /Opening set/ }).click();
     const panel = page.locator("#summary");

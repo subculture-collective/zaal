@@ -32,7 +32,7 @@ test("desk enables, updates and clears a paired presentation", async ({ context,
         return route.fulfill({ status: 503 });
     }
   });
-  await page.goto("/desk.html");
+  await page.goto("/desk");
   await page.getByLabel("Screen title").fill("Evening");
   await page.getByLabel("Up next").fill("Concert");
   await page.getByLabel("Link", { exact: true }).fill("https://example.com");

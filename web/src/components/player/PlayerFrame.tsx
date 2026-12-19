@@ -268,6 +268,12 @@ export function PlayerFrame({
     const key = (event: KeyboardEvent) => {
       // The dialog has the keys while it is open, even if the focus has slipped out of it.
       if (keysDialog.current?.open) return;
+      // A background player must not steal keys from the current page.
+      if (
+        frame.current?.closest("[data-minimized]") &&
+        !frame.current.contains(document.activeElement)
+      )
+        return;
       const action = playerAction(event, placeOf(event.target), offer);
       if (!action) return;
       event.preventDefault();

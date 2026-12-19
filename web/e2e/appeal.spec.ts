@@ -13,18 +13,18 @@ test("a banned viewer appeals to the streamer and sees the decision", async ({ p
   await page.goto(`${control.webUrl}/chat.html?broadcast=${broadcast}`);
   await page.getByLabel("Message", { exact: true }).fill("please review this");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await host.goto(`${control.webUrl}/moderate.html?broadcast=${broadcast}`);
+  await host.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await host
     .getByRole("list", { name: "Messages", exact: true })
     .getByRole("button", { name: viewer })
     .click();
   await host.getByRole("button", { name: "Ban", exact: true }).click();
   await expect(page.locator("#blocked")).toContainText("banned");
-  await page.goto(`${control.webUrl}/channel.html?name=${owner}`);
+  await page.goto(`${control.webUrl}/@${owner}`);
   await page.getByLabel("Appeal your chat ban").fill("Please reconsider");
   await page.getByRole("button", { name: "Send appeal" }).click();
   await expect(page.getByText(/Awaiting review/)).toBeVisible();
-  await host.goto(`${control.webUrl}/moderate.html`);
+  await host.goto(`${control.webUrl}/moderate`);
   await host.getByText("Ban appeals", { exact: true }).click();
   await expect(host.getByText("Please reconsider")).toBeVisible();
   await host.getByText("Channel history", { exact: true }).click();

@@ -47,7 +47,6 @@ import {
   usePlayerStatus,
 } from "../player/usePlayerStatus.ts";
 import { Rewards } from "../Rewards.tsx";
-import { Shell } from "../Shell.tsx";
 import { About } from "./About.tsx";
 import { ChannelBar } from "./ChannelBar.tsx";
 import { ChannelRail } from "./ChannelRail.tsx";
@@ -61,9 +60,25 @@ import { useLiveChannels } from "./useLiveChannels.ts";
 import { useLastBroadcast, useMisses } from "./useOffline.ts";
 import { useRaid } from "./useRaid.ts";
 
-export function Watch() {
-  const config = useMemo(() => watchConfig(import.meta.env, location.search), []);
-  const chat = useMemo<ChatConfig>(() => chatConfig(import.meta.env, location.search), []);
+export type WatchProps = {
+  /** The router keeps the player mounted and shows this compact, restoreable surface elsewhere. */
+  minimized: boolean;
+  onClose: () => void;
+  onRestore: () => void;
+  /** The watch query, including its leading question mark. */
+  search: string;
+  onSearchChange: (search: string) => void;
+};
+
+export function Watch({ minimized, onClose, onRestore, search, onSearchChange }: WatchProps) {
+  // A session key owned by the router determines when this component begins a new watch. Keep
+  // that session's inputs stable while it is minimized, even when the browser moves elsewhere.
+  const initialSearch = useRef(search).current;
+  const config = useMemo(() => watchConfig(import.meta.env, initialSearch), [initialSearch]);
+  const chat = useMemo<ChatConfig>(
+    () => chatConfig(import.meta.env, initialSearch),
+    [initialSearch],
+  );
   const options = useMemo<PlayerOptions>(
     () => ({
       broadcast: config.broadcast,
@@ -79,21 +94,22 @@ export function Watch() {
     }),
     [config],
   );
-  // The recording in the URL the page opened with. The page rewrites the URL as the viewer moves
-  // between live and recordings, so it is read once.
-  const [requestedRecording] = useState(() =>
-    new URLSearchParams(location.search).get("recording"),
+  // The route owns the search string, so a minimized player can update its progress without
+  // changing whichever page the viewer is browsing.
+  const requestedRecording = useMemo(
+    () => new URLSearchParams(initialSearch).get("recording"),
+    [initialSearch],
   );
   const [recording, setRecording] = useState<Recording | null>(null);
   const [liveRecording, setLiveRecording] = useState<Recording | null>(null);
   // `t` (seconds) starts a recording in the URL there; the clip page links with it.
   const [rewindPosition, setRewindPosition] = useState<number | undefined>(() => {
-    const t = Number(new URLSearchParams(location.search).get("t"));
+    const t = Number(new URLSearchParams(initialSearch).get("t"));
     return requestedRecording && Number.isFinite(t) && t > 0 ? t : undefined;
   });
   const [recordingLoading, setRecordingLoading] = useState(requestedRecording !== null);
   // Playlist moments use the same player and maturity gate as a full recording.
-  const [end] = useState(() => Number(new URLSearchParams(location.search).get("end")));
+  const end = useMemo(() => Number(new URLSearchParams(initialSearch).get("end")), [initialSearch]);
   const mediaRef = useRef<HTMLVideoElement | null>(null);
   const setMedia = useCallback(
     (video: HTMLVideoElement | null) => {
@@ -147,7 +163,7 @@ export function Watch() {
     seenLive,
     misses,
   });
-  useRaid(config.broadcast, heartbeat);
+  useRaid(config.broadcast, heartbeat && !minimized);
   const lastBroadcast = useLastBroadcast(stream, card);
   const player = usePlayer(
     container,
@@ -270,20 +286,29 @@ export function Watch() {
     }
   };
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
+    if (recordingLoading || minimized) return;
+    const params = new URLSearchParams(initialSearch);
     params.set("broadcast", config.broadcast);
     if (recording && !recording.live) params.set("recording", recording.id);
     else params.delete("recording");
-    const url = `/?${params}`;
-    if (url !== `${location.pathname}${location.search}`) history.replaceState(null, "", url);
-  }, [recording, config.broadcast]);
+    const next = `?${params}`;
+    if (next !== search) onSearchChange(next);
+  }, [
+    recording,
+    config.broadcast,
+    initialSearch,
+    minimized,
+    onSearchChange,
+    recordingLoading,
+    search,
+  ]);
 
   // The tab says what is playing: a finished recording's own title, otherwise the channel's.
   // While a requested recording loads the tab keeps what it had, not the channel's title.
   const tab = recordingLoading ? undefined : watchTabTitle(recording, info?.title, name);
   useEffect(() => {
-    if (tab !== undefined) tabTitleOfPage.setBase(tab);
-  }, [tab]);
+    if (!minimized && tab !== undefined) tabTitleOfPage.setBase(tab);
+  }, [minimized, tab]);
 
   const [railOpen, setRailOpen] = useStored("zaal-rail-open", false);
   const [dockedChat, setDockedChat] = useStored("zaal-chat-open", true);
@@ -314,195 +339,209 @@ export function Watch() {
   const toggleTheater = useCallback(() => setTheater(!theater), [theater, setTheater]);
   useEffect(() => {
     // The header lives in the shell, outside this component.
-    document.documentElement.toggleAttribute("data-theater", theater);
+    document.documentElement.toggleAttribute("data-theater", theater && !minimized);
     return () => document.documentElement.removeAttribute("data-theater");
-  }, [theater]);
+  }, [theater, minimized]);
+  const miniTitle =
+    mode === "gated"
+      ? "Mature stream needs confirmation"
+      : mode === "offline"
+        ? `${name} is offline`
+        : (tab ?? name);
 
   return (
-    <Shell app>
-      <div
-        className="watch"
-        data-theater={theater || undefined}
-        data-phone-tab={phoneTab}
-        style={{ "--chat-width-saved": `${chatWidth}px` } as CSSProperties}
-      >
-        <ChannelRail
-          channels={channels}
-          open={railOpen}
-          toggle={() => setRailOpen(!railOpen)}
-          current={config.broadcast}
-        />
-        <div className="watch-main">
-          {mode === "gated" ? (
-            <MatureGate
-              channel={name}
-              waiting={!infoSettled}
-              onConfirm={() => {
-                confirmMature(stream);
-                setConfirmed(true);
-              }}
-            />
-          ) : mode === "offline" ? (
-            <OfflineCard name={name} stream={stream} info={info} last={lastBroadcast} />
-          ) : (
-            <PlayerFrame
-              player={player}
-              status={status}
-              container={container}
-              changed={changed}
-              theater={theater}
-              onTheater={toggleTheater}
-              clip={{
-                signedIn: clip.signedIn,
-                label: recording ? "Clip from here" : "Clip the last 30 s",
-                busy: clip.result.state === "clipping",
-                onClip: clip.clip,
-              }}
-              recording={recording ?? undefined}
-              liveRecording={liveRecording ?? undefined}
-              rewindPosition={rewindPosition}
-              onRewind={rewind}
-              onLive={() => setRecording(null)}
-              onMedia={setMedia}
-              onStats={setStats}
-            />
-          )}
-          <ChannelBar
-            name={name}
-            stream={stream}
-            viewerCount={listed?.viewers}
-            live={live || (startLive && status.latency !== undefined && !status.problem)}
-            info={info}
-            recording={isFinished(recording) ? recording : undefined}
-            recordingLoading={recordingLoading}
-            shareUrl={() =>
-              // A recording can also be shared without its current position.
-              recording && !recording.live
-                ? new URL(vodPage(config.broadcast, recording.id), location.origin).href
-                : location.href
-            }
-            shareTimestampedUrl={
-              recording && !recording.live
-                ? () =>
-                    new URL(
-                      vodPage(config.broadcast, recording.id, mediaRef.current?.currentTime ?? 0),
-                      location.origin,
-                    ).href
-                : undefined
-            }
-            status={
-              card
-                ? "offline"
-                : stats
-                  ? `Tier ${status.tier ?? "—"} · transport ${status.transport} · ${status.rung?.height ? `${status.rung.height}p` : "rung —"} · ${
-                      status.latency
-                        ? `${(status.latency.ms / 1000).toFixed(2)} s behind live`
-                        : "latency —"
-                    }`
-                  : recording
-                    ? recording.live
-                      ? "rewound · LIVE returns to the live edge"
-                      : "past broadcast"
-                    : statusText(status)
-            }
-            actions={<FrontRowButton player={player} status={status} actions={actions} />}
+    <div
+      className="watch"
+      data-minimized={minimized || undefined}
+      data-theater={theater && !minimized ? true : undefined}
+      data-phone-tab={phoneTab}
+      style={{ "--chat-width-saved": `${chatWidth}px` } as CSSProperties}
+    >
+      <ChannelRail
+        channels={channels}
+        open={railOpen}
+        toggle={() => setRailOpen(!railOpen)}
+        current={config.broadcast}
+      />
+      <div className="watch-main">
+        {mode === "gated" ? (
+          <MatureGate
+            channel={name}
+            waiting={!infoSettled}
+            onConfirm={() => {
+              confirmMature(stream);
+              setConfirmed(true);
+            }}
           />
-          <ClipStatus clip={clip} />
-          <nav className="watch-phone-tabs" aria-label="Watch page sections">
-            {[
-              ["chat", "Chat"],
-              ["about", "About"],
-              ["videos", "Videos"],
-              ["rewards", "Rewards"],
-            ].map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                aria-pressed={phoneTab === tab}
-                onClick={() => {
-                  setPhoneTab(tab as typeof phoneTab);
-                  if (tab === "chat") setChatOpen(true);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div className="watch-panel watch-panel-videos">
-            {!gated && !card && !!chapters?.length && (
-              <section className="watch-chapters" aria-label="Chapters">
-                <h2>Chapters</h2>
-                <ol>
-                  {chapters.map(({ title, offset_ms }) => (
-                    <li key={offset_ms}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const seconds = offset_ms / 1000;
-                          if (!recording) rewind(seconds);
-                          else if (mediaRef.current) mediaRef.current.currentTime = seconds;
-                        }}
-                      >
-                        <span>{formatDuration(offset_ms)}</span>
-                        {title}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            )}
-            {(card || phoneTab === "videos") && !gated && (
-              <section className="watch-recent">
-                <h2>Recent broadcasts</h2>
-                <Videos broadcast={stream} limit={3} />
-                <a href={channelPage(stream, "videos")}>All videos</a> ·{" "}
-                <a href={channelPage(stream, "clips")}>Clips</a>
-              </section>
-            )}
-          </div>
-          {phoneTab === "rewards" && (
-            <div className="watch-panel watch-panel-rewards">
-              <PointBalance channel={channelOf(stream)} inline />
-              <Rewards channel={channelOf(stream)} />
-            </div>
-          )}
-          <div className="watch-panel watch-panel-about">
-            <a className="channel-overview" href={channelPage(stream)}>
-              Channel home and schedule
-            </a>
-            <About name={name} info={info} />
-          </div>
-        </div>
-        {!chatOpen && (
-          <button
-            type="button"
-            className="icon-button chat-expand"
-            aria-label="Expand chat"
-            title="Expand chat"
-            onClick={() => setChatOpen(true)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M20 5v14M16 12H4m5-5-5 5 5 5" />
-            </svg>
-          </button>
+        ) : mode === "offline" ? (
+          <OfflineCard name={name} stream={stream} info={info} last={lastBroadcast} />
+        ) : (
+          <PlayerFrame
+            player={player}
+            status={status}
+            container={container}
+            changed={changed}
+            theater={theater}
+            onTheater={toggleTheater}
+            clip={{
+              signedIn: clip.signedIn,
+              label: recording ? "Clip from here" : "Clip the last 30 s",
+              busy: clip.result.state === "clipping",
+              onClip: clip.clip,
+            }}
+            recording={recording ?? undefined}
+            liveRecording={liveRecording ?? undefined}
+            rewindPosition={rewindPosition}
+            onRewind={rewind}
+            onLive={() => setRecording(null)}
+            onMedia={setMedia}
+            onStats={setStats}
+          />
         )}
-        <div className="watch-chat-slot" hidden={!chatOpen}>
-          <ChatColumn
-            width={chatWidth}
-            setWidth={setChatWidth}
-            collapse={() => setChatOpen(false)}
-            popOut={`/chat.html?${new URLSearchParams({ broadcast: stream })}`}
-            room={recording ? null : chatRoom}
-          >
-            {recording ? (
-              <ReplayChat config={chat} recording={recording} video={getVideo} />
-            ) : (
-              <ChatPanel config={chat} idPrefix="chat-" onRoom={setChatRoom} />
-            )}
-          </ChatColumn>
+        <ChannelBar
+          name={name}
+          stream={stream}
+          viewerCount={listed?.viewers}
+          live={live || (startLive && status.latency !== undefined && !status.problem)}
+          info={info}
+          recording={isFinished(recording) ? recording : undefined}
+          recordingLoading={recordingLoading}
+          shareUrl={() =>
+            // A recording can also be shared without its current position.
+            recording && !recording.live
+              ? new URL(vodPage(config.broadcast, recording.id), location.origin).href
+              : location.href
+          }
+          shareTimestampedUrl={
+            recording && !recording.live
+              ? () =>
+                  new URL(
+                    vodPage(config.broadcast, recording.id, mediaRef.current?.currentTime ?? 0),
+                    location.origin,
+                  ).href
+              : undefined
+          }
+          status={
+            card
+              ? "offline"
+              : stats
+                ? `Tier ${status.tier ?? "—"} · transport ${status.transport} · ${status.rung?.height ? `${status.rung.height}p` : "rung —"} · ${
+                    status.latency
+                      ? `${(status.latency.ms / 1000).toFixed(2)} s behind live`
+                      : "latency —"
+                  }`
+                : recording
+                  ? recording.live
+                    ? "rewound · LIVE returns to the live edge"
+                    : "past broadcast"
+                  : statusText(status)
+          }
+          actions={<FrontRowButton player={player} status={status} actions={actions} />}
+        />
+        <ClipStatus clip={clip} />
+        <nav className="watch-phone-tabs" aria-label="Watch page sections">
+          {[
+            ["chat", "Chat"],
+            ["about", "About"],
+            ["videos", "Videos"],
+            ["rewards", "Rewards"],
+          ].map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              aria-pressed={phoneTab === tab}
+              onClick={() => {
+                setPhoneTab(tab as typeof phoneTab);
+                if (tab === "chat") setChatOpen(true);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="watch-panel watch-panel-videos">
+          {!gated && !card && !!chapters?.length && (
+            <section className="watch-chapters" aria-label="Chapters">
+              <h2>Chapters</h2>
+              <ol>
+                {chapters.map(({ title, offset_ms }) => (
+                  <li key={offset_ms}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const seconds = offset_ms / 1000;
+                        if (!recording) rewind(seconds);
+                        else if (mediaRef.current) mediaRef.current.currentTime = seconds;
+                      }}
+                    >
+                      <span>{formatDuration(offset_ms)}</span>
+                      {title}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {(card || phoneTab === "videos") && !gated && (
+            <section className="watch-recent">
+              <h2>Recent broadcasts</h2>
+              <Videos broadcast={stream} limit={3} />
+              <a href={channelPage(stream, "videos")}>All videos</a> ·{" "}
+              <a href={channelPage(stream, "clips")}>Clips</a>
+            </section>
+          )}
+        </div>
+        {phoneTab === "rewards" && (
+          <div className="watch-panel watch-panel-rewards">
+            <PointBalance channel={channelOf(stream)} inline />
+            <Rewards channel={channelOf(stream)} />
+          </div>
+        )}
+        <div className="watch-panel watch-panel-about">
+          <a className="channel-overview" href={channelPage(stream)}>
+            Channel home and schedule
+          </a>
+          <About name={name} info={info} />
         </div>
       </div>
-    </Shell>
+      {!chatOpen && (
+        <button
+          type="button"
+          className="icon-button chat-expand"
+          aria-label="Expand chat"
+          title="Expand chat"
+          onClick={() => setChatOpen(true)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20 5v14M16 12H4m5-5-5 5 5 5" />
+          </svg>
+        </button>
+      )}
+      <div className="watch-chat-slot" hidden={!chatOpen}>
+        <ChatColumn
+          width={chatWidth}
+          setWidth={setChatWidth}
+          collapse={() => setChatOpen(false)}
+          popOut={`/chat.html?${new URLSearchParams({ broadcast: stream })}`}
+          room={recording ? null : chatRoom}
+        >
+          {recording ? (
+            <ReplayChat config={chat} recording={recording} video={getVideo} />
+          ) : (
+            <ChatPanel config={chat} idPrefix="chat-" onRoom={setChatRoom} />
+          )}
+        </ChatColumn>
+      </div>
+      <div className="watch-mini-actions">
+        <span title={miniTitle}>{miniTitle}</span>
+        <button type="button" onClick={onRestore}>
+          Return to player
+        </button>
+        <button type="button" aria-label="Close player" title="Close player" onClick={onClose}>
+          ×
+        </button>
+      </div>
+    </div>
   );
 }
 

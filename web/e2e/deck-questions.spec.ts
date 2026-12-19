@@ -21,7 +21,7 @@ test("only a selected, reviewed question reaches the paired source", async ({
         await desk.request.put(`${base}/api/me/deck`, { data: { enabled: true, command: "" } })
       ).status(),
     ).toBe(204);
-    await mod.goto(`${base}/moderate.html?broadcast=${owner}.hang`);
+    await mod.goto(`${base}/moderate?broadcast=${owner}.hang`);
     await mod.getByLabel("Hold messages with links for review").check();
     await expect(mod.getByRole("status")).toHaveText("done: links");
 
@@ -52,7 +52,7 @@ test("only a selected, reviewed question reaches the paired source", async ({
     await expect(chat.locator("#log")).toContainText("channel points");
     expect((await (await desk.request.get(triage)).json()).questions).toHaveLength(1);
 
-    await desk.goto(`${base}/desk.html`);
+    await desk.goto(`${base}/desk`);
     const panel = desk.getByRole("region", { name: "Link deck" });
     await expect(panel.getByText("Live updates on")).toBeVisible();
     await expect(panel).not.toContainText(question);
@@ -84,7 +84,7 @@ test("only a selected, reviewed question reaches the paired source", async ({
     await panel.getByRole("button", { name: "Hide from overlay" }).click();
     await expect(overlay).toBeEmpty({ timeout: 1000 });
     const review = await desk.context().newPage();
-    await review.goto(`${base}/moderate.html?tab=triage`);
+    await review.goto(`${base}/moderate?tab=triage`);
     await review.getByRole("button", { name: "Show on overlay" }).click();
     await expect(overlay).toContainText(question);
     await review.close();

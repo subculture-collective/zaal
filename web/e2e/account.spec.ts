@@ -36,7 +36,7 @@ test("sign up by email, add a passkey, and sign in with it", async ({ page }) =>
   // Follow the emailed link.
   let mail: Mail | undefined;
   await expect.poll(async () => (mail = await lastMailTo(email))).toBeTruthy();
-  const link = mail?.text.match(/http:\/\/localhost:\d+\/account\.html#verify=[\w-]+/)?.[0];
+  const link = mail?.text.match(/http:\/\/localhost:\d+\/account#verify=[\w-]+/)?.[0];
   expect(link, mail?.text).toBeTruthy();
   await page.goto("about:blank");
   await page.goto(link as string);
@@ -103,12 +103,12 @@ test("the top bar offers Log in and Sign up, then an avatar menu once signed in"
   });
   const bar = page.locator(".shell-bar");
   signedIn = false;
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await expect(bar.getByRole("link", { name: "Log in" })).toBeVisible();
   await expect(bar.getByRole("link", { name: "Sign up" })).toBeVisible();
 
   signedIn = true;
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await expect(bar.getByRole("link", { name: "Log in" })).toHaveCount(0);
   const avatar = bar.getByRole("button", { name: "Account menu" });
   await avatar.click();
@@ -119,11 +119,11 @@ test("the top bar offers Log in and Sign up, then an avatar menu once signed in"
   await expect(menu.getByText(/Ask an admin/)).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Your channel" })).toHaveAttribute(
     "href",
-    "/channel.html?name=alice_1",
+    "/@alice_1",
   );
   await expect(menu.getByRole("menuitem", { name: "Settings" })).toHaveAttribute(
     "href",
-    "/account.html#profile",
+    "/account#profile",
   );
 
   // Escape closes it, and so does a click outside.
@@ -148,7 +148,7 @@ test("sign-up shows the server's message for someone under 13", async ({ page })
       json: { error: "you must be 13 or older to make an account" },
     });
   });
-  await page.goto("/account.html");
+  await page.goto("/account");
   const signUp = page.getByRole("form", { name: "Sign up" });
   await signUp.getByLabel("Email").fill("kid@example.com");
   await signUp.getByLabel("Name").fill("kid_1");
@@ -169,7 +169,7 @@ test("paused viewer signups leave the account page's sign-in and reset forms ava
   await page.route("**/api/auth/sign-up/status", (route) =>
     route.fulfill({ json: { open: false } }),
   );
-  await page.goto("/account.html");
+  await page.goto("/account");
   await expect(
     page.getByText("Viewer signups are paused. You can still log in or recover your account."),
   ).toBeVisible();
@@ -192,7 +192,7 @@ test("a signup pause during account-page submission replaces the form", async ({
   await page.route("**/api/auth/name-available**", (route) =>
     route.fulfill({ json: { available: true } }),
   );
-  await page.goto("/account.html");
+  await page.goto("/account");
   const signUp = page.getByRole("form", { name: "Sign up" });
   await signUp.getByLabel("Email").fill("new@example.com");
   await signUp.getByLabel("Name").fill("new_1");
@@ -219,7 +219,7 @@ test("an account without a date of birth is asked for it once on the account pag
     return route.fulfill({ json: { name: "Old_1", role: "viewer", needs_birth_date: false } });
   });
   await page.route("**/api/passkeys", (route) => route.fulfill({ json: { passkeys: [] } }));
-  await page.goto("/account.html");
+  await page.goto("/account");
   const prompt = page.getByRole("form", { name: "Date of birth" });
   await prompt.getByLabel("Date of birth").fill("1985-03-02");
   await prompt.getByRole("button", { name: "Save" }).click();
@@ -233,7 +233,7 @@ test("an account without a date of birth is asked for it once on the account pag
 
 test("Log in and Sign up keep the phone header to one row", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await expect(page.locator(".shell-bar").getByRole("link", { name: "Sign up" })).toBeVisible();
   expect((await page.locator(".shell-bar").boundingBox())?.height ?? 0).toBeLessThan(70);
 });
@@ -287,12 +287,12 @@ test("the account menu shows the streamer avatar and links to stream keys", asyn
       body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
     }),
   );
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.getByRole("button", { name: "Account menu" }).click();
   const menu = page.getByRole("menu", { name: "Account" });
   await expect(menu.locator("img.badge")).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Start streaming" })).toHaveAttribute(
     "href",
-    "/account.html#channel",
+    "/account#channel",
   );
 });

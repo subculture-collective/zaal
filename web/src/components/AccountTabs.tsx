@@ -2,14 +2,9 @@
 // and the back button returns to the one before. Every panel stays mounted and the others are
 // hidden, so a half-filled form or an enrolment in progress survives a trip to another tab.
 
-import { type ReactNode, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { type AccountTab, hashOf, tabAfterKey, tabFromHash, tabLabels } from "../account-tabs.ts";
-
-const subscribe = (notify: () => void) => {
-  window.addEventListener("hashchange", notify);
-  return () => window.removeEventListener("hashchange", notify);
-};
-const currentHash = () => window.location.hash;
 
 const tabId = (tab: AccountTab) => `account-tab-${tab}`;
 const panelId = (tab: AccountTab) => `account-panel-${tab}`;
@@ -20,11 +15,12 @@ interface Props {
 }
 
 export function AccountTabs({ tabs, panels }: Props) {
-  const hash = useSyncExternalStore(subscribe, currentHash, () => "");
+  const { hash } = useLocation();
+  const navigate = useNavigate();
   const selected = tabFromHash(hash, tabs);
 
   const choose = (tab: AccountTab) => {
-    if (tab !== selected) window.location.hash = hashOf(tab);
+    if (tab !== selected) void navigate({ hash: hashOf(tab) }, { preventScrollReset: true });
   };
 
   return (

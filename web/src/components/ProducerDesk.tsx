@@ -24,7 +24,6 @@ import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
 import { RewardDesk } from "./Rewards.tsx";
-import { Shell } from "./Shell.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import "../styles/desk.css";
 
@@ -34,7 +33,7 @@ export function ProducerDesk() {
   const [user, setUser] = useState<User | null>();
   useEffect(() => watchViewer(setUser), []);
   return (
-    <Shell>
+    <>
       <h1>Producer desk</h1>
       {user === undefined ? (
         <p>Checking access…</p>
@@ -55,7 +54,7 @@ export function ProducerDesk() {
       ) : (
         <p>Sign in as a channel owner or administrator to use the desk.</p>
       )}
-    </Shell>
+    </>
   );
 }
 
@@ -292,7 +291,7 @@ function Catches({ channel }: { channel: string }) {
     <section className="panel">
       <h3>Log-only matches</h3>
       <p>
-        Last ten per rule in the past day. <a href="/moderate.html">Change screening rules</a>
+        Last ten per rule in the past day. <a href="/moderate">Change screening rules</a>
       </p>
       <button type="button" onClick={() => setRevision(revision + 1)}>
         Refresh matches

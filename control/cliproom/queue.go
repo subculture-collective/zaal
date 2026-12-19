@@ -66,7 +66,13 @@ func submit(ctx context.Context, tx pgx.Tx, public string, c intake.Command) (st
 		return "wait 30 seconds between submissions.", nil
 	}
 	var id int64
-	err = tx.QueryRow(ctx, "SELECT id FROM cliproom_items WHERE channel_id=$1 AND url=$2", owner, url).Scan(&id)
+	// Older rooms stored the public URL with the clip ID in the query.
+	// Both addresses must vote for the same item, even in a full room.
+	legacy := url
+	if kind == "clip" {
+		legacy = strings.Replace(url, "/clips/", "/clip.html?id=", 1)
+	}
+	err = tx.QueryRow(ctx, "SELECT id FROM cliproom_items WHERE channel_id=$1 AND url IN ($2,$3)", owner, url, legacy).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		tag, err = tx.Exec(ctx, `INSERT INTO cliproom_items(channel_id,url,kind,submitter,approved,submitted_at)
  SELECT $1,$2,$3,$4,$5,$6 WHERE (SELECT count(*) FROM cliproom_items WHERE channel_id=$1)<200`, owner, url, kind, c.UserID, w.Automatic, received)

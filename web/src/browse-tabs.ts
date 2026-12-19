@@ -1,5 +1,5 @@
 // Browse opens on Categories, with tabs for Live channels and Clips. The tab is kept in the URL
-// (directory.html?tab=live). A link from before the tabs carries a sort or filter and no tab, and
+// (/browse?tab=live). A link from before the tabs carries a sort or filter and no tab, and
 // those parameters only mean something on the live list, so such a link opens Live channels.
 
 import { browsePage, browseQuery, type Filters, noFilters, type Sort } from "./browse.ts";
@@ -12,7 +12,7 @@ export type BrowseTab = (typeof browseTabs)[number];
 const liveParameters = ["sort", "lang", "tag", "mature"];
 
 /** Categories are the Browse page itself, so their address has no query. */
-export const categoriesPage = "/directory.html";
+export const categoriesPage = "/browse";
 
 /** The tab named by ?tab=; without one, Live channels when the query has a live parameter. */
 export function parseBrowseTab(search: string): BrowseTab {

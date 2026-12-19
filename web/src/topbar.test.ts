@@ -11,8 +11,8 @@ test("the bar holds Following and Browse, in that order", () => {
   assert.deepEqual(
     barLinks(undefined).map((link) => [link.label, link.href]),
     [
-      ["Following", "/following.html"],
-      ["Browse", "/directory.html"],
+      ["Following", "/following"],
+      ["Browse", "/browse"],
     ],
   );
 });

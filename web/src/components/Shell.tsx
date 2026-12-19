@@ -29,11 +29,15 @@ const marks: Record<Theme, string> = { light: markPrimary, dark: markDark, viole
 
 export function Shell({
   current,
+  menuKey,
+  go = (url) => location.assign(url),
   app = false,
   sidebar = false,
   children,
 }: {
   current?: Section;
+  menuKey?: string;
+  go?: (url: string) => void;
   /** The page fills the window under the header, with no footer, as the watch page does. */
   app?: boolean;
   /** Home, Browse and the live channels on the left. Ignored with `app`, whose page has its own rail. */
@@ -95,36 +99,27 @@ export function Shell({
             ))}
           </select>
         </label>
-        <SearchBox />
+        <SearchBox go={go} />
         <NotificationBell />
-        <AccountMenu />
+        <AccountMenu page={menuKey} />
       </header>
-      {sidebar && !app ? (
-        // The footer sits in the column beside the sidebar, so the sidebar is never pushed up
-        // under the header at the end of a long page.
-        <div className="shell-body">
+      <div className={sidebar && !app ? "shell-body" : "shell-pass"}>
+        {sidebar && !app && (
           <SideBar current={current === "home" || current === "directory" ? current : undefined} />
-          <div className="shell-col">
-            <main id="main" className="shell-main">
-              {children}
-            </main>
-            {footer}
-          </div>
-        </div>
-      ) : (
-        <>
-          <main id="main" className={app ? "shell-main app" : "shell-main"}>
+        )}
+        <div className={sidebar && !app ? "shell-col" : "shell-pass"}>
+          <main id="main" tabIndex={-1} className={app ? "shell-main app" : "shell-main"}>
             {children}
           </main>
           {footer}
-        </>
-      )}
+        </div>
+      </div>
       <nav className="phone-tabs" aria-label="Pages">
         {[
           { label: "Home", href: "/", current: current === "home" },
           browse,
           following,
-          { label: "Profile", href: "/account.html", current: current === "account" },
+          { label: "Profile", href: "/account", current: current === "account" },
         ].map((link) => (
           <a key={link.label} href={link.href} aria-current={link.current ? "page" : undefined}>
             {link.label}

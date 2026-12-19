@@ -1,7 +1,7 @@
 // The sign-in dialog (#390), with no React: which form each opener asks for, what the dialog says,
 // how it moves between its forms, and what closing it does. components/AuthDialog.tsx draws it.
 // Anything on a page asks for it with requestAuth; a page with no dialog gets false and goes to
-// /account.html instead.
+// /account instead.
 
 /** What opened the dialog. */
 export type Opener =
@@ -142,10 +142,10 @@ export interface Click {
 export function opensDialog(click: Click, pathname: string): boolean {
   if (click.defaultPrevented || click.button !== 0) return false;
   if (click.ctrlKey || click.metaKey || click.shiftKey || click.altKey) return false;
-  return pathname !== "/account.html";
+  return pathname !== "/account";
 }
 
-/** A click on a link to /account.html: opens the dialog instead when the click is a plain one. */
+/** A click on a link to /account: opens the dialog instead when the click is a plain one. */
 export function openFromClick(
   event: Click & { currentTarget: HTMLElement; preventDefault: () => void },
   opener: Opener,

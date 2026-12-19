@@ -238,7 +238,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       </p>
       {!viewer && (
         <p className="chat-signin">
-          <a href="/account.html">Sign in or sign up</a> to chat
+          <a href="/account">Sign in or sign up</a> to chat
         </p>
       )}
       {roomRules(rules).map((rule) => (
@@ -357,7 +357,7 @@ function CommandNote({ id, note, channel }: { id: string; note: Note; channel: s
               </code>{" "}
               {command.help}
               {command.name === "poll" && (
-                <a href={`/desk.html?channel=${encodeURIComponent(channel)}`}> Open poll desk</a>
+                <a href={`/desk?channel=${encodeURIComponent(channel)}`}> Open poll desk</a>
               )}
             </li>
           ))}

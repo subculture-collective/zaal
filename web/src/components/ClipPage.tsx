@@ -3,9 +3,10 @@
 
 import type { ILogger } from "hls.js";
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { endAtLastFragments } from "../../player/ending.ts";
 import { channelOf, watchPage } from "../channel.ts";
-import { CLIP_DELETED, type Clip, clipTitle, missingClipText } from "../clips.ts";
+import { CLIP_DELETED, type Clip, clipID, clipTitle, missingClipText } from "../clips.ts";
 import { formatDuration, pastBroadcasts, vodPage } from "../past.ts";
 import "../styles/clip.css";
 import { ClipDelete } from "./ClipDelete.tsx";
@@ -13,7 +14,6 @@ import { ClipReactions } from "./ClipReactions.tsx";
 import { ClipRename } from "./ClipRename.tsx";
 import { ClipTags } from "./ClipTags.tsx";
 import { ShareControl } from "./ShareControl.tsx";
-import { Shell } from "./Shell.tsx";
 import { ReportMenu } from "./watch/ReportMenu.tsx";
 
 type Loaded =
@@ -23,6 +23,8 @@ type Loaded =
   | { kind: "ready"; clip: Clip };
 
 export function ClipPage() {
+  const route = useLocation();
+  const id = clipID(route.pathname, route.search);
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [status, setStatus] = useState("");
   const video = useRef<HTMLVideoElement>(null);
@@ -32,7 +34,6 @@ export function ClipPage() {
   useEffect(() => {
     const controller = new AbortController();
     async function load(): Promise<void> {
-      const id = new URLSearchParams(location.search).get("id") ?? "";
       const response = await fetch(`/api/clips/${encodeURIComponent(id)}`, {
         signal: controller.signal,
       });
@@ -47,7 +48,7 @@ export function ClipPage() {
       if (!controller.signal.aborted) setStatus(`cannot play: ${error.message}`);
     });
     return () => controller.abort();
-  }, []);
+  }, [id]);
 
   const clip = loaded.kind === "ready" ? loaded.clip : undefined;
 
@@ -115,81 +116,79 @@ export function ClipPage() {
   const channelPage = clip && watchPage(clip.broadcast);
 
   return (
-    <Shell>
-      <div className="clip">
-        <h1 id="clip-title">{clip ? clipTitle(clip) : "Clip"}</h1>
-        {loaded.kind === "loading" && <p>loading</p>}
-        {loaded.kind === "missing" && <p id="clip-missing">{loaded.message}</p>}
-        {loaded.kind !== "missing" && (
-          <div className="clip-player">
-            <video ref={video} controls muted playsInline />
-          </div>
-        )}
-        <p>
-          <output>{status}</output>
+    <div className="clip">
+      <h1 id="clip-title">{clip ? clipTitle(clip) : "Clip"}</h1>
+      {loaded.kind === "loading" && <p>loading</p>}
+      {loaded.kind === "missing" && <p id="clip-missing">{loaded.message}</p>}
+      {loaded.kind !== "missing" && (
+        <div className="clip-player">
+          <video ref={video} controls muted playsInline />
+        </div>
+      )}
+      <p>
+        <output>{status}</output>
+      </p>
+      {clip?.reactions && <ClipReactions id={clip.id} initial={clip.reactions} />}
+      {clip?.can_rename && (
+        <ClipRename
+          clip={clip}
+          onRenamed={(renamed) =>
+            setLoaded({ kind: "ready", clip: { ...clip, title: renamed.title } })
+          }
+        />
+      )}
+      {clip?.can_delete && (
+        <ClipDelete
+          clip={clip}
+          onDeleted={() => setLoaded({ kind: "missing", message: CLIP_DELETED })}
+        />
+      )}
+      {clip && (
+        <p className="clip-share">
+          <a href={`/playlists?clip=${clip.id}`}>Add to playlist</a>
+          <ShareControl
+            url={() => window.location.href}
+            label="Share"
+            title={`${channel} clip by ${clip.by}`}
+          />
+          <ReportMenu target={{ type: "clip", id: clip.id }} subject="this clip" />
         </p>
-        {clip?.reactions && <ClipReactions id={clip.id} initial={clip.reactions} />}
-        {clip?.can_rename && (
-          <ClipRename
-            clip={clip}
-            onRenamed={(renamed) =>
-              setLoaded({ kind: "ready", clip: { ...clip, title: renamed.title } })
-            }
-          />
-        )}
-        {clip?.can_delete && (
-          <ClipDelete
-            clip={clip}
-            onDeleted={() => setLoaded({ kind: "missing", message: CLIP_DELETED })}
-          />
-        )}
-        {clip && (
-          <p className="clip-share">
-            <a href={`/playlist.html?clip=${clip.id}`}>Add to playlist</a>
-            <ShareControl
-              url={() => location.href}
-              label="Share"
-              title={`${channel} clip by ${clip.by}`}
-            />
-            <ReportMenu target={{ type: "clip", id: clip.id }} subject="this clip" />
-          </p>
-        )}
-        {clip && <ClipTags key={clip.title} id={clip.id} />}
-        {clip && (
-          <dl className="clip-details">
-            <dt>Channel</dt>
-            <dd>
-              <a id="clip-channel" href={channelPage}>
-                {channel}
-              </a>
-            </dd>
-            <dt>Clipped by</dt>
-            <dd id="clip-by">{clip.by}</dd>
-            <dt>Date</dt>
-            <dd id="clip-date">
-              {new Date(clip.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}
-            </dd>
-            <dt>Views</dt>
-            <dd id="clip-views">{clip.views.toLocaleString()}</dd>
-            <dt>Length</dt>
-            <dd>{formatDuration(clip.duration_ms)}</dd>
-            {clip.category && (
-              <>
-                <dt>Category</dt>
-                <dd>{clip.category}</dd>
-              </>
-            )}
-          </dl>
-        )}
-        {fullBroadcast && (
-          <p>
-            {/* Without the recording the clip still plays, but there is nothing to link to. */}
-            <a id="clip-broadcast" href={fullBroadcast}>
-              Watch the full broadcast from this moment
+      )}
+      {clip && <ClipTags key={clip.title} id={clip.id} />}
+      {clip && (
+        <dl className="clip-details">
+          <dt>Channel</dt>
+          <dd>
+            <a id="clip-channel" href={channelPage}>
+              {channel}
             </a>
-          </p>
-        )}
-      </div>
-    </Shell>
+          </dd>
+          <dt>Clipped by</dt>
+          <dd id="clip-by">{clip.by}</dd>
+          <dt>Date</dt>
+          <dd id="clip-date">
+            {new Date(clip.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}
+          </dd>
+          <dt>Views</dt>
+          <dd id="clip-views">{clip.views.toLocaleString()}</dd>
+          <dt>Length</dt>
+          <dd>{formatDuration(clip.duration_ms)}</dd>
+          {clip.category && (
+            <>
+              <dt>Category</dt>
+              <dd>{clip.category}</dd>
+            </>
+          )}
+        </dl>
+      )}
+      {fullBroadcast && (
+        <p>
+          {/* Without the recording the clip still plays, but there is nothing to link to. */}
+          <a id="clip-broadcast" href={fullBroadcast}>
+            Watch the full broadcast from this moment
+          </a>
+        </p>
+      )}
+    </div>
   );
 }

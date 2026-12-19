@@ -708,7 +708,7 @@ func (c *Clips) load(ctx context.Context, id string) (*Clip, *storedClip, error)
 		clip.Category = *category
 	}
 	clip.Playlist = "/api/clips/" + clip.ID + "/index.m3u8"
-	clip.Page = "/clip.html?id=" + clip.ID
+	clip.Page = "/clips/" + clip.ID
 	clip.Poster = "/api/clips/" + clip.ID + "/poster.jpg"
 	return &clip, &stored, nil
 }

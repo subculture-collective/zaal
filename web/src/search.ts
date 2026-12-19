@@ -71,7 +71,7 @@ export function parseSearchQuery(search: string): { term: string; tab: Tab } {
 export function searchPage(term: string, tab: Tab = "all"): string {
   const query = new URLSearchParams({ q: term });
   if (tab !== "all") query.set("tab", tab);
-  return `/search.html?${query}`;
+  return `/search?${query}`;
 }
 
 function viewers(n: number): string {

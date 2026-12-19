@@ -6,7 +6,7 @@ test("a shared shelf is read-only and its independent copy sends approved links"
   page,
   browser,
 }) => {
-  const desk = `${control.webUrl}/desk.html`;
+  const desk = `${control.webUrl}/desk`;
   const reader = await browser.newPage();
   try {
     await signUp(page, `host_${unique()}`, "streamer");

@@ -11,9 +11,11 @@ import { channelOf } from "../emotes.ts";
 import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
 
-export function AccountMenu() {
+export function AccountMenu({ page }: { page?: string }) {
   const [viewer, setViewer] = useState<User | null | undefined>(undefined);
   const [open, setOpen] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close the menu on navigation without losing the signed-in viewer.
+  useEffect(() => setOpen(false), [page]);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -45,14 +47,14 @@ export function AccountMenu() {
             click opens the sign-in dialog over this page (#390). */}
         <a
           className="btn"
-          href="/account.html"
+          href="/account"
           onClick={(event) => openFromClick(event, { kind: "log-in" })}
         >
           Log in
         </a>
         <a
           className="btn fill"
-          href="/account.html"
+          href="/account"
           onClick={(event) => openFromClick(event, { kind: "sign-up" })}
         >
           Sign up
@@ -89,17 +91,17 @@ export function AccountMenu() {
           {tabsFor(viewer.role).includes("channel") ? (
             <>
               {" "}
-              <a role="menuitem" href="/desk.html">
+              <a role="menuitem" href="/desk">
                 Producer desk
               </a>
-              <a role="menuitem" href="/account.html#channel">
+              <a role="menuitem" href="/account#channel">
                 Start streaming
               </a>
             </>
           ) : (
             <StreamingHelp />
           )}
-          <a role="menuitem" href="/account.html#profile">
+          <a role="menuitem" href="/account#profile">
             Settings
           </a>
           <button role="menuitem" type="button" onClick={() => void logOut()}>

@@ -157,10 +157,10 @@ test("each tab is a labelled panel, and a form left half filled survives a trip 
 
 test("Settings in the account menu opens the Profile tab", async ({ page }) => {
   await signedInViewer(page);
-  await page.goto("/directory.html");
+  await page.goto("/browse");
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
-  await expect(page).toHaveURL(/\/account\.html#profile$/);
+  await expect(page).toHaveURL(/\/account#profile$/);
   await expect(tab(page, "Profile")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("form", { name: "Name" })).toBeVisible();
 });

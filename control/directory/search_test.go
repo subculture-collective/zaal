@@ -205,7 +205,7 @@ func TestSearchGroupsAndLiveFlag(t *testing.T) {
 	if !slices.Equal(clipIDs(res), []string{"clip-alice-3", "clip-bob-01", "clip-alice-1"}) {
 		t.Errorf("clips = %v", clipIDs(res))
 	}
-	if c := res.Clips[0]; c.Title != "Final" || c.Category != "Chess" || c.Views != 17 || c.Poster != "/api/clips/clip-alice-3/poster.jpg" || c.Page != "/clip.html?id=clip-alice-3" || c.By != "bob" || c.DurationMS != 15000 || c.Broadcast != "alice.hang" {
+	if c := res.Clips[0]; c.Title != "Final" || c.Category != "Chess" || c.Views != 17 || c.Poster != "/api/clips/clip-alice-3/poster.jpg" || c.Page != "/clips/clip-alice-3" || c.By != "bob" || c.DurationMS != 15000 || c.Broadcast != "alice.hang" {
 		t.Errorf("clip = %+v", c)
 	}
 	if res.Categories == nil || len(res.Categories) != 0 {

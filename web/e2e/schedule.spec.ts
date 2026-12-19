@@ -9,7 +9,7 @@ test("a public stream appears in the viewer's zone and can be cancelled", async 
 }) => {
   const name = `soon_${unique()}`;
   await signUpStreamer(page, name);
-  const url = `${control.webUrl}/channel.html?name=${name.toLowerCase()}`;
+  const url = `${control.webUrl}/@${name.toLowerCase()}`;
   await page.goto(url);
   await page.getByLabel("Start time (").fill("2035-07-10T13:00");
   await page.getByRole("button", { name: "Schedule stream" }).click();

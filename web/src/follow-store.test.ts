@@ -56,7 +56,7 @@ function setup(
       removeItem: (key) => void memory.delete(key),
     },
     now: () => now,
-    here: () => options.here ?? "/directory.html",
+    here: () => options.here ?? "/browse",
     origin: "https://zaal.example",
     go: (path) => void left.push(path),
     signIn: options.signIn,
@@ -189,7 +189,7 @@ test("signed out, Follow keeps the click and goes to sign in", async () => {
   await store.refresh();
   assert.equal(store.getState().status, "signedOut");
   await store.follow(bob);
-  assert.deepEqual(left, ["/account.html"]);
+  assert.deepEqual(left, ["/account"]);
   const kept = JSON.parse(memory.get(pendingKey) ?? "null");
   assert.equal(kept.broadcast, "bob.hang");
   assert.equal(kept.path, "/?broadcast=bob.hang");
@@ -218,7 +218,7 @@ test("a page with no dialog still goes to the account page", async () => {
   const { store, left } = setup({ signedIn: false, signIn: () => false });
   await store.refresh();
   await store.follow(bob);
-  assert.deepEqual(left, ["/account.html"]);
+  assert.deepEqual(left, ["/account"]);
 });
 
 test("signing in under the dialog carries out the click without leaving the page", async () => {
@@ -275,7 +275,7 @@ test("back on the page after signing in, the kept click follows", async () => {
 });
 
 test("a kept click waits for its own page", async () => {
-  const { store, memory, calls } = setup({ list: [alice], here: "/account.html" });
+  const { store, memory, calls } = setup({ list: [alice], here: "/account" });
   memory.set(
     pendingKey,
     JSON.stringify({

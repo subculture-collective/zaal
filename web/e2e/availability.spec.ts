@@ -18,12 +18,12 @@ test("the deck team shares availability independently of approved links", async 
   const shared = member.getByRole("region", { name: "Team availability" });
   await signUp(page, owner, "streamer");
   await signUp(member, helper);
-  await page.goto(`${base}/desk.html`);
+  await page.goto(`${base}/desk`);
   await board.getByLabel("Availability note").fill("covering chat");
   await board.getByRole("button", { name: /Green/ }).click();
   await expect(board.getByRole("listitem")).toContainText("Green · covering chat");
 
-  const desk = `${base}/desk.html?channel=${owner}`;
+  const desk = `${base}/desk?channel=${owner}`;
   await member.goto(desk);
   await expect(member.getByText("Deck access required.")).toBeVisible();
   await expect(shared).toHaveCount(0);

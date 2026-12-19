@@ -44,7 +44,7 @@ test("a report of a clip links to the clip's page", () => {
   );
   assert.equal(
     targetPage({ target_type: "clip", target_id: "abcdefghijkl" }),
-    "/clip.html?id=abcdefghijkl",
+    "/clips/abcdefghijkl",
   );
   assert.equal(targetPage({ target_type: "channel", target_id: "alice" }), undefined);
 });

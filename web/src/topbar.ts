@@ -13,10 +13,10 @@ export interface BarLink {
 /** Following and Browse. Browse is current on the directory and on a category page. */
 export function barLinks(current: Section | undefined): BarLink[] {
   return [
-    { label: "Following", href: "/following.html", current: current === "following" },
+    { label: "Following", href: "/following", current: current === "following" },
     {
       label: "Browse",
-      href: "/directory.html",
+      href: "/browse",
       current: current === "directory" || current === "category",
     },
   ];

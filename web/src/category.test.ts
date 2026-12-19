@@ -10,31 +10,31 @@ test("a slug folds case, spaces and hyphens", () => {
 });
 
 test("a category page keeps its tab and live sort, leaving out the defaults", () => {
-  assert.equal(categoryPage("Just Chatting"), "/category.html?name=just-chatting");
-  assert.equal(categoryPage("Chess", "videos"), "/category.html?name=chess&tab=videos");
-  assert.equal(categoryPage("Chess", "live", "recent"), "/category.html?name=chess&sort=recent");
+  assert.equal(categoryPage("Just Chatting"), "/category?name=just-chatting");
+  assert.equal(categoryPage("Chess", "videos"), "/category?name=chess&tab=videos");
+  assert.equal(categoryPage("Chess", "live", "recent"), "/category?name=chess&sort=recent");
   assert.equal(
     categoryPage("Chess", "live", "viewers-low"),
-    "/category.html?name=chess&sort=viewers-low",
+    "/category?name=chess&sort=viewers-low",
   );
-  assert.equal(categoryPage("Chess", "live", "nope"), "/category.html?name=chess");
-  assert.equal(categoryPage("Chess", "live", "viewers"), "/category.html?name=chess");
-  assert.equal(categoryPage("Chess", "clips", "recent"), "/category.html?name=chess&tab=clips");
+  assert.equal(categoryPage("Chess", "live", "nope"), "/category?name=chess");
+  assert.equal(categoryPage("Chess", "live", "viewers"), "/category?name=chess");
+  assert.equal(categoryPage("Chess", "clips", "recent"), "/category?name=chess&tab=clips");
 });
 
 test("a category's clips tab starts on top of the last 7 days and says anything else", () => {
-  assert.equal(categoryPage("Chess", "clips"), "/category.html?name=chess&tab=clips");
+  assert.equal(categoryPage("Chess", "clips"), "/category?name=chess&tab=clips");
   assert.equal(
     categoryPage("Chess", "clips", undefined, undefined, { sort: "recent", window: "7d" }),
-    "/category.html?name=chess&tab=clips&sort=recent",
+    "/category?name=chess&tab=clips&sort=recent",
   );
   assert.equal(
     categoryPage("Chess", "clips", undefined, undefined, { sort: "top", window: "all" }),
-    "/category.html?name=chess&tab=clips&window=all",
+    "/category?name=chess&tab=clips&window=all",
   );
   assert.equal(
     categoryPage("Chess", "videos", undefined, undefined, { sort: "recent", window: "all" }),
-    "/category.html?name=chess&tab=videos",
+    "/category?name=chess&tab=videos",
   );
   assert.deepEqual(parseClipView("?name=chess&tab=clips", categoryClips), categoryClips);
   assert.deepEqual(parseClipView("?sort=recent&window=all", categoryClips), {
@@ -57,10 +57,10 @@ test("a category page keeps the filters of the live tab only", () => {
   const filters = { lang: "en", tag: "pb", mature: "only" } as const;
   assert.equal(
     categoryPage("Chess", "live", "recent", filters),
-    "/category.html?name=chess&sort=recent&lang=en&tag=pb&mature=only",
+    "/category?name=chess&sort=recent&lang=en&tag=pb&mature=only",
   );
   assert.equal(
     categoryPage("Chess", "videos", "viewers", filters),
-    "/category.html?name=chess&tab=videos",
+    "/category?name=chess&tab=videos",
   );
 });

@@ -29,9 +29,9 @@ test("the sort is read back, and an unknown one is viewers", () => {
 });
 
 test("the viewers sort is left out of the address", () => {
-  assert.equal(browsePage("viewers"), "/directory.html");
-  assert.equal(browsePage("recent"), "/directory.html?sort=recent");
-  assert.equal(browsePage("viewers-low"), "/directory.html?sort=viewers-low");
+  assert.equal(browsePage("viewers"), "/browse");
+  assert.equal(browsePage("recent"), "/browse?sort=recent");
+  assert.equal(browsePage("viewers-low"), "/browse?sort=viewers-low");
 });
 
 test("sorts by viewers with ties by name, or newest first", () => {
@@ -57,10 +57,10 @@ test("the filters are read back, and an unknown mature value is any", () => {
 });
 
 test("the address keeps the sort and filters, leaving out the defaults", () => {
-  assert.equal(browsePage("viewers", noFilters), "/directory.html");
+  assert.equal(browsePage("viewers", noFilters), "/browse");
   assert.equal(
     browsePage("recent", { lang: "en", tag: "pb", mature: "hide" }),
-    "/directory.html?sort=recent&lang=en&tag=pb&mature=hide",
+    "/browse?sort=recent&lang=en&tag=pb&mature=hide",
   );
 });
 

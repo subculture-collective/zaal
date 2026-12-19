@@ -99,6 +99,7 @@ func TestDetect(t *testing.T) {
 		"https://twitter.com/u/status/1":                     "twitter",
 		origin + "/vod.html?broadcast=s.hang&recording=id":   "zaal_recording",
 		"https://zaal.example:443/clip.html?id=abc":          "zaal_clip",
+		"https://zaal.example:443/clips/abc":                 "zaal_clip",
 		"https://zaal.example:9443/clip.html?id=abc":         "article",
 		"https://other.example/clip.html?id=a":               "article",
 	} {
@@ -175,12 +176,18 @@ func TestLocal(t *testing.T) {
 	}
 	e := reader(t, "", func(*http.Request) *http.Response { t.Fatal("unexpected fetch"); return nil })
 	e.db = db
-	const clip = origin + "/clip.html?id=abcdefghijkl"
-	m, err := e.Extract(ctx, clip)
-	if err != nil || m.Kind != "zaal_clip" || m.Title != "Highlight" || m.Author != "Sam" || m.DurationSeconds == nil || *m.DurationSeconds != 13 || m.PublishedAt == nil {
-		t.Fatal(m, err)
+	clips := []string{origin + "/clip.html?id=abcdefghijkl", origin + "/clips/abcdefghijkl"}
+	for _, clip := range clips {
+		m, err := e.Extract(ctx, clip)
+		if err != nil || m.Kind != "zaal_clip" || m.Title != "Highlight" || m.Author != "Sam" || m.DurationSeconds == nil || *m.DurationSeconds != 13 || m.PublishedAt == nil {
+			t.Fatal(clip, m, err)
+		}
+		m, err = e.Video(ctx, clip)
+		if err != nil || m.Kind != "zaal_clip" || m.Title != "Highlight" || m.Thumbnail != "/api/clips/abcdefghijkl/poster.jpg" {
+			t.Fatal(clip, m, err)
+		}
 	}
-	m, err = e.Extract(ctx, origin+"/?broadcast=sam.hang&recording=20261201T000000Z&t=32")
+	m, err := e.Extract(ctx, origin+"/?broadcast=sam.hang&recording=20261201T000000Z&t=32")
 	if err != nil || m.Kind != "zaal_recording" || m.Title != "Late show" || m.Publisher != "sam.hang" {
 		t.Fatal(m, err)
 	}
@@ -188,8 +195,10 @@ func TestLocal(t *testing.T) {
 		if _, err := db.Exec(ctx, "UPDATE clips SET hidden_at=NULL,deleted_at=NULL,gone_at=NULL; UPDATE clips SET "+field+"=now()"); err != nil {
 			t.Fatal(err)
 		}
-		if m, err := e.Extract(ctx, clip); err == nil || m.Title != "" {
-			t.Fatal(field, m, err)
+		for _, clip := range clips {
+			if m, err := e.Extract(ctx, clip); err == nil || m.Title != "" {
+				t.Fatal(field, clip, m, err)
+			}
 		}
 	}
 }

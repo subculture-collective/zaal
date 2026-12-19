@@ -229,7 +229,7 @@ export function createFollowStore(deps: Deps) {
   function follow(seed: Seed & { hideName?: true }): Promise<void> {
     if (state.status === "signedOut") {
       remember(seed);
-      if (!deps.signIn?.(seed.name)) deps.go("/account.html");
+      if (!deps.signIn?.(seed.name)) deps.go("/account");
       return Promise.resolve();
     }
     if (state.status !== "ready" || isFollowing(state.channels, seed.broadcast)) {

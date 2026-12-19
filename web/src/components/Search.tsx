@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from "react-router";
 // The search page: what GET /api/search finds for ?q=, in groups with a tab for each type and a
 // "Show more" per group. A term with no results lists related searches. Videos (past broadcasts)
 // have no search API yet, so that tab says so.
@@ -27,7 +28,6 @@ import "../styles/search.css";
 import { Avatar } from "./Avatar.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { ClipCard } from "./PastCard.tsx";
-import { Shell } from "./Shell.tsx";
 
 const tabLabels: Record<Tab, string> = {
   all: "All",
@@ -60,8 +60,8 @@ async function getJSON<T>(url: string, signal: AbortSignal): Promise<T> {
 }
 
 export function Search() {
-  const { term, tab: initialTab } = parseSearchQuery(window.location.search);
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const { term, tab } = parseSearchQuery(useLocation().search);
+  const navigate = useNavigate();
   const [expanded, setExpanded] = useState<Set<Group>>(new Set());
   const [loaded, setLoaded] = useState<Loaded>({ status: term ? "loading" : "ready" } as Loaded);
 
@@ -108,15 +108,14 @@ export function Search() {
       if (event.key !== "Enter" || event.defaultPrevented) return;
       if ((event.target as Element | null)?.closest("a, button, input, select, textarea")) return;
       const first = results && firstHit(results);
-      if (first) window.location.assign(first.href);
+      if (first) void navigate(first.href);
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [results]);
+  }, [results, navigate]);
 
   function choose(next: Tab) {
-    setTab(next);
-    history.replaceState(null, "", searchPage(term, next));
+    void navigate(searchPage(term, next), { replace: true, preventScrollReset: true });
   }
 
   const groups = results ? hits(results) : undefined;
@@ -124,7 +123,7 @@ export function Search() {
   const shown = tab === "all" ? groupOrder : groupOrder.filter((g) => g === tab);
 
   return (
-    <Shell>
+    <>
       <h1>Search</h1>
       {term ? (
         <p>
@@ -203,7 +202,7 @@ export function Search() {
             );
           })}
       </div>
-    </Shell>
+    </>
   );
 }
 

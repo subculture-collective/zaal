@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
 import { api, fields, messageOf } from "../account-api.ts";
 
 interface Member {
@@ -19,6 +20,7 @@ interface Group {
 const path = "/api/safety/groups";
 
 export function SafetyGroups() {
+  const onChannel = useLocation().hash === "#channel";
   const [groups, setGroups] = useState<Group[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +35,7 @@ export function SafetyGroups() {
     function refresh() {
       window.clearTimeout(timer);
       const current = ++generation;
-      if (document.hidden || location.hash !== "#channel") {
+      if (document.hidden || !onChannel) {
         setGroups(undefined);
         return;
       }
@@ -58,14 +60,12 @@ export function SafetyGroups() {
     }
     refresh();
     document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("hashchange", refresh);
     return () => {
       generation++;
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("hashchange", refresh);
     };
-  }, [busy]);
+  }, [busy, onChannel]);
 
   async function change(
     action: string,
