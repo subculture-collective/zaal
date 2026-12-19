@@ -60,7 +60,14 @@ test("lists a channel while it is live, with its viewers", async ({ context, pag
   await watch.goto(`/?broadcast=${listed.name}`);
   const card = watch.getByRole("region", { name: "Offline" });
   await expect(card.getByText("Offline", { exact: true })).toBeVisible();
-  await expect(card.getByRole("button", { name: `Follow ${listed.owner}` })).toBeVisible();
+  // The channel row owns Follow even when the offline card replaces the player.
+  const follow = watch.getByRole("button", { name: `Follow ${listed.owner}`, exact: true });
+  await expect(follow).toHaveCount(1);
+  await expect(
+    watch
+      .getByRole("region", { name: "Channel" })
+      .getByRole("button", { name: `Follow ${listed.owner}`, exact: true }),
+  ).toBeVisible();
   await expect(watch.locator("#player")).toHaveCount(0);
   await watch.evaluate(() => {
     (window as unknown as { kept: boolean }).kept = true;
