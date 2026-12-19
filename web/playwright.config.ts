@@ -166,6 +166,7 @@ export default defineConfig({
         VIEWER_HEARTBEAT: "1s",
         // Each test account comes from its own address (e2e/accounts.ts).
         TRUST_PROXY: "true",
+        REPUTATION_ENABLED: "true",
         RELAY_SIGNING_KEY: relayAuth.signingKey,
         RELAY_URL: relayUrl,
         RELAY_TOKEN_TTL: `${relayAuth.viewerTtlSeconds}s`,

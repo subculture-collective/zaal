@@ -38,6 +38,7 @@ import (
 	"github.com/subculture-collective/zaal/control/cliproom"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
+	"github.com/subculture-collective/zaal/control/evasion"
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/giveaway"
 	"github.com/subculture-collective/zaal/control/ingest"
@@ -50,6 +51,7 @@ import (
 	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/raid"
 	"github.com/subculture-collective/zaal/control/report"
+	"github.com/subculture-collective/zaal/control/reputation"
 	"github.com/subculture-collective/zaal/control/safety"
 	"github.com/subculture-collective/zaal/control/schedule"
 	"github.com/subculture-collective/zaal/control/session"
@@ -78,6 +80,9 @@ func main() {
 	err = auth.Migrate(migrateCtx, db)
 	if err == nil {
 		err = address.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = evasion.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = ipban.Migrate(migrateCtx, db)
@@ -120,6 +125,9 @@ func main() {
 	}
 	if err == nil {
 		err = safety.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = reputation.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = deck.Migrate(migrateCtx, db)
@@ -171,6 +179,9 @@ func main() {
 		}
 		log.Printf("address verification disabled: %v", err)
 	}
+	if err := evasion.Prune(ctx, db); err != nil {
+		log.Print("evasion decision cleanup failed")
+	}
 	cfg.IPBans, err = ipban.FromEnv(cfg.Addresses)
 	if err != nil {
 		log.Fatal(err)
@@ -205,6 +216,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := evasion.Prune(ctx, db); err != nil {
+				log.Print("evasion decision cleanup failed")
+			}
 			if err := ipban.Prune(ctx, db); err != nil {
 				log.Print("temporary ban cleanup failed")
 			}
@@ -213,6 +227,9 @@ func main() {
 			}
 			if err := deck.Prune(ctx, db); err != nil {
 				log.Printf("deck prune: %v", err)
+			}
+			if err := reputation.Prune(ctx, db); err != nil {
+				log.Printf("reputation prune: %v", err)
 			}
 			if err := safety.Prune(ctx, db); err != nil {
 				log.Printf("watch log prune: %v", err)
@@ -318,6 +335,10 @@ func main() {
 	}
 	go decks.RunEnrichment(ctx, provider)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	reputation.Routes(public, db, service.SessionUser, os.Getenv("REPUTATION_ENABLED") == "true", func(ctx context.Context, id string, since time.Time) ([]chat.ActiveBan, error) {
+		return chat.ActiveBans(ctx, broker, id, since)
+	})
+	evasion.Routes(public, db, broker, service.SessionUser, cfg.Addresses.Recording() && os.Getenv("EVASION_REVIEW") == "true")
 	if cfg.IPBans != nil {
 		gateway, err := cfg.IPBans.Gateway(os.Getenv("IP_BAN_GATEWAY"))
 		if err != nil {

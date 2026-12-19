@@ -60,6 +60,7 @@ var (
 
 // moderation is the arguments of a moderator's call.
 type moderation struct {
+	Warning  string `json:"warning"`
 	AppealID uint64 `json:"appeal_id"`
 	Reason   string `json:"reason"`
 	Channel  string `json:"channel"`
@@ -84,6 +85,15 @@ func (s *Service) moderate(ctx context.Context, action string, by caller, args m
 	}
 	if !by.moderator() {
 		return Event{}, &refusal{codeForbidden, "only moderators can do that"}
+	}
+	if args.Warning != "" {
+		if action != "ban" || args.UserID != "" {
+			return Event{}, &refusal{codeBadRequest, "invalid warning"}
+		}
+		args.UserID, err = s.warningBan(ctx, stream, by.id, args.Warning, "", "check-ban")
+		if err != nil {
+			return Event{}, err
+		}
 	}
 	done := Action{Event: Event{Type: action, Channel: args.Channel, AtMS: at.UnixMilli()}, ModeratorID: by.id, Moderator: by.name}
 
@@ -122,6 +132,11 @@ func (s *Service) moderate(ctx context.Context, action string, by caller, args m
 	// The action has happened; if the audit log fails, the line above still has it.
 	if err := s.record(ctx, done); err != nil {
 		return Event{}, err
+	}
+	if args.Warning != "" {
+		if _, err = s.warningBan(ctx, stream, by.id, args.Warning, args.UserID, "confirm-ban"); err != nil {
+			return Event{}, &refusal{codeBadRequest, "ban applied but warning review could not be saved"}
+		}
 	}
 	return done.Event, nil
 }

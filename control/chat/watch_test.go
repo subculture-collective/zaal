@@ -40,6 +40,13 @@ func TestHeldWatchEvent(t *testing.T) {
 	const room = "chat:alice.hang"
 	mod := join(ctx, t, stack.gateways[0], moderator("mod"), room)
 	bob := join(ctx, t, stack.gateways[1], viewer("bob"), room)
+	bob.history(ctx, t)
+	if len(events) != 1 {
+		t.Fatalf("want one arrival, got %d events", len(events))
+	}
+	if got := <-events; got.Action != "arrival" || got.UserID != bob.id || got.Channel != "alice" || got.Text != "" || got.Moderator != "" || got.ID != "" {
+		t.Fatal("wrong arrival payload", got)
+	}
 	mod.rpc(ctx, t, "chat:links", map[string]any{"hold": true}, nil)
 	held := bob.send(ctx, t, "example.org")
 	mod.rpc(ctx, t, "chat:approve", map[string]any{"id": held.ID}, nil)

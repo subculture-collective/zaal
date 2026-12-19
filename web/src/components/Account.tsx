@@ -33,6 +33,7 @@ import { PointSettings } from "./PointSettings.tsx";
 import { Preferences } from "./Preferences.tsx";
 import { Profile, SignInDetails } from "./Profile.tsx";
 import { QuickAddSettings } from "./QuickAdd.tsx";
+import { SafetyGroups } from "./SafetyGroups.tsx";
 import { Sessions } from "./Sessions.tsx";
 import { Shell } from "./Shell.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
@@ -221,6 +222,7 @@ function SignedIn({ user, onUser, onProfile, onStatus, onSignedOut }: SignedInPr
               <PointSettings key={channel} />
               <ChannelInfoSection channel={channel} />
               <ChannelModerators channel={channel} />
+              <SafetyGroups key={`groups-${channel}`} />
               <ChatCommands channel={channel} />
               <EmotesSection channel={channel} />
               <DeckSettings key={channel} />

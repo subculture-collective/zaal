@@ -13,27 +13,35 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
 type change struct {
-	Action   string   `json:"action"`
-	ID       int64    `json:"id"`
-	Messages []string `json:"messages"`
-	Category string   `json:"category"`
-	Context  string   `json:"context"`
-	Label    string   `json:"label"`
-	Days     int      `json:"days"`
+	Share       uuid.UUID  `json:"share"`
+	Audiences   []audience `json:"audiences"`
+	Explanation string     `json:"explanation"`
+	Action      string     `json:"action"`
+	ID          int64      `json:"id"`
+	Messages    []string   `json:"messages"`
+	Category    string     `json:"category"`
+	Context     string     `json:"context"`
+	Label       string     `json:"label"`
+	Days        int        `json:"days"`
 }
 
 var badChange = errors.New("check the selection, flag or link details and refresh the log")
 
+func decodeChange(w http.ResponseWriter, r *http.Request, c *change) bool {
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return media == "application/json" && json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(c) == nil
+}
+
 func manage(w http.ResponseWriter, r *http.Request, db *pgxpool.Pool, room, actor string) {
 	var c change
-	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if media != "application/json" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&c) != nil {
+	if !decodeChange(w, r, &c) {
 		w.WriteHeader(400)
 		return
 	}
@@ -41,6 +49,10 @@ func manage(w http.ResponseWriter, r *http.Request, db *pgxpool.Pool, room, acto
 	var token string
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		switch c.Action {
+		case "publish":
+			return publish(ctx, tx, room, c)
+		case "unshare", "report", "watching", "dismissed":
+			return changeDelivery(ctx, tx, room, actor, c)
 		case "renew", "withdraw", "revoke":
 			sql := `UPDATE chatter_flags SET expires_at=now()+interval '2160 hours' WHERE channel_id=$1 AND id=$2 AND withdrawn_at IS NULL AND expires_at>now()`
 			if c.Action == "withdraw" {
