@@ -16,6 +16,21 @@
   position: relative;
   display: inline-block;
 }
+.follow-privacy {
+  position: relative;
+}
+.follow-privacy-button {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 0.85rem;
+}
+.follow-privacy-menu {
+  left: 0;
+  right: auto;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 24px));
+  padding: 10px;
+}
 .follow-bell {
   padding: 0 10px;
 }
@@ -222,4 +237,13 @@
 }
 .channel-tabs + :is(.cards, .follow-tiles) {
   margin-top: 16px;
+}
+@media (max-width: 800px) {
+  .follow-privacy .follow-privacy-menu {
+    position: fixed;
+    inset: auto 12px calc(var(--tabs-height, 0px) + 12px);
+    width: auto;
+    max-width: none;
+    padding: 16px;
+  }
 }

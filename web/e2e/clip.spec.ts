@@ -205,6 +205,7 @@ test("a viewer clips a live stream and its recording, and each clip plays from i
   await expect(page.locator("#clip-date")).not.toBeEmpty();
   await expect(page.locator("#clip-views")).toHaveText(/^[1-9]/);
   // Copy link, by keyboard, puts the clip page's own address on the clipboard.
+  await page.getByRole("button", { name: "Share", exact: true }).click();
   const copy = page.getByRole("button", { name: /^(Copy link|Link copied)$/ });
   await copy.focus();
   await page.keyboard.press("Enter");

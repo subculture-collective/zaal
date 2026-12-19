@@ -60,7 +60,14 @@ test("lists a channel while it is live, with its viewers", async ({ context, pag
   await watch.goto(`/?broadcast=${listed.name}`);
   const card = watch.getByRole("region", { name: "Offline" });
   await expect(card.getByText("Offline", { exact: true })).toBeVisible();
-  await expect(card.getByRole("button", { name: `Follow ${listed.owner}` })).toBeVisible();
+  // The channel row owns Follow even when the offline card replaces the player.
+  const follow = watch.getByRole("button", { name: `Follow ${listed.owner}`, exact: true });
+  await expect(follow).toHaveCount(1);
+  await expect(
+    watch
+      .getByRole("region", { name: "Channel" })
+      .getByRole("button", { name: `Follow ${listed.owner}`, exact: true }),
+  ).toBeVisible();
   await expect(watch.locator("#player")).toHaveCount(0);
   await watch.evaluate(() => {
     (window as unknown as { kept: boolean }).kept = true;
@@ -119,7 +126,7 @@ test("a card shows the title, channel, category, tags, viewers and LIVE", async 
     "href",
     "/?broadcast=chan00.hang",
   );
-  await expect(card.getByRole("link", { name: "Chan00" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Chan00", exact: true })).toBeVisible();
   await expect(card).toContainText("Speedrunning");
   await expect(card.getByRole("list", { name: "Tags" })).toContainText("PB");
   await expect(card).toContainText(/LIVE 2 viewers/);
@@ -787,7 +794,7 @@ test("phone tabs reach Following from Browse and leave the footer clear", async 
   await answer(page, 0);
   await page.goto("/directory.html");
   const tabs = page.getByRole("navigation", { name: "Pages" });
-  await expect(tabs.getByRole("link")).toHaveText(["Home", "Browse", "Following", "Account"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Home", "Browse", "Following", "Profile"]);
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Browse");
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const footer = await page.locator(".shell-footer").boundingBox();

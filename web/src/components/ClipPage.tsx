@@ -148,7 +148,7 @@ export function ClipPage() {
             <a href={`/playlist.html?clip=${clip.id}`}>Add to playlist</a>
             <ShareControl
               url={() => location.href}
-              label="Copy link"
+              label="Share"
               title={`${channel} clip by ${clip.by}`}
             />
             <ReportMenu target={{ type: "clip", id: clip.id }} subject="this clip" />

@@ -114,6 +114,7 @@ test("a viewer can opt out before following", async ({ page }) => {
   );
   await page.goto("/directory.html?tab=live");
   const card = page.getByRole("listitem").filter({ hasText: "Alice" });
+  await card.getByRole("button", { name: "Alert privacy" }).click();
   await card.getByLabel("Show my name in stream alerts").uncheck();
   await card.getByRole("button", { name: "Follow Alice" }).click();
   await expect.poll(() => calls).toContain("PUT false");

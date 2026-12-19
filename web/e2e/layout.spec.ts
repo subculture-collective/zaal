@@ -100,8 +100,8 @@ test("phone: one column with chat under the video and no sideways scroll", async
   expect(video && chat).toBeTruthy();
   if (!video || !chat) return;
   expect(chat.y).toBeGreaterThanOrEqual(video.y + video.height);
-  // Chat follows the channel's row directly, and the header keeps to one row.
-  const row = await page.getByRole("region", { name: "Channel" }).boundingBox();
+  // Chat follows the section tabs directly, and the header keeps to one row.
+  const row = await page.locator(".watch-phone-tabs").boundingBox();
   expect(row && Math.abs(chat.y - (row.y + row.height))).toBeLessThan(2);
   expect((await page.locator(".shell-bar").boundingBox())?.height ?? 0).toBeLessThan(70);
   const tabs = page.getByRole("navigation", { name: "Pages" });
@@ -240,7 +240,7 @@ test("at 390 px the bar fits on one row, without More", async ({ page }) => {
     expect(outside, path).toBe(0);
   }
   await expect(bar(page).getByRole("button", { name: "More", exact: true })).toBeHidden();
-  await expect(page.locator('.phone-tabs [aria-current="page"]')).toHaveText("Account");
+  await expect(page.locator('.phone-tabs [aria-current="page"]')).toHaveText("Profile");
 });
 
 test("screenshots in each theme", async ({ page }) => {

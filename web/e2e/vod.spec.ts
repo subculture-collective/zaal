@@ -212,7 +212,12 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   const share = page.getByRole("button", { name: /^(Share|Link copied)$/ });
   await share.focus();
   await page.keyboard.press("Enter");
-  await expect(share).toHaveText("Link copied");
+  const link = page.getByLabel("Link to share");
+  expect(new URL(await link.inputValue()).searchParams.has("t")).toBe(false);
+  await page.getByLabel(/Start at /).check();
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+  await page.keyboard.press("Escape");
   const shared = new URL(await page.evaluate(() => navigator.clipboard.readText()));
   expect(shared.pathname).toBe("/");
   expect(shared.searchParams.get("broadcast")).toBe(stream);
@@ -220,6 +225,16 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
     new URL(page.url()).searchParams.get("recording"),
   );
   expect(Math.abs(Number(shared.searchParams.get("t")) - shareAt)).toBeLessThan(1.5);
+
+  const home = await page.context().newPage();
+  await home.goto(`${control.webUrl}/home.html`);
+  const resume = home.getByRole("region", { name: "Continue watching" });
+  await expect(resume).toBeVisible();
+  const href = await resume.locator(".past-link").getAttribute("href");
+  const resumed = new URL(href ?? "", home.url());
+  expect(resumed.searchParams.get("recording")).toBe(shared.searchParams.get("recording"));
+  expect(Number(resumed.searchParams.get("t"))).toBeGreaterThan(0);
+  await home.close();
 
   await checkSeekLabel(page, browser);
 
@@ -262,7 +277,7 @@ test("a finished broadcast lists with its duration, and plays and seeks with its
   await watcher.goto(`${control.webUrl}/?broadcast=${stream}`);
   const last = watcher
     .getByRole("region", { name: "Offline" })
-    .getByRole("link", { name: /^Last broadcast: .*(just now|\d+ minutes? ago)$/ });
+    .getByRole("link", { name: /Last broadcast: .*(just now|\d+ minutes? ago)/ });
   await expect(last).toBeVisible({ timeout: 30_000 });
   await last.click();
   await expect(watcher).toHaveURL(/\?broadcast=.*&recording=/);

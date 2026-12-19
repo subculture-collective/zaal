@@ -9,7 +9,7 @@ import { type Lookup, lookupCard } from "../../../chat/card.ts";
 import { loadReplay, type ReplayMessage, reached, replayLine } from "../../../chat/replay.ts";
 import type { ChatRoom } from "../../../chat/room.ts";
 import type { Player, PlayerOptions } from "../../../player/index.ts";
-import { channelOf } from "../../channel.ts";
+import { channelOf, channelPage } from "../../channel.ts";
 import { viewerName } from "../../chat-session.ts";
 import { type ChatConfig, chatConfig, watchConfig } from "../../config.ts";
 import { frontRowSeats } from "../../frontrow.ts";
@@ -24,16 +24,20 @@ import {
 } from "../../mature.ts";
 import { formatDuration, pastBroadcasts, type Recording, vodPage } from "../../past.ts";
 import { watchPoints } from "../../player-points.ts";
+import { savePosition } from "../../progress.ts";
 import { relaySession } from "../../session.ts";
 import { tabTitleOfPage } from "../../tab-title.ts";
+import { watchViewer } from "../../viewer.ts";
 import { isFinished, watchTabTitle } from "../../watch-info.ts";
 import { watchState } from "../../watchState.ts";
 import "../../styles/watch.css";
+import { Videos } from "../Channel.tsx";
 import { useCard } from "../ChatCard.tsx";
 import { useEmotes } from "../ChatEmote.tsx";
 import { ChatLog } from "../ChatLog.tsx";
 import { ChatPanel } from "../ChatPanel.tsx";
 import { useReport } from "../ChatReport.tsx";
+import { PointBalance } from "../PointBalance.tsx";
 import { PlayerFrame } from "../player/PlayerFrame.tsx";
 import { usePlayer } from "../player/usePlayer.ts";
 import {
@@ -221,6 +225,43 @@ export function Watch() {
       clearInterval(timer);
     };
   }, [live, recordingLoading, finished, rewound, stream]);
+  // Playlist excerpts and rewound live streams must not replace a full VOD position.
+  useEffect(() => {
+    const video = mediaRef.current;
+    if (!video || !recording || recording.live || end > 0 || gated) return;
+    let viewer: string | undefined;
+    const stop = watchViewer((user) => {
+      viewer = user?.name.toLowerCase();
+    });
+    let saved = 0;
+    const remember = (event: Event) => {
+      if (!viewer || video.seeking || !Number.isFinite(video.currentTime)) return;
+      const seconds = Math.floor(video.currentTime);
+      const complete = video.ended || seconds * 1000 >= recording.duration_ms - 3000;
+      if (
+        !complete &&
+        (seconds < 5 || (event.type === "timeupdate" && Math.abs(seconds - saved) < 5))
+      )
+        return;
+      saved = seconds;
+      savePosition(viewer, {
+        broadcast: stream,
+        id: recording.id,
+        seconds: complete ? 0 : seconds,
+      });
+    };
+    video.addEventListener("timeupdate", remember);
+    video.addEventListener("pause", remember);
+    video.addEventListener("seeked", remember);
+    video.addEventListener("ended", remember);
+    return () => {
+      stop();
+      video.removeEventListener("timeupdate", remember);
+      video.removeEventListener("pause", remember);
+      video.removeEventListener("seeked", remember);
+      video.removeEventListener("ended", remember);
+    };
+  }, [recording, stream, end, gated]);
   const chapters = (recording ?? liveRecording)?.chapters;
   const rewind = (position: number) => {
     if (liveRecording) {
@@ -245,8 +286,29 @@ export function Watch() {
   }, [tab]);
 
   const [railOpen, setRailOpen] = useStored("zaal-rail-open", false);
-  const [chatOpen, setChatOpen] = useStored("zaal-chat-open", true);
+  const [dockedChat, setDockedChat] = useStored("zaal-chat-open", true);
+  // A phone rotated to landscape starts with just the video. Toggling its overlay
+  // leaves the viewer's portrait and desktop chat preference alone.
+  const [landscape] = useState(() =>
+    matchMedia("(max-width:960px) and (max-height:500px) and (orientation:landscape)"),
+  );
+  const [widePhone, setWidePhone] = useState(landscape.matches);
+  const [overlay, setOverlay] = useState(false);
+  useEffect(() => {
+    const rotate = () => {
+      setWidePhone(landscape.matches);
+      setOverlay(false);
+    };
+    landscape.addEventListener("change", rotate);
+    return () => landscape.removeEventListener("change", rotate);
+  }, [landscape]);
+  const floating = widePhone && !card && !gated;
+  const chatOpen = floating ? overlay : dockedChat;
+  const setChatOpen = floating ? setOverlay : setDockedChat;
   const [chatWidth, setChatWidth] = useStored("zaal-chat-width", 340);
+  // On a phone the picture and channel identity remain in view while one supporting surface is
+  // selected below them. Desktop keeps its normal reading order and chat owns the rewards entry.
+  const [phoneTab, setPhoneTab] = useState<"chat" | "about" | "videos" | "rewards">("chat");
   // Shared with the theater preference on the account page (#264).
   const [theater, setTheater] = useStored("zaal-theater", false);
   const toggleTheater = useCallback(() => setTheater(!theater), [theater, setTheater]);
@@ -261,6 +323,7 @@ export function Watch() {
       <div
         className="watch"
         data-theater={theater || undefined}
+        data-phone-tab={phoneTab}
         style={{ "--chat-width-saved": `${chatWidth}px` } as CSSProperties}
       >
         <ChannelRail
@@ -313,13 +376,19 @@ export function Watch() {
             recording={isFinished(recording) ? recording : undefined}
             recordingLoading={recordingLoading}
             shareUrl={() =>
-              // A past broadcast is shared from where it is playing; the live page as it is.
+              // A recording can also be shared without its current position.
               recording && !recording.live
-                ? new URL(
-                    vodPage(config.broadcast, recording.id, mediaRef.current?.currentTime ?? 0),
-                    location.origin,
-                  ).href
+                ? new URL(vodPage(config.broadcast, recording.id), location.origin).href
                 : location.href
+            }
+            shareTimestampedUrl={
+              recording && !recording.live
+                ? () =>
+                    new URL(
+                      vodPage(config.broadcast, recording.id, mediaRef.current?.currentTime ?? 0),
+                      location.origin,
+                    ).href
+                : undefined
             }
             status={
               card
@@ -329,7 +398,7 @@ export function Watch() {
                       status.latency
                         ? `${(status.latency.ms / 1000).toFixed(2)} s behind live`
                         : "latency —"
-                    } · dropped frames 0`
+                    }`
                   : recording
                     ? recording.live
                       ? "rewound · LIVE returns to the live edge"
@@ -338,31 +407,71 @@ export function Watch() {
             }
             actions={<FrontRowButton player={player} status={status} actions={actions} />}
           />
-          {!gated && !card && !!chapters?.length && (
-            <section className="watch-chapters" aria-label="Chapters">
-              <h2>Chapters</h2>
-              <ol>
-                {chapters.map(({ title, offset_ms }) => (
-                  <li key={offset_ms}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const seconds = offset_ms / 1000;
-                        if (!recording) rewind(seconds);
-                        else if (mediaRef.current) mediaRef.current.currentTime = seconds;
-                      }}
-                    >
-                      <span>{formatDuration(offset_ms)}</span>
-                      {title}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
           <ClipStatus clip={clip} />
-          <Rewards channel={name} />
-          <About name={name} info={info} />
+          <nav className="watch-phone-tabs" aria-label="Watch page sections">
+            {[
+              ["chat", "Chat"],
+              ["about", "About"],
+              ["videos", "Videos"],
+              ["rewards", "Rewards"],
+            ].map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                aria-pressed={phoneTab === tab}
+                onClick={() => {
+                  setPhoneTab(tab as typeof phoneTab);
+                  if (tab === "chat") setChatOpen(true);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="watch-panel watch-panel-videos">
+            {!gated && !card && !!chapters?.length && (
+              <section className="watch-chapters" aria-label="Chapters">
+                <h2>Chapters</h2>
+                <ol>
+                  {chapters.map(({ title, offset_ms }) => (
+                    <li key={offset_ms}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const seconds = offset_ms / 1000;
+                          if (!recording) rewind(seconds);
+                          else if (mediaRef.current) mediaRef.current.currentTime = seconds;
+                        }}
+                      >
+                        <span>{formatDuration(offset_ms)}</span>
+                        {title}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+            {(card || phoneTab === "videos") && !gated && (
+              <section className="watch-recent">
+                <h2>Recent broadcasts</h2>
+                <Videos broadcast={stream} limit={3} />
+                <a href={channelPage(stream, "videos")}>All videos</a> ·{" "}
+                <a href={channelPage(stream, "clips")}>Clips</a>
+              </section>
+            )}
+          </div>
+          {phoneTab === "rewards" && (
+            <div className="watch-panel watch-panel-rewards">
+              <PointBalance channel={channelOf(stream)} inline />
+              <Rewards channel={channelOf(stream)} />
+            </div>
+          )}
+          <div className="watch-panel watch-panel-about">
+            <a className="channel-overview" href={channelPage(stream)}>
+              Channel home and schedule
+            </a>
+            <About name={name} info={info} />
+          </div>
         </div>
         {!chatOpen && (
           <button

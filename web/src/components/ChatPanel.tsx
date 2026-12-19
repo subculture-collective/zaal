@@ -206,10 +206,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         {status}
       </p>
       {held && room && <HeldQueue held={held} decide={(...args) => void room.decide(...args)} />}
-      <ChatPrediction
-        channel={channelOf(config.channel.replace(/^chat:/, ""))}
-        moderator={rules.moderator}
-      />
+      <ChatPrediction channel={channel} moderator={rules.moderator} />
       <MentionList mentions={mentions} jump={jump} />
       <ChatPoll key={channel} channel={channel} signedIn={canSend} revision={pollRevision} />
       <ChatGiveaway
@@ -269,7 +266,7 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
         </p>
       )}
       {replyTo && <ReplyingTo line={replyTo} cancel={() => setReplyTo(null)} />}
-      {viewer && <PointBalance channel={channelOf(config.channel.replace(/^chat:/, ""))} />}
+      {viewer && <PointBalance channel={channel} />}
       <form id={id("send")} className="chat-send" onSubmit={send}>
         <input
           ref={box}

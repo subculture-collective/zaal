@@ -345,7 +345,7 @@ function VideosTab({
   );
 }
 
-function Videos({
+export function Videos({
   broadcast,
   limit,
   sort = "recent",

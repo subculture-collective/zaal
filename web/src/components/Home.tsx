@@ -4,11 +4,12 @@
 // is live. Each row loads, and fails, on its own.
 
 import { useEffect, useState } from "react";
-import { broadcastOf } from "../channel.ts";
+import { broadcastOf, channelOf } from "../channel.ts";
 import { recommended } from "../follows.ts";
 import { watchViewer } from "../viewer.ts";
 import "../styles/directory.css";
 import "../styles/home.css";
+import { ContinueWatching } from "./home/ContinueWatching.tsx";
 import { FollowedClipsRow, FollowedRow } from "./home/FollowedRows.tsx";
 import { LiveRow } from "./home/LiveRow.tsx";
 import { ClipsRow, RecordingsRow } from "./home/PastRows.tsx";
@@ -28,6 +29,7 @@ export function Home() {
         </p>
       )}
       {signedIn && <FollowedRow channels={channels} />}
+      {signedIn && own && <ContinueWatching key={own} viewer={channelOf(own)} />}
       <LiveRow recommend={signedIn ? (live) => recommended(live, channels, own) : undefined} />
       {signedIn && <FollowedClipsRow channels={channels} />}
       <RecordingsRow />

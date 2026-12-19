@@ -124,7 +124,7 @@ export function Shell({
           { label: "Home", href: "/home.html", current: current === "home" },
           browse,
           following,
-          { label: "Account", href: "/account.html", current: current === "account" },
+          { label: "Profile", href: "/account.html", current: current === "account" },
         ].map((link) => (
           <a key={link.label} href={link.href} aria-current={link.current ? "page" : undefined}>
             {link.label}

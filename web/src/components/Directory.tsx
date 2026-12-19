@@ -295,7 +295,13 @@ export function Card({
           {text}
         </a>
         <p className="card-meta">
-          <Avatar name={name} url={avatar_url} className="badge card-badge" />
+          <a
+            className="card-avatar"
+            href={channelPage(broadcast)}
+            aria-label={`Open ${name}'s channel`}
+          >
+            <Avatar name={name} url={avatar_url} className="badge card-badge" />
+          </a>
           <a className="channel" href={channelPage(broadcast)}>
             {name}
           </a>

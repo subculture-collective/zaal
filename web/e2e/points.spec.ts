@@ -37,6 +37,15 @@ test("redeem with private text, show the alert, refund and fulfil from the desk"
       .poll(() => overlay.evaluate(() => !!localStorage.getItem("zaal.event-source")))
       .toBe(true);
     await viewer.goto(watch);
+    const draft = viewer.getByLabel("Message", { exact: true });
+    await draft.fill("still typing");
+    const rewards = viewer.getByRole("button", { name: /Rewards$/ });
+    await rewards.click();
+    await expect(viewer.getByRole("dialog", { name: "Rewards" })).toBeVisible();
+    await viewer.keyboard.press("Escape");
+    await expect(rewards).toBeFocused();
+    await expect(draft).toHaveValue("still typing");
+    await rewards.click();
     await viewer.getByLabel("Message for the streamer").fill("private request");
     const redeem = viewer.getByRole("button", { name: "Redeem for 300 points" });
     await redeem.click();

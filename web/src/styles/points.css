@@ -1,0 +1,44 @@
+.reward-trigger {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--mint-text);
+  background: var(--board);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.reward-trigger:hover {
+  border-color: currentColor;
+}
+.reward-trigger span {
+  color: var(--ink);
+}
+.reward-panel {
+  background: var(--board);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  width: min(28rem, 92vw);
+  max-height: 80dvh;
+  overscroll-behavior: contain;
+}
+.reward-panel::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+.reward-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.reward-panel .about {
+  margin: 0;
+}
+.reward-panel input {
+  max-width: 100%;
+}
