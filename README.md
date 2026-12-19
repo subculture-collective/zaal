@@ -115,6 +115,12 @@ keeps playback and chat connected in a small player. Choose **Return to player**
 restore it or **Close player** to disconnect. A different stream or an individual clip
 replaces playback. A reload, a new tab or a visit to a separate document starts fresh.
 
+Where the browser has [Media Session](web/src/media-session.ts), the player on screen or in
+the small player answers the system's and a headset's play and pause, and a recording, or a
+rewound live stream, seeks too. The system gets the public title, the channel and an image
+from this site, and nothing before a mature warning is confirmed. The browser decides
+whether to show controls. Live MoQ playback has no media element, so it may show none.
+
 [React Router](web/src/app.tsx) loads pages on demand inside the shared shell.
 Keep its paths in sync with the [URL helpers](web/src/routes.ts) and
 [web front](deploy/tv/front.Caddyfile). Caddy serves the app entry for those paths,
