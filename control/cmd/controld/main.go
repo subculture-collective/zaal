@@ -37,6 +37,7 @@ import (
 	"github.com/subculture-collective/zaal/control/cliproom"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
+	"github.com/subculture-collective/zaal/control/evasion"
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/giveaway"
 	"github.com/subculture-collective/zaal/control/ingest"
@@ -78,6 +79,9 @@ func main() {
 	err = auth.Migrate(migrateCtx, db)
 	if err == nil {
 		err = address.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = evasion.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = intake.Migrate(migrateCtx, db)
@@ -166,6 +170,9 @@ func main() {
 	if err != nil {
 		log.Printf("address verification disabled: %v", err)
 	}
+	if err := evasion.Prune(ctx, db); err != nil {
+		log.Print("evasion decision cleanup failed")
+	}
 	if err := address.Prune(ctx, db); err != nil {
 		log.Print("address observation cleanup failed")
 	}
@@ -193,6 +200,9 @@ func main() {
 	})
 	go func() {
 		for range time.Tick(time.Hour) {
+			if err := evasion.Prune(ctx, db); err != nil {
+				log.Print("evasion decision cleanup failed")
+			}
 			if err := address.Prune(ctx, db); err != nil {
 				log.Print("address observation cleanup failed")
 			}
@@ -309,6 +319,7 @@ func main() {
 	reputation.Routes(public, db, service.SessionUser, os.Getenv("REPUTATION_ENABLED") == "true", func(ctx context.Context, id string, since time.Time) ([]chat.ActiveBan, error) {
 		return chat.ActiveBans(ctx, broker, id, since)
 	})
+	evasion.Routes(public, db, broker, service.SessionUser, cfg.Addresses.Recording() && os.Getenv("EVASION_REVIEW") == "true")
 	if broker != nil {
 		points.WatchRoute(public, db, service.SessionUser, live.Live, func(ctx context.Context, broadcast, user string) (bool, error) {
 			return chat.CanEarn(ctx, broker, broadcast, user)

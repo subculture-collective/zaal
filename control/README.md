@@ -169,6 +169,49 @@ There is no fallback to earlier keys. Old tags age out normally. To rotate
 `ADDRESS_PROXY_TOKEN`, replace it on the verified front and controld together.
 Mismatches disable observations.
 
+## Private ban review
+
+Leave `EVASION_REVIEW` off until the owner reviews the viewer notice, retention,
+thresholds and false positives. Only `true` enables it. It requires a configured
+chat broker and [address recording](#private-address-matching). Disabling
+recording or restarting controld clears the live queue. Follow the coordinated
+rotation procedure above. Each instance ignores both accounts' observations
+from before its startup, including pairs that still match under an old key.
+
+The moderation console requests `GET /api/admin/evasion` every 30 seconds.
+Only current site admins can read or decide cases. Each read and decision
+rebuilds the queue from these conditions, in order.
+
+1. Exactly two accounts have the same latest verified token request address
+   among the last 24 hours of observations. More accounts suppress the match.
+   The original account's observation must precede a current channel ban and
+   be less than 30 minutes old.
+2. Someone created the second account within ten minutes after the ban.
+   Its current name repeats the entire original name (at least eight
+   characters, ignoring case) followed by one to four digits.
+3. The new account posted under that name in the same room after signup.
+   The message must remain in its last 50 published chat messages.
+   A verified token request in the five minutes after the post must match
+   the original observation. A cached observation cannot qualify a later
+   post. Requests can come from another session. Neither request identifies
+   the connection that sent a message.
+
+Reviews expire 30 minutes after the first observation or sooner when any
+condition fails. Deleted messages, unbans, successful appeals and replacement
+bans invalidate the old evidence. Timeouts never qualify. This deliberately
+misses other names, existing accounts, short sessions without a subsequent
+request and accounts that change networks. Two people in a household, school
+or VPN may still match. Check the room and account history before deciding.
+
+`POST /api/admin/evasion` accepts the opaque case `id` and a `decision` of
+`dismiss` or `confirm`. A changed or closed case returns 409. Both choices
+close the pair for this room and ban revision. Neither sends a notification,
+changes access or reputation, or publishes evidence. The private
+`evasion_decisions` table records the room, revision, two account IDs,
+reviewer ID, decision and time. Exclude it from dumps. Startup and hourly
+cleanup remove decisions after 24 hours even when review is off. Deleting
+either account removes the decision and deleting a reviewer clears their ID.
+
 ## Roles
 
 Each user has one role: `viewer` (the default), `streamer`, `moderator` or
@@ -1471,6 +1514,7 @@ Twitter tags, `<title>` and `<meta name="description">`.
 | `ADDRESS_PROXY_TOKEN` | Independent random 32-byte secret in hex for the verified front | unset |
 | `ADDRESS_EXCLUDE_CIDRS` | Required comma-separated CDN, proxy and relay networks, both families | unset |
 | `ADDRESS_RECORD` | Set to `true` only after review to store [chat observations](#private-address-matching) | `false` |
+| `EVASION_REVIEW` | Enable [private ban review](#private-ban-review) after owner review. Requires chat and address recording. | `false` |
 | `ADDRESS_MATCH_KEY` | Separate random 32-byte HMAC key in hex, required for recording | unset |
 | `SIGNUP_PAUSE_FILE` | Pause registration if this path exists or cannot be checked. An empty setting leaves registration open. | |
 | `BREVO_API_KEY` | Sends email through Brevo's transactional API | |
