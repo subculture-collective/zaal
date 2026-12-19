@@ -28,7 +28,7 @@ export function mediaAbout(
 ): About {
   const past = isFinished(recording) ? recording : undefined;
   const artwork = [past?.poster, info?.avatar_url]
-    .map((url) => (url ? new URL(url, origin) : undefined))
+    .map((url) => (url && URL.canParse(url, origin) ? new URL(url, origin) : undefined))
     .find((url) => url?.origin === origin)?.href;
   return {
     title: past ? past.title?.trim() || PAST_TITLE : info?.title.trim() || "Live on Zaal",

@@ -188,7 +188,12 @@ test("what is shown is the channel's public title and an image from this site", 
     artwork: undefined,
   });
   // A pasted address elsewhere is not handed to the system.
-  for (const avatar_url of ["https://elsewhere.test/a.png", "//elsewhere.test/a.png", ""]) {
+  for (const avatar_url of [
+    "https://elsewhere.test/a.png",
+    "//elsewhere.test/a.png",
+    "https://",
+    "",
+  ]) {
     assert.equal(mediaAbout("alice", { title: "", avatar_url }, null, origin).artwork, undefined);
   }
 
