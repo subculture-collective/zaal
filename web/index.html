@@ -5,8 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <title>Zaal home</title>
     <meta name="description" content="Watch live channels, past broadcasts and clips on Zaal." />
-    <meta name="theme-color" content="#F4F2F8" />
+    <meta name="theme-color" content="#F4F2F8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17151F" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <!-- Installing Zaal as an app (site/manifest.webmanifest). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Zaal" />
     <script>
       try {
         const t = localStorage.getItem("zaal-theme");
