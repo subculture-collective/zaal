@@ -381,6 +381,34 @@ test.describe("a German reader", () => {
   });
 });
 
+test("a second filter picked before the page has caught up keeps the first", async ({ page }) => {
+  await page.route("**/api/directory", (route) => route.fulfill({ json: { channels: mixed } }));
+  await page.goto("/browse?tab=live");
+  await expect(page.locator(".cards .card .channel")).toHaveText(["Ann", "Ben", "Cy"]);
+  // Picks in tasks that follow each other, as on a busy device.
+  await page.evaluate(async () => {
+    for (const [label, value] of [
+      ["Sort by", "viewers-low"],
+      ["Language", "en"],
+      ["Tag", "race"],
+      ["Mature", "hide"],
+    ]) {
+      const select = [...document.querySelectorAll("label")]
+        .find((node) => node.textContent?.startsWith(label))
+        ?.querySelector("select");
+      if (!select) throw new Error(`no ${label}`);
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((done) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = done;
+        port2.postMessage(null);
+      });
+    }
+  });
+  await expect(page).toHaveURL(/\?sort=viewers-low&lang=en&tag=race&mature=hide$/);
+});
+
 test("Clear filters shows only with a filter set, and clears all of them but the sort", async ({
   page,
 }) => {

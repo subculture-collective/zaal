@@ -14,6 +14,7 @@ import type { Tile } from "../src/mix-layout.ts";
 import { signUp, unique } from "./accounts.ts";
 import { guest, sees } from "./guests.ts";
 import { barcodeArgs } from "./publish-barcode.ts";
+import { openSection } from "./sections.ts";
 import { control, mixed, subscribeUrl, webUrl } from "./stack.ts";
 
 interface Sample {
@@ -130,9 +131,11 @@ test("a Stage room is mixed into the stream's broadcast, and the streamer's feed
       return b > 110 && g > 50 && r < 60;
     });
   await page.goto(`${control.webUrl}/desk`);
+  await openSection(page, "Overlays and goals");
   await page.getByLabel("Ticker items").fill("On the air");
   await page.getByText("Save goal and ticker").click();
   await expect(page.getByText("Goal and ticker saved.")).toBeVisible();
+  await openSection(page, "Live controls");
   const toggle = page.getByRole("checkbox", { name: "Ticker", exact: true });
   await expect(toggle).not.toBeChecked();
   expect(await ticker()).toBe(false);
@@ -426,12 +429,14 @@ test("desk commands reach the compositor with alerts hidden", async ({ page }) =
   await page.getByRole("button", { name: "Add rule" }).click();
   const rule = page.getByRole("checkbox", { name: /Goal reached.*scene brb/ });
   await expect(rule).toBeChecked();
+  await openSection(page, "Overlays and goals");
   await page.getByLabel("Goal type").selectOption("custom");
   await page.getByLabel("Goal label").fill("Wins");
   await page.getByLabel("Target", { exact: true }).fill("10");
   await page.getByLabel("Current value").fill("10");
   await page.getByRole("button", { name: "Save goal and ticker" }).click();
   await expect.poll(visible, { timeout: 2000, intervals: [50] }).toBe(255);
+  await openSection(page, "Live controls");
   await rule.click();
   await expect(rule).not.toBeChecked();
 });

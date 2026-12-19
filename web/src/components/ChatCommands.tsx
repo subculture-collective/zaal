@@ -45,7 +45,7 @@ export function ChatCommands({ channel }: { channel: string }) {
       });
   }
   return (
-    <section>
+    <section className="panel">
       <h2>Chat commands</h2>
       {rules && (
         <form
@@ -166,6 +166,7 @@ export function ChatCommands({ channel }: { channel: string }) {
                   />
                 </label>
                 <button
+                  className="btn"
                   type="button"
                   onClick={() => setRules({ ...rules, api: api.filter((_, j) => i !== j) })}
                 >
@@ -174,6 +175,7 @@ export function ChatCommands({ channel }: { channel: string }) {
               </fieldset>
             ))}
             <button
+              className="btn"
               type="button"
               disabled={api.length >= 8}
               onClick={() =>
@@ -185,7 +187,9 @@ export function ChatCommands({ channel }: { channel: string }) {
             >
               Add API variable
             </button>
-            <button type="submit">Save chat commands</button>
+            <button className="btn fill" type="submit">
+              Save chat commands
+            </button>
           </fieldset>
         </form>
       )}

@@ -2,6 +2,7 @@
 // The new address takes effect only after its emailed link is opened.
 import { expect, test } from "@playwright/test";
 import { lastMailTo, type Mail, signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("change the name, the password and the email address", async ({ page }) => {
@@ -19,7 +20,7 @@ test("change the name, the password and the email address", async ({ page }) => 
   await expect(status).toHaveText(`signed in as ${renamed} (viewer)`);
 
   // The address and the password are on the Security tab.
-  await page.getByRole("tab", { name: "Security" }).click();
+  await openSection(page, "Security");
   const passwordForm = page.getByRole("form", { name: "Password" });
   await passwordForm.getByLabel("Current password").fill("wrong horse battery");
   await passwordForm.getByLabel("New password").fill(newPassword);
@@ -44,7 +45,7 @@ test("change the name, the password and the email address", async ({ page }) => 
   await page.goto(link as string);
   await expect(status).toHaveText(`email address changed to ${newEmail}`);
   await expect(page).toHaveURL(control.accountUrl);
-  await page.getByRole("tab", { name: "Security" }).click();
+  await openSection(page, "Security");
   await expect(
     page.getByRole("form", { name: "Email address" }).getByText(`Now ${newEmail}.`),
   ).toBeVisible();

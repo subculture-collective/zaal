@@ -69,7 +69,16 @@ export function Shell({
 
   return (
     <>
-      <a className="skip" href="#main">
+      {/* biome-ignore lint/a11y/useValidAnchor: a skip link is in-page navigation; the handler only keeps the address. */}
+      <a
+        className="skip"
+        href="#main"
+        onClick={(event) => {
+          // The fragment may name the open section (SectionLayout), so leave it alone.
+          event.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
         Skip to content
       </a>
       <header className="shell-bar">

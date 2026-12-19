@@ -50,7 +50,7 @@ export function MixLayers() {
                 {labels[k]}
               </label>
             ))}
-            <button className="btn" type="submit">
+            <button className="btn fill" type="submit">
               Save mix layers
             </button>
           </fieldset>

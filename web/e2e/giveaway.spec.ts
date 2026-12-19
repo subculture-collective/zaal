@@ -26,7 +26,7 @@ test("desk giveaway admits one entry per account and announces each recorded dra
     await viewer.goto(`${control.webUrl}/chat.html?broadcast=${owner}.hang`);
     await expect(viewer.locator("#status")).toContainText("joined");
   }
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#polls`);
   await expect(
     page.getByText("The streamer provides every prize. Entry never needs money."),
   ).toBeVisible();
@@ -65,7 +65,7 @@ test("paid keyword refuses an unfunded account then spends once", async ({ page,
   await signUp(page, owner, "streamer");
   await signUp(viewer, `fan_${unique()}`);
   const api = `${control.webUrl}/api/channels/${owner}`;
-  await page.goto(`${control.webUrl}/desk`);
+  await page.goto(`${control.webUrl}/desk#polls`);
   await page.getByLabel("Prize description").fill("Shirt");
   await page.getByLabel("Entry keyword").fill("!ticket");
   await page.getByLabel("Channel points per entry").fill("100");

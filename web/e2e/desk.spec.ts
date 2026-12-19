@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openSection } from "./sections.ts";
 
 for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
   test(`producer desk access for ${role}`, async ({ page }) => {
@@ -78,6 +79,7 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Stream details saved.")).toBeVisible();
     expect(saved).toEqual({ title: "Concert", category: "Live music", about: "Keep me" });
+    await openSection(page, "Overlays and goals");
     const url = new URL("/overlay.html?broadcast=alice.hang", page.url()).href;
     await expect(page.getByLabel("Browser source URL")).toHaveValue(url);
     await expect(page.getByText("Preview chat")).toHaveAttribute("href", url);
@@ -139,7 +141,7 @@ test("the owner deck refetches on reconnect and shows risk without a summary", a
       });
     return route.fulfill({ status: 404 });
   });
-  await page.goto("/desk");
+  await page.goto("/desk#deck");
   const panel = page.getByRole("region", { name: "Link deck" });
   await expect(panel.getByText("Live updates on")).toBeVisible();
   await panel.getByRole("button", { name: /One/ }).click();

@@ -49,7 +49,7 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   address. Users can list and remove their passkeys. The relying party ID is the
   host name of `PUBLIC_URL`.
 - **Two-factor** (authenticator app, RFC 6238 TOTP: SHA-1, 6 digits, 30-second
-  steps) is turned on from the Security tab of the account page: the current password makes a new
+  steps) is turned on from the Security section of the account page: the current password makes a new
   secret, shown as a QR code and an `otpauth://` URI, and a code from the app
   confirms it. Turning it on ends every other session and shows 10 single-use
   backup codes once. After that a correct password (or a password reset link)
@@ -89,7 +89,7 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   changes and the emailed links stay on `/account`, and so do the prompts that
   link to it, such as "Sign in or sign up to chat".
 - **Account menu** shows your avatar or initial and your name. Start streaming
-  opens the stream key settings on the Channel tab for streamers and admins.
+  opens the stream key settings in the Channel section for streamers and admins.
   Other viewers see how to request the streamer role.
 - **Account page tabs** are the fragment too: `/account#profile`, `#security`,
   `#preferences` and, for streamers and admins, `#channel`. With no fragment, or one
@@ -1212,7 +1212,7 @@ fragmented MP4 HLS is unknown. No request has gone to R2: the tests use Garage.
 A channel's emotes are images its streamer uploads, each with a code; chat
 shows the image where the code is typed as a word in that channel. `control/emote`
 keeps the images in a bucket and their codes in Postgres (`emotes`, one row per
-emote). The Channel tab of the account page lists, adds and removes them.
+emote). The Chat section of the account page lists, adds and removes them.
 
 | Method and path | Body | Result |
 |---|---|---|
@@ -1269,7 +1269,7 @@ uses its Garage store.
 
 What a streamer says about their stream and channel, in `control/channel`
 (Postgres table `channel_info`, one row per channel, made on the first save).
-The Channel tab of the account page edits it; the watch page shows it in the channel's row and an
+The Channel section of the account page edits it; the watch page shows it in the channel's row and an
 About section under the video, offline too, and asks again every minute; the
 directory lists the stream's part while the channel is live.
 
@@ -1317,7 +1317,7 @@ nofollow ugc"`.
 ### Channel avatar
 
 A streamer uploads a JPEG, PNG or WebP file of at most 2 MB, or removes it, on
-the Channel tab of the account page. The avatar is the `avatar_url` of the
+the Channel section of the account page. The avatar is the `avatar_url` of the
 channel info. controld keeps it in the emote bucket and serves it from the
 site's own address, so a viewer's browser never asks a host the streamer chose.
 

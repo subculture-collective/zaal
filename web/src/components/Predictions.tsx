@@ -77,14 +77,6 @@ export function Predictions({
       {desk && (
         <>
           <h2>Predictions</h2>
-          <label>
-            Prediction source URL
-            <input
-              readOnly
-              value={`${location.origin}/prediction.html?channel=${encodeURIComponent(channel)}`}
-              onFocus={(e) => e.target.select()}
-            />
-          </label>
           {failed && <p>Could not refresh the prediction.</p>}
           {pool === null && (
             <form
@@ -103,7 +95,7 @@ export function Predictions({
                 );
               }}
             >
-              <fieldset className="goal-fields" disabled={busy}>
+              <fieldset disabled={busy}>
                 <label>
                   Prediction question
                   <input required maxLength={120} name="question" />
@@ -112,22 +104,24 @@ export function Predictions({
                   Outcomes (2–10 separated by |)
                   <input name="outcomes" required placeholder="Red | Blue" />
                 </label>
-                <label>
-                  Window in seconds
-                  <input
-                    type="number"
-                    min={30}
-                    max={1800}
-                    defaultValue={60}
-                    name="seconds"
-                    required
-                  />
-                </label>
-                <label>
-                  Stake limit
-                  <input type="number" min={1} max={2147483647} name="limit" required />
-                </label>
-                <button type="submit" className="btn">
+                <div className="field-row">
+                  <label>
+                    Window in seconds
+                    <input
+                      type="number"
+                      min={30}
+                      max={1800}
+                      defaultValue={60}
+                      name="seconds"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Stake limit
+                    <input type="number" min={1} max={2147483647} name="limit" required />
+                  </label>
+                </div>
+                <button type="submit" className="btn fill">
                   Open prediction
                 </button>
               </fieldset>
@@ -194,6 +188,7 @@ export function Predictions({
           {desk && (
             <button
               type="button"
+              className="btn"
               disabled={busy}
               onClick={() =>
                 void submit(
@@ -209,6 +204,18 @@ export function Predictions({
         </>
       )}
       {notice && (desk || notice.id === pool?.id) && <p role="status">{notice.text}</p>}
+      {desk && (
+        <div className="desk-foot">
+          <label>
+            Prediction source URL
+            <input
+              readOnly
+              value={`${location.origin}/prediction.html?channel=${encodeURIComponent(channel)}`}
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+        </div>
+      )}
     </section>
   );
 }

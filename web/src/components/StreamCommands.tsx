@@ -58,37 +58,41 @@ export function StreamCommands({ channel }: { channel: string }) {
   }
   return (
     <section>
-      <h2>Mix commands for {channel}</h2>
+      <h2>Mix commands</h2>
       <fieldset disabled={busy}>
-        <label>
-          Presentation scene
-          <select value={scene} onChange={(e) => setScene(e.target.value)}>
-            {Object.entries({ ...screens, live: "Live video" }).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="btn" type="button" onClick={() => void send("scene", scene)}>
-          Switch scene
-        </button>
-        <label>
-          Mix layer
-          <select value={layer} onChange={(e) => setLayer(e.target.value)}>
-            {Object.entries(layers).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="btn" type="button" onClick={() => void send("show", layer)}>
-          Show layer
-        </button>
-        <button className="btn" type="button" onClick={() => void send("hide", layer)}>
-          Hide layer
-        </button>
+        <div className="field-action">
+          <label>
+            Presentation scene
+            <select value={scene} onChange={(e) => setScene(e.target.value)}>
+              {Object.entries({ ...screens, live: "Live video" }).map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn" type="button" onClick={() => void send("scene", scene)}>
+            Switch scene
+          </button>
+        </div>
+        <div className="field-action">
+          <label>
+            Mix layer
+            <select value={layer} onChange={(e) => setLayer(e.target.value)}>
+              {Object.entries(layers).map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn" type="button" onClick={() => void send("show", layer)}>
+            Show layer
+          </button>
+          <button className="btn" type="button" onClick={() => void send("hide", layer)}>
+            Hide layer
+          </button>
+        </div>
         {library?.canUpload && (
           <label>
             Upload image or video (up to 50 MB)
@@ -103,33 +107,35 @@ export function StreamCommands({ channel }: { channel: string }) {
             />
           </label>
         )}
-        <label>
-          Channel media
-          <select value={code} onChange={(e) => setCode(e.target.value)}>
-            <option value="">Choose media or an emote</option>
-            {library?.items.map((item) => (
-              <option key={item.file} value={item.file}>
-                {item.label}
-              </option>
-            ))}
-            {media.map((item) => (
-              <option key={item.code} value={item.code}>
-                {item.code}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          className="btn"
-          type="button"
-          disabled={!code}
-          onClick={() => void send("play", code)}
-        >
-          Play media
-        </button>
-        <button className="btn" type="button" onClick={() => void send("remove")}>
-          Remove media
-        </button>
+        <div className="field-action">
+          <label>
+            Channel media
+            <select value={code} onChange={(e) => setCode(e.target.value)}>
+              <option value="">Choose media or an emote</option>
+              {library?.items.map((item) => (
+                <option key={item.file} value={item.file}>
+                  {item.label}
+                </option>
+              ))}
+              {media.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {item.code}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="btn"
+            type="button"
+            disabled={!code}
+            onClick={() => void send("play", code)}
+          >
+            Play media
+          </button>
+          <button className="btn" type="button" onClick={() => void send("remove")}>
+            Remove media
+          </button>
+        </div>
       </fieldset>
       <p role="status">{message}</p>
       <MixRules channel={channel} scene={scene} layer={layer} media={code} />

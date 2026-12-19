@@ -161,30 +161,32 @@ export function RewardDesk({ channel }: { channel: string }) {
             form.reset();
         }}
       >
-        <fieldset className="goal-fields" disabled={busy}>
+        <fieldset disabled={busy}>
           <label>
             Reward title
             <input name="title" required maxLength={80} />
           </label>
-          <label>
-            Point cost
-            <input name="cost" type="number" required min={1} max={2147483647} />
-          </label>
-          <label>
-            Cooldown in seconds
-            <input name="cooldown" type="number" required min={0} defaultValue={0} />
-          </label>
-          <label>
-            Stock (0 for unlimited)
-            <input name="stock" type="number" required min={0} defaultValue={0} />
-          </label>
+          <div className="field-row">
+            <label>
+              Point cost
+              <input name="cost" type="number" required min={1} max={2147483647} />
+            </label>
+            <label>
+              Cooldown in seconds
+              <input name="cooldown" type="number" required min={0} defaultValue={0} />
+            </label>
+            <label>
+              Stock (0 for unlimited)
+              <input name="stock" type="number" required min={0} defaultValue={0} />
+            </label>
+          </div>
           <label>
             <input type="checkbox" name="text" /> Allow viewer text
           </label>
           <label>
             <input type="checkbox" name="alert" /> Show in alert overlay
           </label>
-          <button className="btn" type="submit">
+          <button className="btn fill" type="submit">
             Add reward
           </button>
         </fieldset>
@@ -195,6 +197,7 @@ export function RewardDesk({ channel }: { channel: string }) {
           <li key={item.id}>
             {item.title} · {item.cost} points{" "}
             <button
+              className="btn"
               disabled={busy}
               type="button"
               onClick={() => void change("DELETE", `/api/me/rewards/${item.id}`, "Reward retired.")}
@@ -212,6 +215,7 @@ export function RewardDesk({ channel }: { channel: string }) {
             {order.viewer} · {order.title} · {order.cost} points
             {order.note && <p>{order.note}</p>}
             <button
+              className="btn"
               disabled={busy}
               type="button"
               onClick={() =>
@@ -221,6 +225,7 @@ export function RewardDesk({ channel }: { channel: string }) {
               Fulfil
             </button>{" "}
             <button
+              className="btn"
               disabled={busy}
               type="button"
               onClick={() =>

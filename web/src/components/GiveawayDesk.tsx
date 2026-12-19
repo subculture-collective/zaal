@@ -80,7 +80,7 @@ export function GiveawayDesk({ channel }: { channel: string }) {
               });
             }}
           >
-            <fieldset className="goal-fields" disabled={busy}>
+            <fieldset disabled={busy}>
               <label>
                 Prize description
                 <input required name="prize" maxLength={160} />
@@ -89,49 +89,53 @@ export function GiveawayDesk({ channel }: { channel: string }) {
                 Entry keyword
                 <input required name="keyword" defaultValue="!enter" maxLength={33} />
               </label>
-              <label>
-                Giveaway duration in seconds
-                <input
-                  required
-                  type="number"
-                  name="seconds"
-                  min={15}
-                  max={3600}
-                  defaultValue={60}
-                />
-              </label>
-              <label>
-                Number of winners
-                <input required type="number" name="winners" min={1} max={50} defaultValue={1} />
-              </label>
+              <div className="field-row">
+                <label>
+                  Giveaway duration in seconds
+                  <input
+                    required
+                    type="number"
+                    name="seconds"
+                    min={15}
+                    max={3600}
+                    defaultValue={60}
+                  />
+                </label>
+                <label>
+                  Number of winners
+                  <input required type="number" name="winners" min={1} max={50} defaultValue={1} />
+                </label>
+              </div>
               <p>Set a requirement to zero to skip it.</p>
-              <label>
-                Days following
-                <input required type="number" name="days" min={0} max={36500} defaultValue={0} />
-              </label>
-              <label>
-                Minutes watched live
-                <input
-                  required
-                  type="number"
-                  name="minutes"
-                  min={0}
-                  max={2147483647}
-                  defaultValue={0}
-                />
-              </label>
-              <label>
-                Channel points per entry
-                <input
-                  required
-                  type="number"
-                  name="cost"
-                  min={0}
-                  max={2147483647}
-                  defaultValue={0}
-                />
-              </label>
-              <button type="submit" className="btn">
+              <div className="field-row">
+                <label>
+                  Days following
+                  <input required type="number" name="days" min={0} max={36500} defaultValue={0} />
+                </label>
+                <label>
+                  Minutes watched live
+                  <input
+                    required
+                    type="number"
+                    name="minutes"
+                    min={0}
+                    max={2147483647}
+                    defaultValue={0}
+                  />
+                </label>
+                <label>
+                  Channel points per entry
+                  <input
+                    required
+                    type="number"
+                    name="cost"
+                    min={0}
+                    max={2147483647}
+                    defaultValue={0}
+                  />
+                </label>
+              </div>
+              <button type="submit" className="btn fill">
                 Start giveaway
               </button>
             </fieldset>

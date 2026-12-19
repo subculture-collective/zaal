@@ -107,7 +107,7 @@ export function DeckPanel({
   const playing = deck?.items.find((item) => item.playing);
   const panel = (
     <section className="link-deck" aria-label="Link deck">
-      <h2>Link deck · {channel}</h2>
+      <h2>Approved links</h2>
       <div className="deck-actions">
         <button
           type="button"

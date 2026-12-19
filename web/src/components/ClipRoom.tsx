@@ -81,7 +81,7 @@ export function ClipRoom() {
       <p role="status">{offline ? "Clip room status unavailable." : status(room)}</p>
       {room && (
         <form key={JSON.stringify(room)} onSubmit={open}>
-          <fieldset className="goal-fields" disabled={saving}>
+          <fieldset disabled={saving}>
             <label>
               Clip approval
               <select name="approval" defaultValue={room.automatic ? "auto" : "manual"}>
@@ -98,7 +98,7 @@ export function ClipRoom() {
                 defaultValue={localTime(room.ends_at)}
               />
             </label>
-            <button className="btn" type="submit">
+            <button className="btn fill" type="submit">
               {room.open ? "Update room" : "Open room"}
             </button>{" "}
             {room.open && (
@@ -110,9 +110,11 @@ export function ClipRoom() {
         </form>
       )}
       {error && <p role="alert">{error}</p>}
-      <a href="/cliproom.html?setup=1" target="_blank" rel="noreferrer">
-        Pair clip room browser source
-      </a>
+      <p>
+        <a href="/cliproom.html?setup=1" target="_blank" rel="noreferrer">
+          Pair clip room browser source
+        </a>
+      </p>
       <ClipQueue />
     </section>
   );

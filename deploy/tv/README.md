@@ -124,9 +124,9 @@ A listener bridges one broadcast, so each streamer has their own ports. `install
 | 4712 + 10*i* | RTMP, TCP | LAN |
 | 4713 + 10*i* | Stage mix, loopback | the mixer |
 
-So the first streamer sends to `srt://10.0.0.50:4710?streamid=<key>` or `rtmp://10.0.0.50:4712/live` with their stream key, made on the Channel tab, `https://zaal.subcult.tv/account#channel`, once they have the streamer role ([control](../../control/README.md#run-locally) shows `set-role`; on Kvant run it as below). Each is transcoded, packaged, recorded and mixed.
+So the first streamer sends to `srt://10.0.0.50:4710?streamid=<key>` or `rtmp://10.0.0.50:4712/live` with their stream key, made in the Channel section, `https://zaal.subcult.tv/account#channel`, once they have the streamer role ([control](../../control/README.md#run-locally) shows `set-role`; on Kvant run it as below). Each is transcoded, packaged, recorded and mixed.
 
-The Channel tab shows each streamer their own SRT and RTMP addresses with Copy buttons, and says they work from the LAN only. controld reads the ports from `INGEST_STREAMS` in `streams.env` (`switch-tv-control.service` loads it) and the address from `INGEST_HOST=10.0.0.50` in the unit, the same address as `INGEST_BIND` in the ingest unit. A streamer with no slot is told ingest is not set up for them yet. After changing `STREAMERS`, restart `switch-tv-control` (`install.sh` does).
+The Channel section shows each streamer their own SRT and RTMP addresses with Copy buttons, and says they work from the LAN only. controld reads the ports from `INGEST_STREAMS` in `streams.env` (`switch-tv-control.service` loads it) and the address from `INGEST_HOST=10.0.0.50` in the unit, the same address as `INGEST_BIND` in the ingest unit. A streamer with no slot is told ingest is not set up for them yet. After changing `STREAMERS`, restart `switch-tv-control` (`install.sh` does).
 
 ```sh
 sudo -u switchtv env DATABASE_URL='postgres://switchtv@/switchtv?host=/run/postgresql' \

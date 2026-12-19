@@ -115,7 +115,11 @@ export function Search() {
   }, [results, navigate]);
 
   function choose(next: Tab) {
-    void navigate(searchPage(term, next), { replace: true, preventScrollReset: true });
+    void navigate(searchPage(term, next), {
+      replace: true,
+      preventScrollReset: true,
+      flushSync: true,
+    });
   }
 
   const groups = results ? hits(results) : undefined;

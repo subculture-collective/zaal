@@ -3,6 +3,7 @@
 // until the viewer confirms, and does not ask again in the same browser session.
 import { expect, type Page, test } from "@playwright/test";
 import { unique } from "./accounts.ts";
+import { sectionLink, sectionNav } from "./sections.ts";
 import { control, ports } from "./stack.ts";
 import { signUpStreamer } from "./streamer.ts";
 
@@ -130,19 +131,16 @@ test("the settings link opens Preferences, signed out and signed in", async ({ p
   await page.goto(`${control.webUrl}/?broadcast=${channel}.hang`);
   const gate = page.getByRole("region", { name: "Mature stream" });
   await gate.getByRole("link", { name: "Change mature content settings" }).click();
-  await expect(page.getByRole("tab", { name: "Preferences" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(sectionLink(page, "Preferences")).toHaveAttribute("aria-current", "page");
   await expect(setting).toBeVisible();
   await expect(setting).toHaveValue("ask");
 
-  // Signed out, where the account page shows the preferences without tabs.
+  // Signed out, where the account page shows the preferences without a sidebar.
   await page.context().clearCookies();
   await page.goto(`/?broadcast=${channel}.hang`);
   await gate.getByRole("link", { name: "Change mature content settings" }).click();
   await expect(page).toHaveURL(/\/account#preferences$/);
-  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(sectionNav(page)).toHaveCount(0);
   await expect(setting).toBeVisible();
 
   // Choosing to play without asking, then going back, plays without the warning.

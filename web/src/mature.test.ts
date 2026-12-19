@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { tabFromHash, tabsFor } from "./account-tabs.ts";
 import {
   allowsMature,
   confirmMature,
@@ -9,6 +8,7 @@ import {
   matureWarning,
   preferencesHref,
 } from "./mature.ts";
+import { accountSections, sectionFromHash } from "./sections.ts";
 
 function memory(): Storage {
   const items = new Map<string, string>();
@@ -56,10 +56,10 @@ test("Go home is the app's home page, not a step back", () => {
   assert.equal(homeHref, "/");
 });
 
-test("the preference link opens the Preferences tab for every account", () => {
+test("the preference link opens the Preferences section for every account", () => {
   const hash = preferencesHref.slice(preferencesHref.indexOf("#"));
   assert.equal(preferencesHref.split("#")[0], "/account");
   for (const role of ["viewer", "streamer", "admin"]) {
-    assert.equal(tabFromHash(hash, tabsFor(role)), "preferences");
+    assert.equal(sectionFromHash(hash, accountSections(role)), "preferences");
   }
 });

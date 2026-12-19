@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("chat arrivals respect private audiences, revocation and independent channel decisions", async ({
@@ -57,7 +58,7 @@ test("chat arrivals respect private audiences, revocation and independent channe
     const other = (await groups(late)).find((g) => g.name === "Weekend");
     await groups(late, { action: "accept", membership: other?.id });
     await recipient.goto(control.accountUrl);
-    await recipient.getByRole("tab", { name: "Channel" }).click();
+    await openSection(recipient, "Chat");
     await recipient.getByLabel("Moderator name").fill(helper);
     await recipient.getByRole("button", { name: "Add moderator" }).click();
     const revoke = recipient.getByRole("button", { name: `Remove ${helper}` });

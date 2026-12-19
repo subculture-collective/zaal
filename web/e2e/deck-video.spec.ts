@@ -18,7 +18,7 @@ test("!video and the producer share a moderated now-playing post and cooldown", 
     await sql(`INSERT INTO deck_items(channel_id,status,kind,url,normalized_url,title,moderator_notes)
       SELECT id,'approved','article','${link}','${link}','The headline','private note'
       FROM users WHERE name='${owner}'`);
-    await page.goto(`${base}/desk`);
+    await page.goto(`${base}/desk#deck`);
     const panel = page.getByRole("region", { name: "Link deck" });
     const post = panel.getByRole("button", { name: "Post to chat" });
     const play = panel.getByRole("button", { name: "Set now playing" });

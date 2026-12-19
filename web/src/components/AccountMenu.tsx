@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, type User } from "../account-api.ts";
-import { tabsFor } from "../account-tabs.ts";
 import { openFromClick } from "../auth-dialog.ts";
 import { initialOf } from "../avatar.ts";
 import { broadcastOf, channelPage } from "../channel.ts";
 import { type ChannelInfo, infoPath } from "../channel-info.ts";
 import { channelOf } from "../emotes.ts";
+import { ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
 
@@ -88,7 +88,7 @@ export function AccountMenu({ page }: { page?: string }) {
           <a role="menuitem" href={channelPage(broadcastOf(viewer.name))}>
             Your channel
           </a>
-          {tabsFor(viewer.role).includes("channel") ? (
+          {ownsChannel(viewer.role) ? (
             <>
               {" "}
               <a role="menuitem" href="/desk">

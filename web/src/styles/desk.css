@@ -1,30 +1,131 @@
+.desk-air {
+  font-weight: 800;
+}
+.desk-air::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border: 2px solid var(--quiet);
+  border-radius: 50%;
+}
+.desk-air[data-air]::before {
+  background: var(--live);
+  border-color: var(--live);
+}
+.desk-air + p {
+  font-size: 15px;
+  color: var(--quiet);
+}
+/* Two columns of cards. Each column stacks on its own, so a short card leaves no hole beside a
+   tall one, and a card that grows moves only the cards under it. */
 .producer {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 16px;
+  gap: 24px;
+}
+.producer > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+@container (min-width: 720px) {
+  .producer {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .producer > :only-child {
+    grid-column: 1 / -1;
+  }
 }
 .producer section {
-  padding: 20px;
+  padding: var(--card);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--board);
   overflow-wrap: anywhere;
 }
-.producer h2 {
-  margin-top: 0;
+/* One step between everything in a card, and none after the last thing. */
+.producer :is(section, form, fieldset, details, .desk-foot) > * {
+  margin-block: 0;
 }
-.producer input {
+.producer
+  :is(section, form, fieldset, details, .desk-foot:has(> label))
+  > *
+  + :not(:empty, option) {
+  margin-top: 16px;
+}
+.producer :is(input, select, textarea) {
   display: block;
-  box-sizing: border-box;
   width: 100%;
-  padding: 10px;
-  margin: 6px 0 16px;
-  border: 1px solid var(--rule);
+  min-height: 42px;
+  padding: 8px 12px;
+  margin-top: 4px;
+  border: 1px solid var(--quiet);
   border-radius: var(--radius);
-  background: transparent;
+  background: var(--felt);
   color: inherit;
-  font: inherit;
+  font: 400 16px var(--display);
+}
+.producer label {
+  display: block;
+  font-weight: 600;
+}
+.producer label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  font-weight: 400;
+}
+.producer input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+}
+.producer fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.producer .btn {
+  margin-right: 8px;
+}
+:is(.deck-actions, .clip-actions, .desk-foot, .field-action) .btn {
+  margin-right: 0;
+}
+/* Short fields that belong together share a row. */
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+  gap: 16px;
+}
+/* The last part of a card: its browser source, or where to go next. */
+.producer .desk-foot {
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.desk-foot:not(:has(> label)),
+.desk-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+/* A choice and the buttons that act on it. */
+.field-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.field-action label {
+  flex: 1 1 12rem;
 }
 .producer iframe {
   width: 100%;
@@ -33,36 +134,16 @@
   background: #241f32;
 }
 .producer ul {
+  margin: 0;
   list-style: none;
   padding: 0;
 }
 .producer li {
+  padding: 12px 0;
+}
+.producer li + li {
   border-top: 1px solid var(--rule);
-  padding: 10px 0;
 }
-.goal-fields {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-.goal-fields :is(select, textarea) {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 6px 0 16px;
-  padding: 10px;
-  font: inherit;
-  color: inherit;
-  background: var(--board);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-}
-.producer .goal-fields input[type="checkbox"] {
-  display: inline-block;
-  width: auto;
-}
-
 .clip-room {
   grid-column: 1 / -1;
   min-width: 0;
@@ -92,4 +173,8 @@
 .clip-queues li[aria-current="true"] {
   border-inline-start: 3px solid currentColor;
   padding-inline-start: 10px;
+}
+/* A link to a summary opens its section from the top, not scrolled past the desk's heading. */
+#summary {
+  scroll-margin-top: 100vh;
 }

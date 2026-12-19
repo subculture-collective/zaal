@@ -179,7 +179,12 @@ function LiveChannels() {
 
   function choose(next: Sort, nextFilters: Filters = filters) {
     setShown(pageSize);
-    void navigate(livePage(next, nextFilters), { replace: true, preventScrollReset: true });
+    // At once: the next pick builds on this one, and a deferred render would drop it.
+    void navigate(livePage(next, nextFilters), {
+      replace: true,
+      preventScrollReset: true,
+      flushSync: true,
+    });
   }
 
   return (

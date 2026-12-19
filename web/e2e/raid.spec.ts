@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signUp } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control, raidStreams } from "./stack.ts";
 import { publishSrt } from "./streamer.ts";
 
@@ -10,7 +11,7 @@ test("cancel a raid, then move live viewers and announce the count", async ({ pa
   await signUp(target, "raided", "streamer");
   const publishers = raidStreams.map((stream) => publishSrt(stream.srtUrl));
   try {
-    await page.goto(`${control.webUrl}/desk`);
+    await page.goto(`${control.webUrl}/desk#raids`);
     await target.goto(`${control.webUrl}/?broadcast=raided.hang`);
     const viewer = await browser.newPage();
     await viewer.goto(`${control.webUrl}/?broadcast=raider.hang`);
@@ -27,9 +28,11 @@ test("cancel a raid, then move live viewers and announce the count", async ({ pa
     await expect(viewer.locator("#status")).toHaveText(/s behind live/, { timeout: 20000 });
     await start.click();
     await expect(page.getByRole("timer")).toBeVisible();
+    await openSection(page, "Live controls");
     await expect(page.getByText(/raid.out.*Raid to raided with 1 viewers/)).toBeVisible({
       timeout: 14000,
     });
+    await openSection(page, "Raids and screening");
     await expect(viewer).toHaveURL(/broadcast=raided.hang/, { timeout: 5000 });
     await expect(
       target.getByText("Raid from raider with 1 viewers", { exact: true }),

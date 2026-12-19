@@ -37,7 +37,7 @@ export function PointDesk({ channel }: { channel: string }) {
   if (!access) return null;
   return (
     <section>
-      <h2>Manage points in {channel}</h2>
+      <h2>Viewer balances</h2>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -52,16 +52,18 @@ export function PointDesk({ channel }: { channel: string }) {
           );
         }}
       >
-        <fieldset className="goal-fields" disabled={busy}>
-          <label>
-            Viewer name
-            <input name="viewer" required maxLength={25} />
-          </label>
-          <label>
-            Amount
-            <input name="amount" type="number" min={1} max={2147483647} required />
-          </label>
-          <button type="submit" className="btn" value="grant">
+        <fieldset disabled={busy}>
+          <div className="field-row">
+            <label>
+              Viewer name
+              <input name="viewer" required maxLength={25} />
+            </label>
+            <label>
+              Amount
+              <input name="amount" type="number" min={1} max={2147483647} required />
+            </label>
+          </div>
+          <button type="submit" className="btn fill" value="grant">
             Grant points
           </button>{" "}
           <button type="submit" className="btn" value="remove">

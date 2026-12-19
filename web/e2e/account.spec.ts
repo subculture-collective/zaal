@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { lastMailTo, type Mail, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("sign up by email, add a passkey, and sign in with it", async ({ page }) => {
@@ -49,7 +50,7 @@ test("sign up by email, add a passkey, and sign in with it", async ({ page }) =>
   expect(session?.expires).toBeGreaterThan(Date.now() / 1000);
 
   // Passkeys and Sign out are on the Security tab, which stays selected through the sign-ins below.
-  await page.getByRole("tab", { name: "Security" }).click();
+  await openSection(page, "Security");
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await expect(page.locator("#passkeys li")).toHaveCount(1);
   const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });

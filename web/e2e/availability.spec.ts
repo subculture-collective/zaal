@@ -18,7 +18,7 @@ test("the deck team shares availability independently of approved links", async 
   const shared = member.getByRole("region", { name: "Team availability" });
   await signUp(page, owner, "streamer");
   await signUp(member, helper);
-  await page.goto(`${base}/desk`);
+  await page.goto(`${base}/desk#deck`);
   await board.getByLabel("Availability note").fill("covering chat");
   await board.getByRole("button", { name: /Green/ }).click();
   await expect(board.getByRole("listitem")).toContainText("Green · covering chat");

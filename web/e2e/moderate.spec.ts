@@ -2,6 +2,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { commandsFor } from "../chat/commands.ts";
 import { signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { closeGroup, openGroup, openSettings } from "./settings-menu.ts";
 import { chat, control } from "./stack.ts";
 
@@ -690,7 +691,7 @@ test("a streamer can grant and revoke moderation in just their room", async ({ b
   const owner = await account(browser, ownerName, "streamer");
   const viewer = await account(browser, name);
   await owner.goto(`${control.webUrl}/account`);
-  await owner.getByRole("tab", { name: "Channel" }).click();
+  await openSection(owner, "Chat");
   await owner.getByLabel("Moderator name").fill(name);
   await owner.getByRole("button", { name: "Add moderator" }).click();
   const remove = owner.getByRole("button", { name: `Remove ${name}` });

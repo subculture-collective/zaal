@@ -11,13 +11,14 @@ import { createRoot } from "react-dom/client";
 import {
   createBrowserRouter,
   Outlet,
-  RouterProvider,
   ScrollRestoration,
   useLocation,
   useMatches,
   useNavigate,
   useNavigationType,
 } from "react-router";
+// The DOM provider: without it a navigation cannot ask for flushSync.
+import { RouterProvider } from "react-router/dom";
 import { Shell } from "./components/Shell.tsx";
 import { appPath, canonicalPath, legacyPages } from "./routes.ts";
 import { tabTitleOfPage } from "./tab-title.ts";

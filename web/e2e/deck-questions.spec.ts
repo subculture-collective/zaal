@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
+import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("only a selected, reviewed question reaches the paired source", async ({
@@ -52,16 +53,18 @@ test("only a selected, reviewed question reaches the paired source", async ({
     await expect(chat.locator("#log")).toContainText("channel points");
     expect((await (await desk.request.get(triage)).json()).questions).toHaveLength(1);
 
-    await desk.goto(`${base}/desk`);
+    await desk.goto(`${base}/desk#deck`);
     const panel = desk.getByRole("region", { name: "Link deck" });
     await expect(panel.getByText("Live updates on")).toBeVisible();
     await expect(panel).not.toContainText(question);
     await queue.getByRole("button", { name: "Approve question" }).click();
     await expect(panel).toContainText(question);
     await expect(queue.getByRole("button", { name: "Show on overlay" })).toHaveCount(0);
+    await openSection(desk, "Overlays and goals");
     const popup = desk.waitForEvent("popup");
     await desk.getByRole("link", { name: "Pair deck browser source" }).click();
     const setup = await popup;
+    await openSection(desk, "Link deck");
     const code = (await setup.locator("#overlay p").textContent())?.trim().split(" ").at(-1) ?? "";
     await setup.close();
     await obs.goto(`${base}/deck-overlay.html`);

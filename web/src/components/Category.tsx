@@ -80,12 +80,14 @@ export function Category() {
   const go = (next: Tab, nextSort: Sort = "viewers", nextClips: ClipView = categoryClips) => {
     void navigate(categoryPage(slug, next, nextSort, filters, nextClips), {
       preventScrollReset: true,
+      flushSync: true,
     });
   };
   const filter = (next: Filters) => {
     void navigate(categoryPage(slug, "live", sort, next), {
       replace: true,
       preventScrollReset: true,
+      flushSync: true,
     });
   };
   const plain = (event: React.MouseEvent) =>

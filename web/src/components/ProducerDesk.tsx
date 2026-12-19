@@ -1,6 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, type User } from "../account-api.ts";
-import { tabsFor } from "../account-tabs.ts";
 import { broadcastOf } from "../channel.ts";
 import { type ChannelEvent, channelEvents } from "../channel-events.ts";
 import { type ChannelInfo, infoPath } from "../channel-info.ts";
@@ -8,6 +7,7 @@ import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
+import { deskSections, ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
@@ -24,6 +24,7 @@ import { PresentationSettings } from "./PresentationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
 import { RewardDesk } from "./Rewards.tsx";
+import { SectionLayout } from "./SectionLayout.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import "../styles/desk.css";
 
@@ -32,16 +33,21 @@ export function ProducerDesk() {
   const room = new URLSearchParams(location.search).get("channel")?.toLowerCase();
   const [user, setUser] = useState<User | null>();
   useEffect(() => watchViewer(setUser), []);
+  const helping = room && /^[a-z0-9_]{3,25}$/.test(room) && room !== (user && channelOf(user.name));
+  if (user && !target && !helping && ownsChannel(user.role))
+    return (
+      <Desk streamer={user.role === "streamer"} key={user.name} channel={channelOf(user.name)} />
+    );
   return (
     <>
-      <h1>Producer desk</h1>
+      <h1>{user && helping && !target ? `Producer desk for ${room}` : "Producer desk"}</h1>
       {user === undefined ? (
         <p>Checking access…</p>
       ) : user && target ? (
         <div className="producer">
           <Predictions channel={target} mode="desk" />
         </div>
-      ) : user && room && /^[a-z0-9_]{3,25}$/.test(room) && room !== channelOf(user.name) ? (
+      ) : user && helping ? (
         <div className="producer">
           <DeckAvailability key={`availability-${user.name}`} channel={room} />
           <DeckPanel key={user.name} channel={room} />
@@ -49,8 +55,6 @@ export function ProducerDesk() {
           <PointDesk channel={room} />
           <PollDesk channel={room} owner={false} />
         </div>
-      ) : user && tabsFor(user.role).includes("channel") ? (
-        <Desk streamer={user.role === "streamer"} key={user.name} channel={channelOf(user.name)} />
       ) : (
         <p>Sign in as a channel owner or administrator to use the desk.</p>
       )}
@@ -76,33 +80,88 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
     [broadcast],
   );
   return (
-    <>
-      <h2>
-        {channel} · {air}
-      </h2>
-      <RaidStatus channel={`chat:${broadcast}`} />
-      <div className="producer">
-        <ObsControls />
-        <StreamCommands channel={channel} />
-        <Metadata channel={channel} />
-        <DeckAvailability channel={channel} />
-        <DeckPanel channel={channel} ownerFeed={activity} />
-        <ClipRoom />
-        <Overlays broadcast={broadcast} />
-        <Goals channel={channel} />
-        <Predictions channel={channel} mode="desk" />
-        <RewardDesk channel={channel} />
-        <PointDesk channel={channel} />
-        <PollDesk channel={channel} />
-        <GiveawayDesk channel={channel} />
-        <PresentationSettings />
-        <MixLayers />
-        {streamer && <Catches channel={`chat:${broadcast}`} />}
-        <Raids broadcast={broadcast} />
-        <Activity events={activity.events} status={activity.status} />
-        <BroadcastSummaries broadcast={broadcast} />
-      </div>
-    </>
+    <SectionLayout
+      title="Producer desk"
+      label="Desk sections"
+      status={
+        <>
+          <p className="desk-air" data-air={air === "On air" || undefined}>
+            {channel} · {air}
+          </p>
+          <RaidStatus channel={`chat:${broadcast}`} />
+        </>
+      }
+      sections={deskSections}
+      links={[
+        { label: "Channel settings", href: "/account#channel" },
+        { label: "Moderation", href: "/moderate" },
+      ]}
+      panels={{
+        live: (
+          <div className="producer">
+            <div>
+              <Metadata channel={channel} />
+              <StreamCommands channel={channel} />
+            </div>
+            <div>
+              <MixLayers />
+              <ObsControls />
+              <Activity events={activity.events} status={activity.status} />
+            </div>
+          </div>
+        ),
+        deck: (
+          <div className="producer">
+            <div>
+              <DeckPanel channel={channel} ownerFeed={activity} />
+            </div>
+            <div>
+              <DeckAvailability channel={channel} />
+            </div>
+          </div>
+        ),
+        clips: (
+          <div className="producer">
+            <ClipRoom />
+          </div>
+        ),
+        polls: (
+          <div className="producer">
+            <div>
+              <PollDesk channel={channel} />
+              <Predictions channel={channel} mode="desk" />
+            </div>
+            <GiveawayDesk channel={channel} />
+          </div>
+        ),
+        points: (
+          <div className="producer">
+            <RewardDesk channel={channel} />
+            <PointDesk channel={channel} />
+          </div>
+        ),
+        raids: (
+          <div className="producer">
+            <Raids broadcast={broadcast} />
+            {streamer && <Catches channel={`chat:${broadcast}`} />}
+          </div>
+        ),
+        overlays: (
+          <div className="producer">
+            <div>
+              <Overlays broadcast={broadcast} />
+              <Goals channel={channel} />
+            </div>
+            <PresentationSettings />
+          </div>
+        ),
+        summary: (
+          <div className="producer">
+            <BroadcastSummaries broadcast={broadcast} />
+          </div>
+        ),
+      }}
+    />
   );
 }
 
@@ -112,13 +171,21 @@ function Metadata({ channel }: { channel: string }) {
   const [message, setMessage] = useState("Loading stream details…");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
+    // A reply that arrives after this effect is replaced must not overwrite what is typed.
+    let current = true;
     void api<ChannelInfo>("GET", path).then(
       (data) => {
+        if (!current) return;
         setInfo(data);
         setMessage("");
       },
-      () => setMessage("Could not load stream details. Reload to retry."),
+      () => {
+        if (current) setMessage("Could not load stream details. Reload to retry.");
+      },
     );
+    return () => {
+      current = false;
+    };
   }, [path]);
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -165,7 +232,7 @@ function Metadata({ channel }: { channel: string }) {
               onChange={(e) => setInfo({ ...info, category: e.target.value })}
             />
           </label>
-          <button className="btn" disabled={saving} type="submit">
+          <button className="btn fill" disabled={saving} type="submit">
             Save changes
           </button>
         </form>
@@ -180,28 +247,34 @@ function Overlays({ broadcast }: { broadcast: string }) {
   chat.searchParams.set("broadcast", broadcast);
   const [test, setTest] = useState(0);
   return (
-    <section>
-      <h2>Deck overlay</h2>
-      <a href="/deck-overlay.html?setup=1" target="_blank" rel="noreferrer">
-        Pair deck browser source
-      </a>
-      <p className="quiet">Add ?next=1 to the OBS URL to show the next approved title.</p>
-      <h2>Chat overlay</h2>
-      <label>
-        Browser source URL
-        <input readOnly value={chat.href} onFocus={(e) => e.target.select()} />
-      </label>
-      <p>
-        <a href={chat.href} target="_blank" rel="noreferrer">
-          Preview chat
-        </a>
-      </p>
-      <button type="button" className="btn" onClick={() => setTest((n) => n + 1)}>
-        Send test event
-      </button>
-      <p className="quiet">Sample events play here only. Viewers won’t see them.</p>
-      {test > 0 && <iframe key={test} title="Test events" src="/overlay.html?demo=1" />}
-    </section>
+    <>
+      <section>
+        <h2>Chat overlay</h2>
+        <label>
+          Browser source URL
+          <input readOnly value={chat.href} onFocus={(e) => e.target.select()} />
+        </label>
+        <p className="quiet">Test events play here only. Viewers won’t see them.</p>
+        {test > 0 && <iframe key={test} title="Test events" src="/overlay.html?demo=1" />}
+        <div className="desk-foot">
+          <button type="button" className="btn" onClick={() => setTest((n) => n + 1)}>
+            Send test event
+          </button>
+          <a href={chat.href} target="_blank" rel="noreferrer">
+            Preview chat
+          </a>
+        </div>
+      </section>
+      <section>
+        <h2>Deck overlay</h2>
+        <p>Add ?next=1 to the OBS URL to show the next approved title.</p>
+        <div className="desk-foot">
+          <a href="/deck-overlay.html?setup=1" target="_blank" rel="noreferrer">
+            Pair deck browser source
+          </a>
+        </div>
+      </section>
+    </>
   );
 }
 
@@ -288,18 +361,18 @@ function Catches({ channel }: { channel: string }) {
     };
   }, [channel, revision]);
   return (
-    <section className="panel">
-      <h3>Log-only matches</h3>
+    <section>
+      <h2>Log-only matches</h2>
       <p>
         Last ten per rule in the past day. <a href="/moderate">Change screening rules</a>
       </p>
-      <button type="button" onClick={() => setRevision(revision + 1)}>
+      <button className="btn" type="button" onClick={() => setRevision(revision + 1)}>
         Refresh matches
       </button>
       <p role="status">{status}</p>
       {Object.entries(Object.groupBy(hits, (hit) => hit.rule)).map(([rule, rows]) => (
         <div key={rule}>
-          <h4>{rule}</h4>
+          <h3>{rule}</h3>
           <ul>
             {rows?.map((hit) => (
               <li key={hit.id}>

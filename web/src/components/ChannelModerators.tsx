@@ -61,11 +61,13 @@ export function ChannelModerators({ channel }: { channel: string }) {
             Moderator name{" "}
             <input required value={target} onChange={(e) => setTarget(e.target.value)} />
           </label>
-          <button type="submit">Add moderator</button>
+          <button className="btn fill" type="submit">
+            Add moderator
+          </button>
           {names?.map((name) => (
             <p key={name}>
               {name}{" "}
-              <button type="button" onClick={() => void change("remove", name)}>
+              <button className="btn" type="button" onClick={() => void change("remove", name)}>
                 Remove {name}
               </button>
             </p>
