@@ -414,7 +414,10 @@ test("the watch page and the directory link to the channel page", async ({ page 
   await expect(page).toHaveURL(page0);
 
   await page.goto("/?broadcast=alice.hang");
-  await page.getByRole("region", { name: "Channel" }).getByRole("link", { name: "Alice" }).click();
+  await page
+    .getByRole("region", { name: "Channel" })
+    .getByRole("link", { name: "Alice", exact: true })
+    .click();
   await expect(page).toHaveURL(page0);
 });
 

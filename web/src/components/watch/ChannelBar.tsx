@@ -34,6 +34,8 @@ interface Props {
   recordingLoading?: boolean;
   /** The link Share copies, read at the click. */
   shareUrl: () => string;
+  /** A link to the current position of a finished recording, when available. */
+  shareTimestampedUrl?: () => string;
 }
 
 export function ChannelBar({
@@ -47,6 +49,7 @@ export function ChannelBar({
   recording,
   recordingLoading = false,
   shareUrl,
+  shareTimestampedUrl,
 }: Props) {
   const startedAt = useStartedAt(stream, live && !recording);
   const uptime = useUptime(startedAt);
@@ -54,10 +57,10 @@ export function ChannelBar({
   const past = recording ? recordingRow(recording, now) : undefined;
   return (
     <section className="channel-bar" aria-label="Channel">
-      <div className="channel-badge" aria-hidden="true">
+      <a className="channel-badge" href={channelPage(stream)} aria-label={`${name}'s channel`}>
         <Avatar name={name} url={info?.avatar_url} />
         {live && !past && <span className="live-tag">LIVE</span>}
-      </div>
+      </a>
       <div className="channel-who">
         <h1>
           <a href={channelPage(stream)}>{name}</a>
@@ -95,7 +98,12 @@ export function ChannelBar({
             live={live}
           />
           {actions}
-          <ShareControl url={shareUrl} label="Share" title={`${name} on Zaal`} />
+          <ShareControl
+            url={shareUrl}
+            timestampedUrl={shareTimestampedUrl}
+            label="Share"
+            title={`${name} on Zaal`}
+          />
           <ReportMenu target={{ type: "channel", id: name }} subject={name} />
         </div>
         <p className="channel-numbers">

@@ -17,11 +17,13 @@ export function PastCard({
   broadcast,
   item,
   onChannel,
+  start,
   children,
 }: {
   broadcast: string;
   item: Recording | ClipMatch;
   onChannel?: boolean;
+  start?: number;
   children?: ReactNode;
 }) {
   const clip = "page" in item;
@@ -32,7 +34,7 @@ export function PastCard({
     : item.title || (date ? new Date(date).toLocaleString() : "Past broadcast");
   return (
     <li className={clip ? "card past-card" : "card past-card channel-video"}>
-      <a className="past-link" href={clip ? item.page : vodPage(broadcast, item.id)}>
+      <a className="past-link" href={clip ? item.page : vodPage(broadcast, item.id, start)}>
         <span className="past-poster">
           {item.poster && (
             <img

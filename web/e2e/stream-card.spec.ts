@@ -185,6 +185,14 @@ test("the still slot is there with no image, links to the stream and is not read
   await expect(page).toHaveURL("/?broadcast=ann.hang");
 });
 
+test("the channel avatar opens the channel", async ({ page }) => {
+  await answer(page);
+  await page.goto("/directory.html?tab=live");
+  await expect(
+    cardOf(page, "Ann").getByRole("link", { name: "Open Ann's channel" }),
+  ).toHaveAttribute("href", "/channel.html?name=ann");
+});
+
 test("the cards fit the page from a phone to a wide screen", async ({ page }) => {
   await answer(page);
   for (const width of [320, 360, 600, 768, 1024, 1280, 1920]) {

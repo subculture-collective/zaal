@@ -22,6 +22,45 @@ test("the watch page has a Follow button that follows at once", async ({ page })
   expect(follows.calls[0]).toMatch(/^PUT /);
 });
 
+test("a phone keeps the picture above switchable watch sections", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const watch = page.locator(".watch");
+  await expect(watch).toHaveAttribute("data-phone-tab", "chat");
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "Videos" }).click();
+  await expect(watch).toHaveAttribute("data-phone-tab", "videos");
+  await expect(page.getByRole("button", { name: "Videos" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator(".watch-phone-tabs")).toBeVisible();
+  await expect(page.getByRole("link", { name: "All videos" })).toBeVisible();
+  await page.getByRole("button", { name: "About", exact: true }).click();
+  await expect(page.getByText("Channel home and schedule")).toBeVisible();
+  await page.getByRole("button", { name: "Rewards", exact: true }).click();
+  await expect(page.locator(".watch-panel-rewards")).toBeVisible();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  for (const width of [320, 375, 390, 406, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const composer = await page.locator(".chat-send").boundingBox();
+    expect(composer && composer.y + composer.height).toBeLessThanOrEqual(796);
+  }
+  await page.setViewportSize({ width: 844, height: 390 });
+  const chat = page.locator(".watch-chat-slot");
+  await expect(chat).toBeHidden();
+  await page.getByRole("button", { name: "Expand chat" }).click();
+  await expect(chat).toHaveCSS("position", "absolute");
+  await page.getByRole("button", { name: "Collapse chat" }).click();
+  await expect(chat).toBeHidden();
+  await page.getByRole("button", { name: "Expand chat" }).click();
+  await expect(chat).toBeVisible();
+});
+
 // The offline card (#409). `test.hang` plays on the test relay, so the tests make it a channel
 // that exists and answer the directory and its recordings themselves, to say when it is live.
 const emptyInfo = {
@@ -75,9 +114,7 @@ function recording(id: string, endedAgo: number, extra: object = {}) {
   };
 }
 
-test("a channel that is not live shows an offline card in the player's frame, with its last broadcast and Follow", async ({
-  page,
-}) => {
+test("a channel that is not live makes its latest broadcast the next action", async ({ page }) => {
   await stubChannel(
     page,
     [
@@ -95,25 +132,30 @@ test("a channel that is not live shows an offline card in the player's frame, wi
   await expect(card.getByText("test", { exact: true })).toBeVisible();
   // The newest recording, with its age, and the page that plays it.
   const last = card.getByRole("link");
-  await expect(last).toHaveText("Last broadcast: Speedrun night, 3 days ago");
+  await expect(last).toContainText("Watch latest broadcast");
+  await expect(last).toContainText("Last broadcast: Speedrun night, 3 days ago");
+  await expect(last).toContainText("1:00:00");
   await expect(last).toHaveAttribute("href", "/?broadcast=test.hang&recording=last");
   // No player behind it, and the frame is the player's 16:9.
   await expect(page.locator("#player")).toHaveCount(0);
   const box = await card.boundingBox();
   expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(16 / 9, 1);
 
-  await card.getByRole("button", { name: "Follow test" }).click();
-  await expect(card.getByRole("button", { name: "Following test" })).toBeVisible();
-  await expect(card.getByRole("button", { name: /^Notifications for test/ })).toBeVisible();
+  // The channel row owns the one follow control, outside the player frame.
+  await expect(card.getByRole("button", { name: /Follow test/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Follow test" }).click();
+  await expect(page.getByRole("button", { name: "Following test" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Notifications for test/ })).toBeVisible();
   expect(follows.calls).toEqual(["PUT test"]);
 });
 
-test("a channel with no recordings shows only Offline and Follow", async ({ page }) => {
+test("a channel with no recordings explains that it has nothing to watch yet", async ({ page }) => {
   await stubChannel(page, [], []);
   await page.goto("/");
   const card = page.getByRole("region", { name: "Offline" });
   await expect(card.getByText("Offline", { exact: true })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Follow test" })).toBeVisible();
+  await expect(card.getByText("This channel has no past broadcasts yet.")).toBeVisible();
+  await expect(card.getByRole("button", { name: /Follow test/ })).toHaveCount(0);
   await expect(card.getByRole("link")).toHaveCount(0);
   await expect(card.getByText(/Last broadcast/)).toHaveCount(0);
 });

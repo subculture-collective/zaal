@@ -13,30 +13,48 @@ type Order = { id: string; title: string; viewer: string; cost: number; note: st
 
 function useRewards(channel: string) {
   const [items, setItems] = useState<Reward[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [revision, refresh] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Refresh after a successful desk action.
   useEffect(() => {
     let current = true;
+    setState("loading");
     api<Reward[]>("GET", `/api/channels/${encodeURIComponent(channel)}/rewards`).then(
       (data) => {
-        if (current) setItems(data);
+        if (current) {
+          setItems(data);
+          setState("ready");
+        }
       },
       () => {
-        if (current) setItems([]);
+        if (current) {
+          setItems([]);
+          setState("failed");
+        }
       },
     );
     return () => {
       current = false;
     };
   }, [channel, revision]);
-  return { items, reload: () => refresh((n) => n + 1) };
+  return { items, state, reload: () => refresh((n) => n + 1) };
 }
 
 export function Rewards({ channel }: { channel: string }) {
-  const { items } = useRewards(channel);
+  const { items, state, reload } = useRewards(channel);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!items.length) return null;
+  if (state === "loading") return <p role="status">Loading rewards…</p>;
+  if (state === "failed")
+    return (
+      <p role="alert">
+        Could not load rewards.{" "}
+        <button className="btn" type="button" onClick={reload}>
+          Try again
+        </button>
+      </p>
+    );
+  if (!items.length) return <p role="status">This channel has no rewards yet.</p>;
   return (
     <section className="about" aria-label="Channel rewards">
       <h2>Channel rewards</h2>
