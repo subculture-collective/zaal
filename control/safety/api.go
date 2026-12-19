@@ -96,6 +96,7 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 		}
 		_ = response.WriteJSON(w, 200, result)
 	})
+	groupRoutes(mux, db, user)
 	mux.Handle("POST /api/safety/read", http.NewCrossOriginProtection().Handler(readShare(db)))
 	mux.Handle("POST /api/channels/{channel}/watch", http.NewCrossOriginProtection().Handler(handle))
 	mux.Handle("GET /api/channels/{channel}/watch", handle)
