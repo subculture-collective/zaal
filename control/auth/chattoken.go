@@ -37,6 +37,9 @@ func (s *Service) chatToken(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, "sign chat token", err)
 		return
 	}
+	if r.Method == http.MethodGet {
+		s.cfg.Addresses.ObserveChat(r, s.db, u.ID)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "name": u.Name, "expires_at": expires.UTC()})
 }
 

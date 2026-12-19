@@ -130,6 +130,45 @@ apply. A 429 includes `Retry-After`. See the [operator guide](../deploy/tv/READM
 - Passwords, tokens and email addresses are not logged. Unexpected errors are
   logged without request bodies, and role changes are logged with user IDs.
 
+## Private address matching
+
+Collection is off by default. Get owner approval for the collection point,
+retention and [viewer notice](../site/viewer-guide/index.html) before enabling it.
+The [proxy requirements](../deploy/tv/README.md#client-address-verification)
+apply even with `TRUST_PROXY=true`. A missing or invalid setting disables
+verification without changing rate limits or sign-in.
+
+A current site admin can request `GET /api/admin/address-status`. The uncached
+reply contains only two booleans. `reliable` means this HTTP request passed the
+proxy checks. `recording_enabled` reports the opt-in configuration, even if this
+particular request failed verification. The diagnostic never records an
+observation or tests storage. Anonymous requests get 401 and other roles get 403.
+
+The sole collection point is successful token signing for a signed-in
+`GET /api/chat/token`, including automatic renewals. A token request proves
+neither a message nor activity in any particular channel. Storage failure or an
+unverified request leaves chat available. The private, unlogged Postgres table
+`address_observations` keeps one row per user, replacing the previous observation.
+It holds the account ID, database timestamp and HMAC-SHA-256 of the exact
+address bytes after unmapping IPv4. No address, tag or proxy credential belongs
+in chat tokens, events, shared evidence, logs, exports or database dumps.
+Keep parameter and request-header logging off. A database crash can clear rows.
+
+`internal/address.Verifier.Matches` compares the current verified HTTP request
+with one specified account under the active key. Treat a false result or an
+error as no evidence. A shared address alone cannot identify an individual.
+Matches expire 24 hours after issuance. Startup and hourly cleanup remove
+expired rows even with recording off. Deleting the account cascades immediately.
+Exclude the rows from manual dumps just as [backup.sh](../deploy/tv/backup.sh)
+does. For immediate erasure, stop recording on all instances and have the
+database owner clear `address_observations` before resuming.
+
+To rotate, disable recording everywhere, replace `ADDRESS_MATCH_KEY` on all
+instances, then restart them together before resuming. Retire the old key.
+There is no fallback to earlier keys. Old tags age out normally. To rotate
+`ADDRESS_PROXY_TOKEN`, replace it on the verified front and controld together.
+Mismatches disable observations.
+
 ## Roles
 
 Each user has one role: `viewer` (the default), `streamer`, `moderator` or
@@ -1428,6 +1467,11 @@ Twitter tags, `<title>` and `<meta name="description">`.
 | `CHAT_TOKEN_SECRET` | Signs chat tokens; at least 32 bytes, shared with the chat gateways | no chat tokens (`make control` makes one) |
 | `TWO_FACTOR_KEY` | Seals authenticator-app secrets: 32 bytes as 64 hex characters, such as `od -An -tx1 -N32 /dev/urandom \| tr -d ' \n'`. Changing it makes enrolled authenticator apps stop working (backup codes still do) | two-factor cannot be turned on |
 | `TRUST_PROXY` | Rate-limit by the last `X-Forwarded-For` entry; set only behind a proxy that appends it | `false` |
+| `ADDRESS_PROXY_PEER` | Exact immediate HTTP peer IP | unset |
+| `ADDRESS_PROXY_TOKEN` | Independent random 32-byte secret in hex for the verified front | unset |
+| `ADDRESS_EXCLUDE_CIDRS` | Required comma-separated CDN, proxy and relay networks, both families | unset |
+| `ADDRESS_RECORD` | Set to `true` only after review to store [chat observations](#private-address-matching) | `false` |
+| `ADDRESS_MATCH_KEY` | Separate random 32-byte HMAC key in hex, required for recording | unset |
 | `SIGNUP_PAUSE_FILE` | Pause registration if this path exists or cannot be checked. An empty setting leaves registration open. | |
 | `BREVO_API_KEY` | Sends email through Brevo's transactional API | |
 | `MAIL_FROM`, `MAIL_FROM_NAME` | Sender; must be verified in Brevo | `info@subcult.tv`, `Zaal` |

@@ -38,7 +38,8 @@ save() {
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-runuser -u postgres -- pg_dump -Fc --exclude-table-data=qoe_events switchtv >"$work/db"
+# Private address observations must expire without leaving a backup copy.
+runuser -u postgres -- pg_dump -Fc --exclude-table-data=qoe_events --exclude-table-data=address_observations switchtv >"$work/db"
 pg_restore --list "$work/db" | grep -c 'TABLE DATA public users ' >/dev/null
 save db dump <"$work/db"
 
