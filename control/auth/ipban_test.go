@@ -74,6 +74,8 @@ func TestTemporaryIPBans(t *testing.T) {
 	}
 	home, away := serve("::ffff:"+target), serve(elsewhere)
 	admin.base, second.base, anon.base, viewer.base = away, away, home, home
+	channelMod := e.channelModerator(t)
+	channelMod.base = away
 	request := func(ip, reason string, minutes int) reply {
 		return admin.post(preview, map[string]any{"address": ip, "minutes": minutes, "reason": reason})
 	}
@@ -106,6 +108,10 @@ func TestTemporaryIPBans(t *testing.T) {
 	check(err)
 	expect(t, "expired preview", admin.post(confirm, stale), 409)
 	pending := makePreview(target)
+	expect(t, "channel moderator preview", channelMod.post(preview, map[string]any{
+		"address": target, "reason": "Repeated spam", "minutes": 5,
+	}), 403)
+	expect(t, "channel moderator confirm", channelMod.post(confirm, pending), 403)
 	expect(t, "another admin", second.post(confirm, pending), 409)
 	check(auth.SetRole(ctx, e.db, "admin707@example.com", auth.Viewer))
 	expect(t, "demoted", admin.post(confirm, pending), 403)
@@ -116,6 +122,8 @@ func TestTemporaryIPBans(t *testing.T) {
 	credentials := map[string]string{"email": "viewer707@example.com", "password": password}
 	expect(t, "preview has no effect", anon.post(signin, credentials), 200)
 	expect(t, "confirm", admin.post(confirm, pending), 201)
+	expect(t, "channel moderator list", channelMod.get(path), 403)
+	expect(t, "channel moderator revoke", channelMod.post(revoke, pending), 403)
 	expect(t, "one use", admin.post(confirm, pending), 409)
 	expect(t, "duplicate", admin.post(confirm, makePreview(target)), 409)
 	list := admin.get(path)

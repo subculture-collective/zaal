@@ -43,6 +43,21 @@ func TestChannelNames(t *testing.T) {
 	}
 }
 
+// A channel moderator keeps the viewer role and gets a grant for one room.
+func (e *env) channelModerator(t *testing.T) *client {
+	t.Helper()
+	_, owner := e.as(t, "roomowner", auth.Streamer)
+	c, user := e.as(t, "roommod", auth.Viewer)
+	room, actor := owner["id"].(string), user["id"].(string)
+	if _, err := e.db.Exec(t.Context(), "INSERT INTO channel_moderators VALUES ($1,$2)", room, actor); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := auth.CanModerate(t.Context(), e.db, actor, room); err != nil || !ok {
+		t.Fatalf("expected active channel grant, got %v, %v", ok, err)
+	}
+	return c
+}
+
 func TestCanModerate(t *testing.T) {
 	e := newEnv(t)
 	account := func(name string, role auth.Role) string { _, u := e.as(t, name, role); return u["id"].(string) }
