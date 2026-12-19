@@ -9,6 +9,7 @@ Issue #134. Everything the phase 2 exit show needs, as system services on Kvant,
 ```
 browser ── Cloudflare tunnel ── Almaz Caddy ── 10.0.0.50:4700 web front (Caddy on Kvant)
                                                   ├── /                     the built pages
+                                                  ├── /@…, /watch/…, /clips/… the same entry with a link preview, from controld
                                                   ├── /api/…                controld 127.0.0.1:4701 (VOD and clips too)
                                                   ├── /connection/websocket Centrifugo 127.0.0.1:4705
                                                   └── /hls/…                packager 127.0.0.1:4707
@@ -289,6 +290,24 @@ Not checked: anything through the tunnel (the Almaz site was not installed yet),
 - **Chrome's Local Network Access.** The page comes from a public address (Cloudflare), and `relay.subcult.tv` resolves to `10.0.0.50` on the LAN. Chrome 156 blocks a public page from reaching a private address unless the viewer allows it, so LAN viewers get a permission prompt; if they refuse, or in a browser that cannot ask, the player falls back to LL-HLS after its timeout. Viewers outside the LAN reach the relay through Cloudflare and are not affected. WebRTC to LiveKit was not blocked. Accepted by the owner on 2026-12-06: the audience watches over the internet, so LAN viewers use LL-HLS.
 - **Latency readings during the Stage mix** were about 26.9 s instead of under 1 s, and returned to normal when the mix ended. The picture played; the mix's catalog clock is probably off. Not investigated.
 - **The transcoder's first rungs** logged about 300 warnings a second (`transcode fetch failed err=old`) from the recorder's first export of each rung, until the recorder restarted. Not seen again after that.
+
+## Link previews
+
+`/@<channel>`, `/watch/<channel>`, `/watch/<channel>/recordings/<id>` and `/clips/<id>` open the same app entry as every other page, but with their own title, description and picture in it, for readers that run no JavaScript. The front rewrites those paths to `/card/…` on controld (the `@cards` route in [front.Caddyfile](front.Caddyfile)), which reads the entry from `WEB_ENTRY`, set in `switch-tv-control.service`, and fills in the tags ([control](../../control/README.md#page-cards)). It reads the file on every request, so replacing `web/dist` alone needs no restart. `/card/…` itself is not public.
+
+If controld is down, answers an error, or takes over 250 ms to connect or 1 s to answer, the front serves the plain entry from `web/dist` instead, with the site's general preview. The page then opens as it always did. So the order of an upgrade does not matter: an older controld answers 404 and an older build has no place for the tags, and both give the plain entry.
+
+Check, from Kvant:
+
+```sh
+curl -s http://10.0.0.50:4700/@<channel> | grep -E 'canonical|og:'
+```
+
+The test of these rules runs the real front, and needs the Caddy that `install.sh` installs. CI has none and skips it, so run it after changing `front.Caddyfile`:
+
+```sh
+cd control && CADDY_BIN=/usr/local/lib/switch-tv/bin/caddy go test -count=1 ./card -run '^TestFront$'
+```
 
 ## Analytics
 

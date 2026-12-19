@@ -11,6 +11,8 @@ Environment=DATABASE_URL=postgres://switchtv@/switchtv?host=/run/postgresql
 Environment=CONTROL_ADDR=127.0.0.1:4701
 Environment=INTERNAL_ADDR=127.0.0.1:4702
 Environment=PUBLIC_URL=https://zaal.subcult.tv
+# The built app's entry page, for link previews (control/README.md#page-cards).
+Environment=WEB_ENTRY=/usr/local/lib/switch-tv/web/dist/index.html
 Environment=TRUST_PROXY=true
 Environment=SIGNUP_PAUSE_FILE=/etc/switch-tv/signups.paused
 Environment=METRICS_ADDR=127.0.0.1:9102

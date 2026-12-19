@@ -1575,12 +1575,46 @@ not tried again for 5 minutes.
 The title, description and image come from the page's Open Graph tags, or else from its
 Twitter tags, `<title>` and `<meta name="description">`.
 
+## Page cards
+
+Most sites and chat apps that show a card for a link read only the page's first response. `card/`
+serves the web app's entry page with the tags for that card: title, description, canonical
+address, Open Graph and Twitter. The web front sends it four kinds of address, after `/card`
+([deploy/tv](../deploy/tv/README.md#link-previews)):
+
+| `GET /card…` | Card | Picture |
+|---|---|---|
+| `/@{channel}` | Name and the start of the about text | The uploaded avatar |
+| `/watch/{channel}` | While live, the stream's title and category; otherwise the name | The [live still](#live-directory-stills) |
+| `/watch/{channel}/recordings/{id}` | The recording's title, date and category | Its poster |
+| `/clips/{id}` | The clip's title, length, maker and category | Its poster |
+
+Without a picture, the card has the site's own, `/assets/og.png`.
+
+- **Public only.** A card has what a signed-out visitor sees. Anything else (no such channel,
+  recording or clip, or one that was deleted or that reports hid) gets the entry byte for byte
+  as it was built, so the answer does not say which. A recording that nobody has listed or
+  played yet counts as missing: the bucket is never asked about an invented address.
+- **Mature channels** get no picture, the avatar included. The title and category stay, because
+  the watch page shows them before its warning.
+- **Addresses** start with `PUBLIC_URL`; the request's host and forwarding headers are not read.
+  Of the query only `t` is kept, for a recording, when it is whole seconds.
+- **Caching.** `Cache-Control: no-cache` with an `ETag` of the whole page, as the front's static
+  entry has. The page is the same for everyone and cookies are not read.
+- **Limits.** A card takes at most 800 ms and 8 are made at once; beyond that, or on an error, the
+  answer is 503 and the front serves the plain entry. Cards do not count as views.
+
+The tags go between `<!-- card -->` and `<!-- /card -->` in `web/index.html`, in place of the
+general ones. The file is read on every request. A still is served for about a minute, so an app
+that fetches the picture much later than the page shows none.
+
 ## Configuration
 
 | Variable | Meaning | Default |
 |---|---|---|
 | `DATABASE_URL` | Postgres connection URL; migrations run at start | required |
-| `PUBLIC_URL` | The web app's origin, for email links and passkeys | `http://localhost:5180` |
+| `PUBLIC_URL` | The web app's origin, for email links, passkeys and [page cards](#page-cards) | `http://localhost:5180` |
+| `WEB_ENTRY` | The built web app's `index.html`, for [page cards](#page-cards) | no page cards |
 | `CONTROL_ADDR` | Listen address | `127.0.0.1:4484` |
 | `INTERNAL_ADDR` | Listen address of the internal API, for the ingest gateway, the Stage mixer and the chat service | `127.0.0.1:4485` |
 | `DIRECTORY_RELAY_URL` | The relay's HTTP listener, which the directory reads live broadcasts from | `http://127.0.0.1:4480` |
