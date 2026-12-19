@@ -35,6 +35,6 @@ The real-viewer figures cover the dates on the page. Before changing them, run t
 
 ## Brand
 
-The marks, favicon, icons, `assets/og.png` and the fonts come from `studio/brands/zaal` in `subcult-tv` (pack pending owner review). Fonts are Gabarito and Sometype Mono, subset to Latin WOFF2, with their OFL texts in `fonts/`. Colours are the pack's tokens, mapped in `style.css`: light by default, dark from the system setting, and Violet when the viewer picks it in the theme switch (kept in `localStorage` as `zaal-theme`).
+The marks, favicon, icons, `assets/og.png` and the fonts come from `studio/brands/zaal` in `subcult-tv` (pack pending owner review). Two icons for installing the app (`manifest.webmanifest`) were rendered here from `mark-primary.svg`, with the tile filling the canvas so a phone can cut its own shape: `assets/apple-touch-icon.png`, and `assets/icon-maskable-512.png`, with the letter and square at 70% to stay inside the maskable safe zone. Fonts are Gabarito and Sometype Mono, subset to Latin WOFF2, with their OFL texts in `fonts/`. Colours are the pack's tokens, mapped in `style.css`: light by default, dark from the system setting, and Violet when the viewer picks it in the theme switch (kept in `localStorage` as `zaal-theme`).
 
 Support links go to `https://subcult.tv/support`, per `studio/content/patreon/support-redesign-2026-10/site-guidelines.md`: one support block on the front page and a quiet footer link, no prices or tiers, and no ask on the error page.

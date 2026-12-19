@@ -132,7 +132,8 @@ func parseHead(t *testing.T, page []byte) map[string]string {
 	}
 	found := map[string]string{}
 	add := func(key, value string) {
-		if _, twice := found[key]; twice {
+		// The theme colour has one tag for light and one for dark.
+		if _, twice := found[key]; twice && key != "theme-color" {
 			t.Errorf("%s is there twice", key)
 		}
 		found[key] = value
