@@ -39,6 +39,9 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   const volume = new Signal(options.volume);
   const visible = new Signal<Watch.Video.Visible>(VISIBLE_MARGIN);
   const target = new Signal<Watch.Video.Target | undefined>(undefined);
+  // Out of sight, the engine stops downloading video unless a floating window shows the picture.
+  let keepDrawing = false;
+  const visibility = (): Watch.Video.Visible => (keepDrawing ? "always" : VISIBLE_MARGIN);
   let pinned: Watch.Video.Target | undefined;
   let automaticTarget: Watch.Video.Target | undefined;
   // The engine's own "auto" delay, which it sizes from how late frames arrive. Audio that falls
@@ -209,7 +212,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     if (!overdue(shown, playing ? selected : shown, performance.now())) return;
     // Downloading stops while the video counts as out of sight; the picture stays.
     visible.set("never");
-    restart = setTimeout(() => visible.set(VISIBLE_MARGIN));
+    restart = setTimeout(() => visible.set(visibility()));
   }, RUNG_INTERVAL_MS);
 
   // Tells the player when the picture starts moving and when it stalls. A picture held on
@@ -267,6 +270,10 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       target.set(pinned ?? automaticTarget);
     },
     setPlaybackRate: () => {},
+    keepDrawing: (keep) => {
+      keepDrawing = keep;
+      visible.set(visibility());
+    },
     wallClock: () => {
       // A paused player drops its subscription, and a renewal's new one paints a fresh frame:
       // the clock stays where the viewer paused, not on the newer frame.

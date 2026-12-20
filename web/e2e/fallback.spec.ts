@@ -33,6 +33,8 @@ interface FallbackProbe {
 declare global {
   interface Window {
     fallbackProbe: FallbackProbe;
+    pip: ReturnType<typeof import("../src/pip.ts").pictureInPicture>;
+    floatingNow: boolean;
   }
 }
 
@@ -142,6 +144,54 @@ test("switches to LL-HLS when the relay is cut off mid-stream, and back once it 
   );
   const before = await latencies(page);
   await expect.poll(() => latencies(page)).toBeGreaterThan(before + 2);
+});
+
+// The watch page's picture in picture (src/pip.ts) over the same player: the canvas of MoQ and
+// the video of LL-HLS both float, and a change of tier leaves the window.
+test("a floating picture is left when the tier changes", async ({ page }) => {
+  test.setTimeout(90_000);
+  await mount(page);
+  await expect.poll(() => latencies(page), { timeout: 20_000 }).toBeGreaterThan(2);
+  await page.evaluate(async (module) => {
+    const { pictureInPicture }: typeof import("../src/pip.ts") = await import(module);
+    const container = document.getElementById("probe") as HTMLElement;
+    window.pip = pictureInPicture(container, document.body, {
+      state: (_, active) => {
+        window.floatingNow = active;
+      },
+      refused: (message) => console.error(message),
+      keepDrawing: (keep) => window.fallbackProbe.player.keepDrawing(keep),
+      closed: () => {},
+    });
+  }, "/src/pip.ts");
+  const floating = () => page.evaluate(() => window.floatingNow);
+  const element = () => page.evaluate(() => document.pictureInPictureElement?.className ?? null);
+
+  await page.evaluate(() => window.pip.toggle());
+  await expect.poll(floating).toBe(true);
+  expect(await element()).toBe("player-pip-source");
+
+  proxy.block();
+  await expect
+    .poll(async () => (await tiers(page)).at(-1), { timeout: 20_000 })
+    .toEqual({ tier: "fallback", reason: "stalls" });
+  await expect.poll(floating).toBe(false);
+  expect(await element()).toBeNull();
+  await expect(page.locator(".player-pip-source")).toHaveCount(0);
+
+  await expectHlsPlaying(page);
+  await page.evaluate(() => window.pip.toggle());
+  await expect.poll(floating).toBe(true);
+  // The LL-HLS video itself, so there is no second one and no second sound.
+  expect(await page.evaluate(() => document.pictureInPictureElement?.tagName)).toBe("VIDEO");
+  expect(await page.locator("video").count()).toBe(1);
+
+  proxy.unblock();
+  await expect
+    .poll(async () => (await tiers(page)).at(-1), { timeout: 30_000 })
+    .toEqual({ tier: "live", reason: "retry" });
+  await expect.poll(floating).toBe(false);
+  expect(await element()).toBeNull();
 });
 
 /**
