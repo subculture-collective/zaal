@@ -31,8 +31,9 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: devices["Desktop Chrome"] },
-    { name: "firefox", use: devices["Desktop Firefox"] },
-    { name: "webkit", use: devices["Desktop Safari"] },
+    // axe reads the DOM and computed styles, which the engines share, so it runs once.
+    { name: "firefox", use: devices["Desktop Firefox"], testIgnore: "a11y.spec.ts" },
+    { name: "webkit", use: devices["Desktop Safari"], testIgnore: "a11y.spec.ts" },
   ],
   webServer: {
     command: `npx --no-install vite build --outDir ${build} --emptyOutDir && npx --no-install vite preview --outDir ${build} --port ${port} --strictPort`,

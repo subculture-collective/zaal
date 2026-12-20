@@ -386,6 +386,8 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
             onConfirm={() => {
               confirmMature(stream);
               setConfirmed(true);
+              // The pressed button goes away; keep the focus on the page it was on.
+              document.getElementById("main")?.focus({ preventScroll: true });
             }}
           />
         ) : mode === "offline" ? (

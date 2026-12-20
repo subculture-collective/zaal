@@ -99,6 +99,7 @@ async function answer(route: Route, url: URL): Promise<boolean> {
     return json({ clips: !channel || channel === clip.broadcast ? [clip] : [] });
   }
   if (pathname === "/api/search") return json(search(query.get("q") ?? ""));
+  if (pathname === "/api/auth/sign-up/status") return json({ open: true });
 
   const info = /^\/api\/channels\/(\w+)\/info$/.exec(pathname);
   if (info) {
@@ -120,12 +121,13 @@ async function answer(route: Route, url: URL): Promise<boolean> {
     });
   }
   // The parts of a channel that these channels have nothing in.
-  const part = /^\/api\/(?:channels\/\w+\/(\w+)|(giveaways)\/\w+)$/.exec(pathname);
+  const part = /^\/api\/(?:channels\/\w+\/(\w+)|(giveaways|polls)\/\w+)$/.exec(pathname);
   switch (part?.[1] ?? part?.[2]) {
     case "emotes":
       return json({ emotes: [] });
     case "prediction":
     case "giveaways":
+    case "polls":
       return json(null);
     case "levels":
     case "schedule":

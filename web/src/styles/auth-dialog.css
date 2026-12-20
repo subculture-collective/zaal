@@ -71,7 +71,7 @@
 }
 .auth-tabs button:focus-visible,
 .auth-close:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: -3px;
 }
 .auth-reason {

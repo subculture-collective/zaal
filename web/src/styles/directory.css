@@ -194,7 +194,7 @@
   cursor: pointer;
 }
 .browse-more:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 /* Browse's Categories tab: a tile for each category, two or three to a row on a phone. */
@@ -229,7 +229,7 @@
   border-color: var(--mint);
 }
 .tile:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .tile-name {

@@ -160,7 +160,8 @@ machine Chromium's system libraries may need
 `cd web && npx playwright install-deps chromium`.
 GitHub Actions runs `make check`, `make e2e`, the
 [light browser tests](web/e2e-light/README.md), one job for each engine, and the
-[screenshot tests](web/e2e-visual/README.md).
+[screenshot tests](web/e2e-visual/README.md). The Chromium job also runs the automated
+accessibility checks, and the light tests' README says what they leave to a person.
 
 ## Pinned MoQ versions
 

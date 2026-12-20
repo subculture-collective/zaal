@@ -35,6 +35,43 @@ docker run --rm --ipc=host -e CI=1 -v "$PWD":/src:ro mcr.microsoft.com/playwrigh
 
 CI runs one job for each engine and uploads that engine's results when it fails.
 
+## Accessibility
+
+[a11y.spec.ts](a11y.spec.ts) runs [axe](https://github.com/dequelabs/axe-core) for the WCAG 2.2
+A and AA rules at 1280×720 and 390×844, in Chromium only, so CI runs it in the `chromium` job of
+this suite. The light theme gets every rule; dark and violet get the colour rules. It covers
+Home, both Browse tabs, a channel page and its tabs, a recording on the watch page (also in
+theater mode, with the player settings and the shortcuts dialog open), the mature warning,
+search results and suggestions, the More menu, the sign-in dialog and the signed-out account
+page. A violation fails the test with the rule and the element.
+
+```sh
+cd web && npm run e2e:light -- --project=chromium a11y    # the axe checks
+cd web && npm run e2e:light -- keyboard                   # the keyboard checks, three engines
+```
+
+[keyboard.spec.ts](keyboard.spec.ts) does what axe cannot: the skip link, a focus ring of at
+least 3:1 that is not wholly hidden behind the fixed bars, and menus, dialogs, the search box
+and the player's popovers opening, holding or returning the focus and closing with Escape.
+
+To set a finding aside, add it to `exceptions` in `a11y.spec.ts` with one rule, one element and
+the reason. Do not turn a rule off.
+
+### What a person still has to check
+
+Passing these tests does not show that the app is accessible. Before claiming that, someone has
+to try it with:
+
+- a screen reader (NVDA or JAWS on Windows, VoiceOver on macOS and iOS, TalkBack on Android):
+  reading order, whether names and states make sense aloud, and what is announced when chat,
+  search suggestions, the player or a form changes;
+- a real phone: touch targets, rotation, the player's gestures and the screen reader's swipes;
+- 200% and 400% zoom, larger text settings, Windows high contrast and reduced motion;
+- text over pictures and video, which axe cannot measure, and whether alternative text,
+  captions and error messages say the right thing.
+
+Live playback, chat input, anything signed in and the OBS sources are not covered here.
+
 ## Adding a test
 
 Import `test` and `expect` from [api.ts](api.ts). Every page then gets the API as a signed-out

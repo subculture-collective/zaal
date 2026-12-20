@@ -57,7 +57,9 @@ export function ChannelBar({
   const past = recording ? recordingRow(recording, now) : undefined;
   return (
     <section className="channel-bar" aria-label="Channel">
-      <a className="channel-badge" href={channelPage(stream)} aria-label={`${name}'s channel`}>
+      <a className="channel-badge" href={channelPage(stream)}>
+        {/* Not aria-label, which would leave the LIVE shown on the badge out of the name. */}
+        <span className="sr">{name}'s channel</span>
         <Avatar name={name} url={info?.avatar_url} />
         {live && !past && <span className="live-tag">LIVE</span>}
       </a>
