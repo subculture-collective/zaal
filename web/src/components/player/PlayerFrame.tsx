@@ -29,6 +29,7 @@ import { seekTime } from "../../seek-label.ts";
 import { type ClipBar, ClipControl } from "./ClipControl.tsx";
 import { SeekLabel, useSeekLabel } from "./SeekLabel.tsx";
 import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
+import { usePictureInPicture } from "./usePictureInPicture.ts";
 import type { PlayerStatus } from "./usePlayerStatus.ts";
 
 /** How long the pointer rests before the bar fades out. */
@@ -78,7 +79,6 @@ export function PlayerFrame({
   const settingsButton = useRef<HTMLButtonElement>(null);
   const [idle, setIdle] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [pip, setPip] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [mediaPaused, setMediaPaused] = useState(true);
   // A recording the browser cannot decode, or that stopped loading, would otherwise be a black box.
@@ -98,6 +98,14 @@ export function PlayerFrame({
   const mediaDuration = duration || fallbackDuration;
   const recordingVideo = useRef<HTMLVideoElement | null>(null);
   const sound = useRef<{ muted: boolean; volume: number } | null>(null);
+  const pip = usePictureInPicture({
+    frame,
+    container,
+    player,
+    recorded: Boolean(recording),
+    changed,
+  });
+  const togglePip = pip.toggle;
 
   useEffect(() => {
     if (!player || recordingPlaylist || !sound.current) return;
@@ -219,10 +227,6 @@ export function PlayerFrame({
     if (document.fullscreenElement) void document.exitFullscreen();
     else void frame.current?.requestFullscreen().catch(() => undefined);
   }, []);
-  const togglePip = useCallback(() => {
-    if (!container.current) return;
-    void pictureInPicture(container.current, setPip).catch(() => setPip(false));
-  }, [container]);
 
   useEffect(() => {
     const change = () => setFullscreen(document.fullscreenElement === frame.current);
@@ -273,12 +277,12 @@ export function PlayerFrame({
   const canTheater = onTheater !== undefined;
   const offer = useMemo(
     () => ({
-      pip: document.pictureInPictureEnabled,
+      pip: pip.available,
       theater: canTheater,
       seek: canSeek,
       clip: canClip,
     }),
-    [canTheater, canSeek, canClip],
+    [pip.available, canTheater, canSeek, canClip],
   );
   const shortcuts = useMemo(() => offeredKeys(offer), [offer]);
   useEffect(() => {
@@ -663,9 +667,9 @@ export function PlayerFrame({
             </div>
           )}
         </div>
-        {document.pictureInPictureEnabled && (
+        {pip.available && (
           <BarButton
-            label={pip ? "Leave picture in picture" : "Picture in picture"}
+            label={pip.active ? "Leave picture in picture" : "Picture in picture"}
             keyName="i"
             onClick={togglePip}
           >
@@ -694,6 +698,11 @@ export function PlayerFrame({
           )}
         </BarButton>
       </div>
+      {pip.notice && (
+        <p className="player-notice" role="alert">
+          {pip.notice}
+        </p>
+      )}
       <ShortcutsDialog ref={keysDialog} shortcuts={shortcuts} onClose={closedKeys} />
     </div>
   );
@@ -748,53 +757,4 @@ function seekMedia(container: RefObject<HTMLDivElement | null>, seconds: number)
     Math.max(0, video.currentTime + seconds),
     Number.isFinite(video.duration) ? video.duration : 0,
   );
-}
-
-/**
- * Opens or closes picture in picture. The fallback tier draws into a video element; the live
- * tier draws into a canvas, which is passed through a video element made for the purpose.
- */
-async function pictureInPicture(container: HTMLElement, shown: (on: boolean) => void) {
-  if (document.pictureInPictureElement) {
-    await document.exitPictureInPicture();
-    return;
-  }
-  // Engines started behind the one on screen sit in invisible layers.
-  const picture = [...container.querySelectorAll<HTMLElement>("video, canvas")].find(
-    (element) => element.parentElement && getComputedStyle(element.parentElement).opacity !== "0",
-  );
-  let video: HTMLVideoElement;
-  let done = () => {};
-  if (picture instanceof HTMLVideoElement) {
-    video = picture;
-  } else if (picture instanceof HTMLCanvasElement) {
-    const stream = picture.captureStream();
-    video = document.createElement("video");
-    video.muted = true;
-    video.srcObject = stream;
-    video.style.cssText = "position: fixed; width: 1px; height: 1px; opacity: 0";
-    document.body.append(video);
-    await video.play();
-    done = () => {
-      for (const track of stream.getTracks()) track.stop();
-      video.remove();
-    };
-  } else {
-    return;
-  }
-  video.addEventListener(
-    "leavepictureinpicture",
-    () => {
-      shown(false);
-      done();
-    },
-    { once: true },
-  );
-  try {
-    await video.requestPictureInPicture();
-    shown(true);
-  } catch (error) {
-    done();
-    throw error;
-  }
 }

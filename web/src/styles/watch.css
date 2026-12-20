@@ -166,6 +166,27 @@
   background: rgb(0 0 0 / 0.72);
   text-align: center;
 }
+/* Why the browser refused something, over the top of the picture. */
+.player-notice {
+  position: absolute;
+  inset: 12px 12px auto;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 6px 12px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.82);
+  border-radius: 8px;
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+/* Passes a live canvas to picture in picture (pip.ts); only the floating window shows it. */
+.player-pip-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
 .player-bar {
   position: absolute;
   inset: auto 0 0;
