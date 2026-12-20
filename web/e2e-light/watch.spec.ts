@@ -17,7 +17,8 @@ function decodes(page: Page) {
 }
 
 test("plays a recording, and its controls work", async ({ page, browserName }, testInfo) => {
-  await page.goto("/");
+  // No other page first: WebKit reports requests that leaving it cancels as page errors.
+  await page.goto(address);
   const supported = await decodes(page);
   // `playwright install --with-deps` brings the decoders, so CI must play it everywhere.
   if (process.env.CI) expect(supported, `${browserName} has no H.264 or AAC`).toBe(true);
@@ -25,7 +26,6 @@ test("plays a recording, and its controls work", async ({ page, browserName }, t
     type: "playback",
     description: supported ? "played" : "not supported here; checked the message",
   });
-  await page.goto(address);
   if (!supported) {
     await expect(page.getByRole("alert")).toContainText("This recording cannot play.");
     return;
