@@ -48,12 +48,22 @@ function focusProblem(page: Page) {
   });
 }
 
+/** {@link focusProblem}, once the page has scrolled: WebKit does so a moment after the key. */
+async function settledProblem(page: Page) {
+  const deadline = Date.now() + 1_000;
+  for (;;) {
+    const problem = await focusProblem(page);
+    if (!problem || problem === "nothing has the focus" || Date.now() > deadline) return problem;
+    await page.waitForTimeout(50);
+  }
+}
+
 /** Presses `key` up to `times`, and collects what is wrong with each stop. */
 async function walk(page: Page, key: "Tab" | "Shift+Tab", times: number) {
   const problems: string[] = [];
   for (let i = 0; i < times; i++) {
     await page.keyboard.press(key);
-    const problem = await focusProblem(page);
+    const problem = await settledProblem(page);
     if (problem && problem !== "nothing has the focus") problems.push(problem);
   }
   return problems;
