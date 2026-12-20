@@ -138,7 +138,10 @@ async function publishWhip(streamer: Page): Promise<string> {
   return (await (await posted).allHeaders()).location;
 }
 
-/** Subscribes with the moq CLI, collecting the broadcast as MPEG-TS until it ends. */
+/**
+ * Subscribes with the moq CLI, collecting the broadcast until it ends. As fMP4, like the packager
+ * and recorder: `export ts` settles on a bit rate and exits when the picture comes to need more.
+ */
 function subscribe(broadcast: string) {
   const child = run(moq, [
     "--connect",
@@ -146,7 +149,7 @@ function subscribe(broadcast: string) {
     "--broadcast",
     broadcast,
     "export",
-    "ts",
+    "fmp4",
   ]);
   const chunks: Buffer[] = [];
   child.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -190,8 +193,7 @@ function codecs(media: Buffer): string[] {
     "-v error -show_entries stream=codec_name,width,height -of csv=p=0 -".split(" "),
     { input: media, encoding: "utf8" },
   );
-  // ffprobe lists each stream twice for MPEG-TS: under its program and on its own.
-  return [...new Set(probe.stdout.split("\n").filter(Boolean))].sort();
+  return probe.stdout.split("\n").filter(Boolean).sort();
 }
 
 /** A subscriber exits when its broadcast ends, which must be within `timeout` ms of stopping. */
