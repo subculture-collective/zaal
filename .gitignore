@@ -5,4 +5,5 @@ node_modules/
 dist/
 /web/test-results/
 /web/test-results-light/
+/web/test-results-visual/
 /web/playwright-report/

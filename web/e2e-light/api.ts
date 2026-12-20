@@ -2,7 +2,7 @@
 // viewer, and nothing leaves the machine. A request no fixture answers, or an error the page does
 // not catch, fails the test.
 import path from "node:path";
-import { test as base, expect, type Page, type Route } from "@playwright/test";
+import { type BrowserContext, test as base, expect, type Page, type Route } from "@playwright/test";
 import { channels, clip, recording, replay } from "./data.ts";
 
 export { expect };
@@ -39,15 +39,22 @@ async function serve(page: Page, origin: string, problems: string[]) {
     problems.push(`no fixture for ${route.request().method()} ${url.pathname}${url.search}`);
     return route.fulfill({ status: 404, json: { error: "no fixture" } });
   });
-  // Centrifugo's JSON protocol, as far as a chat replay needs it.
-  await page.context().routeWebSocket(/\/connection\/websocket/, (socket) => {
+  await chatSocket(page.context(), { "chat:replay": { messages: replay } });
+}
+
+/** Centrifugo's JSON protocol as far as the pages need it: connecting, subscribing to a silent
+ *  channel, and `replies` by RPC. */
+export async function chatSocket(target: Page | BrowserContext, replies: Record<string, unknown>) {
+  await target.routeWebSocket(/\/connection\/websocket/, (socket) => {
     socket.onMessage((message) => {
       for (const line of String(message).split("\n").filter(Boolean)) {
         const command = JSON.parse(line);
         if (command.connect) {
           socket.send(JSON.stringify({ id: command.id, connect: { client: "light" } }));
+        } else if (command.subscribe) {
+          socket.send(JSON.stringify({ id: command.id, subscribe: {} }));
         } else if (command.rpc) {
-          const data = command.rpc.method === "chat:replay" ? { messages: replay } : {};
+          const data = replies[command.rpc.method] ?? {};
           socket.send(JSON.stringify({ id: command.id, rpc: { data } }));
         }
       }
@@ -76,6 +83,7 @@ async function answer(route: Route, url: URL): Promise<boolean> {
   if (["/api/me", "/api/me/follow-alerts", "/api/follows", "/api/chat/token"].includes(pathname)) {
     return json({ error: "not signed in" }, 401);
   }
+  if (pathname === "/api/auth/sign-up/status") return json({ open: true });
   if (pathname === "/api/directory") return json({ channels });
   if (pathname === "/api/directory/heartbeat" || pathname === "/api/qoe") {
     await route.fulfill({ status: 204 });

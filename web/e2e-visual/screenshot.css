@@ -1,0 +1,15 @@
+/* Put on the page only while it is photographed. A decoded picture is not the app's to lay out,
+   so it is left blank; the player around it stays. */
+video {
+  visibility: hidden;
+}
+
+/* A full-page image would draw the phone's fixed tab bar across the middle of a long page. Put
+   it at the end, in the space the page keeps for it, as a viewer who scrolls down sees it. */
+#root {
+  position: relative;
+}
+
+#root > .phone-tabs {
+  position: absolute;
+}
