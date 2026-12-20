@@ -38,6 +38,9 @@
   --mint: #1fae86;
   --mint-text: #0b7558;
   --on-mint: #0e1f19;
+  /* The focus ring. Mint is under 3:1 on the light surfaces (WCAG 1.4.11), so light uses the
+     darker mint of the links; the dark themes keep mint. */
+  --focus: var(--mint-text);
   --player: #1e1b25;
   --live: #c22d4b;
   --name-red: #b3261e;
@@ -64,6 +67,7 @@
     --quiet: #aba4bc;
     --mint: #34c79c;
     --mint-text: #6adbb8;
+    --focus: var(--mint);
     --player: #0c0b12;
     --live: #ff7a93;
     --name-red: #ffaaa0;
@@ -87,6 +91,7 @@
   --quiet: #aba4bc;
   --mint: #34c79c;
   --mint-text: #6adbb8;
+  --focus: var(--mint);
   --player: #0c0b12;
   --live: #ff7a93;
   --name-red: #ffaaa0;
@@ -138,7 +143,7 @@ a {
   text-underline-offset: 3px;
 }
 :focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -173,7 +178,8 @@ code {
   color: var(--on-mint);
   padding: 10px 14px;
   border-radius: var(--radius);
-  z-index: 2;
+  /* Above the sticky header (.shell-bar). */
+  z-index: 11;
 }
 .skip:focus {
   top: 12px;
@@ -184,6 +190,10 @@ code {
    dialogs and the follow notice sit above it. */
 :root {
   --bar-h: 64px;
+}
+/* What takes the focus while going back up a page scrolls to below the header, not under it. */
+:root:has(.shell-bar) {
+  scroll-padding-top: var(--bar-h);
 }
 .shell-bar {
   position: sticky;
@@ -298,7 +308,7 @@ code {
   background: var(--rule);
 }
 .more-menu :is(a, button):focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: -1px;
 }
 .more-menu a[aria-current="page"] {
@@ -333,7 +343,7 @@ code {
   padding: 7px 10px;
 }
 .shell-search input:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .search-suggest {
@@ -362,7 +372,7 @@ code {
 }
 .search-suggest-option[aria-selected="true"] {
   background: var(--board);
-  outline: 2px solid var(--mint);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 .search-suggest-option:has(.search-suggest-meta) {
@@ -491,7 +501,7 @@ img.side-badge {
 }
 .avatar:focus-visible,
 .account-menu :is(a, button):focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .account-menu {
