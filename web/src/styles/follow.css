@@ -79,7 +79,7 @@
 }
 .follow-button:focus-visible,
 .follow-notice .btn:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .follow-rows {
@@ -125,7 +125,7 @@
 }
 .bell-button:focus-visible,
 .bell-menu :is(a, button):focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .bell-count {
@@ -232,7 +232,7 @@
   text-decoration: underline;
 }
 .follow-tile-link:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 4px;
 }
 .channel-tabs + :is(.cards, .follow-tiles) {

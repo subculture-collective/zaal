@@ -254,6 +254,18 @@ export function PlayerFrame({
     if (active instanceof HTMLElement && keysDialog.current?.contains(active)) active.blur();
   }, []);
 
+  // Escape closes the settings and returns to their button, as it does for the other menus.
+  useEffect(() => {
+    if (!settings) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setSettings(false);
+      settingsButton.current?.focus();
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [settings]);
+
   const clipReady = clip?.signedIn === true;
   const onClip = clip?.onClip;
   const canClip = clip !== undefined;
@@ -558,7 +570,9 @@ export function PlayerFrame({
             />
           </BarButton>
           {settings && (
-            <div className="player-settings-menu" role="menu" aria-label="Player settings">
+            // A group, not a menu: it holds radios and a checkbox, which Tab reaches.
+            // biome-ignore lint/a11y/useSemanticElements: the fieldsets inside are the form's groups
+            <div className="player-settings-menu" role="group" aria-label="Player settings">
               <fieldset>
                 <legend>Quality</legend>
                 <label>

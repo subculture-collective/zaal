@@ -22,7 +22,7 @@
 }
 .search-tabs button:focus-visible,
 .search-more:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .search-panel {
@@ -73,7 +73,7 @@
   text-decoration: none;
 }
 .search-lead-link:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .search-lead .badge {

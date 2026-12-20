@@ -207,14 +207,14 @@ test("the settings menu's Keyboard shortcuts item opens the dialog, and focus go
 
   await bar.getByRole("button", { name: "Settings" }).click();
   await page
-    .getByRole("menu", { name: "Player settings" })
+    .getByRole("group", { name: "Player settings" })
     .getByRole("button", {
       name: /^Keyboard shortcuts/,
     })
     .click();
   await expect(dialog).toBeVisible();
   // The menu is out of the way.
-  await expect(page.getByRole("menu", { name: "Player settings" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Player settings" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
 
   await page.keyboard.press("Escape");

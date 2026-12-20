@@ -455,6 +455,12 @@
   font-size: 13px;
   color: var(--quiet);
 }
+/* These sit on the dark picture, where the light theme's ring would be faint. */
+.mature-gate,
+.player-timeline,
+.player-bar > button {
+  --focus: var(--mint);
+}
 .player-button:focus-visible,
 .player-volume:focus-visible {
   outline: 2px solid #fff;
@@ -692,6 +698,9 @@
   background: linear-gradient(90deg, transparent 3px, var(--mint) 3px 6px, transparent 6px);
   outline: none;
 }
+.chat-resize:focus-visible {
+  background: linear-gradient(90deg, transparent 3px, var(--focus) 3px 6px, transparent 6px);
+}
 .chat-head {
   display: flex;
   align-items: center;
@@ -922,6 +931,8 @@
   aspect-ratio: 16 / 9;
   padding: 24px;
   text-align: center;
+  /* The video surface is dark in every theme, so the page's ink would vanish on it in light. */
+  color: #fff;
   background: var(--player);
   border-radius: 12px;
 }
@@ -1030,7 +1041,7 @@
   text-decoration: none;
 }
 .mature-settings {
-  color: var(--quiet);
+  color: inherit;
   text-decoration: underline;
 }
 

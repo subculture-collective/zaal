@@ -158,7 +158,8 @@ starts falls back to a software encoder without a GPU. `make check` and
 machine Chromium's system libraries may need
 `cd web && npx playwright install-deps chromium`.
 GitHub Actions runs `make check`, `make e2e` and the
-[light browser tests](web/e2e-light/README.md), one job for each engine.
+[light browser tests](web/e2e-light/README.md), one job for each engine. The Chromium job also
+runs the automated accessibility checks, and that README says what they leave to a person.
 
 ## Pinned MoQ versions
 
