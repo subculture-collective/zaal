@@ -14,6 +14,9 @@ const headers = {
 // control/auth requires. CONTROL_URL is controld, `make control` by default.
 const proxy = { "/api": process.env.CONTROL_URL || "http://127.0.0.1:4484" };
 
+// Link previews need a full image address, which a page cannot work out for itself.
+process.env.VITE_ORIGIN ||= "https://zaal.subcult.tv";
+
 // `vite build` builds every page, not only index.html (deploy/web).
 const pages = [
   "index",

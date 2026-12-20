@@ -33,6 +33,7 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/ipban"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/card"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/cliproom"
@@ -370,6 +371,12 @@ func main() {
 	public.HandleFunc("GET /api/channel/cliproom/source", service.SourceHandler(cliproom.Source(db, cards)))
 	public.HandleFunc("GET /api/channel/deck/source", service.SourceHandler(decks.Source))
 	suggestion.Routes(public, db, service.SessionUser, audit)
+	if entry := os.Getenv("WEB_ENTRY"); entry != "" {
+		card.New(card.Config{
+			DB: db, Entry: entry, PublicURL: cfg.PublicURL, Live: live.Live,
+			Recording: recordings.Public, Clip: clips.Public,
+		}).Routes(public)
+	}
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
