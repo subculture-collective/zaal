@@ -86,3 +86,31 @@ jobs:
         with:
           name: playwright-results
           path: web/test-results/
+
+  # The viewer flows that need no media stack, in each engine. See web/e2e-light/README.md.
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      # One engine failing says nothing about the others.
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies and ${{ matrix.engine }}
+        working-directory: web
+        run: npm ci && npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Test in ${{ matrix.engine }}
+        working-directory: web
+        run: npm run e2e:light -- --project=${{ matrix.engine }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: light-results-${{ matrix.engine }}
+          path: web/test-results-light/

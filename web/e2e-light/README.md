@@ -1,0 +1,57 @@
+# Light browser tests
+
+The core viewer flows in Chromium, Firefox and WebKit: the home page, Browse and its filters,
+a channel page, Back and Forward, the search box, and a past broadcast on the watch page.
+They need no media stack. `vite build` and `vite preview` serve the app, and each test answers
+the API from made-up data, so a run gives the same result every time.
+
+`make e2e` ([../e2e](../e2e)) still covers live playback, ingest, chat and accounts against the
+real services, in Chromium only.
+
+## Run
+
+```sh
+make e2e-light                             # from the repository root; downloads the browsers
+cd web && npm run e2e:light                # once the browsers are installed
+cd web && npm run e2e:light -- --project=firefox
+```
+
+The server takes port 5290; set `E2E_LIGHT_PORT` if another run holds it. A failed test leaves
+its trace, screenshot and console log in `web/test-results-light/`.
+
+On a fresh machine the browsers may need system libraries, which
+`cd web && npx playwright install-deps` installs with root. Debian 13 has no H.264 or AAC
+decoder for Playwright's WebKit, so there the playback test checks the "This recording cannot
+play." message in its place. CI installs the decoders and fails if any engine cannot play. To run
+all three as CI does, without installing anything, use Playwright's image of the same version
+as `@playwright/test`:
+
+```sh
+docker run --rm --ipc=host -e CI=1 -v "$PWD":/src:ro mcr.microsoft.com/playwright:v1.64.1-noble \
+  bash -c 'mkdir /work && cd /src && tar -c --exclude=node_modules --exclude="test-results*" web site |
+    tar -x -C /work && cd /work/web && npm ci && npm run e2e:light'
+```
+
+CI runs one job for each engine and uploads that engine's results when it fails.
+
+## Adding a test
+
+Import `test` and `expect` from [api.ts](api.ts). Every page then gets the API as a signed-out
+viewer sees it, with the channels, recording and clip in [data.ts](data.ts). A test fails on an
+error the page does not catch, on a request that leaves the app, and on an `/api/` request with
+no answer: add the answer to `answer()` in `api.ts`. To answer one request differently in one
+test, add a `page.route` for it; page routes win over these.
+
+The preview server may log `http proxy error` for a request WebKit sent from a page it was
+leaving. Nothing listens where the proxy points, and the test is not affected.
+
+[media/make.sh](media/make.sh) rebuilds the 12-second recording with ffmpeg. The files are
+checked in, so tests do not need ffmpeg.
+
+## Not covered
+
+- Live playback over MoQ or LL-HLS, and anything signed in.
+- The browser's own HLS player. The app uses hls.js wherever Media Source exists, which includes
+  Playwright's WebKit, so these tests do not exercise the Safari path in
+  [issue #561](https://github.com/subculture-collective/zaal/issues/561).
+- Real Safari. Playwright's WebKit is the same engine with a different build and codecs.

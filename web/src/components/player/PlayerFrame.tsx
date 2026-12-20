@@ -81,6 +81,8 @@ export function PlayerFrame({
   const [fullscreen, setFullscreen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [mediaPaused, setMediaPaused] = useState(true);
+  // A recording the browser cannot decode, or that stopped loading, would otherwise be a black box.
+  const [unplayable, setUnplayable] = useState(false);
   const [duration, setMediaDuration] = useState(0);
   const [mediaPosition, setMediaPosition] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
@@ -147,6 +149,7 @@ export function PlayerFrame({
     if (!element) return;
     const video = document.createElement("video");
     recordingVideo.current = video;
+    setUnplayable(false);
     const playback = playRecording(element, video, {
       playlist: recordingPlaylist,
       start: rewindPosition,
@@ -155,6 +158,7 @@ export function PlayerFrame({
         sound.current = next;
         changed();
       },
+      onError: () => setUnplayable(true),
       onProgress(state) {
         setMediaPaused(state.paused);
         setMediaDuration(state.duration);
@@ -405,6 +409,11 @@ export function PlayerFrame({
           clearTimeout(timer.current);
         }}
       />
+      {unplayable && recordingPlaylist && (
+        <p className="player-problem" role="alert">
+          This recording cannot play. Reload the page, or try another browser.
+        </p>
+      )}
       <div className="player-bar" role="toolbar" aria-label="Player controls">
         <BarButton label={paused ? "Play" : "Pause"} keyName="k" onClick={togglePlay}>
           {paused ? <path d="M8 5v14l11-7z" /> : <path d="M6 5h4v14H6zM14 5h4v14h-4z" />}
@@ -440,10 +449,14 @@ export function PlayerFrame({
                 0,
               )}
               step="0.1"
+              // On the step: the browser rounds any other value, and React then takes the
+              // `change` after an `input` for a new one, which seeks back to the old place.
               value={
-                recording
-                  ? Math.min(mediaPosition, mediaDuration)
-                  : (liveRecording?.duration_ms ?? 0) / 1000
+                Math.floor(
+                  (recording
+                    ? Math.min(mediaPosition, mediaDuration)
+                    : (liveRecording?.duration_ms ?? 0) / 1000) * 10,
+                ) / 10
               }
               aria-label="Seek"
               aria-valuetext={seekTime(

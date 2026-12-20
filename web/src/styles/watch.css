@@ -156,6 +156,16 @@
   max-height: 100vh;
   object-fit: contain;
 }
+/* Over the empty picture, clear of the control bar. */
+.player-problem {
+  position: absolute;
+  inset: 0 0 auto;
+  margin: 0;
+  padding: 16px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.72);
+  text-align: center;
+}
 /* Why the browser refused something, over the top of the picture. */
 .player-notice {
   position: absolute;

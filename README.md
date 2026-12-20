@@ -139,6 +139,7 @@ and private evidence links keep their separate documents. Unknown paths return 4
 ```sh
 make check   # format check, lint and tests: Rust, Go, TypeScript, the load test and probe
 make e2e     # starts the stack, ingest and chat; checks them in headless Chromium
+make e2e-light       # viewer pages with made-up data, in Chromium, Firefox and WebKit
 make e2e-transcode   # checks the rendition ladder; needs a hardware H.264 encoder
 make load            # 10 streams and 1,000 synthetic viewers on MoQ and LL-HLS, with a report
 make load-chat       # 50 chat messages a second to 1,000 connections, for a minute
@@ -156,7 +157,8 @@ starts falls back to a software encoder without a GPU. `make check` and
 `make e2e` download Postgres 18 for the account tests on first use. On a fresh
 machine Chromium's system libraries may need
 `cd web && npx playwright install-deps chromium`.
-GitHub Actions runs `make check` and `make e2e`.
+GitHub Actions runs `make check`, `make e2e` and the
+[light browser tests](web/e2e-light/README.md), one job for each engine.
 
 ## Pinned MoQ versions
 
