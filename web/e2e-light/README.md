@@ -6,7 +6,8 @@ They need no media stack. `vite build` and `vite preview` serve the app, and eac
 the API from made-up data, so a run gives the same result every time.
 
 `make e2e` ([../e2e](../e2e)) still covers live playback, ingest, chat and accounts against the
-real services, in Chromium only.
+real services, in Chromium only, and `make e2e-visual` ([../e2e-visual](../e2e-visual))
+compares screenshots of the main pages.
 
 ## Run
 

@@ -10,7 +10,7 @@ RECORD_STREAMS ?= $(TRANSCODE_STREAMS)
 # mix port as the fifth field in STREAMS.
 MIX_STREAMS ?= live.hang:4478
 
-.PHONY: dev ingest chat control stage mix transcode packager record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load e2e e2e-light e2e-transcode e2e-record load load-chat probe-alert fmt
+.PHONY: dev ingest chat control stage mix transcode packager record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-record load load-chat probe-alert fmt
 
 # Web dependencies, reinstalled when the lockfile changes.
 web_deps = web/node_modules/.package-lock.json
@@ -115,6 +115,14 @@ e2e: $(web_deps)
 e2e-light: $(web_deps)
 	cd web && npx playwright install chromium firefox webkit
 	cd web && npm run e2e:light
+
+# Screenshots of the main pages against web/e2e-visual/baselines/, in Playwright's container
+# (needs Docker). The second writes new baselines. See web/e2e-visual/README.md.
+e2e-visual:
+	scripts/visual.sh
+
+e2e-visual-update:
+	scripts/visual.sh --update
 
 # 50 chat messages a second to 1,000 connections for a minute. See deploy/chat/README.md.
 # Synthetic viewers on a local stack of its own, with a report. See tools/load/README.md.

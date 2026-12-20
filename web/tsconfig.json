@@ -19,6 +19,7 @@
     "chat",
     "e2e",
     "e2e-light",
+    "e2e-visual",
     "vite.config.ts",
     "playwright*.config.ts"
   ]

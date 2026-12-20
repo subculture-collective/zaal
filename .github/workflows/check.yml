@@ -114,3 +114,18 @@ jobs:
         with:
           name: light-results-${{ matrix.engine }}
           path: web/test-results-light/
+
+  # Screenshots of the main pages, compared in the container their baselines were made in.
+  # See web/e2e-visual/README.md.
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare with the baselines
+        run: make e2e-visual
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: visual-results
+          path: web/test-results-visual/

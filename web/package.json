@@ -11,7 +11,8 @@
     "budget": "node scripts/check-budget.mjs",
     "test": "node --test \"src/**/*.test.ts\" \"player/**/*.test.ts\" \"chat/**/*.test.ts\" scripts/chat-report.test.mjs",
     "e2e": "playwright test",
-    "e2e:light": "playwright test -c playwright.light.config.ts"
+    "e2e:light": "playwright test -c playwright.light.config.ts",
+    "e2e:visual": "playwright test -c playwright.visual.config.ts"
   },
   "dependencies": {
     "@moq/watch": "0.22.0",
