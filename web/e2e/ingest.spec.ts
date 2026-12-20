@@ -9,6 +9,8 @@ import { streams, subscribeUrl } from "./stack.ts";
 
 const moq = process.env.MOQ_BIN ?? fileURLToPath(new URL("../../.tools/bin/moq", import.meta.url));
 const children: ChildProcess[] = [];
+/** What each process wrote to stderr and how it ended, printed when a test fails. */
+let reports: (() => string)[] = [];
 
 test.use({
   launchOptions: {
@@ -19,6 +21,12 @@ test.use({
 // SIGINT lets ffmpeg close its SRT session. A killed one stays published until
 // the listener times it out, into whatever runs next.
 test.afterEach(async () => {
+  // Before the kills below, so a process that ended by itself shows its own exit.
+  const { status, expectedStatus } = test.info();
+  if (status !== expectedStatus) {
+    for (const report of reports) console.log(report());
+  }
+  reports = [];
   await Promise.all(
     children.splice(0).map(async (child) => {
       if (child.exitCode !== null || child.signalCode !== null) return;
@@ -162,8 +170,16 @@ function publishSrt(url: string, size: string): ChildProcess {
 function run(command: string, args: string[]): ChildProcess {
   // moq refuses to start with an unknown MOQ_* variable in its environment.
   const env = { ...process.env, MOQ_BIN: undefined };
-  const child = spawn(command, args, { env, stdio: ["ignore", "pipe", "ignore"] });
+  const child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  let errors = "";
+  child.stderr?.on("data", (chunk: Buffer) => {
+    errors = (errors + chunk).slice(-4_000);
+  });
   children.push(child);
+  reports.push(() => {
+    const end = child.exitCode ?? child.signalCode ?? "still running";
+    return `${command} ${args.slice(-4).join(" ")}\nexit: ${end}\n${errors}`;
+  });
   return child;
 }
 
