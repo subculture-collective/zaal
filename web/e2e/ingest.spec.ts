@@ -9,6 +9,8 @@ import { streams, subscribeUrl } from "./stack.ts";
 
 const moq = process.env.MOQ_BIN ?? fileURLToPath(new URL("../../.tools/bin/moq", import.meta.url));
 const children: ChildProcess[] = [];
+/** What each process wrote to stderr and how it ended, printed when a test fails. */
+let reports: (() => string)[] = [];
 
 test.use({
   launchOptions: {
@@ -19,6 +21,12 @@ test.use({
 // SIGINT lets ffmpeg close its SRT session. A killed one stays published until
 // the listener times it out, into whatever runs next.
 test.afterEach(async () => {
+  // Before the kills below, so a process that ended by itself shows its own exit.
+  const { status, expectedStatus } = test.info();
+  if (status !== expectedStatus) {
+    for (const report of reports) console.log(report());
+  }
+  reports = [];
   await Promise.all(
     children.splice(0).map(async (child) => {
       if (child.exitCode !== null || child.signalCode !== null) return;
@@ -130,7 +138,10 @@ async function publishWhip(streamer: Page): Promise<string> {
   return (await (await posted).allHeaders()).location;
 }
 
-/** Subscribes with the moq CLI, collecting the broadcast as MPEG-TS until it ends. */
+/**
+ * Subscribes with the moq CLI, collecting the broadcast until it ends. As fMP4, like the packager
+ * and recorder: `export ts` settles on a bit rate and exits when the picture comes to need more.
+ */
 function subscribe(broadcast: string) {
   const child = run(moq, [
     "--connect",
@@ -138,7 +149,7 @@ function subscribe(broadcast: string) {
     "--broadcast",
     broadcast,
     "export",
-    "ts",
+    "fmp4",
   ]);
   const chunks: Buffer[] = [];
   child.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -162,8 +173,16 @@ function publishSrt(url: string, size: string): ChildProcess {
 function run(command: string, args: string[]): ChildProcess {
   // moq refuses to start with an unknown MOQ_* variable in its environment.
   const env = { ...process.env, MOQ_BIN: undefined };
-  const child = spawn(command, args, { env, stdio: ["ignore", "pipe", "ignore"] });
+  const child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  let errors = "";
+  child.stderr?.on("data", (chunk: Buffer) => {
+    errors = (errors + chunk).slice(-4_000);
+  });
   children.push(child);
+  reports.push(() => {
+    const end = child.exitCode ?? child.signalCode ?? "still running";
+    return `${command} ${args.slice(-4).join(" ")}\nexit: ${end}\n${errors}`;
+  });
   return child;
 }
 
@@ -174,8 +193,7 @@ function codecs(media: Buffer): string[] {
     "-v error -show_entries stream=codec_name,width,height -of csv=p=0 -".split(" "),
     { input: media, encoding: "utf8" },
   );
-  // ffprobe lists each stream twice for MPEG-TS: under its program and on its own.
-  return [...new Set(probe.stdout.split("\n").filter(Boolean))].sort();
+  return probe.stdout.split("\n").filter(Boolean).sort();
 }
 
 /** A subscriber exits when its broadcast ends, which must be within `timeout` ms of stopping. */
