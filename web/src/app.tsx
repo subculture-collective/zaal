@@ -319,6 +319,14 @@ const router = createBrowserRouter([
     })),
   },
 ]);
+// The canonical address controld wrote (control/card) is the first page's. Phones share that
+// address, so it goes once the app moves on.
+const firstPage = location.pathname;
+const stopWatching = router.subscribe((state) => {
+  if (state.location.pathname === firstPage) return;
+  document.querySelector('link[rel="canonical"]')?.remove();
+  stopWatching();
+});
 const root = document.getElementById("root");
 if (!root) throw new Error("page has no #root element");
 createRoot(root).render(

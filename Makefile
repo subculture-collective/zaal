@@ -71,13 +71,14 @@ check-rust:
 	cd services && cargo test --workspace --locked
 
 # The dashboard test reads deploy/monitoring, outside the Go module, so a cached
-# result of it could be stale.
+# result of it could be stale. So do the link previews' tests: web/index.html.
 check-go:
 	scripts/install-chat.sh
 	cd control && unformatted="$$(gofmt -l .)" && { [ -z "$$unformatted" ] || { echo "gofmt needed: $$unformatted"; exit 1; }; }
 	cd control && go vet ./...
 	cd control && go test ./...
 	cd control && go test -count=1 -run '^TestDashboard' ./qoe
+	cd control && go test -count=1 -run '^TestThePlainEntry' ./card
 
 check-ingest:
 	node --test services/ingest/ingest.test.mjs

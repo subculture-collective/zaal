@@ -37,6 +37,7 @@ scripts/install-mediamtx.sh
   npm ci
   rm -rf dist
   VITE_SESSION_URL=/api/session \
+    VITE_ORIGIN="$origin" \
     VITE_CHAT_URL="${origin/#http/ws}/connection/websocket" \
     VITE_BROADCAST="${TV_BROADCAST:-probe.hang}" \
     npx --no-install vite build

@@ -47,6 +47,33 @@ http://:4700 {
 	redir @oldHome /{suffix} 308
 	redir /about/ /about{suffix} 308
 
+	# Channels, streams, recordings and clips: the same entry, in which controld
+	# puts the page's own link preview tags (control/card). When controld is down,
+	# slow or answers an error, handle_errors below serves the plain entry, so a
+	# page opens without it.
+	@cards {
+		method GET HEAD
+		path_regexp ^/(?:watch/[a-z0-9_]{3,25}(?:/recordings/[0-9]{8}T[0-9]{6}(?:\.[0-9]{1,9})?Z)?|@[^/]+|clips/[^/]+)/?$
+	}
+	handle @cards {
+		vars card yes
+		rewrite * /card{uri}
+		import isolated
+		reverse_proxy 127.0.0.1:4701 {
+			# A card is the same for everyone.
+			header_up -Cookie
+			header_up -Authorization
+			transport http {
+				dial_timeout 250ms
+				response_header_timeout 1s
+			}
+			@failed status 4xx 5xx
+			handle_response @failed {
+				error 502
+			}
+		}
+	}
+
 	# Only app URLs get the React Router entry. Old bookmarks are normalized in
 	# the browser so URL fragments, including verification tokens, survive.
 	@routes path_regexp ^/(?:watch/[a-z0-9_]{3,25}(?:/recordings/[0-9]{8}T[0-9]{6}(?:\.[0-9]{1,9})?Z)?|browse|following|account|category|search|desk|moderate|playlists|tag|channel|@[^/]+|clips(?:/[^/]+)?|(?:directory|following|account|category|search|desk|moderate|playlist|tag|channel|clip|index)\.html)?/?$
@@ -88,6 +115,25 @@ http://:4700 {
 		header /manifest.webmanifest Content-Type application/manifest+json
 		import isolated
 		file_server
+	}
+	handle_errors 502 503 504 {
+		# The address is the visitor's own again here, so @cards marks its requests.
+		@card vars card yes
+		handle @card {
+			header -Server
+			root * /usr/local/lib/switch-tv/web/dist
+			rewrite * /index.html
+			header Cache-Control "no-cache"
+			import isolated
+			# An error route answers with the error's status, even to a conditional
+			# or range request.
+			request_header -If-None-Match
+			request_header -If-Modified-Since
+			request_header -Range
+			file_server {
+				status 200
+			}
+		}
 	}
 	handle_errors 404 {
 		root * /usr/local/lib/switch-tv/web/site

@@ -22,6 +22,28 @@ test("old app bookmarks land on clean paths and keep query parameters and fragme
   }
 });
 
+test("the first page's canonical address goes when the app moves on", async ({ page }) => {
+  // As controld serves it; the dev server has no cards.
+  await page.route("**/@alice", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      "</head>",
+      '<link rel="canonical" href="https://zaal.example/@alice" /></head>',
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/@alice");
+  const canonical = page.locator('link[rel="canonical"]');
+  await expect(page.locator(".shell-bar")).toBeVisible();
+  await expect(canonical).toHaveCount(1);
+  await page.getByRole("link", { name: "Videos", exact: true }).click();
+  await expect(page).toHaveURL("/@alice?tab=videos");
+  await expect(canonical).toHaveCount(1);
+  await page.locator(".shell-nav").getByText("Browse").click();
+  await expect(page).toHaveURL("/browse");
+  await expect(canonical).toHaveCount(0);
+});
+
 test("navigation, search and Back keep the shell and move focus to the new page", async ({
   page,
 }) => {
