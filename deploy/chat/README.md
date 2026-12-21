@@ -355,7 +355,15 @@ them in the channel's NATS state. The response is the saved rules object.
 ```
 
 Each action defaults to off (`""`). Terms use the global blocklist's word
-matching, with up to 50 phrases of 128 bytes each. Links use the detector
+matching, with up to 50 phrases of 128 bytes each.
+
+`permitted` lists up to 500 words or phrases of 100 bytes each that the blocked
+terms rule lets through, matched the same way. A permitted term excuses only the
+words it spans: with `shot` blocked and `moon shot` permitted, "moon shot" passes
+and "moon shot, then a shot" does not. It does not override chatd's own
+blocklist, phrase nukes or the other screening rules.
+
+Links use the detector
 below. Capitals requires at least ten uppercase or lowercase letters, of
 which at least 80% are uppercase. Hold sends the message to review. Delete
 and timeout refuse it with 430 before fan-out and publish the usual moderation

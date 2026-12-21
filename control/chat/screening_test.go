@@ -1,6 +1,8 @@
 package chat_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,6 +53,27 @@ func TestChannelScreening(t *testing.T) {
 	case <-mod.inbox:
 		t.Fatal("screened message reached viewers")
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestPermittedTermLimits(t *testing.T) {
+	ctx := t.Context()
+	gateways := startStack(ctx, t, unlimited).gateways
+	owner := join(ctx, t, gateways[0], account{"alice", "streamer"}, "chat:alice.hang")
+	refused := func(permitted []string, reason string) {
+		t.Helper()
+		owner.refused(ctx, t, "chat:screening", map[string]any{"rules": map[string]any{"permitted": permitted}}, 400, reason)
+	}
+	refused(make([]string, 501), "at most 500")
+	refused([]string{strings.Repeat("a", 101)}, "100 bytes")
+	refused([]string{"!!!"}, "letter or digit")
+	// Both lists full still fit in one request.
+	full := func(n, size int) []string { return slices.Repeat([]string{strings.Repeat("a", size)}, n) }
+	owner.rpc(ctx, t, "chat:screening", map[string]any{"rules": map[string]any{"terms": full(50, 128), "permitted": full(500, 100)}}, nil)
+	var saved struct{ Permitted []string }
+	owner.rpc(ctx, t, "chat:screening", nil, &saved)
+	if len(saved.Permitted) != 500 {
+		t.Fatalf("saved %d permitted terms", len(saved.Permitted))
 	}
 }
 

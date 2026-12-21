@@ -633,6 +633,7 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   const mod = await account(browser, `mod_${run}`, "moderator");
   await owner.goto(`${control.webUrl}/moderate`);
   await owner.getByLabel(/Words or phrases/).fill("spam here");
+  await owner.getByLabel(/Permitted terms/).fill("no spam here");
   await owner.getByLabel("Blocked terms").selectOption("hold");
   await owner.getByRole("combobox", { name: "Links" }).selectOption("delete");
   await owner.getByLabel("Capitals").selectOption("timeout");
@@ -643,6 +644,8 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   await mod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await join(owner, broadcast, name);
   await join(viewer, broadcast, `reader_${run}`);
+  await send(viewer, "No spam here.");
+  await expect(owner.getByRole("listitem")).toHaveText([/: No spam here\.$/]);
   await send(viewer, "Spam here!");
   await expect(mod.getByText(/Spam here!.*blocked term/)).toBeVisible();
   await send(viewer, "example.com");
@@ -651,7 +654,11 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   await expect(viewer.locator("#blocked")).toHaveText(/^You are timed out for another/);
   await expect.poll(() => callAs(viewer, "chat:send", { channel, text: "still here" })).toBe(426);
   await send(owner, "after");
-  await expect(owner.getByRole("listitem")).toHaveText([/: after$/]);
+  // The time-out took the earlier message with it.
+  await expect(owner.getByRole("listitem")).toHaveText([
+    /: No spam here\. \(deleted\)$/,
+    /: after$/,
+  ]);
   await Promise.all([owner.close(), viewer.close(), mod.close()]);
 });
 
