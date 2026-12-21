@@ -524,6 +524,15 @@ remove the grant there too. Open the moderation console for that broadcast at
 room. Platform moderators and admins still moderate every room. Reload chat to
 refresh the controls after a grant changes.
 
+The channel's owner needs no grant in their own room: `auth.CanModerate` counts
+the streamer or admin whose account name is the channel as one of its
+moderators. They can delete, warn, time out, ban and unban, change the slow,
+link, followers-only and emote-only modes, clear chat, turn on raid mode, review
+held messages and appeals, and read a chatter's record in that room, and the
+audit log names them as the actor. Their role gives them nothing in another
+streamer's room. The audit log (`chat:audit`) stays admin only, and moderation
+in every room stays with platform moderators and admins.
+
 `chat:moderators` accepts a channel, an action (`list`, `grant` or `remove`)
 and a name for changes. Only the owner can use it. Chatd asks controld on its
 internal listener for current grants on each room call. A failed lookup grants
