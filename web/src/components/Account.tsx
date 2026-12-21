@@ -1,9 +1,10 @@
-// Sign up, sign in with a password or a passkey, reset a password, manage passkeys, and for
-// streamers make a stream key and manage their channel. Signed in, a sidebar lists the sections
-// (sections.ts), each named by the address fragment. It calls the control plane's /api on the
-// same origin; see control/README.md.
+// Sign up, sign in with a password or a passkey, reset a password and manage passkeys. Signed
+// in, a sidebar lists the personal sections (sections.ts), each named by the address fragment.
+// A channel's own settings are on the producer desk, and their old fragments send a streamer
+// there. It calls the control plane's /api on the same origin; see control/README.md.
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Navigate, useLocation } from "react-router";
 import {
   ApiError,
   api,
@@ -14,27 +15,17 @@ import {
   type User,
 } from "../account-api.ts";
 import "../styles/account.css";
-import { channelOf } from "../emotes.ts";
 import { followStore } from "../follow-store.ts";
-import { accountSections, ownsChannel } from "../sections.ts";
+import { accountSections, deskAddress, ownsChannel } from "../sections.ts";
 import { readViewer, sessionChanged } from "../viewer.ts";
 import { ResetForm, SecondFactorForm, SignedOutForms } from "./AccountForms.tsx";
 import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
-import { ChannelInfoSection } from "./ChannelInfo.tsx";
-import { ChannelModerators } from "./ChannelModerators.tsx";
-import { ChatCommands } from "./ChatCommands.tsx";
-import { DeckSettings } from "./DeckSettings.tsx";
-import { EmotesSection } from "./Emotes.tsx";
 import { IPBans } from "./IPBans.tsx";
 import { Passkeys } from "./Passkeys.tsx";
-import { PointSettings } from "./PointSettings.tsx";
 import { Preferences } from "./Preferences.tsx";
 import { Profile, SignInDetails } from "./Profile.tsx";
-import { QuickAddSettings } from "./QuickAdd.tsx";
-import { SafetyGroups } from "./SafetyGroups.tsx";
 import { SectionLayout } from "./SectionLayout.tsx";
 import { Sessions } from "./Sessions.tsx";
-import { StreamKeySection } from "./StreamKey.tsx";
 import { TwoFactor } from "./TwoFactor.tsx";
 
 type Session =
@@ -201,14 +192,17 @@ interface SignedInProps {
 
 /** The signed-in page: the sections, under the date-of-birth prompt if one is needed. */
 function SignedIn({ status, user, onUser, onProfile, onStatus, onSignedOut }: SignedInProps) {
-  const channel = channelOf(user.name);
+  // A streamer's old link to their channel settings opens them on the desk. Anyone else stays,
+  // and sees the first section as before.
+  const moved = deskAddress(useLocation().hash);
+  if (moved && ownsChannel(user.role)) return <Navigate to={moved} replace />;
   return (
     <SectionLayout
       title="Account"
       label="Account sections"
       status={status}
       notice={user.needs_birth_date && <BirthDatePrompt onUser={onUser} />}
-      sections={accountSections(user.role)}
+      sections={accountSections}
       links={ownsChannel(user.role) ? ownerLinks : []}
       panels={{
         profile: <Profile user={user} onUser={onProfile} />,
@@ -222,27 +216,6 @@ function SignedIn({ status, user, onUser, onProfile, onStatus, onSignedOut }: Si
           </>
         ),
         preferences: <Preferences />,
-        channel: (
-          <>
-            <StreamKeySection onUser={onUser} />
-            <ChannelInfoSection channel={channel} />
-          </>
-        ),
-        chat: (
-          <>
-            <ChannelModerators channel={channel} />
-            <ChatCommands channel={channel} />
-            <EmotesSection channel={channel} />
-            <SafetyGroups key={`groups-${channel}`} />
-          </>
-        ),
-        points: <PointSettings key={channel} />,
-        deck: (
-          <>
-            <DeckSettings key={channel} />
-            <QuickAddSettings key={`quick-${channel}`} />
-          </>
-        ),
       }}
     />
   );
@@ -250,5 +223,6 @@ function SignedIn({ status, user, onUser, onProfile, onStatus, onSignedOut }: Si
 
 const ownerLinks = [
   { label: "Producer desk", href: "/desk" },
+  { label: "Channel settings", href: "/desk#channel" },
   { label: "Moderation", href: "/moderate" },
 ];

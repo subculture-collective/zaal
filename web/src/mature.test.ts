@@ -8,7 +8,7 @@ import {
   matureWarning,
   preferencesHref,
 } from "./mature.ts";
-import { accountSections, sectionFromHash } from "./sections.ts";
+import { accountSections, deskAddress, sectionFromHash } from "./sections.ts";
 
 function memory(): Storage {
   const items = new Map<string, string>();
@@ -59,7 +59,6 @@ test("Go home is the app's home page, not a step back", () => {
 test("the preference link opens the Preferences section for every account", () => {
   const hash = preferencesHref.slice(preferencesHref.indexOf("#"));
   assert.equal(preferencesHref.split("#")[0], "/account");
-  for (const role of ["viewer", "streamer", "admin"]) {
-    assert.equal(sectionFromHash(hash, accountSections(role)), "preferences");
-  }
+  assert.equal(sectionFromHash(hash, accountSections), "preferences");
+  assert.equal(deskAddress(hash), undefined);
 });

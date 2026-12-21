@@ -32,7 +32,7 @@ test("private groups and direct partners in separate channel settings sessions",
     const group = page.getByText("Night shift", { exact: true });
     await expect(group).toBeVisible();
     // The section stays mounted, but its private roster must be discarded.
-    await openSection(page, "Profile");
+    await openSection(page, "Live controls");
     await expect(group).toHaveCount(0);
     await page.goBack();
     await expect(group).toBeVisible();

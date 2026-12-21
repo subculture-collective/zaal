@@ -1,5 +1,10 @@
 // The sections of the account page and the producer desk: what the sidebar lists, in which
 // groups, and how the address fragment names them. No framework here, so node:test covers it.
+//
+// The desk is the one dashboard for running a channel. To add a page to it, add an entry to
+// deskSections in the group it belongs to, then give ProducerDesk.tsx a panel with the same id;
+// TypeScript refuses the desk until every section has its panel. The groups show in the order
+// they first appear here.
 
 export interface Section<Id extends string = string> {
   id: Id;
@@ -9,18 +14,17 @@ export interface Section<Id extends string = string> {
   about: string;
   /** Other fragments that open this section, such as a panel inside it. */
   aliases?: readonly string[];
+  /**
+   * A page with a route of its own, such as the moderation console. The sidebar links to it
+   * there, and it has no panel here.
+   */
+  href?: string;
 }
 
-export type AccountSection =
-  | "profile"
-  | "security"
-  | "preferences"
-  | "channel"
-  | "chat"
-  | "points"
-  | "deck";
+export type AccountSection = "profile" | "security" | "preferences";
 
-const viewerSections: Section<AccountSection>[] = [
+/** The account page: the same for everyone, since running a channel happens on the desk. */
+export const accountSections: Section<AccountSection>[] = [
   { id: "profile", label: "Profile", group: "Personal", about: "The name other people see." },
   {
     id: "security",
@@ -36,72 +40,33 @@ const viewerSections: Section<AccountSection>[] = [
   },
 ];
 
-const ownerSections: Section<AccountSection>[] = [
-  {
-    id: "channel",
-    label: "Channel",
-    group: "Streaming",
-    about: "Your stream key, and what viewers see on your channel.",
-  },
-  {
-    id: "chat",
-    label: "Chat",
-    group: "Streaming",
-    about: "Moderators, commands and emotes for your chat.",
-  },
-  {
-    id: "points",
-    label: "Channel points",
-    group: "Streaming",
-    about: "How viewers earn points on your channel.",
-  },
-  {
-    id: "deck",
-    label: "Link deck",
-    group: "Streaming",
-    about: "Who can send links, and who helps you run the deck.",
-  },
-];
-
 /** Whether the role owns a channel, and so has its settings and a producer desk. */
 export function ownsChannel(role: string): boolean {
   return role === "streamer" || role === "admin";
 }
 
-/** The sections a signed-in account sees on the account page, in order. */
-export function accountSections(role: string): Section<AccountSection>[] {
-  return ownsChannel(role) ? [...viewerSections, ...ownerSections] : viewerSections;
-}
-
 export type DeskSection =
   | "live"
-  | "deck"
-  | "clips"
   | "polls"
   | "points"
   | "raids"
+  | "deck"
+  | "clips"
+  | "moderation"
+  | "channel"
+  | "chat"
   | "overlays"
   | "summary";
+
+/** The desk sections that link to a page of their own instead of opening a panel. */
+export type DeskLink = "moderation";
 
 export const deskSections: Section<DeskSection>[] = [
   {
     id: "live",
     label: "Live controls",
-    group: "Show",
+    group: "Stream",
     about: "Change the stream details and the mix while you are on air.",
-  },
-  {
-    id: "deck",
-    label: "Link deck",
-    group: "Show",
-    about: "Links approved for the show, and the team working on them.",
-    aliases: ["shelves"],
-  },
-  {
-    id: "clips",
-    label: "Clip room",
-    group: "Show",
-    about: "Review the clips viewers send, then play them on stream.",
   },
   {
     id: "polls",
@@ -111,15 +76,47 @@ export const deskSections: Section<DeskSection>[] = [
   },
   {
     id: "points",
-    label: "Points and rewards",
+    label: "Channel points",
     group: "Audience",
-    about: "Set what viewers can redeem, and correct their balances.",
+    about: "What viewers can redeem, their balances, and how they earn points.",
   },
   {
     id: "raids",
     label: "Raids and screening",
     group: "Audience",
     about: "Send your viewers to another channel, and check what screening caught.",
+  },
+  {
+    id: "deck",
+    label: "Link deck",
+    group: "Content",
+    about: "Links approved for the show, who can send them, and the team working on them.",
+    aliases: ["shelves"],
+  },
+  {
+    id: "clips",
+    label: "Clip room",
+    group: "Content",
+    about: "Review the clips viewers send, then play them on stream.",
+  },
+  {
+    id: "moderation",
+    label: "Moderation console",
+    group: "Moderation",
+    about: "Screening rules, bans and reports for your chat.",
+    href: "/moderate",
+  },
+  {
+    id: "channel",
+    label: "Channel",
+    group: "Settings",
+    about: "Your stream key, and what viewers see on your channel.",
+  },
+  {
+    id: "chat",
+    label: "Chat",
+    group: "Settings",
+    about: "Moderators, commands and emotes for your chat.",
   },
   {
     id: "overlays",
@@ -135,11 +132,21 @@ export const deskSections: Section<DeskSection>[] = [
   },
 ];
 
+// These sections were on the account page until the desk took them. Old links keep working.
+const movedToDesk = new Set(["channel", "chat", "points", "deck"]);
+
+/** Where an account page fragment now lives on the desk, if it moved there. */
+export function deskAddress(hash: string): string | undefined {
+  const name = hash.startsWith("#") ? hash.slice(1) : hash;
+  return movedToDesk.has(name) ? `/desk#${name}` : undefined;
+}
+
 /** The section a fragment names among the ones shown; anything else is the first. */
 export function sectionFromHash<Id extends string>(
   hash: string,
   sections: readonly Section<Id>[],
 ): Id {
   const name = hash.startsWith("#") ? hash.slice(1) : hash;
-  return (sections.find((s) => s.id === name || s.aliases?.includes(name)) ?? sections[0]).id;
+  const pages = sections.filter((s) => !s.href);
+  return (pages.find((s) => s.id === name || s.aliases?.includes(name)) ?? pages[0]).id;
 }

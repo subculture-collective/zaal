@@ -74,9 +74,11 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     await expect(
       page.getByText(role === "streamer" ? /title Opening set/ : /Events unavailable/),
     ).toBeVisible();
-    await page.getByLabel("Stream title").fill("Concert");
-    await page.getByLabel("Category", { exact: true }).fill("Live music");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    // The Channel section has a fuller form with the same fields; this is the quick one.
+    const live = page.locator('[data-section="live"]');
+    await live.getByLabel("Stream title").fill("Concert");
+    await live.getByLabel("Category", { exact: true }).fill("Live music");
+    await live.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Stream details saved.")).toBeVisible();
     expect(saved).toEqual({ title: "Concert", category: "Live music", about: "Keep me" });
     await openSection(page, "Overlays and goals");

@@ -178,3 +178,10 @@
 #summary {
   scroll-margin-top: 100vh;
 }
+/* The channel's settings: the account page's forms, at the width they had there. */
+.desk-settings {
+  max-width: 46rem;
+}
+.producer + .desk-settings {
+  margin-top: 24px;
+}

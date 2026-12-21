@@ -126,7 +126,7 @@ export function Channel() {
             channel={{ ...listed, name: shownName, broadcast }}
             live={listed !== undefined}
           />
-          {owner && <a href="/account#channel">Edit channel</a>}
+          {owner && <a href="/desk#channel">Edit channel</a>}
           <ShareButton />
         </div>
       </header>
@@ -195,7 +195,7 @@ function AboutTab({ owner, name, shownName }: { owner: boolean; name: string; sh
         ) : (
           <p className="quiet" data-testid="about-empty">
             {shownName} has not written a bio yet.{" "}
-            {owner && <a href="/account#channel">Add one on your account page.</a>}
+            {owner && <a href="/desk#channel">Add one in your channel settings.</a>}
           </p>
         )
       }

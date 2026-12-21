@@ -11,7 +11,7 @@ const answers: Record<string, unknown> = {
   "GET /api/follows": { channels: [] },
   "GET /api/chat/token": { token: "visual", name: "alice" },
 
-  // The account page.
+  // The account page, and the channel settings on the desk.
   "GET /api/stream-key": {
     broadcast: "alice.hang",
     created_at: "2026-01-02T09:30:00Z",
