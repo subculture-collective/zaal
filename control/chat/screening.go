@@ -94,6 +94,31 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 	return *rules, s.record(ctx, Action{Event: Event{Type: "screening", Channel: channel, AtMS: at.UnixMilli()}, ModeratorID: from.id, Moderator: from.name})
 }
 
+type screenTest struct {
+	Action string   `json:"action"` // Empty when the message would pass.
+	Rule   string   `json:"rule"`
+	Logged []string `json:"logged"`
+}
+
+// testScreening reports what the saved rules would do to a viewer's message,
+// without sending, recording or counting it. The rate and repeat limits depend
+// on what a viewer sent before, so they are left out.
+func (s *Service) testScreening(ctx context.Context, channel string, from caller, text string) (screenTest, error) {
+	rules, err := s.screening(ctx, channel, from, nil, time.Time{})
+	if err != nil {
+		return screenTest{}, err
+	}
+	if text, err = cleanText(text); err != nil {
+		return screenTest{}, err
+	}
+	rules.Rate, rules.Repeats = spamLimit{}, spamLimit{}
+	var m matches
+	// The same order a sent message meets them in.
+	s.spam.match(rules, Message{Text: text}, &m)
+	rules.match(text, &m)
+	return screenTest{m.action, m.reason, m.logged}, nil
+}
+
 // Track each log-only match independently of the first enforcing rule.
 type matches struct {
 	action, reason string

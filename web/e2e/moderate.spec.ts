@@ -641,6 +641,9 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   await expect(owner.getByRole("status")).toHaveText("Screening rules saved");
   await owner.reload();
   await expect(owner.getByLabel(/Words or phrases/)).toHaveValue("spam here");
+  await owner.getByRole("textbox", { name: "Test" }).fill("Spam here!");
+  await owner.getByRole("button", { name: "Test message" }).click();
+  await expect(owner.getByText("Would be held for review: blocked term.")).toBeVisible();
   await mod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await join(owner, broadcast, name);
   await join(viewer, broadcast, `reader_${run}`);

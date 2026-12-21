@@ -36,6 +36,7 @@ const (
 	methodCatches
 	methodAppeal
 	methodInbox
+	methodScreenTest
 )
 
 var methods = map[string]chatMethod{
@@ -68,12 +69,13 @@ var methods = map[string]chatMethod{
 	"chat:nuke_preview": methodNuke,
 	"chat:nuke_confirm": methodNuke,
 
-	"chat:card":      methodCard,
-	"chat:user":      methodUser,
-	"chat:screening": methodScreening,
-	"chat:pending":   methodPending,
-	"chat:audit":     methodAudit,
-	"chat:commands":  methodCommands,
+	"chat:card":       methodCard,
+	"chat:user":       methodUser,
+	"chat:screening":  methodScreening,
+	"chat:screentest": methodScreenTest,
+	"chat:pending":    methodPending,
+	"chat:audit":      methodAudit,
+	"chat:commands":   methodCommands,
 }
 
 // Centrifugo's proxy protocol: https://centrifugal.dev/docs/server/proxy
@@ -257,6 +259,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.recentCatches(r.Context(), req.Data.Channel, from)
 	case methodScreening:
 		data, err = s.screening(r.Context(), req.Data.Channel, from, req.Data.Rules, receivedAt)
+	case methodScreenTest:
+		data, err = s.testScreening(r.Context(), req.Data.Channel, from, req.Data.Text)
 	case methodAudit:
 		data, err = s.auditLog(r.Context(), from, req.Data.Before)
 	default:

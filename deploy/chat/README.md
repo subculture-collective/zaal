@@ -370,6 +370,14 @@ and timeout refuse it with 430 before fan-out and publish the usual moderation
 event. A timeout lasts ten minutes. The audit log attributes these actions
 to Channel rules and records settings changes under the owner's name.
 
+`chat:screentest` with `channel` and `text` answers what the saved rules would do
+to a viewer's message: `action` (empty when it would pass), the `rule` that
+matched and any `logged` log-only matches. Only the owner can call it. It sends,
+records and counts nothing. It leaves out the rate and repeat limits, which
+depend on earlier messages, and everything outside these rules: chatd's
+blocklist, `chat:links` and the classifier. The screening form has a **Test**
+field for it.
+
 ### Held for review
 
 A message is held instead of sent when:

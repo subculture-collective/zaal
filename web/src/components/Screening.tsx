@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { broadcastOf } from "../channel.ts";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
+import { type ScreenTest, testResult } from "../screening.ts";
 
 const fields = [
   ["blocked", "Blocked terms"],
@@ -22,16 +23,54 @@ type Rules = Partial<Record<(typeof limits)[number][0], Limit>> &
     raid_seconds: number;
   };
 
-async function screening(channel: string, rules?: Rules) {
+async function call<T>(method: string, data: object) {
   const { gatewayUrl } = chatConfig(import.meta.env, "");
   const { client } = await openSession(gatewayUrl);
   try {
     client.connect();
-    const { data } = await client.rpc("chat:screening", { channel, rules });
-    return data as Rules;
+    const reply = await client.rpc(method, data);
+    return reply.data as T;
   } finally {
     client.disconnect();
   }
+}
+
+const screening = (channel: string, rules?: Rules) =>
+  call<Rules>("chat:screening", { channel, rules });
+
+// Tries a sample on the saved rules. The message goes nowhere else.
+function ScreeningTest({ channel }: { channel: string }) {
+  const [result, setResult] = useState("");
+  const [testing, setTesting] = useState(false);
+  return (
+    <form
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const text = String(new FormData(event.currentTarget).get("sample"));
+        setTesting(true);
+        try {
+          setResult(testResult(await call<ScreenTest>("chat:screentest", { channel, text })));
+        } catch (error) {
+          setResult((error as Error).message);
+        } finally {
+          setTesting(false);
+        }
+      }}
+    >
+      <h3>Test a message</h3>
+      <p>
+        See what the saved rules would do to a viewer's message. Nothing is sent to chat or logged.
+        Rate and repeat limits depend on earlier messages, so they are not tested.
+      </p>
+      <label>
+        Test <input name="sample" required maxLength={500} onChange={() => setResult("")} />
+      </label>{" "}
+      <button type="submit" disabled={testing}>
+        Test message
+      </button>
+      <p aria-live="polite">{result}</p>
+    </form>
+  );
 }
 
 export function Screening({
@@ -44,6 +83,8 @@ export function Screening({
   const channel = `chat:${broadcastOf(owner)}`;
   const [rules, setRules] = useState<Rules>();
   const [saving, setSaving] = useState(false);
+  // A new key drops a test result that the rules just saved may have changed.
+  const [saves, setSaves] = useState(0);
   useEffect(() => {
     let live = true;
     screening(channel).then(
@@ -93,6 +134,7 @@ export function Screening({
               links: String(form.get("links")),
               capitals: String(form.get("capitals")),
             });
+            setSaves((count) => count + 1);
             setStatus("Screening rules saved");
           } catch (error) {
             setStatus((error as Error).message);
@@ -187,6 +229,7 @@ export function Screening({
           <button type="submit">Save screening rules</button>
         </fieldset>
       </form>
+      <ScreeningTest key={saves} channel={channel} />
     </section>
   );
 }
