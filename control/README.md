@@ -2339,6 +2339,15 @@ The public calendar is `GET /api/channels/{channel}/schedule`. Owners POST
 `{"starts_at":"2035-07-10T13:00:00Z"}` there or DELETE `/schedule/{id}` under
 the same channel. A channel can list up to 50 upcoming starts.
 
+The owner can also set a break with a first and a last day. PUT
+`/api/channels/{channel}/vacation` with `{"starts_at":…,"ends_at":…}` (the end
+is not part of the break and must be in the future), or DELETE it to end the
+break. A channel has one break at a time. While one is set and not over, the
+calendar answers it as `vacation` and Home says “On a break until …”. Starts
+inside the break are left out of the calendar for everyone but the owner and
+get no reminder, in the bell or in chat. Nothing is deleted: ending the break
+early brings back the starts that are still ahead.
+
 Followers can check the reminder box on Home. PUT or DELETE
 `/api/channels/{channel}/reminders` toggles it separately from live alerts.
 Unfollowing removes the preference. During the ten minutes before each

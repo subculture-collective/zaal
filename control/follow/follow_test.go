@@ -540,6 +540,16 @@ func TestScheduleReminders(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
+	// The bell stays quiet for a stream inside the channel's break.
+	if _, err := ft.pool.Exec(t.Context(), "INSERT INTO schedule_vacations VALUES ($1, now(), now()+interval '1 day')", ft.users["Alice_1"]); err != nil {
+		t.Fatal(err)
+	}
+	if got := ft.list("viewer_5")[0].Upcoming; len(got) != 0 {
+		t.Fatal("reminded during a break", got)
+	}
+	if _, err := ft.pool.Exec(t.Context(), "DELETE FROM schedule_vacations"); err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []int{200, 204} {
 		w := httptest.NewRecorder()
 		internal.ServeHTTP(w, httptest.NewRequest("POST", "/internal/schedule/claim", nil))
