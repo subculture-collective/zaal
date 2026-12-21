@@ -362,6 +362,7 @@ func main() {
 	}
 	decks.Routes(public)
 	commands.Routes(public)
+	vod.Markers{DB: db, User: service.SessionUser, Since: liveSince(live.Live)}.Routes(public)
 	reader, err := extract.New(db, cfg.PublicURL, "")
 	if err != nil {
 		log.Fatal(err)
@@ -385,6 +386,19 @@ func main() {
 	server := &http.Server{Addr: addr, Handler: public, ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("control plane on %s for %s; internal API on %s", addr, cfg.PublicURL, internalAddr)
 	log.Fatal(server.ListenAndServe())
+}
+
+// liveSince reads from the directory when a stream that is live began.
+func liveSince(live func(context.Context) ([]directory.Channel, error)) func(context.Context, string) (time.Time, bool, error) {
+	return func(ctx context.Context, broadcast string) (time.Time, bool, error) {
+		channels, err := live(ctx)
+		for _, c := range channels {
+			if c.Broadcast == broadcast {
+				return c.StartedAt, true, nil
+			}
+		}
+		return time.Time{}, false, err
+	}
 }
 
 func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Directory,

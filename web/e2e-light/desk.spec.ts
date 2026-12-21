@@ -52,3 +52,31 @@ test("the desk edits tags, language and the mature flag, and shows a refused sav
     about: "Keep me",
   });
 });
+
+test("the desk adds a marker and lists this stream's", async ({ page }) => {
+  const markers = [{ at: "2026-01-10T18:05:00Z", description: "Intro" }];
+  let sent: unknown;
+  await chatSocket(page, { "chat:catches": [] });
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/me") return route.fulfill({ json: { name: "Alice", role: "streamer" } });
+    if (path === "/api/channel/markers") {
+      if (route.request().method() !== "POST") {
+        return route.fulfill({ json: { live: true, markers } });
+      }
+      sent = route.request().postDataJSON();
+      const added = { at: "2026-01-10T18:12:00Z", description: "Boss fight" };
+      markers.push(added);
+      return route.fulfill({ status: 201, json: added });
+    }
+    if (path === "/api/directory") return route.fulfill({ json: { channels: [] } });
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.goto("/desk");
+  const panel = page.getByRole("region", { name: "Markers" });
+  await panel.getByLabel("Description (optional)").fill("Boss fight");
+  await panel.getByRole("button", { name: "Add marker" }).click();
+  await expect(panel.getByText("Marker added.")).toBeVisible();
+  await expect(panel.getByRole("listitem")).toHaveText([/Intro$/, /Boss fight$/]);
+  expect(sent).toEqual({ channel: "alice", description: "Boss fight" });
+});

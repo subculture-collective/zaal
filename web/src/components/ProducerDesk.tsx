@@ -14,6 +14,7 @@ import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
+import { Markers } from "./Markers.tsx";
 import { Metadata } from "./Metadata.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
@@ -51,6 +52,7 @@ export function ProducerDesk() {
         <div className="producer">
           <DeckAvailability key={`availability-${user.name}`} channel={room} />
           <DeckPanel key={user.name} channel={room} />
+          <Markers key={`markers-${room}`} channel={room} />
           <StreamCommands channel={room} />
           <PointDesk channel={room} />
           <PollDesk channel={room} owner={false} />
@@ -101,6 +103,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
           <div className="producer">
             <div>
               <Metadata channel={channel} />
+              <Markers channel={channel} />
               <StreamCommands channel={channel} />
             </div>
             <div>
