@@ -2,6 +2,7 @@ package chat
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -36,6 +37,7 @@ const (
 	methodCatches
 	methodAppeal
 	methodInbox
+	methodScreenTest
 )
 
 var methods = map[string]chatMethod{
@@ -63,17 +65,19 @@ var methods = map[string]chatMethod{
 	"chat:links":      methodModerate,
 	"chat:followers":  methodModerate,
 	"chat:emoteonly":  methodModerate,
+	"chat:delay":      methodModerate,
 	"chat:clear":      methodModerate,
 
 	"chat:nuke_preview": methodNuke,
 	"chat:nuke_confirm": methodNuke,
 
-	"chat:card":      methodCard,
-	"chat:user":      methodUser,
-	"chat:screening": methodScreening,
-	"chat:pending":   methodPending,
-	"chat:audit":     methodAudit,
-	"chat:commands":  methodCommands,
+	"chat:card":       methodCard,
+	"chat:user":       methodUser,
+	"chat:screening":  methodScreening,
+	"chat:screentest": methodScreenTest,
+	"chat:pending":    methodPending,
+	"chat:audit":      methodAudit,
+	"chat:commands":   methodCommands,
 }
 
 // Centrifugo's proxy protocol: https://centrifugal.dev/docs/server/proxy
@@ -159,7 +163,9 @@ type refusal struct {
 
 func (r *refusal) Error() string { return r.reason }
 
-const maxRequestBytes = 16 << 10
+// The largest request replaces screening rules with both term lists full. This
+// matches the gateway's own limit on a client message.
+const maxRequestBytes = 64 << 10
 
 // Handler serves the endpoints the Centrifugo gateways call. It trusts the user
 // named in a request, so only the gateways may be able to reach it.
@@ -167,6 +173,8 @@ func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Handler)
 	mux.HandleFunc("POST /centrifugo/rpc", s.rpc)
+	mux.HandleFunc("POST /centrifugo/subscribe", s.authorizeMods(false))
+	mux.HandleFunc("POST /centrifugo/sub_refresh", s.authorizeMods(true))
 	return mux
 }
 
@@ -199,14 +207,7 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	}
 	switch method {
 	case methodInbox, methodRaid, methodRecord, methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
-		stream, _ := streamFor(req.Data.Channel)
-		if owner := ownerOf(stream); owner != "" && stream == owner+".hang" && s.control != nil && from.id != "" && !from.moderator() {
-			result, checkErr := s.control.moderators(r.Context(), owner, from.id, "check", "")
-			from.createdMS = result.CreatedMS
-			if checkErr == nil && result.Allowed {
-				from.roomGrant = req.Data.Channel
-			}
-		}
+		s.grantRoom(r.Context(), &from, req.Data.Channel)
 	}
 	switch method {
 	case methodRaid:
@@ -255,6 +256,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.recentCatches(r.Context(), req.Data.Channel, from)
 	case methodScreening:
 		data, err = s.screening(r.Context(), req.Data.Channel, from, req.Data.Rules, receivedAt)
+	case methodScreenTest:
+		data, err = s.testScreening(r.Context(), req.Data.Channel, from, req.Data.Text)
 	case methodAudit:
 		data, err = s.auditLog(r.Context(), from, req.Data.Before)
 	default:
@@ -274,6 +277,20 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	default:
 		countCall(req.Method, "ok")
 		reply(w, proxyReply{Result: map[string]any{"data": data}})
+	}
+}
+
+// grantRoom gives a caller the moderator rights in the channel that controld says they hold.
+func (s *Service) grantRoom(ctx context.Context, from *caller, channel string) {
+	stream, _ := streamFor(channel)
+	owner := ownerOf(stream)
+	if owner == "" || stream != owner+".hang" || s.control == nil || from.id == "" || from.moderator() {
+		return
+	}
+	result, err := s.control.moderators(ctx, owner, from.id, "check", "")
+	from.createdMS = result.CreatedMS
+	if err == nil && result.Allowed {
+		from.roomGrant = channel
 	}
 }
 

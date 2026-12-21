@@ -35,6 +35,7 @@ import { SafetyGroups } from "./SafetyGroups.tsx";
 import { SectionLayout } from "./SectionLayout.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
+import { TestAlerts } from "./TestAlerts.tsx";
 // The settings forms are the account page's panels (.panel), so they bring its styles.
 import "../styles/account.css";
 import "../styles/desk.css";
@@ -313,6 +314,7 @@ function Overlays({ broadcast }: { broadcast: string }) {
           </a>
         </div>
       </section>
+      <TestAlerts />
       <section>
         <h2>Deck overlay</h2>
         <p>Add ?next=1 to the OBS URL to show the next approved title.</p>
@@ -335,6 +337,8 @@ function useActivity() {
     let disconnect: (() => void) | undefined;
     const { gatewayUrl } = chatConfig(import.meta.env, "");
     void channelEvents(gatewayUrl, (event) => {
+      // Test alerts are for the alert sources. They are not something that happened.
+      if (event.test) return;
       if (event.type === "deck.changed") refreshDeck((n) => n + 1);
       setEvents((rows) => [event, ...rows].slice(0, 20));
     })

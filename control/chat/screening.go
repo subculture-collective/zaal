@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"iter"
 	"strings"
 	"time"
 	"unicode"
@@ -18,6 +19,7 @@ type screeningRules struct {
 	Mentions      spamLimit `json:"mentions"`
 	Repeats       spamLimit `json:"repeats"`
 	Terms         []string  `json:"terms"`
+	Permitted     []string  `json:"permitted"`
 	Blocked       string    `json:"blocked"`
 	Links         string    `json:"links"`
 	Capitals      string    `json:"capitals"`
@@ -68,8 +70,19 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 			return screeningRules{}, &refusal{codeBadRequest, "use at most 128 bytes per term"}
 		}
 	}
-	if _, err := newBlocklist(rules.Terms); err != nil {
-		return screeningRules{}, &refusal{codeBadRequest, "each term needs a letter or digit"}
+	if len(rules.Permitted) > 500 {
+		return screeningRules{}, &refusal{codeBadRequest, "use at most 500 permitted terms"}
+	}
+	// Shorter than blocked terms, so both full lists fit in one request.
+	for _, term := range rules.Permitted {
+		if len(term) > 100 {
+			return screeningRules{}, &refusal{codeBadRequest, "use at most 100 bytes per permitted term"}
+		}
+	}
+	for _, list := range [][]string{rules.Terms, rules.Permitted} {
+		if _, err := newBlocklist(list); err != nil {
+			return screeningRules{}, &refusal{codeBadRequest, "each term needs a letter or digit"}
+		}
 	}
 	data, err := json.Marshal(rules)
 	if err != nil {
@@ -79,6 +92,31 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 		return screeningRules{}, err
 	}
 	return *rules, s.record(ctx, Action{Event: Event{Type: "screening", Channel: channel, AtMS: at.UnixMilli()}, ModeratorID: from.id, Moderator: from.name})
+}
+
+type screenTest struct {
+	Action string   `json:"action"` // Empty when the message would pass.
+	Rule   string   `json:"rule"`
+	Logged []string `json:"logged"`
+}
+
+// testScreening reports what the saved rules would do to a viewer's message,
+// without sending, recording or counting it. The rate and repeat limits depend
+// on what a viewer sent before, so they are left out.
+func (s *Service) testScreening(ctx context.Context, channel string, from caller, text string) (screenTest, error) {
+	rules, err := s.screening(ctx, channel, from, nil, time.Time{})
+	if err != nil {
+		return screenTest{}, err
+	}
+	if text, err = cleanText(text); err != nil {
+		return screenTest{}, err
+	}
+	rules.Rate, rules.Repeats = spamLimit{}, spamLimit{}
+	var m matches
+	// The same order a sent message meets them in.
+	s.spam.match(rules, Message{Text: text}, &m)
+	rules.match(text, &m)
+	return screenTest{m.action, m.reason, m.logged}, nil
 }
 
 // Track each log-only match independently of the first enforcing rule.
@@ -95,12 +133,55 @@ func (m *matches) add(action, reason string) {
 	}
 }
 
+// matchesOutside reports a blocked term that no permitted term covers. A
+// permitted term excuses only the words it spans, so adding one to a message
+// does not let other blocked terms through.
+func (b blocklist) matchesOutside(text string, permitted blocklist) bool {
+	folded := fold(text)
+	// reach[i] is the furthest end of a permitted match starting at or before i.
+	reach := make([]int, len(folded))
+	for _, term := range permitted {
+		for i := range occurrences(folded, term) {
+			reach[i] = max(reach[i], i+len(term))
+		}
+	}
+	for i := 1; i < len(reach); i++ {
+		reach[i] = max(reach[i], reach[i-1])
+	}
+	for _, term := range b {
+		for i := range occurrences(folded, term) {
+			if reach[i] < i+len(term) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// occurrences yields where term starts in text, overlaps included: folded
+// terms share the space between two words.
+func occurrences(text, term string) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for from := 0; ; {
+			i := strings.Index(text[from:], term)
+			if i < 0 || !yield(from+i) {
+				return
+			}
+			from += i + 1
+		}
+	}
+}
+
 // Count only cased letters so punctuation cannot dilute shouting.
 func (r screeningRules) match(text string, m *matches) {
 	if r.Blocked != "" {
 		terms, _ := newBlocklist(r.Terms) // validated on write
+		// The permitted list is only folded for a message that needs it.
 		if terms.matches(text) {
-			m.add(r.Blocked, "blocked term")
+			permitted, _ := newBlocklist(r.Permitted)
+			if terms.matchesOutside(text, permitted) {
+				m.add(r.Blocked, "blocked term")
+			}
 		}
 	}
 	if r.Links != "" && hasLink(text) {

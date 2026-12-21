@@ -58,7 +58,7 @@ func main() {
 	if _, err := nc.QueueSubscribe("events.*", "chat-raids", func(msg *nats.Msg) {
 		var event events.Event
 		var raid events.Raid
-		if json.Unmarshal(msg.Data, &event) != nil || event.Type != "raid.in" || json.Unmarshal([]byte(event.Value), &raid) != nil || !channelname.Valid(raid.To) {
+		if json.Unmarshal(msg.Data, &event) != nil || event.Test || event.Type != "raid.in" || json.Unmarshal([]byte(event.Value), &raid) != nil || !channelname.Valid(raid.To) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

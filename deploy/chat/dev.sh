@@ -94,6 +94,8 @@ env "${internal[@]}" CENTRIFUGO_HTTP_SERVER_PORT="$gateway_port" \
   CENTRIFUGO_CLIENT_ALLOWED_ORIGINS="http://127.0.0.1:$web_port http://localhost:$web_port" \
   CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY="$secret" \
   CENTRIFUGO_RPC_PROXY_ENDPOINT="$service_url/centrifugo/rpc" \
+  CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_ENDPOINT="$service_url/centrifugo/subscribe" \
+  CENTRIFUGO_CHANNEL_PROXY_SUB_REFRESH_ENDPOINT="$service_url/centrifugo/sub_refresh" \
   CENTRIFUGO_BROKER_NATS_URL="$nats_url" \
   "$centrifugo_bin" --config "$root/deploy/chat/centrifugo.json" &
 pids+=("$!")

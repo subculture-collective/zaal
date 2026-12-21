@@ -1289,7 +1289,13 @@ directory lists the stream's part while the channel is live.
 | `DELETE /api/channels/{channel}/avatar` | | 204, also when there is no avatar; 401, 403, 404 or 429 |
 | `GET /api/avatars/{channel}/{file}` | | The avatar's image; needs no session. This is the `avatar_url` |
 
-`{channel}` is as for [emotes](#emotes). Saving replaces every field. The
+`{channel}` is as for [emotes](#emotes). A save that changes the title,
+category, tags or mature flag writes one `channel_info` entry to the chat audit
+log, with the account that saved and each old and new value. If the log cannot be
+written, the save still stands and controld logs the failure, so a title change
+during a show never waits on chat. Without a chat service (no
+`CHAT_TOKEN_SECRET`) nothing is recorded. Grants and removals of channel
+moderators and deck helpers go to the same log. Saving replaces every field. The
 channel's own streamer and any admin may save, 10 times at once and then once
 every 3 s per user. The server trims spaces and checks:
 
@@ -1662,7 +1668,7 @@ cannot silently drop email.
 ## Storage
 
 Postgres, as section 4.8 of the [architecture plan](../docs/architecture-plan.md)
-chooses for chat. The schema is in `auth/migrations`, `qoe/migrations`, `vod/migrations`, `emote/migrations`, `channel/migrations` and `follow/migrations`, each
+chooses for chat. The schema is in `auth/migrations`, `qoe/migrations`, `vod/migrations`, `emote/migrations`, `channel/migrations`, `follow/migrations` and `history/migrations`, each
 with its own goose version table, applied under a Postgres advisory lock. Tests and `make control` run Postgres 18 through
 `github.com/fergusstrange/embedded-postgres` (`internal/pgtest`), which downloads
 the binaries from Maven Central on first use, checks their SHA-256 and caches
@@ -1722,9 +1728,24 @@ and title and category carry the new text (missing means cleared).
 Follow carries the viewer’s display name by default. When the viewer disables
 name display, the server omits `value` entirely. Stream transitions follow
 successful directory snapshots. The first snapshot reports active streams.
-Delivery is live only. Reconnects retain the client's timestamp watermark
-and never request history. Clients that need current state after a gap
-should fetch a fresh snapshot.
+Delivery through the gateway is live only. Reconnects retain the client's timestamp
+watermark and never replay missed events. Clients that need current state
+after a gap should fetch a fresh snapshot.
+
+Controld also stores each event it publishes under the channel, with the same
+`id`, `at`, `type` and `value`, and deletes events older than 90 days during
+its hourly cleanup. The `deck.changed` copy sent to the deck team's feed is
+not stored a second time. A follower who hid their name is stored without it,
+because the server leaves it out of the event. Changing that choice later does
+not rewrite stored events. A restart announces the streams that are live again,
+so the history can hold a second `live` event for one stream. A failed write is
+logged and does not delay the live event.
+
+A signed-in streamer or admin reads their own channel's history with
+`GET /api/channel/events`. The reply is `{"events":[…]}`, newest first, 50 a
+page. For the next page send `before=<at of the last event>`; `type=follow`
+narrows the list to one type. A page with fewer than 50 events is the last.
+Signed-out requests get 401 and other accounts 403.
 
 ### Follower and clip alerts in OBS
 
@@ -1739,6 +1760,16 @@ through `?max=5` to change the visible count. It remembers the last 256
 alert IDs and keeps up to 32 waiting alerts, dropping the oldest waiting
 alert when full. Demo alerts stay visible.
 
+To try the real source, a signed-in streamer or admin chooses a type under
+**Alerts** in the desk's overlay section, or sends
+`POST /api/channel/alerts/test` with `{"type":"follow"}` as JSON. `type` is
+`follow`, `clip`, `redemption` or `raid.in`. The reply is 204. Each account can
+send one a second; sooner gets 429. The event goes to the sender's own channel
+with `"test":true` and made-up names. Every paired alerts source shows it like
+a real one, as does the Stage mix while its alerts layer is on, so viewers see
+it if the source is on air. The history, the desk's recent events, automatic mix
+rules and chat's raid announcement ignore it.
+
 The desk calls `POST /api/channel/events/pair`. Codes are held in memory
 and expire on server restart. The source sends the code as a bearer to
 `POST /api/channel/events/source` without cookies. It keeps the five-minute
@@ -1751,6 +1782,29 @@ pair a different account. Treat the browser profile as private.
 A signed-in viewer can read or update the account-wide choice with
 `GET` or `PUT /api/me/follow-alerts`. Send `{"show_name":false}` as JSON
 to hide the name on future follows. This cannot recall earlier alerts.
+
+## Broadcast history
+
+`controld` keeps a row for every live broadcast in `broadcast_sessions`: the channel's
+broadcast name, when the stream started and ended, the title and category it started with,
+and the recording it made, if any. `broadcast_minutes` holds each minute of it: the most
+viewers counted at once, and the chat messages, follows and clips made in that minute.
+Both hold counts only, nothing about who watched or wrote. They are never pruned, like
+`recording_stats`, so they outlive `QOE_RETENTION` and a recording the bucket has deleted.
+No endpoint reads them yet.
+
+It looks at the directory every 10 s. A broadcast that goes unseen for up to 2 minutes
+carries on; after longer it has ended, at the time it was last seen. A new recording
+starts a new row, since the recorder names one for each time a stream is published, and it
+is looked for once a minute. A recording still being made carries on its row however long
+`controld` was down. A stream that is not recorded has no recording, and its row carries
+on through any gap of 2 minutes or less.
+
+A minute's `viewers` is filled while it runs. Its `chat_messages`, `follows` and `clips`
+are null until about 3 minutes after it ends, when they are counted once. Follows are those
+that still exist then. Chat is read from the retained replay, as summaries read it; if the
+chat does not answer for an hour, or runs without `CHAT_TOKEN_SECRET`, `chat_messages`
+stays null.
 
 ## Private broadcast summaries
 
@@ -2308,6 +2362,15 @@ The form uses the owner's local time. Each viewer sees their own local time.
 The public calendar is `GET /api/channels/{channel}/schedule`. Owners POST
 `{"starts_at":"2035-07-10T13:00:00Z"}` there or DELETE `/schedule/{id}` under
 the same channel. A channel can list up to 50 upcoming starts.
+
+The owner can also set a break with a first and a last day. PUT
+`/api/channels/{channel}/vacation` with `{"starts_at":…,"ends_at":…}` (the end
+is not part of the break and must be in the future), or DELETE it to end the
+break. A channel has one break at a time. While one is set and not over, the
+calendar answers it as `vacation` and Home says “On a break until …”. Starts
+inside the break are left out of the calendar for everyone but the owner and
+get no reminder, in the bell or in chat. Nothing is deleted: ending the break
+early brings back the starts that are still ahead.
 
 Followers can check the reminder box on Home. PUT or DELETE
 `/api/channels/{channel}/reminders` toggles it separately from live alerts.

@@ -437,6 +437,28 @@ func (h *Handler) Duration(ctx context.Context, broadcast, recording string) tim
 	return playable(index.Segments)
 }
 
+// LiveRecording names the recording broadcast is making now, or "" when it is
+// not being recorded.
+func (h *Handler) LiveRecording(ctx context.Context, broadcast string) (string, error) {
+	if h.store == nil {
+		return "", nil
+	}
+	names, err := h.recordings(ctx, broadcast)
+	if err != nil || len(names) == 0 {
+		return "", err
+	}
+	// Only the newest recording can be in progress.
+	p, err := h.playback(ctx, broadcast, names[0], sourceRendition)
+	var missing *httpError
+	if errors.As(err, &missing) && missing.status == http.StatusNotFound {
+		return "", nil
+	}
+	if err != nil || !p.live || h.now().Sub(p.modified) > recentSegment {
+		return "", err
+	}
+	return names[0], nil
+}
+
 // finishedIndex is index, refusing a recording that is not over or a
 // rendition with no segments.
 func (h *Handler) finishedIndex(ctx context.Context, broadcast, recording, rendition string) (*Index, error) {

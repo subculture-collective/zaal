@@ -61,6 +61,16 @@ test("an action reads as who did what, and where", () => {
     line({ type: "removeSuggestion", id: "s1", user_id: "u1" }),
     /mod removed suggestion s1 from u1 in chat:a\.hang$/,
   );
+  assert.match(
+    line({
+      type: "channel_info",
+      changes: [
+        { field: "title", old: "", new: "Any%" },
+        { field: "mature", old: "false", new: "true" },
+      ],
+    }),
+    /changed the title from “” to “Any%”, turned the mature flag on in/,
+  );
   assert.match(line({ type: "deck_approve" }), /approved a deck submission in/);
   assert.match(line({ type: "deck_reject" }), /rejected a deck submission in/);
   assert.match(line({ type: "delete" }), /deleted a message from someone in/);
