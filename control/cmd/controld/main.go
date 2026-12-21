@@ -42,6 +42,7 @@ import (
 	"github.com/subculture-collective/zaal/control/evasion"
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/giveaway"
+	"github.com/subculture-collective/zaal/control/history"
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
@@ -144,6 +145,9 @@ func main() {
 	}
 	if err == nil {
 		err = schedule.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = history.Migrate(migrateCtx, db)
 	}
 	cancel()
 	if err != nil {
@@ -327,6 +331,9 @@ func main() {
 		commands.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
+	streamHistory := history.New(db, live.Live)
+	streamHistory.Recording, streamHistory.Messages = recordings.LiveRecording, recordings.ReplayCount
+	go streamHistory.Run(ctx)
 	go giveaway.Run(ctx, db, chatConn)
 	go stills.Run(ctx, live)
 	go decks.RunMetadata(ctx, extractor)

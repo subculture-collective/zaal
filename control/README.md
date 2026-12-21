@@ -1654,7 +1654,7 @@ cannot silently drop email.
 ## Storage
 
 Postgres, as section 4.8 of the [architecture plan](../docs/architecture-plan.md)
-chooses for chat. The schema is in `auth/migrations`, `qoe/migrations`, `vod/migrations`, `emote/migrations`, `channel/migrations` and `follow/migrations`, each
+chooses for chat. The schema is in `auth/migrations`, `qoe/migrations`, `vod/migrations`, `emote/migrations`, `channel/migrations`, `follow/migrations` and `history/migrations`, each
 with its own goose version table, applied under a Postgres advisory lock. Tests and `make control` run Postgres 18 through
 `github.com/fergusstrange/embedded-postgres` (`internal/pgtest`), which downloads
 the binaries from Maven Central on first use, checks their SHA-256 and caches
@@ -1743,6 +1743,29 @@ pair a different account. Treat the browser profile as private.
 A signed-in viewer can read or update the account-wide choice with
 `GET` or `PUT /api/me/follow-alerts`. Send `{"show_name":false}` as JSON
 to hide the name on future follows. This cannot recall earlier alerts.
+
+## Broadcast history
+
+`controld` keeps a row for every live broadcast in `broadcast_sessions`: the channel's
+broadcast name, when the stream started and ended, the title and category it started with,
+and the recording it made, if any. `broadcast_minutes` holds each minute of it: the most
+viewers counted at once, and the chat messages, follows and clips made in that minute.
+Both hold counts only, nothing about who watched or wrote. They are never pruned, like
+`recording_stats`, so they outlive `QOE_RETENTION` and a recording the bucket has deleted.
+No endpoint reads them yet.
+
+It looks at the directory every 10 s. A broadcast that goes unseen for up to 2 minutes
+carries on; after longer it has ended, at the time it was last seen. A new recording
+starts a new row, since the recorder names one for each time a stream is published, and it
+is looked for once a minute. A recording still being made carries on its row however long
+`controld` was down. A stream that is not recorded has no recording, and its row carries
+on through any gap of 2 minutes or less.
+
+A minute's `viewers` is filled while it runs. Its `chat_messages`, `follows` and `clips`
+are null until about 3 minutes after it ends, when they are counted once. Follows are those
+that still exist then. Chat is read from the retained replay, as summaries read it; if the
+chat does not answer for an hour, or runs without `CHAT_TOKEN_SECRET`, `chat_messages`
+stays null.
 
 ## Private broadcast summaries
 
