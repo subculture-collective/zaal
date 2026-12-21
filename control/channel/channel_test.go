@@ -217,13 +217,13 @@ func TestSaveRecordsWhatChanged(t *testing.T) {
 	if a := actions[1]; a.Type != "channel_info" || a.Channel != "chat:alice_1.hang" || a.ModeratorID != ct.users["admin_5"] || a.Moderator != "admin_5" {
 		t.Fatalf("action %+v", a)
 	}
-	// A change the log cannot take is not saved.
+	// A save stands even when the log is down: the title must not wait on chat.
 	ct.h.Audit = func(context.Context, chat.Action) error { return errors.New("offline") }
-	info.Title = "Lost"
-	if code := save("Alice_1", info); code != http.StatusServiceUnavailable {
+	info.Title = "Kept"
+	if code := save("Alice_1", info); code != http.StatusOK {
 		t.Fatal(code)
 	}
-	if got := ct.get("alice_1").Title; got != "100%" {
+	if got := ct.get("alice_1").Title; got != "Kept" {
 		t.Fatalf("title %q", got)
 	}
 }

@@ -380,24 +380,22 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	// Recorded before the save is committed, as for deck helpers: a change the log cannot take
-	// is not made. It is one entry, so a save is never half recorded.
-	if changed := changes(old, info.Stream); h.Audit != nil && len(changed) > 0 {
-		auditCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		err = h.Audit(auditCtx, chat.Action{
-			Event:       chat.Event{Type: "channel_info", Channel: "chat:" + auth.Broadcast(channel), AtMS: h.now().UnixMilli()},
-			ModeratorID: u.ID, Moderator: u.Name, Changes: changed,
-		})
-		if err != nil {
-			log.Printf("channel: %v", err)
-			h.fail(w, &httpError{http.StatusServiceUnavailable, "the audit log is unavailable, so nothing was saved; try again"})
-			return
-		}
-	}
 	if err = tx.Commit(ctx); err != nil {
 		h.fail(w, err)
 		return
+	}
+	// Recorded after the save: a title change during a show must not wait on the chat
+	// service. It is one entry, so a save is never half recorded; a failure is only logged.
+	if changed := changes(old, info.Stream); h.Audit != nil && len(changed) > 0 {
+		auditCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := h.Audit(auditCtx, chat.Action{
+			Event:       chat.Event{Type: "channel_info", Channel: "chat:" + auth.Broadcast(channel), AtMS: h.now().UnixMilli()},
+			ModeratorID: u.ID, Moderator: u.Name, Changes: changed,
+		})
+		cancel()
+		if err != nil {
+			log.Printf("channel: audit not recorded: %v", err)
+		}
 	}
 	if h.Publish != nil {
 		if old.Title != info.Title {

@@ -1276,7 +1276,7 @@ directory lists the stream's part while the channel is live.
 | Method and path | Body | Result |
 |---|---|---|
 | `GET /api/channels/{channel}/info` | | the info plus `followers`, the number of accounts following this channel, including zero. Every field is present and empty when unset; 404 for a channel that does not exist; needs no session |
-| `PUT /api/channels/{channel}/info` | the info | 200 the info as stored; 400, 401, 403, 404, 415, 429 or 503 |
+| `PUT /api/channels/{channel}/info` | the info | 200 the info as stored; 400, 401, 403, 404, 415 or 429 |
 | `PUT /api/channels/{channel}/avatar` | the image file itself, as the raw body | 200 `{"avatar_url": …}`; 400, 401, 403, 404, 413, 415, 429 or 503 |
 | `DELETE /api/channels/{channel}/avatar` | | 204, also when there is no avatar; 401, 403, 404 or 429 |
 | `GET /api/avatars/{channel}/{file}` | | The avatar's image; needs no session. This is the `avatar_url` |
@@ -1284,7 +1284,8 @@ directory lists the stream's part while the channel is live.
 `{channel}` is as for [emotes](#emotes). A save that changes the title,
 category, tags or mature flag writes one `channel_info` entry to the chat audit
 log, with the account that saved and each old and new value. If the log cannot be
-written, nothing is saved and the answer is 503. Without a chat service (no
+written, the save still stands and controld logs the failure, so a title change
+during a show never waits on chat. Without a chat service (no
 `CHAT_TOKEN_SECRET`) nothing is recorded. Grants and removals of channel
 moderators and deck helpers go to the same log. Saving replaces every field. The
 channel's own streamer and any admin may save, 10 times at once and then once
