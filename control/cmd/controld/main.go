@@ -84,6 +84,9 @@ func main() {
 		err = address.Migrate(migrateCtx, db)
 	}
 	if err == nil {
+		err = events.Migrate(migrateCtx, db)
+	}
+	if err == nil {
 		err = evasion.Migrate(migrateCtx, db)
 	}
 	if err == nil {
@@ -230,6 +233,9 @@ func main() {
 			if err := address.Prune(ctx, db); err != nil {
 				log.Print("address observation cleanup failed")
 			}
+			if err := events.Prune(ctx, db); err != nil {
+				log.Printf("channel event history: prune: %v", err)
+			}
 			if err := deck.Prune(ctx, db); err != nil {
 				log.Printf("deck prune: %v", err)
 			}
@@ -313,7 +319,7 @@ func main() {
 		handlers["giveaway"] = giveaway.Command(nc)
 		handlers["room"] = cliproom.RoomCommand(nc)
 		go cliproom.RunModeration(ctx, db, js)
-		live.Publish = points.TrackStreams(db, events.New(nc))
+		live.Publish = points.TrackStreams(db, events.New(nc, events.Record(db)))
 		decks.Publish = live.Publish
 		decks.TokenSecret = cfg.ChatTokenSecret
 		decks.Announce = func(ctx context.Context, msg intake.BotReply) error { return intake.Announce(ctx, nc, msg) }
@@ -407,6 +413,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.Handle("GET /api/categories", channels)
 	public.Handle("GET /api/search", channels)
 	public.Handle("GET /api/session", sessions)
+	events.Routes(public, db, service.SessionUser)
 	public.Handle("POST /api/qoe", collector)
 	recordings.Routes(public)
 	public.HandleFunc("GET /api/vods/{broadcast}/{recording}/summary", recordings.Summary(service.SessionUser))

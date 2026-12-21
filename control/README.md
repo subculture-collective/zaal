@@ -1714,9 +1714,24 @@ and title and category carry the new text (missing means cleared).
 Follow carries the viewer’s display name by default. When the viewer disables
 name display, the server omits `value` entirely. Stream transitions follow
 successful directory snapshots. The first snapshot reports active streams.
-Delivery is live only. Reconnects retain the client's timestamp watermark
-and never request history. Clients that need current state after a gap
-should fetch a fresh snapshot.
+Delivery through the gateway is live only. Reconnects retain the client's timestamp
+watermark and never replay missed events. Clients that need current state
+after a gap should fetch a fresh snapshot.
+
+Controld also stores each event it publishes under the channel, with the same
+`id`, `at`, `type` and `value`, and deletes events older than 90 days during
+its hourly cleanup. The `deck.changed` copy sent to the deck team's feed is
+not stored a second time. A follower who hid their name is stored without it,
+because the server leaves it out of the event. Changing that choice later does
+not rewrite stored events. A restart announces the streams that are live again,
+so the history can hold a second `live` event for one stream. A failed write is
+logged and does not delay the live event.
+
+A signed-in streamer or admin reads their own channel's history with
+`GET /api/channel/events`. The reply is `{"events":[…]}`, newest first, 50 a
+page. For the next page send `before=<at of the last event>`; `type=follow`
+narrows the list to one type. A page with fewer than 50 events is the last.
+Signed-out requests get 401 and other accounts 403.
 
 ### Follower and clip alerts in OBS
 

@@ -32,18 +32,28 @@ func (publish Publish) DeckChanged(owner string) {
 	}
 }
 
-func New(nc *nats.Conn) Publish {
+// New publishes to nc. Each record, such as Record, is given every event after
+// it has gone out live, whether or not that succeeded.
+func New(nc *nats.Conn, record ...func(owner string, e Event)) Publish {
 	var mu sync.Mutex
 	var last int64
-	return func(owner, kind, value string) {
+	send := func(owner, kind, value string) Event {
 		mu.Lock()
 		defer mu.Unlock()
 		last = max(last+1, time.Now().UnixMicro())
 		var id [16]byte
 		rand.Read(id[:])
-		data, _ := json.Marshal(Event{hex.EncodeToString(id[:]), last, kind, value})
+		e := Event{hex.EncodeToString(id[:]), last, kind, value}
+		data, _ := json.Marshal(e)
 		if err := nc.Publish("events."+owner, data); err != nil {
 			log.Print("channel event publication failed")
+		}
+		return e
+	}
+	return func(owner, kind, value string) {
+		e := send(owner, kind, value)
+		for _, r := range record {
+			r(owner, e)
 		}
 	}
 }
