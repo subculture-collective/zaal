@@ -19,6 +19,7 @@ export interface ChannelEvent {
     | "cliproom.changed"
     | "redemption"
     | "poll"
+    | "goal.reached"
     | "raid.in"
     | "raid.out"
     | "deck.changed"
@@ -68,6 +69,7 @@ export async function channelEvents(
         "cliproom.changed",
         "redemption",
         "poll",
+        "goal.reached",
         "raid.in",
         "raid.out",
         "deck.changed",
