@@ -38,6 +38,10 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
 - **Email verification**: sign-up sends a link that works once and expires after
   24 hours. Following it confirms the address and signs the user in. Password
   sign-in is refused until the address is confirmed, and resends the link.
+  A signed-in account whose address is not confirmed, which no sign-in allows
+  today, is offered a new link on the account page (`POST /api/me/email/verify`,
+  202, or 409 when the address is already confirmed), as a channel's
+  [confirmed-email rule](../deploy/chat/README.md#confirmed-email) can ask for one.
 - **Passwords** are hashed with argon2id (RFC 9106's second recommended option:
   64 MiB, 3 passes, 4 lanes; at most 4 hashes run at once). A sign-in for an
   unknown address is checked against a dummy hash, so it takes as long as a wrong

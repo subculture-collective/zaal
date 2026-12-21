@@ -64,6 +64,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("PUT /api/me/password", signedIn(s.changePassword))
 	mux.Handle("POST /api/me/email", signedIn(s.requestEmailChange))
 	mux.Handle("POST /api/me/email/confirm", signedIn(s.confirmEmailChange))
+	mux.Handle("POST /api/me/email/verify", signedIn(s.resendVerification))
 	mux.Handle("PUT /api/me/birth-date", signedIn(s.setBirthDate))
 	mux.Handle("GET /api/me/sessions", signedIn(s.listSessions))
 	mux.Handle("DELETE /api/me/sessions", signedIn(s.endOthers))
@@ -391,6 +392,25 @@ func checkBirthDate(w http.ResponseWriter, value string) (time.Time, bool) {
 		return born, false
 	}
 	return born, true
+}
+
+// resendVerification mails a signed-in account a new link to confirm its address, for a
+// channel that asks chatters to have confirmed one. No sign-in allows an unconfirmed
+// address today, but the chat rule must not leave such an account stuck.
+func (s *Service) resendVerification(w http.ResponseWriter, r *http.Request) {
+	u := UserFrom(r.Context())
+	if u.EmailVerified {
+		writeError(w, http.StatusConflict, "your email address is already confirmed")
+		return
+	}
+	if !s.allow(w, s.mailTo, strings.ToLower(u.Email)) || !s.allow(w, s.mailTo, "user:"+u.ID) || !s.allowSignupMail(w) {
+		return
+	}
+	if err := s.sendLink(r.Context(), u, "verify"); err != nil {
+		s.internal(w, "resend verification", err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "check your email"})
 }
 
 // setBirthDate records the date of birth of an account made before it was asked. It is

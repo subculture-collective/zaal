@@ -19,6 +19,7 @@ type Rules = Partial<Record<(typeof limits)[number][0], Limit>> &
     terms: string[] | null;
     raid_threshold: number;
     raid_seconds: number;
+    verified?: { who: string; days?: number };
   };
 
 async function screening(channel: string, rules?: Rules) {
@@ -31,6 +32,12 @@ async function screening(channel: string, rules?: Rules) {
   } finally {
     client.disconnect();
   }
+}
+
+/** The confirmed-email rule the form asks for; the age is sent only for younger accounts. */
+function verifiedRule(form: FormData) {
+  const who = String(form.get("verified") ?? "");
+  return who === "new" ? { who, days: Number(form.get("verifiedDays")) } : { who };
 }
 
 export function Screening({
@@ -89,6 +96,7 @@ export function Screening({
               blocked: String(form.get("blocked")),
               links: String(form.get("links")),
               capitals: String(form.get("capitals")),
+              verified: verifiedRule(form),
             });
             setStatus("Screening rules saved");
           } catch (error) {
@@ -174,6 +182,32 @@ export function Screening({
               min={1}
               max={86400}
               defaultValue={rules.raid_seconds || 600}
+            />
+          </label>
+          <h3>Confirmed email</h3>
+          <p>
+            Ask chatters to have confirmed their email address before they send. You, your
+            moderators and admins are never asked. A refused chatter is told why and offered a new
+            confirmation link.
+          </p>
+          <label>
+            Who must have a confirmed email{" "}
+            <select name="verified" defaultValue={rules.verified?.who ?? ""}>
+              <option value="">Nobody</option>
+              <option value="all">Every chatter</option>
+              <option value="new">Accounts younger than the age below</option>
+              <option value="first">Anyone sending their first message here</option>
+            </select>
+          </label>
+          <label>
+            Account age in days, for younger accounts{" "}
+            <input
+              type="number"
+              name="verifiedDays"
+              required
+              min={1}
+              max={90}
+              defaultValue={rules.verified?.days || 7}
             />
           </label>
           <button type="submit">Save screening rules</button>

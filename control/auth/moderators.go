@@ -46,7 +46,8 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Action == "arrival" || req.Action == "check" {
 		var created int64
-		if err = s.db.QueryRow(ctx, "SELECT (extract(epoch from created_at)*1000)::bigint FROM users WHERE id=$1", req.Actor).Scan(&created); err != nil {
+		var verified bool
+		if err = s.db.QueryRow(ctx, "SELECT (extract(epoch from created_at)*1000)::bigint, email_verified_at IS NOT NULL FROM users WHERE id=$1", req.Actor).Scan(&created, &verified); err != nil {
 			s.internal(w, "read account age", err)
 			return
 		}
@@ -58,7 +59,7 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, 200, map[string]any{"allowed": allowed, "createdMS": created, "arrivals": count})
+		writeJSON(w, 200, map[string]any{"allowed": allowed, "createdMS": created, "arrivals": count, "verified": verified})
 		return
 	}
 	if !allowed || req.Actor != owner {

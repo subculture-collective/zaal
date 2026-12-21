@@ -5,6 +5,8 @@ export interface User {
   email: string;
   name: string;
   role: string;
+  // False while the address is not confirmed.
+  email_verified?: boolean;
   // True until the account has a date of birth (accounts made before it was asked).
   needs_birth_date?: boolean;
 }

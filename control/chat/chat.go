@@ -221,6 +221,8 @@ type Service struct {
 	// them does not cost a viewer their messages.
 	lookups *ratelimit.Limiter
 	slow    pacer
+	// chatted remembers who has chatted where, for the confirmed-email rule.
+	chatted chattedSeen
 
 	classifier      Classifier
 	follows         Follows
@@ -413,6 +415,11 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	if err := s.checkFollowers(ctx, stream, from, receivedAt); err != nil {
 		return Message{}, err
 	}
+	if from.ruleID == "" {
+		if err := s.checkVerified(ctx, stream, from, receivedAt); err != nil {
+			return Message{}, err
+		}
+	}
 	if err := s.checkEmoteOnly(ctx, stream, from, text); err != nil {
 		return Message{}, err
 	}
@@ -466,6 +473,9 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	}
 	if from.ruleID == "" {
 		s.watch(ctx, msg, "", "")
+		if err := s.recordChatted(ctx, stream, from.id); err != nil {
+			log.Printf("chat: record first message of %s in %s: %v", from.id, stream, err)
+		}
 	}
 	return msg, nil
 }

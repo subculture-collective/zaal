@@ -23,6 +23,7 @@ import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators } from "./ChannelModerators.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
+import { ConfirmEmailPrompt } from "./ConfirmEmailPrompt.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { IPBans } from "./IPBans.tsx";
@@ -207,7 +208,12 @@ function SignedIn({ status, user, onUser, onProfile, onStatus, onSignedOut }: Si
       title="Account"
       label="Account sections"
       status={status}
-      notice={user.needs_birth_date && <BirthDatePrompt onUser={onUser} />}
+      notice={
+        <>
+          {user.needs_birth_date && <BirthDatePrompt onUser={onUser} />}
+          {user.email_verified === false && <ConfirmEmailPrompt email={user.email} />}
+        </>
+      }
       sections={accountSections(user.role)}
       links={ownsChannel(user.role) ? ownerLinks : []}
       panels={{

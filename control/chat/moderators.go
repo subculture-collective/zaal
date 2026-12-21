@@ -13,6 +13,7 @@ type moderatorResult struct {
 	CreatedMS int64
 	Arrivals  int
 	Allowed   bool
+	Verified  bool
 	Names     []string
 	ID, Name  string
 	Error     string

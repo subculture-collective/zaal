@@ -263,6 +263,12 @@ export function ChatPanel({ config, idPrefix = "", onRoom }: Props) {
       {sendError && (
         <p id={id("error")} className="chat-error" role="alert">
           {sendError.text}
+          {sendError.link && (
+            <>
+              {" "}
+              <a href={sendError.link.href}>{sendError.link.label}</a>
+            </>
+          )}
         </p>
       )}
       {replyTo && <ReplyingTo line={replyTo} cancel={() => setReplyTo(null)} />}

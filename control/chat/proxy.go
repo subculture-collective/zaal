@@ -122,7 +122,10 @@ type caller struct {
 	id, name, role string
 	roomGrant      string
 	createdMS      int64
-	ruleID         string // Set only by SendAutomation, never from gateway metadata.
+	// checked is whether controld answered for this call; verified, whether the
+	// account's email address is confirmed.
+	checked, verified bool
+	ruleID            string // Set only by SendAutomation, never from gateway metadata.
 }
 
 func (c caller) moderator() bool {
@@ -148,6 +151,7 @@ const (
 	codeTooFast        = 429 // rate limit or slow mode
 	codeScreened       = 430
 	codeWarned         = 431
+	codeUnverified     = 432 // the channel asks for a confirmed email address
 )
 
 // refusal is why the service will not carry out a call. The gateway passes it
@@ -203,6 +207,7 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		if owner := ownerOf(stream); owner != "" && stream == owner+".hang" && s.control != nil && from.id != "" && !from.moderator() {
 			result, checkErr := s.control.moderators(r.Context(), owner, from.id, "check", "")
 			from.createdMS = result.CreatedMS
+			from.checked, from.verified = checkErr == nil, result.Verified
 			if checkErr == nil && result.Allowed {
 				from.roomGrant = req.Data.Channel
 			}
