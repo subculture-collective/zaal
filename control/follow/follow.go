@@ -403,6 +403,8 @@ const lastLive = `SELECT u.name, f.notify,
    JOIN schedule_reminders r ON r.channel_id=s.channel_id
    WHERE r.follower_id=f.follower_id AND s.channel_id=u.id
      AND s.starts_at>now() AND s.starts_at<=now()+interval '10 minutes'
+     AND NOT EXISTS (SELECT FROM schedule_vacations v WHERE v.channel_id=s.channel_id
+       AND s.starts_at>=v.starts_at AND s.starts_at<v.ends_at)
    ORDER BY s.starts_at)
 	FROM follows f JOIN users u ON u.id = f.channel_id LEFT JOIN channel_info i ON i.user_id = u.id
 	WHERE f.follower_id = $1 AND u.role IN ('streamer', 'admin')`

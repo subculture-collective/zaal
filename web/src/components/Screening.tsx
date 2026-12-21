@@ -17,6 +17,7 @@ type Limit = { max: number; action: string };
 type Rules = Partial<Record<(typeof limits)[number][0], Limit>> &
   Record<(typeof fields)[number][0], string> & {
     terms: string[] | null;
+    permitted: string[] | null;
     raid_threshold: number;
     raid_seconds: number;
   };
@@ -72,10 +73,11 @@ export function Screening({
           const form = new FormData(event.currentTarget);
           setSaving(true);
           try {
-            const terms = String(form.get("terms"))
-              .split("\n")
-              .map((term) => term.trim())
-              .filter(Boolean);
+            const lines = (name: string) =>
+              String(form.get(name))
+                .split("\n")
+                .map((term) => term.trim())
+                .filter(Boolean);
             await screening(channel, {
               ...Object.fromEntries(
                 limits.map(([key]) => {
@@ -85,7 +87,8 @@ export function Screening({
               ),
               raid_threshold: Number(form.get("raid_threshold")),
               raid_seconds: Number(form.get("raid_seconds")),
-              terms,
+              terms: lines("terms"),
+              permitted: lines("permitted"),
               blocked: String(form.get("blocked")),
               links: String(form.get("links")),
               capitals: String(form.get("capitals")),
@@ -103,6 +106,11 @@ export function Screening({
             Words or phrases, one per line (up to 50)
             <textarea name="terms" rows={5} defaultValue={rules.terms?.join("\n")} />
           </label>
+          <label>
+            Permitted terms, one per line (up to 500)
+            <textarea name="permitted" rows={5} defaultValue={rules.permitted?.join("\n")} />
+          </label>
+          <p>A blocked term inside a permitted term passes. The other rules still apply.</p>
           {fields.map(([key, label]) => (
             <p key={key}>
               <label>

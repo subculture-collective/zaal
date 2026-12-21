@@ -164,7 +164,9 @@ type refusal struct {
 
 func (r *refusal) Error() string { return r.reason }
 
-const maxRequestBytes = 16 << 10
+// The largest request replaces screening rules with both term lists full. This
+// matches the gateway's own limit on a client message.
+const maxRequestBytes = 64 << 10
 
 // Handler serves the endpoints the Centrifugo gateways call. It trusts the user
 // named in a request, so only the gateways may be able to reach it.
