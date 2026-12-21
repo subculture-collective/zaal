@@ -26,6 +26,8 @@ export interface ChannelEvent {
     | "deck.now_playing"
     | "mix.changed";
   value?: string;
+  /** Sent by the streamer to try their alerts; not something that happened. */
+  test?: boolean;
 }
 
 export async function ownerGrant(): Promise<EventGrant> {

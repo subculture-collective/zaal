@@ -1752,6 +1752,16 @@ through `?max=5` to change the visible count. It remembers the last 256
 alert IDs and keeps up to 32 waiting alerts, dropping the oldest waiting
 alert when full. Demo alerts stay visible.
 
+To try the real source, a signed-in streamer or admin chooses a type under
+**Alerts** in the desk's overlay section, or sends
+`POST /api/channel/alerts/test` with `{"type":"follow"}` as JSON. `type` is
+`follow`, `clip`, `redemption` or `raid.in`. The reply is 204. Each account can
+send one a second; sooner gets 429. The event goes to the sender's own channel
+with `"test":true` and made-up names. Every paired alerts source shows it like
+a real one, as does the Stage mix while its alerts layer is on, so viewers see
+it if the source is on air. The history, the desk's recent events, automatic mix
+rules and chat's raid announcement ignore it.
+
 The desk calls `POST /api/channel/events/pair`. Codes are held in memory
 and expire on server restart. The source sends the code as a bearer to
 `POST /api/channel/events/source` without cookies. It keeps the five-minute

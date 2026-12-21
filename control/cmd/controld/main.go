@@ -414,6 +414,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.Handle("GET /api/search", channels)
 	public.Handle("GET /api/session", sessions)
 	events.Routes(public, db, service.SessionUser)
+	events.TestAlertRoutes(public, service.SessionUser, live.Publish)
 	public.Handle("POST /api/qoe", collector)
 	recordings.Routes(public)
 	public.HandleFunc("GET /api/vods/{broadcast}/{recording}/summary", recordings.Summary(service.SessionUser))

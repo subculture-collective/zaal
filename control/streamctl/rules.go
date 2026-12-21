@@ -124,7 +124,7 @@ func (h Handler) Subscribe(ctx context.Context, nc *nats.Conn) error {
 	_, err := nc.Subscribe("events.*", func(m *nats.Msg) {
 		var e events.Event
 		owner := strings.TrimPrefix(m.Subject, "events.")
-		if uuid.Validate(owner) != nil || json.Unmarshal(m.Data, &e) != nil || e.ID == "" {
+		if uuid.Validate(owner) != nil || json.Unmarshal(m.Data, &e) != nil || e.ID == "" || e.Test {
 			return
 		}
 		level := 0
