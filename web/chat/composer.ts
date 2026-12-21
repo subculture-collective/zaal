@@ -62,6 +62,14 @@ export function roomRules(room: RoomRules): string[] {
     );
   }
   if (room.holdLinks) rules.push("Messages with links wait for a moderator.");
+  if (room.delaySeconds > 0) {
+    const wait = formatWait(room.delaySeconds * 1000);
+    rules.push(
+      room.moderator
+        ? `Chat delay is on (${wait}); moderators see messages at once.`
+        : `Chat delay: others see messages after ${wait}.`,
+    );
+  }
   if (room.emoteOnly) {
     rules.push(
       room.moderator

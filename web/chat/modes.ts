@@ -1,6 +1,12 @@
 // The channel modes a moderator sets from the chat settings menu. No DOM, so it runs under
 // `node --test`.
 
+/** The chat delays the chat service takes, in seconds; 0 is off. */
+export const DELAY_MODES = [0, 2, 4, 6];
+
+/** Where moderators read a channel's messages that are still waiting out the chat delay. */
+export const modsChannel = (channel: string) => channel.replace(/^chat:/, "mods:");
+
 /** The slow mode lengths the menu offers, in seconds; 0 is off. */
 export const SLOW_MODES = [0, 5, 10, 30, 60, 120, 300];
 

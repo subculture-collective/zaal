@@ -27,13 +27,32 @@
         "publication_data_format": "json_object"
       },
       {
+        "name": "mods",
+        "subscribe_proxy_enabled": true,
+        "sub_refresh_proxy_enabled": true,
+        "channel_regex": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$",
+        "publication_data_format": "json_object"
+      },
+      {
         "name": "chat",
         "allow_subscribe_for_client": true,
         "allow_subscribe_for_anonymous": true,
         "channel_regex": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$",
         "publication_data_format": "json_object"
       }
-    ]
+    ],
+    "proxy": {
+      "subscribe": {
+        "endpoint": "http://127.0.0.1:4488/centrifugo/subscribe",
+        "timeout": "3s",
+        "include_connection_meta": true
+      },
+      "sub_refresh": {
+        "endpoint": "http://127.0.0.1:4488/centrifugo/sub_refresh",
+        "timeout": "3s",
+        "include_connection_meta": true
+      }
+    }
   },
   "rpc": {
     "proxy": {

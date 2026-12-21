@@ -193,8 +193,8 @@ Moderators and admins (`room.moderator`) also get a Channel modes group at the t
 ([modes.ts](modes.ts)), whose row shows the modes that are on: Slow mode (Off, 5 s, 10 s, 30 s, 1 min, 2 min or 5 min, or the length the
 [console](../../deploy/chat/README.md#moderator-console) set), Followers-only (Off, Any follower,
 10 minutes, 30 minutes, 1 hour, 1 day, 1 week, 1 month or 3 months, or the length a command set),
-Hold links for review and Emote-only chat. Each shows the channel's value and changes it for
-everyone at once, through the same [`chat:slow`, `chat:followers`, `chat:links` and
+Chat delay (Off, 2 s, 4 s or 6 s), Hold links for review and Emote-only chat. Each shows the channel's value and changes it for
+everyone at once, through the same [`chat:slow`, `chat:followers`, `chat:delay`, `chat:links` and
 `chat:emoteonly`](../../deploy/chat/README.md#moderation) calls as the console, so the change is in
 the audit log. A refusal shows in the chat's status line. Clear chat, below them, asks first, then
 empties every viewer's log and the [overlay](overlay.ts) through
@@ -205,6 +205,12 @@ before it. Show channel modes, below the
 groups, takes the group away for a moderator who wants the viewers' menu; it is saved with the
 other settings. The chat service gives a streamer no rights in their own channel, so a streamer
 sees the group only with a moderator or admin role.
+
+With a [chat delay](../../deploy/chat/README.md#chat-delay) on, the chat panel and the
+[console](../../deploy/chat/README.md#moderator-console) also read the channel's `mods:`
+channel for a moderator, so they show each message as it is sent and can delete it before
+viewers get it. The line above the send box names the delay. The [overlay](overlay.ts) reads
+as a guest, so it shows messages when viewers do.
 
 ## Chat rules
 

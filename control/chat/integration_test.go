@@ -420,6 +420,8 @@ func startStack(ctx context.Context, t *testing.T, config chat.Config) stack {
 			"CENTRIFUGO_HTTP_SERVER_PORT=" + port(addr),
 			"CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY=" + string(secret),
 			"CENTRIFUGO_RPC_PROXY_ENDPOINT=http://" + serviceAddr + "/centrifugo/rpc",
+			"CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_ENDPOINT=http://" + serviceAddr + "/centrifugo/subscribe",
+			"CENTRIFUGO_CHANNEL_PROXY_SUB_REFRESH_ENDPOINT=http://" + serviceAddr + "/centrifugo/sub_refresh",
 			"CENTRIFUGO_BROKER_NATS_URL=" + natsURL,
 		}, "--config", filepath.Join(root, "deploy/chat/centrifugo.json"))
 		waitFor(ctx, t, "centrifugo", func() error {
