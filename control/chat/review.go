@@ -280,6 +280,8 @@ func (s *Service) decide(ctx context.Context, stream string, args moderation, do
 	done.UserID, done.User = e.UserID, e.User
 	msg := e.Message
 	msg.Pending = false
+	// A moderator has read it, so the chat delay has nothing left to do.
+	msg.ReleaseAtMS = 0
 	msg.complete()
 	if done.Type == "approve" {
 		// The message it answers may have been deleted while it waited.

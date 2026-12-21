@@ -4,6 +4,7 @@
 
 import type { Centrifuge } from "centrifuge";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { modsChannel } from "../../chat/modes.ts";
 import { openSession } from "../chat-session.ts";
 import {
   type Action,
@@ -173,12 +174,19 @@ export function useDesk(
       });
       sub.on("error", (event) => setStatus(`channel error: ${event.error.message}`));
       sub.subscribe();
+      // Messages still waiting out the chat delay, which the channel brings only later.
+      const early = client.newSubscription(modsChannel(channel));
+      early.on("publication", ({ data }) => {
+        setMessages((shown) => (data.messages as Message[]).reduce(addMessage, shown));
+      });
+      early.subscribe();
       client.connect();
       const timer = setInterval(() => void readQueue(), QUEUE_POLL_MS);
       if (admin) void readAudit();
       close = () => {
         clearInterval(timer);
         client.removeSubscription(sub);
+        client.removeSubscription(early);
         client.disconnect();
         clientRef.current = null;
       };
