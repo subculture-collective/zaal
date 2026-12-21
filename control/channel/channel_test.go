@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/pgtest"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 )
@@ -180,6 +181,51 @@ func (ct *channelTest) get(channel string) Info {
 		ct.t.Fatal(err)
 	}
 	return info
+}
+
+func TestSaveRecordsWhatChanged(t *testing.T) {
+	ct := newChannelTest(t)
+	var actions []chat.Action
+	ct.h.Audit = func(_ context.Context, a chat.Action) error { actions = append(actions, a); return nil }
+	save := func(user string, info Info) int {
+		t.Helper()
+		return ct.do("PUT", "/api/channels/alice_1/info", user, info).Code
+	}
+	info := Info{Stream: Stream{Title: "Any%", Category: "Speedrunning", Tags: []string{"PB", "Chill"}, Mature: true}}
+	if code := save("Alice_1", info); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	// Nothing the log covers changes: no entry.
+	info.About = "I speedrun."
+	if code := save("Alice_1", info); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	// An admin's save is recorded under the admin's name.
+	info.Title, info.Tags, info.Mature = "100%", nil, false
+	if code := save("admin_5", info); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	want := [][]chat.Change{
+		{{Field: "title", Old: "", New: "Any%"}, {Field: "category", Old: "", New: "Speedrunning"},
+			{Field: "tags", Old: "", New: "PB, Chill"}, {Field: "mature", Old: "false", New: "true"}},
+		{{Field: "title", Old: "Any%", New: "100%"}, {Field: "tags", Old: "PB, Chill", New: ""},
+			{Field: "mature", Old: "true", New: "false"}},
+	}
+	if len(actions) != 2 || !reflect.DeepEqual(actions[0].Changes, want[0]) || !reflect.DeepEqual(actions[1].Changes, want[1]) {
+		t.Fatalf("actions %+v", actions)
+	}
+	if a := actions[1]; a.Type != "channel_info" || a.Channel != "chat:alice_1.hang" || a.ModeratorID != ct.users["admin_5"] || a.Moderator != "admin_5" {
+		t.Fatalf("action %+v", a)
+	}
+	// A change the log cannot take is not saved.
+	ct.h.Audit = func(context.Context, chat.Action) error { return errors.New("offline") }
+	info.Title = "Lost"
+	if code := save("Alice_1", info); code != http.StatusServiceUnavailable {
+		t.Fatal(code)
+	}
+	if got := ct.get("alice_1").Title; got != "100%" {
+		t.Fatalf("title %q", got)
+	}
 }
 
 func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {

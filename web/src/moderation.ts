@@ -37,6 +37,7 @@ export interface Action {
     | "raidmode"
     | "log"
     | "hold"
+    | "channel_info"
     | "note"
     | "report"
     | "warn"
@@ -86,6 +87,7 @@ export interface Action {
   moderator: string;
   seq: number;
   phrase?: string;
+  changes?: { field: string; old: string; new: string }[];
   affected?: number;
   users?: number;
   window_seconds?: number;
@@ -103,10 +105,16 @@ export const QUEUE_POLL_MS = 3000;
 
 export const time = (ms: number) => new Date(ms).toLocaleTimeString();
 
+function describeChange({ field, old, new: to }: NonNullable<Action["changes"]>[number]): string {
+  if (field === "mature") return `turned the mature flag ${to === "true" ? "on" : "off"}`;
+  return `changed the ${field} from “${old}” to “${to}”`;
+}
+
 /** One line for an action in the log: who did what, and when. */
 export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
+    channel_info: action.changes?.map(describeChange).join(", "),
     appeal: `decided the appeal from ${who} (${action.rule_id})`,
     mix: `requested mix command ${action.phrase}`,
     automation: `posted a message for rule ${action.rule_id}`,

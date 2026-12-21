@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -31,6 +32,7 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/response"
 
 	"github.com/subculture-collective/zaal/control/auth"
+	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/channelname"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 
@@ -144,7 +146,10 @@ type Info struct {
 // Handler serves the channel info endpoints.
 type Handler struct {
 	Publish events.Publish
-	db      *pgxpool.Pool
+	// Audit records changes to what the directory lists. nil without a chat service, as when
+	// developing; then nothing is recorded.
+	Audit func(context.Context, chat.Action) error
+	db    *pgxpool.Pool
 	// store is nil when no bucket is configured: avatar uploads and images answer 503.
 	store Store
 	// user returns the user signed in on the request, or nil.
@@ -349,8 +354,9 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	var oldTitle, oldCategory string
-	err = tx.QueryRow(ctx, "SELECT title, category FROM channel_info WHERE user_id=$1", id).Scan(&oldTitle, &oldCategory)
+	var old Stream
+	err = tx.QueryRow(ctx, "SELECT title, category, tags, mature FROM channel_info WHERE user_id=$1", id).
+		Scan(&old.Title, &old.Category, &old.Tags, &old.Mature)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		h.fail(w, err)
 		return
@@ -374,21 +380,51 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
+	// Recorded before the save is committed, as for deck helpers: a change the log cannot take
+	// is not made. It is one entry, so a save is never half recorded.
+	if changed := changes(old, info.Stream); h.Audit != nil && len(changed) > 0 {
+		auditCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		err = h.Audit(auditCtx, chat.Action{
+			Event:       chat.Event{Type: "channel_info", Channel: "chat:" + auth.Broadcast(channel), AtMS: h.now().UnixMilli()},
+			ModeratorID: u.ID, Moderator: u.Name, Changes: changed,
+		})
+		if err != nil {
+			log.Printf("channel: %v", err)
+			h.fail(w, &httpError{http.StatusServiceUnavailable, "the audit log is unavailable, so nothing was saved; try again"})
+			return
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		h.fail(w, err)
 		return
 	}
 	if h.Publish != nil {
-		if oldTitle != info.Title {
+		if old.Title != info.Title {
 			h.Publish(id, "title", info.Title)
 		}
-		if oldCategory != info.Category {
+		if old.Category != info.Category {
 			h.Publish(id, "category", info.Category)
 		}
 	}
 	info.AvatarURL = AvatarURL(channel, avatarFile, pasted)
 	log.Printf("channel: user %s changed the info of channel %s", u.ID, channel)
 	writeJSON(w, http.StatusOK, info)
+}
+
+// changes lists what a save changes of the title, category, tags and mature flag.
+func changes(old, saved Stream) []chat.Change {
+	var out []chat.Change
+	add := func(field, from, to string) {
+		if from != to {
+			out = append(out, chat.Change{Field: field, Old: from, New: to})
+		}
+	}
+	add("title", old.Title, saved.Title)
+	add("category", old.Category, saved.Category)
+	add("tags", strings.Join(old.Tags, ", "), strings.Join(saved.Tags, ", "))
+	add("mature", strconv.FormatBool(old.Mature), strconv.FormatBool(saved.Mature))
+	return out
 }
 
 // Check returns info tidied (spaces trimmed, tags without repeats, empty links
