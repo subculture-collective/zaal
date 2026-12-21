@@ -385,8 +385,8 @@ again in a moment". Without controld the rule does nothing.
 For `first`, chatd keeps a `chatted.<stream>.<user>` key in its state bucket
 for each account's first admitted message in each channel, whatever the rule.
 Keys start with this release, so everyone counts as new in every channel
-until they send once. A held message counts once a moderator approves it
-only if the sender later sends again.
+until they send once. A held message that a moderator approves does not
+count; the sender's next admitted message does.
 
 Every way to sign in requires a confirmed address today, and has since
 accounts began, so the rule refuses nobody yet. It matters if sign-up ever lets
