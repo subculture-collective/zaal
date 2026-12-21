@@ -8,32 +8,10 @@ import { expect, test } from "./api.ts";
 const nav = (page: Page) => page.getByRole("navigation", { name: "Desk sections" });
 const groups = ["Stream", "Audience", "Content", "Moderation", "Settings", "Output"];
 
-test("the desk groups every section, and the old channel settings open inside it", async ({
+test("the desk groups every section, and an old channel settings link opens inside it", async ({
   page,
 }) => {
   await signInAsStreamer(page);
-  await page.goto("/desk");
-  await expect(nav(page).getByRole("heading")).toHaveText(groups);
-  await expect(nav(page).getByRole("link", { name: "Moderation console" })).toHaveAttribute(
-    "href",
-    "/moderate",
-  );
-
-  for (const [hash, label] of [
-    ["#channel", "Channel"],
-    ["#chat", "Chat"],
-    ["#points", "Channel points"],
-    ["#deck", "Link deck"],
-  ]) {
-    await page.goto(`/account${hash}`);
-    await expect(page).toHaveURL(`/desk${hash}`);
-    await expect(nav(page).getByRole("link", { name: label, exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  }
-  await expect(page.getByRole("region", { name: "Quick add" })).toBeVisible();
-
   // The account page keeps the personal sections.
   await page.goto("/account#profile");
   await expect(
@@ -46,6 +24,21 @@ test("the desk groups every section, and the old channel settings open inside it
     "Channel settings",
     "Moderation",
   ]);
+
+  // One address that moved; sections.test.ts and e2e/sections.spec.ts cover the other three.
+  // Only one document load: WebKit reports the desk's requests as errors when a load cuts them.
+  await page.goto("/account#deck");
+  await expect(page).toHaveURL("/desk#deck");
+  await expect(nav(page).getByRole("link", { name: "Link deck" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("region", { name: "Quick add" })).toBeVisible();
+  await expect(nav(page).getByRole("heading")).toHaveText(groups);
+  await expect(nav(page).getByRole("link", { name: "Moderation console" })).toHaveAttribute(
+    "href",
+    "/moderate",
+  );
 });
 
 test("signed out, the desk asks for a channel owner and has no sidebar", async ({ page }) => {
