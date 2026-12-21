@@ -8,6 +8,7 @@ import type { ChatConfig } from "../src/config.ts";
 import { type Action, type Held, QUEUE_POLL_MS } from "../src/moderation.ts";
 import { type Card, type CardTarget, lookupCard } from "./card.ts";
 import { type ChatLine, emptyLog, type LogEvent, reduceLog } from "./message-log.ts";
+import { modsChannel } from "./modes.ts";
 
 export type { ChatLine } from "./message-log.ts";
 /** The room's rules as this viewer meets them. Deadlines are in local `Date.now()` time. */
@@ -39,6 +40,8 @@ export interface RoomRules {
   followedAt: number;
   /** Messages may hold only the channel's emotes and emoji. */
   emoteOnly: boolean;
+  /** How long viewers' messages wait before others see them; 0 is off. Moderators do not wait. */
+  delaySeconds: number;
 }
 
 /** Why the last message was not sent. */
@@ -84,6 +87,7 @@ interface RoomReply {
   following: boolean;
   followed_ms: number;
   emote_only: boolean;
+  delay_seconds?: number;
 }
 
 export const openRoom: RoomRules = {
@@ -99,6 +103,7 @@ export const openRoom: RoomRules = {
   following: true,
   followedAt: 0,
   emoteOnly: false,
+  delaySeconds: 0,
 };
 
 export const initialChat: ChatState = {
@@ -122,6 +127,7 @@ interface ModeratorEvent {
   followers_only?: boolean;
   followers_seconds?: number;
   emote_only?: boolean;
+  delay_seconds?: number;
   /** Who cleared chat, shown to moderators only. */
   by?: string;
 }
@@ -169,6 +175,8 @@ export class ChatRoom {
   }
   #client: Centrifuge | undefined;
   #sub: Subscription | undefined;
+  // A moderator's view of the messages still waiting out the chat delay.
+  #early: Subscription | undefined;
   // Reads the review queue again, as viewers are not told a message was held.
   #heldTimer: ReturnType<typeof setInterval> | undefined;
   #stopped = false;
@@ -292,6 +300,7 @@ export class ChatRoom {
     clearInterval(this.#warningTimer);
     clearInterval(this.#heldTimer);
     this.#sub?.removeAllListeners();
+    this.#early?.removeAllListeners();
     this.#client?.removeAllListeners();
     this.#client?.disconnect();
   }
@@ -320,8 +329,8 @@ export class ChatRoom {
   }
 
   /**
-   * Deletes a message, times out, bans or unbans a user, or sets slow mode, link holding or
-   * followers-only chat in this channel, for moderators; the service refuses anyone else. On
+   * Deletes a message, times out, bans or unbans a user, or sets slow mode, link holding,
+   * followers-only chat or the chat delay in this channel, for moderators; the service refuses anyone else. On
    * failure the status line says why and the promise rejects.
    */
   async moderate(
@@ -337,6 +346,7 @@ export class ChatRoom {
       | "links"
       | "followers"
       | "emoteonly"
+      | "delay"
       | "clear",
     args: {
       reason?: string;
@@ -417,6 +427,7 @@ export class ChatRoom {
         following: reply.following,
         followedAt: reply.followed_ms > 0 ? now - reply.followed_ms : 0,
         emoteOnly: reply.emote_only,
+        delaySeconds: reply.delay_seconds ?? 0,
       },
     });
     clearInterval(this.#warningTimer);
@@ -426,9 +437,21 @@ export class ChatRoom {
       this.#warningTimer = setInterval(() => void this.#readWarning(), 5000);
     }
     if (reply.moderator) {
+      this.#readAhead();
       void this.#readHeld();
       this.#heldTimer = setInterval(() => void this.#readHeld(), QUEUE_POLL_MS);
     }
+  }
+
+  /**
+   * Shows a moderator each delayed message as it is sent. The channel brings it again when
+   * viewers may see it, and the log drops the repeat.
+   */
+  #readAhead(): void {
+    if (!this.#client || this.#early) return;
+    this.#early = this.#client.newSubscription(modsChannel(this.config.channel));
+    this.#early.on("publication", ({ data }) => this.#apply(data));
+    this.#early.subscribe();
   }
 
   /** Applies a moderator's action: clears a user's messages, or changes what this viewer can send. */
@@ -452,6 +475,8 @@ export class ChatRoom {
       if (!room.followersOnly) room.following = true;
     } else if (event.type === "emoteonly") {
       room.emoteOnly = Boolean(event.emote_only);
+    } else if (event.type === "delay") {
+      room.delaySeconds = event.delay_seconds ?? 0;
     } else if (this.#userId && event.user_id === this.#userId) {
       if (event.type === "ban") room.banned = true;
       if (event.type === "unban") Object.assign(room, { banned: false, timeoutUntil: 0 });

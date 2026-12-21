@@ -350,6 +350,60 @@ test("moderators set slow mode and link holding from the chat settings menu", as
   for (const page of [bob, mod, boss]) await page.context().close();
 });
 
+test("with a chat delay moderators see messages at once, and a deleted one never reaches viewers", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `delay-${run}.hang`;
+  const [bobName, carolName, modName] = ["bob", "carol", "mod"].map((who) => `${who}_${run}`);
+  const bob = await account(browser, bobName);
+  const carol = await account(browser, carolName);
+  const mod = await account(browser, modName, "moderator");
+  await join(bob, broadcast, bobName);
+  await join(carol, broadcast, carolName);
+  await join(mod, broadcast, modName);
+  // The moderation page reads ahead of the delay too.
+  const console_ = await mod.context().newPage();
+  await console_.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
+  await expect(console_.getByRole("status")).toHaveText(
+    `moderating chat:${broadcast} as ${modName}`,
+  );
+  const listed = console_
+    .getByRole("list", { name: "Messages", exact: true })
+    .getByRole("listitem");
+
+  const menu = await openSettings(mod);
+  await openGroup(menu, "Channel modes");
+  await menu.getByLabel("Chat delay").selectOption({ label: "6 s" });
+  await expect(bob.locator(".chat-rule")).toHaveText(["Chat delay: others see messages after 6s."]);
+  await closeGroup(menu, "Channel modes");
+  await expect(menu.getByRole("button", { name: "Channel modes delay 6 s" })).toBeVisible();
+  await mod.keyboard.press("Escape");
+
+  const ours = mod.locator(".chat-log").getByRole("listitem");
+  const theirs = carol.locator(".chat-log").getByRole("listitem");
+  const sent = Date.now();
+  await send(bob, "keep");
+  await send(bob, "remove");
+  await expect(ours).toHaveText([/: keep$/, /: remove$/], { timeout: 3000 });
+  await expect(listed).toHaveText([/: keep/, /: remove/], { timeout: 3000 });
+  await expect(theirs).toHaveCount(0);
+  await ours
+    .last()
+    .getByRole("button", { name: `Delete message from ${bobName}` })
+    .click();
+  await expect(ours.last()).toHaveClass(/deleted/);
+
+  await expect(theirs).toHaveText([/: keep$/], { timeout: 10_000 });
+  // The browser and this test read one clock.
+  expect(Date.now() - sent).toBeGreaterThanOrEqual(5900);
+  // The deleted message was due just after the kept one.
+  await carol.waitForTimeout(1000);
+  await expect(theirs).toHaveText([/: keep$/]);
+
+  for (const page of [bob, carol, mod]) await page.context().close();
+});
+
 test("a moderator clears chat for everyone from the chat settings menu, the overlay too", async ({
   browser,
 }) => {

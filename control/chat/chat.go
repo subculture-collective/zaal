@@ -111,6 +111,9 @@ type Message struct {
 	// Pending marks a message held for review. Only its sender gets it so
 	// marked, in the reply to chat:send and in history.
 	Pending bool `json:"pending,omitempty"`
+	// ReleaseAtMS is when the chat delay lets viewers have the message, in
+	// Unix milliseconds; 0 if it went out at once. See delay.go.
+	ReleaseAtMS int64 `json:"release_at_ms,omitempty"`
 }
 
 // History is what a joining client gets.
@@ -163,6 +166,8 @@ type Room struct {
 	FollowedMS int64 `json:"followed_ms"`
 	// EmoteOnly is whether messages may hold only emotes and emoji.
 	EmoteOnly bool `json:"emote_only"`
+	// DelaySeconds is how long viewers' messages are held back; 0 is off.
+	DelaySeconds int `json:"delay_seconds"`
 }
 
 // Config sets the limits. The zero value has no blocklist and the default rate
@@ -423,8 +428,9 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 	}
 	// Before slow mode, which counts the message: a refused reply costs no wait.
 	var reply *Reply
+	var quotedReleaseMS int64
 	if replyTo != "" {
-		if reply, err = s.quote(ctx, stream, replyTo); err != nil {
+		if reply, quotedReleaseMS, err = s.quote(ctx, stream, replyTo); err != nil {
 			return Message{}, err
 		}
 	}
@@ -465,6 +471,20 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 			s.watch(ctx, msg, "", "")
 			return msg, nil
 		}
+	}
+	// After screening, so that a held message goes out as soon as it is approved.
+	if !exempt(stream, from) {
+		delay, err := s.delay(ctx, stream)
+		if err != nil {
+			return Message{}, err
+		}
+		if delay > 0 {
+			msg.ReleaseAtMS = receivedAt.Add(delay).UnixMilli()
+		}
+	}
+	// A reply must not quote its message to viewers before they have it.
+	if quotedReleaseMS > receivedAt.UnixMilli() {
+		msg.ReleaseAtMS = max(msg.ReleaseAtMS, quotedReleaseMS)
 	}
 	if err := s.fanOut(ctx, stream, msg, true); err != nil {
 		return Message{}, err
@@ -551,6 +571,9 @@ func (s *Service) fanOut(ctx context.Context, stream string, msg Message, runCus
 		}
 	}
 	s.batches.add(stream, msg, time.Now())
+	if msg.waiting(time.Now()) {
+		s.publishEarly(stream, msg)
+	}
 	if viewer {
 		if err := s.timerActivity(ctx, stream, time.Now()); err != nil {
 			log.Printf("timer activity: %v", err)
@@ -594,6 +617,7 @@ func (s *Service) recent(ctx context.Context, channel string, from caller) (Hist
 		return History{}, err
 	}
 	history := History{Messages: []Message{}, Deleted: []string{}, Pending: pending, Room: room, ClearedMS: clearedAt}
+	now, early := time.Now(), exempt(stream, from)
 	// When each timed-out or banned user's earlier messages were cleared.
 	cleared := map[string]int64{}
 	for _, raw := range removed {
@@ -619,6 +643,10 @@ func (s *Service) recent(ctx context.Context, channel string, from caller) (Hist
 		// Listed as deleted, for a client that shows it from before the action.
 		if msg.ReceivedAtMS <= cleared[msg.UserID] {
 			history.Deleted = append(history.Deleted, msg.ID)
+			continue
+		}
+		// The next batch after its time brings it. Senders have their own.
+		if msg.waiting(now) && !early && msg.UserID != from.id {
 			continue
 		}
 		msg.complete()
@@ -680,7 +708,7 @@ func (s *Service) replay(ctx context.Context, channel string, fromMS, toMS int64
 			return Replay{}, fmt.Errorf("decode replay of %s: %w", channel, err)
 		}
 		msg.complete()
-		if msg.ReceivedAtMS >= fromMS && msg.ReceivedAtMS <= toMS {
+		if msg.ReceivedAtMS >= fromMS && msg.ReceivedAtMS <= toMS && !msg.waiting(time.Now()) {
 			page.Messages = append(page.Messages, msg)
 		}
 	}

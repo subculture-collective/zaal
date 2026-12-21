@@ -131,6 +131,15 @@ test("legacy servers distinguish restrictions by message", () => {
   assert.equal(refusedSend(openRoom, 424, "wait 5m").room, openRoom);
 });
 
+test("the chat delay is named to those it holds and to moderators", () => {
+  assert.deepEqual(roomRules({ ...openRoom, delaySeconds: 4 }), [
+    "Chat delay: others see messages after 4s.",
+  ]);
+  assert.deepEqual(roomRules({ ...openRoom, delaySeconds: 2, moderator: true }), [
+    "Chat delay is on (2s); moderators see messages at once.",
+  ]);
+});
+
 test("a VIP is told which limits pass them by", () => {
   const room = { ...openRoom, vip: true, slowSeconds: 5, holdLinks: true, followersOnly: true };
   assert.deepEqual(roomRules(room), [

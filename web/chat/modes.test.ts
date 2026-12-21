@@ -4,6 +4,7 @@ import {
   FOLLOWER_MODES,
   followerChoices,
   followerLabel,
+  modsChannel,
   parseFollowerAge,
   SLOW_MODES,
   slowChoices,
@@ -58,4 +59,8 @@ test("follow ages typed after /followers", () => {
   assert.equal(parseFollowerAge("45"), 45);
   for (const bad of ["", "m", "1y", "1.5h", "-1m", "10 m"])
     assert.equal(parseFollowerAge(bad), null);
+});
+
+test("moderators read delayed messages on the channel's mods channel", () => {
+  assert.equal(modsChannel("chat:alice.hang"), "mods:alice.hang");
 });

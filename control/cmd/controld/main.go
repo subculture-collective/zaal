@@ -42,6 +42,7 @@ import (
 	"github.com/subculture-collective/zaal/control/evasion"
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/giveaway"
+	"github.com/subculture-collective/zaal/control/history"
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
@@ -81,6 +82,9 @@ func main() {
 	err = auth.Migrate(migrateCtx, db)
 	if err == nil {
 		err = address.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = events.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = evasion.Migrate(migrateCtx, db)
@@ -144,6 +148,9 @@ func main() {
 	}
 	if err == nil {
 		err = schedule.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = history.Migrate(migrateCtx, db)
 	}
 	cancel()
 	if err != nil {
@@ -225,6 +232,9 @@ func main() {
 			}
 			if err := address.Prune(ctx, db); err != nil {
 				log.Print("address observation cleanup failed")
+			}
+			if err := events.Prune(ctx, db); err != nil {
+				log.Printf("channel event history: prune: %v", err)
 			}
 			if err := deck.Prune(ctx, db); err != nil {
 				log.Printf("deck prune: %v", err)
@@ -309,7 +319,7 @@ func main() {
 		handlers["giveaway"] = giveaway.Command(nc)
 		handlers["room"] = cliproom.RoomCommand(nc)
 		go cliproom.RunModeration(ctx, db, js)
-		live.Publish = points.TrackStreams(db, events.New(nc))
+		live.Publish = points.TrackStreams(db, events.New(nc, events.Record(db)))
 		decks.Publish = live.Publish
 		decks.TokenSecret = cfg.ChatTokenSecret
 		decks.Announce = func(ctx context.Context, msg intake.BotReply) error { return intake.Announce(ctx, nc, msg) }
@@ -327,6 +337,9 @@ func main() {
 		commands.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
+	streamHistory := history.New(db, live.Live)
+	streamHistory.Recording, streamHistory.Messages = recordings.LiveRecording, recordings.ReplayCount
+	go streamHistory.Run(ctx)
 	go giveaway.Run(ctx, db, chatConn)
 	go stills.Run(ctx, live)
 	go decks.RunMetadata(ctx, extractor)
@@ -400,6 +413,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.Handle("GET /api/categories", channels)
 	public.Handle("GET /api/search", channels)
 	public.Handle("GET /api/session", sessions)
+	events.Routes(public, db, service.SessionUser)
 	public.Handle("POST /api/qoe", collector)
 	recordings.Routes(public)
 	public.HandleFunc("GET /api/vods/{broadcast}/{recording}/summary", recordings.Summary(service.SessionUser))

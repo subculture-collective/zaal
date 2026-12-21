@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,6 +65,27 @@ func TestVIPs(t *testing.T) {
 	if room := bob.history(ctx, t).Room; room.VIP || room.Following {
 		t.Fatalf("a viewer's room = %+v", room)
 	}
+	// A VIP waits out the chat delay like any viewer: the role does not read ahead either.
+	mod.rpc(ctx, t, "chat:followers", map[string]any{"on": false}, nil)
+	mod.rpc(ctx, t, "chat:delay", map[string]any{"seconds": 2}, nil)
+	if _, err := early(ctx, t, vera); err == nil {
+		t.Fatal("a VIP subscribed to the moderators' channel")
+	}
+	delayed := vera.send(ctx, t, "slowly")
+	if delayed.ReleaseAtMS != delayed.ReceivedAtMS+2000 {
+		t.Fatalf("release_at_ms = %d, received at %d", delayed.ReleaseAtMS, delayed.ReceivedAtMS)
+	}
+	if got := texts(bob.history(ctx, t).Messages); strings.Contains(got, "slowly") {
+		t.Fatalf("a viewer reads %q during the delay", got)
+	}
+	got := bob.next(ctx, t)
+	for got.msg.ID != delayed.ID { // bob's inbox still holds the earlier ones
+		got = bob.next(ctx, t)
+	}
+	if got.at.UnixMilli() < delayed.ReleaseAtMS {
+		t.Fatalf("a viewer got it %d ms early", delayed.ReleaseAtMS-got.at.UnixMilli())
+	}
+
 	// The role is of one channel, and carries no moderation.
 	if room := other.history(ctx, t).Room; room.VIP {
 		t.Fatal("a VIP in another channel")

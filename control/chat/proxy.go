@@ -2,6 +2,7 @@ package chat
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -63,6 +64,7 @@ var methods = map[string]chatMethod{
 	"chat:links":      methodModerate,
 	"chat:followers":  methodModerate,
 	"chat:emoteonly":  methodModerate,
+	"chat:delay":      methodModerate,
 	"chat:clear":      methodModerate,
 
 	"chat:nuke_preview": methodNuke,
@@ -170,6 +172,8 @@ func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.Handler)
 	mux.HandleFunc("POST /centrifugo/rpc", s.rpc)
+	mux.HandleFunc("POST /centrifugo/subscribe", s.authorizeMods(false))
+	mux.HandleFunc("POST /centrifugo/sub_refresh", s.authorizeMods(true))
 	return mux
 }
 
@@ -202,15 +206,7 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	}
 	switch method {
 	case methodInbox, methodRaid, methodRecord, methodModerate, methodNuke, methodPending, methodHistory, methodSend, methodUser:
-		stream, _ := streamFor(req.Data.Channel)
-		if owner := ownerOf(stream); owner != "" && stream == owner+".hang" && s.control != nil && from.id != "" && !from.moderator() {
-			result, checkErr := s.control.moderators(r.Context(), owner, from.id, "check", "")
-			from.createdMS = result.CreatedMS
-			from.vip = checkErr == nil && result.VIP
-			if checkErr == nil && result.Allowed {
-				from.roomGrant = req.Data.Channel
-			}
-		}
+		s.grantRoom(r.Context(), &from, req.Data.Channel)
 	}
 	switch method {
 	case methodRaid:
@@ -278,6 +274,22 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 	default:
 		countCall(req.Method, "ok")
 		reply(w, proxyReply{Result: map[string]any{"data": data}})
+	}
+}
+
+// grantRoom gives a caller the moderator rights or the VIP role that controld says they hold
+// in the channel.
+func (s *Service) grantRoom(ctx context.Context, from *caller, channel string) {
+	stream, _ := streamFor(channel)
+	owner := ownerOf(stream)
+	if owner == "" || stream != owner+".hang" || s.control == nil || from.id == "" || from.moderator() {
+		return
+	}
+	result, err := s.control.moderators(ctx, owner, from.id, "check", "")
+	from.createdMS = result.CreatedMS
+	from.vip = err == nil && result.VIP
+	if err == nil && result.Allowed {
+		from.roomGrant = channel
 	}
 }
 

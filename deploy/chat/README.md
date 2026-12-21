@@ -102,7 +102,7 @@ against `ws://<gateway>/connection/websocket`.
    so drop repeats by `id`. If a moderator has [cleared chat](#moderation), the
    reply also has `cleared_ms`, when, and leaves out every message from before
    then; remove any still on screen. `room` is
-   `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms", "followers_only", "followers_seconds", "following", "followed_ms", "emote_only", "vip"}`:
+   `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms", "followers_only", "followers_seconds", "following", "followed_ms", "emote_only", "delay_seconds", "vip"}`:
    slow mode and the link rule, the caller's account ID (empty for a guest) to
    match live `timeout`, `ban` and `unban` actions with, whether the caller is a
    moderator, and how long the caller's time-out and slow-mode wait have left,
@@ -110,14 +110,17 @@ against `ws://<gateway>/connection/websocket`.
    four are [followers-only chat](#followers-only-chat): whether it is on, how
    long a viewer must have followed, whether the caller counts as following, and
    how many milliseconds ago they followed (0 when that does not matter).
-   `emote_only` is [emote-only chat](#emote-only-chat), and `vip` whether the
-   caller is one of the channel's [VIPs](#vips).
+   `emote_only` is [emote-only chat](#emote-only-chat), `delay_seconds` the
+   [chat delay](#chat-delay), and `vip` whether the caller is one of the
+   channel's [VIPs](#vips).
 4. Send with `chat:send` and `{"channel": "chat:test.hang", "text": "hi"}`. Text
    is one line of 1 to 500 characters. The reply is the stored message; show it
    from there, as a busy channel's batch may leave it out. To
    [reply](#replies) to a message, add `"reply_to": "<its id>"`. If the reply has
    `"pending": true`, the message waits for review and nobody else has it yet.
    Clients cannot publish to a channel directly.
+   With a [chat delay](#chat-delay) on, the reply's `release_at_ms` is when the
+   others get it.
 5. To play chat back beside a recording, call `chat:replay` with
    `{"channel": "chat:test.hang", "from_ms": …, "to_ms": …}` (Unix
    milliseconds, at most 48 hours apart). Anyone may call it, without
@@ -261,6 +264,7 @@ channel.
 | `chat:links` | `hold` (`true` or `false`) | Holds, or stops holding, messages with links for review | `links`, `hold_links` |
 | `chat:emoteonly` | `on` (`true` or `false`) | Lets messages hold only the channel's emotes and emoji, or words again; see [Emote-only chat](#emote-only-chat) | `emoteonly`, `emote_only` |
 | `chat:followers` | `on` (`true` or `false`), `seconds` (0 to 7776000; 0 is any follower) | Only followers who followed at least that long ago can send; see [Followers-only chat](#followers-only-chat) | `followers`, `followers_only`, and `followers_seconds` while on |
+| `chat:delay` | `seconds` (0, 2, 4 or 6; 0 is off) | Viewers' messages reach other viewers that much later; see [Chat delay](#chat-delay) | `delay`, `delay_seconds` |
 | `chat:approve` | `id` | Sends a held message to everyone | `approve`, `id`, `user_id` |
 | `chat:reject` | `id` | Drops a held message; history lists it as deleted | `reject`, `id`, `user_id` |
 | `chat:clear` | none | Clears chat: every message received until then leaves screens and history | `clear`, `by` (the moderator's display name) |
@@ -304,13 +308,40 @@ Limits, in the order a message meets them:
 8. **Review** checks the moderator link rule, then the classifier. See
    [Held for review](#held-for-review).
 
-Bans, time-outs, slow mode, followers-only chat and emote-only chat are kept in NATS and survive
-restarts. The rate
+Bans, time-outs, slow mode, followers-only chat, emote-only chat and the chat delay are kept in
+NATS and survive restarts. The rate
 limit and the last send times for slow mode are kept in the chat service's
 memory, so each instance counts on its own.
 
 A deleted message is erased from the logs, and clients remove it, but whoever
 received it may keep a copy.
+
+### Chat delay
+
+`chat:delay` holds viewers' messages for 2, 4 or 6 seconds before other viewers
+get them, so that a moderator can delete one first. A message deleted, or
+removed by a time-out, ban or clear, while it waits is never published and is
+erased from replay and cards. Its sender sees it at once, from the reply to
+`chat:send` and from `chat:history`, and then sees a deletion like any other.
+
+The streamer, moderators and admins are not delayed, and they read ahead of the
+delay: besides `chat:<stream>` they subscribe to `mods:<stream>`, which brings
+each waiting message as a `batch` as soon as it is sent. It arrives again on the
+channel when it is due, so drop repeats by `id`. The gateway asks the chat
+service (`POST /centrifugo/subscribe`) who may subscribe, and asks again every
+minute (`/centrifugo/sub_refresh`), so a moderator who loses the role stops
+reading ahead.
+
+A message carries `release_at_ms` while the delay applies to it. Until then
+`chat:history` gives it only to its sender and to those who moderate the
+channel, and `chat:replay` and `chat:card` leave it out for everyone. A reply to
+a waiting message waits as long as the message it quotes. Bot replies and timers
+are delayed like viewers' messages; a held message is not delayed again once
+approved. Changing the delay does not move messages already waiting.
+
+Waiting messages are queued in the chat service's memory. A restart drops them
+from the screens of viewers who were already there; history has them once they
+are due. With several instances, each keeps its own queue.
 
 ### Followers-only chat
 
@@ -525,6 +556,15 @@ remove the grant there too. Open the moderation console for that broadcast at
 room. Platform moderators and admins still moderate every room. Reload chat to
 refresh the controls after a grant changes.
 
+The channel's owner needs no grant in their own room: `auth.CanModerate` counts
+the streamer or admin whose account name is the channel as one of its
+moderators. They can delete, warn, time out, ban and unban, change the slow,
+link, followers-only and emote-only modes, clear chat, turn on raid mode, review
+held messages and appeals, and read a chatter's record in that room, and the
+audit log names them as the actor. Their role gives them nothing in another
+streamer's room. The audit log (`chat:audit`) stays admin only, and moderation
+in every room stays with platform moderators and admins.
+
 `chat:moderators` accepts a channel, an action (`list`, `grant` or `remove`)
 and a name for changes. Only the owner can use it. Chatd asks controld on its
 internal listener for current grants on each room call. A failed lookup grants
@@ -539,7 +579,8 @@ A streamer names trusted viewers under VIPs, beside Chat moderators on the
 account page. A VIP's messages carry the `vip` badge, and in that channel they
 skip slow mode, link holding and followers-only chat. Everything else applies to
 them as to any viewer: blocked words, screening rules, the classifier,
-emote-only chat, raid mode and the rate limit. A VIP has no moderation rights.
+emote-only chat, raid mode, the rate limit and the [chat delay](#chat-delay).
+A VIP has no moderation rights.
 
 The same `chat:moderators` call manages the list, with the actions `vips`, `vip`
 and `unvip` in place of `list`, `grant` and `remove`; only the owner can use it,

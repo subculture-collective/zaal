@@ -9,7 +9,13 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { playChime } from "../../chat/chime.ts";
 import { clockHours } from "../../chat/clock.ts";
 import { logClasses } from "../../chat/log-classes.ts";
-import { followerChoices, followerLabel, slowChoices, slowLabel } from "../../chat/modes.ts";
+import {
+  DELAY_MODES,
+  followerChoices,
+  followerLabel,
+  slowChoices,
+  slowLabel,
+} from "../../chat/modes.ts";
 import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import {
   CLOCKS,
@@ -94,6 +100,7 @@ function summary(group: Group, settings: Settings, rules: RoomRules): string {
         rules.followersOnly && "followers-only",
         rules.holdLinks && "links held",
         rules.emoteOnly && "emote-only",
+        rules.delaySeconds > 0 && `delay ${slowLabel(rules.delaySeconds)}`,
       ].filter(Boolean);
       return on.length === 0 ? "All off" : on.join(", ");
     }
@@ -478,8 +485,8 @@ function Shortcuts() {
 }
 
 /**
- * Slow mode, followers-only chat, link holding and emote-only chat, for everyone in the channel. Each shows the room's value and
- * changes it at once; the room hears of the change from the channel like everyone else, and a
+ * Slow mode, followers-only chat, link holding, emote-only chat and the chat delay, for everyone
+ * in the channel. Each shows the room's value and changes it at once; the room hears of the change from the channel like everyone else, and a
  * refusal shows in the chat's status line.
  */
 function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
@@ -518,6 +525,19 @@ function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
               </option>
             ),
           )}
+        </select>
+      </label>
+      <label>
+        Chat delay
+        <select
+          value={rules.delaySeconds}
+          onChange={(event) => act("delay", { seconds: Number(event.target.value) })}
+        >
+          {DELAY_MODES.map((seconds) => (
+            <option key={seconds} value={seconds}>
+              {slowLabel(seconds)}
+            </option>
+          ))}
         </select>
       </label>
       <label className="chat-settings-flag">
