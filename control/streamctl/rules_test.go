@@ -122,6 +122,14 @@ func TestRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	call("PUT", follow, `{"enabled":true}`, 204)
+	// A streamer's test alert does not run their rules.
+	publish.Test(owner.ID, "follow", "Test viewer")
+	publish.Test(owner.ID, "raid.in", `{"viewers":100}`)
+	select {
+	case got := <-changes:
+		t.Fatalf("a test event changed the mix: %s", got)
+	case <-time.After(300 * time.Millisecond):
+	}
 	for _, kind := range []string{"follow", "live", "goal.reached", "deck.now_playing"} {
 		publish(owner.ID, kind, "alice.hang")
 		wait()
