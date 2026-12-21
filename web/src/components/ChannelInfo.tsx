@@ -2,7 +2,7 @@
 // watch page and the directory show, and the avatar, about text, links and panels of the watch
 // page's About section. The server checks every rule; the form only says what they are.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { api } from "../account-api.ts";
 import {
   type ChannelInfo,
@@ -31,6 +31,80 @@ const unkeyed = <T,>({ key: _, ...item }: Keyed<T>) => item;
 
 const emptyLink: Link = { label: "", url: "" };
 const emptyPanel: Panel = { title: "", text: "", image_url: "", link_url: "" };
+
+// The tags, language and mature fields are also in the producer desk's stream details.
+
+interface FieldProps<T> {
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}
+
+export function TagsField({ value, disabled, onChange }: FieldProps<string> & { value: string }) {
+  const hint = useId();
+  return (
+    <label>
+      Tags
+      <input
+        name="tags"
+        value={value}
+        disabled={disabled}
+        aria-describedby={hint}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      />
+      <span id={hint} className="hint">
+        Up to {MAX_TAGS}, separated by commas or spaces; each up to 25 letters or digits.
+      </span>
+    </label>
+  );
+}
+
+export function LanguageField({
+  value,
+  disabled,
+  onChange,
+}: FieldProps<string> & { value: string }) {
+  return (
+    <label>
+      Language
+      <select
+        name="language"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      >
+        <option value="">Not set</option>
+        {/* A code saved some other way stays choosable. */}
+        {value && !(value in LANGUAGES) && <option value={value}>{value}</option>}
+        {Object.entries(LANGUAGES)
+          .sort(([, a], [, b]) => a.localeCompare(b))
+          .map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+}
+
+export function MatureField({
+  checked,
+  disabled,
+  onChange,
+}: FieldProps<boolean> & { checked: boolean }) {
+  return (
+    <label className="check">
+      <input
+        name="mature"
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+      />
+      Mature: the stream is for adults
+    </label>
+  );
+}
 
 export function ChannelInfoSection({ channel }: { channel: string }) {
   const [info, setInfo] = useState<Form>();
@@ -116,51 +190,15 @@ export function ChannelInfoSection({ channel }: { channel: string }) {
             onChange={(event) => change({ category: event.currentTarget.value })}
           />
         </label>
-        <label>
-          Tags
-          <input
-            name="tags"
-            value={tags}
-            aria-describedby="channel-tags-hint"
-            onChange={(event) => {
-              setSaved(false);
-              setTags(event.currentTarget.value);
-            }}
-          />
-          <span id="channel-tags-hint" className="hint">
-            Up to {MAX_TAGS}, separated by commas or spaces; each up to 25 letters or digits.
-          </span>
-        </label>
-        <label>
-          Language
-          <select
-            name="language"
-            value={info.language}
-            onChange={(event) => change({ language: event.currentTarget.value })}
-          >
-            <option value="">Not set</option>
-            {/* A code saved some other way stays choosable. */}
-            {info.language && !(info.language in LANGUAGES) && (
-              <option value={info.language}>{info.language}</option>
-            )}
-            {Object.entries(LANGUAGES)
-              .sort(([, a], [, b]) => a.localeCompare(b))
-              .map(([code, name]) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="check">
-          <input
-            name="mature"
-            type="checkbox"
-            checked={info.mature}
-            onChange={(event) => change({ mature: event.currentTarget.checked })}
-          />
-          Mature: the stream is for adults
-        </label>
+        <TagsField
+          value={tags}
+          onChange={(typed) => {
+            setSaved(false);
+            setTags(typed);
+          }}
+        />
+        <LanguageField value={info.language} onChange={(language) => change({ language })} />
+        <MatureField checked={info.mature} onChange={(mature) => change({ mature })} />
         <AvatarUpload
           channel={channel}
           url={info.avatar_url}

@@ -1269,9 +1269,11 @@ uses its Garage store.
 
 What a streamer says about their stream and channel, in `control/channel`
 (Postgres table `channel_info`, one row per channel, made on the first save).
-The Channel section of the account page edits it; the watch page shows it in the channel's row and an
-About section under the video, offline too, and asks again every minute; the
-directory lists the stream's part while the channel is live.
+The Channel section of the account page edits it. The producer desk's **Stream
+details** edits the stream's part (title, category, tags, language and the mature
+flag) and sends the rest back as stored. The watch page shows it in the channel's
+row and an About section under the video, offline too, and asks again every
+minute; the directory lists the stream's part while the channel is live.
 
 | Method and path | Body | Result |
 |---|---|---|
