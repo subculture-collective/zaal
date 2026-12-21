@@ -20,6 +20,9 @@ func colorFor(userID string) string {
 	return nameColors[hash.Sum32()%uint32(len(nameColors))]
 }
 
+// badgeVIP marks a message from one of the channel's VIPs.
+const badgeVIP = "vip"
+
 // badgesFor are the badges a sender's role gives them.
 func badgesFor(role string) []string {
 	switch role {

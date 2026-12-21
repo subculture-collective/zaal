@@ -122,7 +122,10 @@ type caller struct {
 	id, name, role string
 	roomGrant      string
 	createdMS      int64
-	ruleID         string // Set only by SendAutomation, never from gateway metadata.
+	// vip marks a caller the channel's streamer trusts: some limits pass them by, and they
+	// moderate nothing.
+	vip    bool
+	ruleID string // Set only by SendAutomation, never from gateway metadata.
 }
 
 func (c caller) moderator() bool {
@@ -203,6 +206,7 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		if owner := ownerOf(stream); owner != "" && stream == owner+".hang" && s.control != nil && from.id != "" && !from.moderator() {
 			result, checkErr := s.control.moderators(r.Context(), owner, from.id, "check", "")
 			from.createdMS = result.CreatedMS
+			from.vip = checkErr == nil && result.VIP
 			if checkErr == nil && result.Allowed {
 				from.roomGrant = req.Data.Channel
 			}

@@ -295,6 +295,10 @@ and reconnect clients. Unexpired bans resume on reactivation with the same key.
 
 Each user has one role: `viewer` (the default), `streamer`, `moderator` or
 `admin`. The role is read on every request, so a change applies at once.
+A streamer's per-channel grants are apart from these: chat moderators
+(`channel_moderators`) and [VIPs](../deploy/chat/README.md#vips) (`channel_vips`),
+who skip some chat limits and moderate nothing. Chatd reads both from the
+internal `POST /internal/moderators`.
 
 | Endpoints | Allowed |
 |---|---|

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/subculture-collective/zaal/control/auth"
@@ -112,4 +113,59 @@ func TestChannelArrivals(t *testing.T) {
 	}
 	check(bob, 0)
 	check(reader, 1)
+}
+
+// VIPs are granted like moderators, by the owner alone, and moderate nothing.
+func TestChannelVIPs(t *testing.T) {
+	e := newEnv(t)
+	account := func(name string, role auth.Role) string { _, u := e.as(t, name, role); return u["id"].(string) }
+	owner := account("alice", auth.Streamer)
+	bob, mod := account("Bob", auth.Viewer), account("mona", auth.Viewer)
+	type result struct {
+		Allowed, VIP bool
+		Names        []string
+		Error        string
+	}
+	call := func(channel, actor, action, name string, want int) (out result) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"channel": channel, "actor": actor, "action": action, "name": name})
+		req := httptest.NewRequest("POST", "/internal/moderators", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		e.service.InternalHandler().ServeHTTP(w, req)
+		if w.Code != want || json.Unmarshal(w.Body.Bytes(), &out) != nil {
+			t.Fatalf("%s %s: status %d, %s", action, name, w.Code, w.Body)
+		}
+		return out
+	}
+	call("alice", owner, "grant", "mona", 200)
+	if got := call("alice", owner, "vip", "bob", 200); !slices.Equal(got.Names, []string{"Bob"}) {
+		t.Fatalf("VIPs = %v", got.Names)
+	}
+	if got := call("alice", owner, "vip", "bob", 400); got.Error != "VIP list already up to date" {
+		t.Fatalf("a second grant: %q", got.Error)
+	}
+	call("alice", owner, "vip", "alice", 400)
+	// The two lists are apart.
+	if got := call("alice", owner, "list", "", 200); !slices.Equal(got.Names, []string{"mona"}) {
+		t.Fatalf("moderators = %v", got.Names)
+	}
+	if got := call("alice", bob, "check", "", 200); !got.VIP || got.Allowed {
+		t.Fatalf("a VIP's check = %+v", got)
+	}
+	if ok, err := auth.CanModerate(t.Context(), e.db, bob, owner); err != nil || ok {
+		t.Fatalf("a VIP can moderate: %v, %v", ok, err)
+	}
+	// A moderator is not the owner, and no other channel counts the grant.
+	call("alice", mod, "vip", "mona", 403)
+	call("alice", bob, "vips", "", 403)
+	if got := call("nobody", bob, "check", "", 200); got.VIP {
+		t.Fatal("a VIP of a channel that does not exist")
+	}
+	if got := call("alice", owner, "unvip", "bob", 200); len(got.Names) != 0 {
+		t.Fatalf("VIPs after removal = %v", got.Names)
+	}
+	if got := call("alice", bob, "check", "", 200); got.VIP {
+		t.Fatal("still a VIP after removal")
+	}
 }

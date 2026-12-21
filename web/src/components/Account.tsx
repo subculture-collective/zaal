@@ -21,7 +21,7 @@ import { readViewer, sessionChanged } from "../viewer.ts";
 import { ResetForm, SecondFactorForm, SignedOutForms } from "./AccountForms.tsx";
 import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
-import { ChannelModerators } from "./ChannelModerators.tsx";
+import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
@@ -231,6 +231,7 @@ function SignedIn({ status, user, onUser, onProfile, onStatus, onSignedOut }: Si
         chat: (
           <>
             <ChannelModerators channel={channel} />
+            <ChannelVIPs channel={channel} />
             <ChatCommands channel={channel} />
             <EmotesSection channel={channel} />
             <SafetyGroups key={`groups-${channel}`} />

@@ -19,6 +19,8 @@ export interface RoomRules {
   holdLinks: boolean;
   /** Moderators skip slow mode. */
   moderator: boolean;
+  /** The streamer made this viewer a VIP, who skips slow mode, link holding and followers-only. */
+  vip: boolean;
   banned: boolean;
   /** When this viewer's time-out ends; 0 is none. */
   timeoutUntil: number;
@@ -73,6 +75,7 @@ interface RoomReply {
   hold_links: boolean;
   user_id: string;
   moderator: boolean;
+  vip?: boolean;
   banned: boolean;
   timeout_ms: number;
   slow_wait_ms: number;
@@ -87,6 +90,7 @@ export const openRoom: RoomRules = {
   slowSeconds: 0,
   holdLinks: false,
   moderator: false,
+  vip: false,
   banned: false,
   timeoutUntil: 0,
   nextSendAt: 0,
@@ -304,8 +308,8 @@ export class ChatRoom {
       const message = { channel: this.config.channel, text, reply_to: replyTo };
       this.#apply({ type: "sent", message: (await client.rpc("chat:send", message)).data });
       const { room } = this.#state;
-      const nextSendAt =
-        room.slowSeconds > 0 && !room.moderator ? Date.now() + room.slowSeconds * 1000 : 0;
+      const slowed = room.slowSeconds > 0 && !room.moderator && !room.vip;
+      const nextSendAt = slowed ? Date.now() + room.slowSeconds * 1000 : 0;
       this.#set({ sendError: null, room: { ...room, nextSendAt } });
     } catch (error) {
       const refusal = error as { code?: number; message?: string };
@@ -404,6 +408,7 @@ export class ChatRoom {
         slowSeconds: reply.slow_seconds,
         holdLinks: reply.hold_links,
         moderator: reply.moderator,
+        vip: reply.vip ?? false,
         banned: reply.banned,
         timeoutUntil: reply.timeout_ms > 0 ? now + reply.timeout_ms : 0,
         nextSendAt: reply.slow_wait_ms > 0 ? now + reply.slow_wait_ms : 0,

@@ -401,7 +401,7 @@ func (s *Service) checkSlowMode(ctx context.Context, stream, userID string, now 
 
 // room reads the channel's rules and the caller's standing at now.
 func (s *Service) room(ctx context.Context, stream string, from caller, now time.Time) (Room, error) {
-	room := Room{UserID: from.id, Moderator: from.moderator()}
+	room := Room{UserID: from.id, Moderator: from.moderator(), VIP: from.vip}
 	seconds, _, err := s.mode(ctx, stream, true)
 	if err != nil {
 		return Room{}, err
@@ -427,7 +427,7 @@ func (s *Service) room(ctx context.Context, stream string, from caller, now time
 		return Room{}, err
 	}
 	room.TimeoutMS = max(0, time.UnixMilli(until).Sub(now).Milliseconds())
-	if seconds > 0 && !room.Moderator {
+	if seconds > 0 && !room.Moderator && !room.VIP {
 		wait := s.slow.wait(stream+" "+from.id, time.Duration(seconds)*time.Second, now)
 		room.SlowWaitMS = wait.Milliseconds()
 	}
