@@ -368,6 +368,29 @@ func TestServesALiveRecordingAsAnEventPlaylist(t *testing.T) {
 	}
 }
 
+func TestLiveRecording(t *testing.T) {
+	_, h, now := newLiveTest(t, 10, 5)
+	read := func(broadcast string) string {
+		t.Helper()
+		got, err := h.LiveRecording(t.Context(), broadcast)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := read("alice.hang"); got != rec {
+		t.Errorf("live: %q", got)
+	}
+	if got := read("bob.hang"); got != "" {
+		t.Errorf("never recorded: %q", got)
+	}
+	// The recorder stops writing.
+	*now = now.Add(time.Minute)
+	if got := read("alice.hang"); got != "" {
+		t.Errorf("stopped: %q", got)
+	}
+}
+
 func TestListsALiveRecordingOnRequest(t *testing.T) {
 	m, h, now := newLiveTest(t, 10, 5)
 	recorded(m, "rec/", "bob.hang", true)
