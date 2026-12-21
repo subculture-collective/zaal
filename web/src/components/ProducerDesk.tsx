@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api, type User } from "../account-api.ts";
 import { broadcastOf } from "../channel.ts";
 import { type ChannelEvent, channelEvents } from "../channel-events.ts";
-import { type ChannelInfo, infoPath } from "../channel-info.ts";
+import { announceInfo, type ChannelInfo, infoPath, onInfoSaved } from "../channel-info.ts";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
@@ -233,6 +233,8 @@ function Metadata({ channel }: { channel: string }) {
       current = false;
     };
   }, [path]);
+  // The full channel form below saved: show what it stored.
+  useEffect(() => onInfoSaved(channel, setInfo), [channel]);
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!info || saving) return;
@@ -241,13 +243,13 @@ function Metadata({ channel }: { channel: string }) {
     try {
       // PUT replaces the whole profile. Keep unrelated changes from the account page.
       const current = await api<ChannelInfo>("GET", path);
-      setInfo(
-        await api<ChannelInfo>("PUT", path, {
-          ...current,
-          title: info.title,
-          category: info.category,
-        }),
-      );
+      const stored = await api<ChannelInfo>("PUT", path, {
+        ...current,
+        title: info.title,
+        category: info.category,
+      });
+      setInfo(stored);
+      announceInfo(channel, stored);
       setMessage("Stream details saved.");
     } catch (error) {
       setMessage((error as Error).message);

@@ -86,3 +86,44 @@ for (const [size, viewport] of [
     await expect(page.getByRole("region", { name: "Emotes" })).toBeVisible();
   });
 }
+
+test("a title saved in Live controls is the one the channel form saves next", async ({ page }) => {
+  await signInAsStreamer(page);
+  // The channel's info, kept here so each save is what the next read returns.
+  let stored = {
+    title: "Old title",
+    category: "Music",
+    tags: ["chill"],
+    language: "en",
+    mature: false,
+    avatar_url: "",
+    about: "",
+    links: [],
+    panels: [],
+    rules: "",
+    rules_version: 0,
+    followers: 0,
+  };
+  const puts: string[] = [];
+  await page.route("**/api/channels/alice/info", async (route) => {
+    if (route.request().method() === "PUT") {
+      stored = { ...stored, ...route.request().postDataJSON() };
+      puts.push(stored.title);
+    }
+    await route.fulfill({ json: stored });
+  });
+
+  await page.goto("/desk#live");
+  const quick = page
+    .locator("form")
+    .filter({ has: page.getByRole("button", { name: "Save changes" }) });
+  await quick.getByLabel("Stream title").fill("New title");
+  await quick.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Stream details saved.")).toBeVisible();
+
+  await nav(page).getByRole("link", { name: "Channel", exact: true }).click();
+  const full = page.getByRole("form", { name: "Stream and channel" });
+  await expect(full.getByLabel("Stream title")).toHaveValue("New title");
+  await full.getByRole("button", { name: /save/i }).click();
+  await expect.poll(() => puts).toEqual(["New title", "New title"]);
+});
