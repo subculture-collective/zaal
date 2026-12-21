@@ -67,8 +67,8 @@ buttons. The API and what moderators see are in
 
 ## Moderating from the chat column
 
-A moderator or admin (`room.moderator` in `chat:history`'s reply) gets a delete button on each
-row, and in a user's card a Moderation section
+A moderator, admin or the channel's streamer (`room.moderator` in `chat:history`'s reply) gets a
+delete button on each row, and in a user's card a Moderation section
 ([ChatModerate.tsx](../src/components/ChatModerate.tsx)). They call the same
 [moderator calls](../../deploy/chat/README.md#moderation) as the
 [console](../../deploy/chat/README.md#moderator-console), so every action is in the audit log.
@@ -203,8 +203,9 @@ cleared by" the moderator's name, and viewers "Chat was cleared by a moderator".
 away when it happened sees the same line when they come back, if they still showed messages from
 before it. Show channel modes, below the
 groups, takes the group away for a moderator who wants the viewers' menu; it is saved with the
-other settings. The chat service gives a streamer no rights in their own channel, so a streamer
-sees the group only with a moderator or admin role.
+other settings. A streamer sees the group in their own channel, where the chat service treats
+them as a moderator, and not in anyone else's unless they hold a grant there
+([channel moderators](../../deploy/chat/README.md#channel-moderators)).
 
 ## Chat rules
 
