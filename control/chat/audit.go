@@ -32,14 +32,23 @@ type Action struct {
 	Affected      int    `json:"affected,omitempty"`
 	Users         int    `json:"users,omitempty"`
 	Event
-	RuleID      string `json:"rule_id,omitempty"`
-	ModeratorID string `json:"moderator_id"`
+	// Changes are the settings a "channel_info" action changed.
+	Changes     []Change `json:"changes,omitempty"`
+	RuleID      string   `json:"rule_id,omitempty"`
+	ModeratorID string   `json:"moderator_id"`
 	// Moderator is the moderator's display name at the time.
 	Moderator string `json:"moderator"`
 	// User is the display name of UserID, if the service had a message of theirs.
 	User string `json:"user,omitempty"`
 	// Seq is the entry's place in the log.
 	Seq uint64 `json:"seq,omitempty"`
+}
+
+// Change is one setting's value before and after.
+type Change struct {
+	Field string `json:"field"`
+	Old   string `json:"old"`
+	New   string `json:"new"`
 }
 
 // UserHistory is what moderators see of one user.

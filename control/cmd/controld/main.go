@@ -348,7 +348,7 @@ func main() {
 		log.Print("deck AI configuration unavailable")
 	}
 	go decks.RunEnrichment(ctx, provider)
-	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports, audit)
 	reputation.Routes(public, db, service.SessionUser, os.Getenv("REPUTATION_ENABLED") == "true", func(ctx context.Context, id string, since time.Time) ([]chat.ActiveBan, error) {
 		return chat.ActiveBans(ctx, broker, id, since)
 	})
@@ -402,7 +402,7 @@ func main() {
 
 func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Directory,
 	stills http.Handler, sessions *session.Handler, collector *qoe.Collector, recordings *vod.Handler,
-	clips *vod.Clips, images emote.Store, reports *report.Handler) (public, internalMux *http.ServeMux) {
+	clips *vod.Clips, images emote.Store, reports *report.Handler, audit func(context.Context, chat.Action) error) (public, internalMux *http.ServeMux) {
 	channels := live.Handler()
 	public = http.NewServeMux()
 	public.Handle("/api/stills", stills)
@@ -426,6 +426,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	emotes.Routes(public)
 	info := channel.New(db, images, service.SessionUser)
 	info.Publish = live.Publish
+	info.Audit = audit
 	info.Routes(public)
 	reports.Routes(public)
 	safety.Routes(public, db, service.SessionUser)

@@ -3,6 +3,8 @@ package chat_test
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
@@ -215,5 +217,33 @@ func TestSuggestionAuditWriter(t *testing.T) {
 	boss.rpc(ctx, t, "chat:audit", nil, &log)
 	if len(log.Actions) != 1 || log.Actions[0].Type != action.Type || log.Actions[0].ID != action.ID || log.Actions[0].ModeratorID != action.ModeratorID {
 		t.Fatalf("audit: %+v", log)
+	}
+}
+
+// controld changes the grant and chatd records it: who did it, and to whom.
+func TestModeratorGrantsAreAudited(t *testing.T) {
+	const target = "11111111-1111-4111-8111-111111111111"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"allowed":true,"names":[],"id":"` + target + `","name":"carl"}`))
+	}))
+	defer server.Close()
+	ctx := t.Context()
+	cfg := unlimited
+	cfg.Control = chat.NewFollowClient(server.URL)
+	stack := startStack(ctx, t, cfg)
+	const room = "chat:alice.hang"
+	owner := join(ctx, t, stack.gateways[0], moderator("alice"), room)
+	for _, action := range []string{"grant", "remove"} {
+		owner.rpc(ctx, t, "chat:moderators", map[string]any{"action": action, "name": "carl"}, nil)
+	}
+	var log chat.AuditLog
+	join(ctx, t, stack.gateways[0], admin("boss"), room).rpc(ctx, t, "chat:audit", nil, &log)
+	if len(log.Actions) != 2 || log.Actions[0].Type != "remove" || log.Actions[1].Type != "grant" {
+		t.Fatalf("actions %+v", log.Actions)
+	}
+	for _, a := range log.Actions {
+		if a.UserID != target || a.User != "carl" || a.ModeratorID != owner.id || a.Moderator != "alice" {
+			t.Fatalf("action %+v", a)
+		}
 	}
 }

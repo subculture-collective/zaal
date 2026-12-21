@@ -1285,7 +1285,13 @@ directory lists the stream's part while the channel is live.
 | `DELETE /api/channels/{channel}/avatar` | | 204, also when there is no avatar; 401, 403, 404 or 429 |
 | `GET /api/avatars/{channel}/{file}` | | The avatar's image; needs no session. This is the `avatar_url` |
 
-`{channel}` is as for [emotes](#emotes). Saving replaces every field. The
+`{channel}` is as for [emotes](#emotes). A save that changes the title,
+category, tags or mature flag writes one `channel_info` entry to the chat audit
+log, with the account that saved and each old and new value. If the log cannot be
+written, the save still stands and controld logs the failure, so a title change
+during a show never waits on chat. Without a chat service (no
+`CHAT_TOKEN_SECRET`) nothing is recorded. Grants and removals of channel
+moderators and deck helpers go to the same log. Saving replaces every field. The
 channel's own streamer and any admin may save, 10 times at once and then once
 every 3 s per user. The server trims spaces and checks:
 
