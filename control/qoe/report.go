@@ -2,6 +2,7 @@ package qoe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -69,7 +70,10 @@ SELECT broadcast, tier, count(DISTINCT session),
   coalesce(sum(ms) FILTER (WHERE type = 'rebuffer'), 0)::float8
     / nullif(coalesce(sum(ms) FILTER (WHERE type = 'rebuffer'), 0)
       + 5000 * count(*) FILTER (WHERE type = 'latency'), 0),
-  count(*) FILTER (WHERE type = 'error' AND fatal)
+  count(*) FILTER (WHERE type = 'error' AND fatal),
+  count(*) FILTER (WHERE type = 'rebuffer') * 3600000.0::float8
+    / nullif(coalesce(sum(ms) FILTER (WHERE type = 'rebuffer'), 0)
+      + 5000 * count(*) FILTER (WHERE type = 'latency'), 0)
 FROM events GROUP BY broadcast, tier
 ORDER BY broadcast, tier DESC`
 
@@ -110,62 +114,37 @@ func WriteReport(ctx context.Context, pool *pgxpool.Pool, w io.Writer, o ReportO
 		o.From.UTC().Format("2006-01-02 15:04"), o.To.UTC().Format("2006-01-02 15:04"), which)
 	args := []any{o.From, o.To, o.Broadcast}
 
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	rows, err := pool.Query(ctx, reportTiers, args...)
+	tiers, err := tierShares(ctx, pool, args)
 	if err != nil {
 		return err
 	}
-	n := 0
-	err = forEach(rows, func(row pgx.Rows) error {
-		var broadcast string
-		var viewers, moq, hls, stage, unsupported, timeout, errored, stalls int64
-		var share float64
-		if err := row.Scan(&broadcast, &viewers, &moq, &hls, &stage, &share,
-			&unsupported, &timeout, &errored, &stalls); err != nil {
-			return err
-		}
-		if n == 0 {
-			fmt.Fprint(tw, "\nViewers by the tier they ended on, and why they fell back to LL-HLS\n")
-			fmt.Fprint(tw, "broadcast\tviewers\tMoQ\tLL-HLS\tStage\tMoQ share\tunsupported\ttimeout\terror\tstalls\n")
-		}
-		n++
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\n",
-			broadcast, viewers, moq, hls, stage, percent(&share), unsupported, timeout, errored, stalls)
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if n == 0 {
+	if len(tiers) == 0 {
 		_, err := fmt.Fprintln(w, "No player sent anything in this window.")
 		return err
 	}
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprint(tw, "\nViewers by the tier they ended on, and why they fell back to LL-HLS\n")
+	fmt.Fprint(tw, "broadcast\tviewers\tMoQ\tLL-HLS\tStage\tMoQ share\tunsupported\ttimeout\terror\tstalls\n")
+	for _, t := range tiers {
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\n", t.broadcast, t.viewers,
+			t.moq, t.hls, t.stage, percent(&t.share), t.unsupported, t.timeout, t.errored, t.stalls)
+	}
 
-	rows, err = pool.Query(ctx, reportQuality, args...)
+	quality, err := tierQuality(ctx, pool, args)
 	if err != nil {
 		return err
 	}
 	fmt.Fprint(tw, "\nStartup, latency and rebuffering, in seconds\n")
-	fmt.Fprint(tw, "broadcast\ttier\tviewers\tstartup p50\tp95\tlatency p50\tp95\tp99\trebuffers\trebuffer ratio\tfatal errors\n")
-	err = forEach(rows, func(row pgx.Rows) error {
-		var broadcast, tier string
-		var viewers, rebuffers, fatal int64
-		var startup50, startup95, latency50, latency95, latency99, ratio *float64
-		if err := row.Scan(&broadcast, &tier, &viewers, &startup50, &startup95,
-			&latency50, &latency95, &latency99, &rebuffers, &ratio, &fatal); err != nil {
-			return err
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%d\n",
-			broadcast, tierName(tier), viewers, inSeconds(startup50), inSeconds(startup95),
-			inSeconds(latency50), inSeconds(latency95), inSeconds(latency99), rebuffers, percent(ratio), fatal)
-		return nil
-	})
-	if err != nil {
-		return err
+	fmt.Fprint(tw, "broadcast\ttier\tviewers\tstartup p50\tp95\tlatency p50\tp95\tp99\trebuffers\trebuffer ratio\tfatal errors\tstalls/viewer-hour\n")
+	for _, q := range quality {
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%d\t%s\n",
+			q.broadcast, tierName(q.tier), q.viewers, inSeconds(q.startup50), inSeconds(q.startup95),
+			inSeconds(q.latency50), inSeconds(q.latency95), inSeconds(q.latency99), q.rebuffers,
+			percent(q.ratio), q.fatal, inSeconds(q.stallsPerHour))
 	}
 
 	if o.Every > 0 {
-		rows, err = pool.Query(ctx, reportOverTime, append(args, o.Every.String())...)
+		rows, err := pool.Query(ctx, reportOverTime, append(args, o.Every.String())...)
 		if err != nil {
 			return err
 		}
@@ -189,6 +168,108 @@ func WriteReport(ctx context.Context, pool *pgxpool.Pool, w io.Writer, o ReportO
 		}
 	}
 	return tw.Flush()
+}
+
+// tierRow is one broadcast's row of reportTiers.
+type tierRow struct {
+	broadcast                             string
+	viewers, moq, hls, stage              int64
+	share                                 float64
+	unsupported, timeout, errored, stalls int64
+}
+
+func tierShares(ctx context.Context, pool *pgxpool.Pool, args []any) ([]tierRow, error) {
+	rows, err := pool.Query(ctx, reportTiers, args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []tierRow
+	err = forEach(rows, func(row pgx.Rows) error {
+		var t tierRow
+		if err := row.Scan(&t.broadcast, &t.viewers, &t.moq, &t.hls, &t.stage, &t.share,
+			&t.unsupported, &t.timeout, &t.errored, &t.stalls); err != nil {
+			return err
+		}
+		out = append(out, t)
+		return nil
+	})
+	return out, err
+}
+
+// qualityRow is one broadcast and tier's row of reportQuality. Times are seconds,
+// nil when there was nothing to measure.
+type qualityRow struct {
+	broadcast, tier                 string
+	viewers, rebuffers, fatal       int64
+	startup50, startup95            *float64
+	latency50, latency95, latency99 *float64
+	ratio, stallsPerHour            *float64
+}
+
+func tierQuality(ctx context.Context, pool *pgxpool.Pool, args []any) ([]qualityRow, error) {
+	rows, err := pool.Query(ctx, reportQuality, args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []qualityRow
+	err = forEach(rows, func(row pgx.Rows) error {
+		var q qualityRow
+		if err := row.Scan(&q.broadcast, &q.tier, &q.viewers, &q.startup50, &q.startup95,
+			&q.latency50, &q.latency95, &q.latency99, &q.rebuffers, &q.ratio, &q.fatal, &q.stallsPerHour); err != nil {
+			return err
+		}
+		out = append(out, q)
+		return nil
+	})
+	return out, err
+}
+
+// Playback is how one broadcast's viewers got on in a window, the figures
+// WriteReport prints for it.
+type Playback struct {
+	// Players by the tier they ended on; Stage is the front row.
+	Viewers int64 `json:"viewers"`
+	MoQ     int64 `json:"moq"`
+	HLS     int64 `json:"hls"`
+	Stage   int64 `json:"stage"`
+	// Per tier, most direct first. Empty when no player sent anything.
+	Tiers []TierPlayback `json:"tiers"`
+}
+
+// TierPlayback is what players measured on one tier. Delay is how far behind
+// the live edge they played. A nil figure had nothing to measure.
+type TierPlayback struct {
+	Tier          string   `json:"tier"`
+	Viewers       int64    `json:"viewers"`
+	DelayP50      *float64 `json:"delay_p50_s"`
+	DelayP95      *float64 `json:"delay_p95_s"`
+	StallsPerHour *float64 `json:"stalls_per_viewer_hour"`
+}
+
+// Measure reads the playback of broadcast over [from, to) from the stored
+// events.
+func Measure(ctx context.Context, pool *pgxpool.Pool, broadcast string, from, to time.Time) (Playback, error) {
+	p := Playback{Tiers: []TierPlayback{}}
+	if broadcast == "" {
+		return p, errors.New("measure: need a broadcast")
+	}
+	args := []any{from, to, broadcast}
+	shares, err := tierShares(ctx, pool, args)
+	if err != nil || len(shares) == 0 {
+		return p, err
+	}
+	p.Viewers, p.MoQ, p.HLS, p.Stage = shares[0].viewers, shares[0].moq, shares[0].hls, shares[0].stage
+	quality, err := tierQuality(ctx, pool, args)
+	if err != nil {
+		return p, err
+	}
+	for _, q := range quality {
+		p.Tiers = append(p.Tiers, TierPlayback{
+			Tier: q.tier, Viewers: q.viewers,
+			DelayP50: q.latency50, DelayP95: q.latency95, StallsPerHour: q.stallsPerHour,
+		})
+	}
+	return p, nil
 }
 
 // shortDuration shows d without zero minutes or seconds: 1h, 10m, 1h30m.
