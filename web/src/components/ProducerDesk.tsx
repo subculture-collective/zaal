@@ -13,6 +13,7 @@ import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
+import { ClipSettings } from "./ClipSettings.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
@@ -184,6 +185,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
             <StreamKeySection onUser={onUser} />
             <ChannelInfoSection channel={channel} />
             <FeaturedSettings key={channel} channel={channel} />
+            <ClipSettings />
           </div>
         ),
         chat: (

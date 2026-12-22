@@ -129,6 +129,9 @@ async function answer(route: Route, url: URL): Promise<boolean> {
       panels: [],
     });
   }
+  if (/^\/api\/channels\/\w+\/clip-access$/.test(pathname)) return json({ allowed: true });
+  if (pathname === "/api/channel/clip-settings")
+    return json({ enabled: true, who: "everyone", follow_days: 0 });
   if (/^\/api\/channels\/\w+\/featured$/.test(pathname))
     return json({ featured: null, suggested: [] });
   if (pathname === "/api/playlists") return json({ playlists: [], signed_in: false });
