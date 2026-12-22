@@ -792,8 +792,8 @@ MoQ or LL-HLS. `auth/frontrow.go` hands out the seats:
 `control/vod` plays back what the [recorder](../services/recorder/README.md)
 stored. A channel page's videos tab lists a stream's finished broadcasts (sorted recent or popular, the sort in `&sort=popular`), and
 each opens `/vod.html`, which plays it in hls.js (or Safari's own player) and
-[replays its chat](../web/chat/README.md#beside-a-recording). None of these
-endpoints needs a session.
+[replays its chat](../web/chat/README.md#beside-a-recording). None of the
+endpoints that play or list needs a session, except to see a hidden recording.
 
 **The offline card.** The watch page of a channel that exists (`GET /api/channels/{channel}/info`
 answers) and that `/api/directory` does not list shows a card in the player's 16:9 frame, where it
@@ -814,6 +814,8 @@ a clip keep the player. The chat column stays as it was.
 | `GET /api/vods/{broadcast}/{recording}/index.m3u8` | Multivariant playlist: every video rendition, the source first, with the sound as their audio group |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/index.m3u8` | Media playlist: `EXT-X-PLAYLIST-TYPE:VOD` and `ENDLIST` when finished, `EVENT` and no `ENDLIST` while the recording is in progress |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/{init or segment}` | The object from the bucket, `Range` passed through |
+| `PATCH /api/vods/{broadcast}/{recording}` | The channel's streamer renames (`title`, 1 to 140 characters) or hides and shows (`hidden`) a finished recording; 204, 401 signed out, 403 for anyone else, 409 while it is being recorded |
+| `DELETE /api/vods/{broadcast}/{recording}` | The channel's streamer deletes a finished recording; 204, with the same refusals |
 
 - **Finished** means the source rendition's `index.json` says `ended`, or was
   last written more than 5 minutes ago (the recorder rewrites it every minute
@@ -863,6 +865,26 @@ a clip keep the player. The chat column stays as it was.
   recording's index for 2 s, and 5 minutes to carry on from), up to 4,096
   entries. The list endpoint takes 30 requests from a client address at once,
   then one a second.
+
+### Managing recordings
+
+The dashboard's **Recordings** section (`/desk#recordings`) lists the streamer's finished
+recordings, the newest 50, and renames, hides and deletes them.
+
+- **A hidden recording** is off the channel page, the lists, link previews and followers'
+  videos, and its playlists and poster answer 404, except to its streamer and admins. Their
+  list carries it with `"hidden": true`, and those answers are `Cache-Control: private,
+  no-store`. The web app leaves it out of the channel page for them too; its link still plays.
+  A browser or cache that already holds a file may keep serving it: playlists for 5 minutes,
+  posters for an hour, segments for as long as it keeps them.
+- **A deleted recording** is gone for everyone at once. controld then removes its objects
+  from the bucket in the background, so the bucket key it reads with must also be allowed to
+  delete. If that is interrupted or refused, the hourly sweep tries again.
+- **Clips keep playing** in both cases. A clip copies no media, so the segments and
+  initialization segments that a clip plays stay readable, and stay in the bucket after a
+  deletion until the clips that play them are deleted too. A segment is kept whole, so up to
+  a few seconds on either side of a clip stay fetchable by someone who has its address.
+  Playlist entries that are a stretch of the recording, not a clip, stop playing.
 
 ### Player keyboard shortcuts
 

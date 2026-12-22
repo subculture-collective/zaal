@@ -213,7 +213,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	recordings.WithStats(db)
+	recordings.WithStats(db).WithUsers(service.SessionUser)
 	go recordings.RunChapters(ctx)
 	clips := vod.NewClips(recordings, db, func(r *http.Request) (string, error) {
 		u, err := service.SessionUser(r)

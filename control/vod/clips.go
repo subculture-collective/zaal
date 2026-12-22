@@ -262,6 +262,12 @@ func (c *Clips) create(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, &httpError{http.StatusTooManyRequests, "too many clips; wait a little"})
 		return
 	}
+	if req.Recording != "" {
+		if err := h.access(w.Header(), r, req.Broadcast, req.Recording); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
 	var cut *cutClip
 	if req.Recording == "" {
 		cut, err = c.cutLive(r.Context(), req.Broadcast, length, req.AtMS)
@@ -387,6 +393,11 @@ func (c *Clips) cutLive(ctx context.Context, broadcast string, length time.Durat
 		return nil, notRecording
 	}
 	recording := names[0]
+	if mark, err := h.mark(ctx, broadcast, recording); err != nil {
+		return nil, err
+	} else if mark != (recordingMark{}) {
+		return nil, notRecording
+	}
 	deadline := h.now().Add(liveWait)
 	source, modified, err := h.liveIndex(ctx, broadcast, recording, sourceRendition, nil, time.Time{})
 	if err != nil {
@@ -818,10 +829,10 @@ func (c *Clips) check(ctx context.Context, id, broadcast, recording string, rend
 	return present, err
 }
 
-// Sweep checks the clips not checked for a day, at most limit of them, and
+// Sweep checks the clips not checked for a day, at most limit of them,
 // deletes the rows of clips that have been gone for 30 days, whether their
-// recording was deleted or the clip was. controld runs it
-// every hour.
+// recording was deleted or the clip was, and removes what deleted recordings
+// no longer need to keep. controld runs it every hour.
 func (c *Clips) Sweep(ctx context.Context, limit int) error {
 	c.vod.posters.sweep(c.vod.now())
 	if c.vod.store == nil {
@@ -857,8 +868,10 @@ func (c *Clips) Sweep(ctx context.Context, limit int) error {
 			return err
 		}
 	}
-	_, err = c.db.Exec(ctx, "DELETE FROM clips WHERE gone_at < $1", c.vod.now().Add(-goneKept))
-	return err
+	if _, err = c.db.Exec(ctx, "DELETE FROM clips WHERE gone_at < $1", c.vod.now().Add(-goneKept)); err != nil {
+		return err
+	}
+	return c.vod.purgeDeleted(ctx)
 }
 
 // multivariant answers a clip's multivariant playlist, as for a recording.
