@@ -14,6 +14,7 @@ import { broadcastOf, channelOf } from "../channel.ts";
 import { AppealInbox } from "./Appeals.tsx";
 import { EvasionReview } from "./EvasionReview.tsx";
 import { Warnings } from "./FlagSharing.tsx";
+import { HeldQueue, TimeoutLength, UserCard } from "./ModerationPieces.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Reputation } from "./Reputation.tsx";
@@ -256,48 +257,9 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
             Hold messages with links for review
           </label>
         </p>
-        <p>
-          <label>
-            Time-out length{" "}
-            <select
-              value={timeoutSeconds}
-              onChange={(event) => setTimeoutSeconds(event.target.value)}
-            >
-              <option value="60">1 minute</option>
-              <option value="600">10 minutes</option>
-              <option value="3600">1 hour</option>
-              <option value="86400">1 day</option>
-            </select>
-          </label>
-        </p>
+        <TimeoutLength seconds={timeoutSeconds} onChange={setTimeoutSeconds} />
         <h3>Held for review</h3>
-        <ul aria-label="Held for review">
-          {desk.queue.map((message) => (
-            <li key={message.id}>
-              {time(message.received_at_ms)}{" "}
-              <button type="button" onClick={() => void desk.open(message.user_id, message.user)}>
-                {message.user}
-              </button>
-              : {message.text} (
-              {message.reason !== "classifier"
-                ? message.reason
-                : `classifier ${message.score?.toFixed(2)}`}
-              )
-              <button
-                type="button"
-                onClick={() => void desk.act("chat:approve", { id: message.id })}
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                onClick={() => void desk.act("chat:reject", { id: message.id })}
-              >
-                Reject
-              </button>
-            </li>
-          ))}
-        </ul>
+        <HeldQueue desk={desk} />
         <h3>Messages</h3>
         <ul aria-label="Messages">
           {desk.messages.map((message) => (
@@ -320,52 +282,7 @@ function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string
         </ul>
       </section>
 
-      {desk.user && (
-        <section id="user" aria-labelledby="user-title">
-          <h2 id="user-title">{desk.user.name}</h2>
-          <p>
-            <button
-              type="button"
-              onClick={() => desk.against("chat:timeout", { seconds: Number(timeoutSeconds) })}
-            >
-              Time out
-            </button>
-            <button type="button" onClick={() => desk.against("chat:ban")}>
-              Ban
-            </button>
-            <button type="button" onClick={() => desk.against("chat:unban")}>
-              Unban
-            </button>
-          </p>
-          <h3>Recent messages</h3>
-          <ul aria-label="Their messages">
-            {desk.history.messages.map((message) => (
-              <li key={message.id}>
-                {time(message.received_at_ms)} {message.channel}: {message.text}
-                <button
-                  type="button"
-                  onClick={() =>
-                    void desk.act("chat:delete", {
-                      channel: message.channel,
-                      id: message.id,
-                      user_id: message.user_id,
-                    })
-                  }
-                >
-                  Delete
-                </button>
-              </li>
-            ))}
-          </ul>
-          <h3>Actions against them</h3>
-          <ul aria-label="Actions against them">
-            {desk.history.actions.map((action, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a replaced list of text lines.
-              <li key={`${action.seq}-${i}`}>{describeAction(action)}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <UserCard desk={desk} timeoutSeconds={Number(timeoutSeconds)} />
 
       {admin && (
         <section id="audit" aria-labelledby="audit-title">

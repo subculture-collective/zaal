@@ -101,7 +101,8 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   one panel in `ProducerDesk.tsx`. The channel's settings (`#channel`, `#chat`,
   `#points`, `#deck`) moved there from the account page, and a streamer's old
   `/account#channel` link opens `/desk#channel`. The moderation console keeps its own
-  route, `/moderate`, linked from the Moderation group. Helpers use
+  route, `/moderate`, linked from the Moderation group, beside the desk's own
+  [Review and appeals](../deploy/chat/README.md#moderator-console) section. Helpers use
   `/desk?channel=<name>`, which shows only what they may run, with no sidebar.
 - **Quick actions** sit at the top of the desk's Live controls. The streamer picks them
   from a catalogue and orders them: add a marker (with or without a description), clip

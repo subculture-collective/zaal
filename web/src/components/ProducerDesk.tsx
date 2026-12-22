@@ -17,6 +17,7 @@ import { ClipRoom } from "./ClipRoom.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
+import { DeskModeration } from "./DeskModeration.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { FeaturedSettings } from "./FeaturedSettings.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
@@ -194,6 +195,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
             </div>
           </>
         ),
+        review: <DeskModeration broadcast={broadcast} />,
         channel: (
           <div className="desk-settings">
             <StreamKeySection onUser={onUser} />

@@ -455,6 +455,15 @@ with Approve and Reject; the list is read every 3 seconds, because viewers are
 not told that a message was held. Admins also see the audit log, newest first,
 with an Older button.
 
+The producer desk's Review and appeals section (`/desk#review`,
+[DeskModeration.tsx](../../web/src/components/DeskModeration.tsx)) gives a streamer the held
+queue with Approve and Reject, the card of anyone in it and the appeal inbox, through the same
+calls. It also lists moderator actions, filtered by deletes, timeouts, bans, mode changes or
+warnings. Streamers may not call `chat:audit`, so that list holds only what the desk has seen
+since it opened: actions published on the channel, its own calls and the history of anyone
+opened. A published action does not say who took it. Warnings are not published, so they show
+only from a chatter's history.
+
 The chat column on the watch page and the pop-out chat gives moderators the same calls
 (delete on each message; time out, ban and unban in a user's card), see
 [web/chat](../../web/chat/README.md#moderating-from-the-chat-column).
