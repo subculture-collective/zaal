@@ -13,6 +13,7 @@ import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
+import { ClipTable } from "./ClipTable.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
@@ -154,6 +155,11 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         clips: (
           <div className="producer">
             <ClipRoom />
+          </div>
+        ),
+        "clip-table": (
+          <div className="producer">
+            <ClipTable broadcast={broadcast} />
           </div>
         ),
         polls: (

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +107,8 @@ func TestListsClips(t *testing.T) {
 		{"?category=chess&limit=2", []string{first, "b"}},
 		{"?category=chess&limit=2&offset=2", []string{"c"}},
 		{"?channel=alice.hang&category=chess&window=7d&sort=top", []string{"b", first}},
+		{"?sort=views", []string{"d", "b", "c", "a"}},
+		{"?sort=views&channel=alice.hang&window=7d", []string{"b", "a"}},
 	}
 	for _, tc := range cases {
 		if got := list(tc.query); strings.Join(got, ",") != strings.Join(tc.want, ",") {
@@ -145,5 +148,28 @@ func TestListsClips(t *testing.T) {
 			t.Fatal(err)
 		}
 		ct.now = ct.now.Add(-24 * time.Hour)
+	}
+}
+
+func TestListsTheViewersOwnClips(t *testing.T) {
+	ct := newClipTest(t)
+	clipRecording(ct.m, 4, 4, true, clipStart.Add(20*time.Second))
+	mine := ct.create(t, `{"broadcast":"alice.hang","recording":"`+rec+`","start_ms":0,"duration_ms":5000}`)
+	theirs := ct.create(t, `{"broadcast":"alice.hang","recording":"`+rec+`","start_ms":0,"duration_ms":5000}`)
+	if _, err := ct.pool.Exec(context.Background(), "UPDATE clips SET user_id = $1 WHERE id = $2", ct.other, theirs.ID); err != nil {
+		t.Fatal(err)
+	}
+	var got clipList
+	w := ct.do(http.MethodGet, "/api/clips?mine=1", "")
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Clips) != 1 || got.Clips[0].ID != mine.ID {
+		t.Errorf("mine = %v, want only %s", got.Clips, mine.ID)
+	}
+	w = httptest.NewRecorder()
+	ct.mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/clips?mine=1", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("signed out: %d", w.Code)
 	}
 }

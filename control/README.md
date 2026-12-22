@@ -1178,7 +1178,9 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
   `sort` and `limit` (1 to 100, default 20). New (`new` or the default
   `recent`) shows the newest first. Top (`top`) counts upvotes. Hot (`hot`)
   divides upvotes by the clip's age in hours plus two. Ties use the newest
-  creation time and then the clip ID. Browse and tag pages open on Hot.
+  creation time and then the clip ID. `views` puts the most viewed first; a view
+  counted between two pages can repeat or skip a clip. `mine=1` lists only the
+  clips the viewer made, and needs a session. Browse and tag pages open on Hot.
   Channel Home shows the first four clips from that channel's all-time Top.
   For the next page, send the response's `next` as `cursor` with the same
   filters. This fixes the window and age calculation at the first request
@@ -1192,6 +1194,10 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
   is set by clip reports ([Reports](#reports)); a hidden clip is also left out
   of `GET /api/clips/{id}` and its playlists, which answer 404 unless the
   viewer made the clip or is a moderator or admin.
+- **Managing clips.** The dashboard's **Clips** section
+  (`/desk#clip-table`) lists the clips made on the streamer's channel and the
+  ones the streamer made, by time range, sorted by date or views. Selected
+  clips are deleted together after a confirmation, one `DELETE` each.
 - **Votes and favourites.** On a visible clip, sign in and choose Vote up or
   Favourite. Following links to your favourites at `/clips?favourites`.
   `GET /api/clips?favourites=1` lists only your saved clips with the usual
