@@ -46,6 +46,18 @@ const answers: Record<string, unknown> = {
   "GET /api/me/deck/quick-add": { active: false, ready: true, channel: "alice" },
 
   // The producer desk.
+  "GET /api/me/roles": {
+    roles: [
+      {
+        name: "bruno",
+        role: "moderator",
+        changed_at: "2026-01-12T18:00:00Z",
+        can_triage: false,
+        can_set_now_playing: false,
+        can_curate: false,
+      },
+    ],
+  },
   "GET /api/channel/streams": { streams: [] },
   "GET /api/channel/playback": { streams: [] },
   "GET /api/channel/sources": { total: [], streams: [] },

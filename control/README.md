@@ -2072,6 +2072,19 @@ shorten replay history. Chat is unavailable outside the replay retention period,
 when the broker is unavailable or when the read exceeds three seconds.
 Unavailable counts are JSON null. An empty QoE string means unavailable.
 
+### The roles table
+
+The producer desk's **Roles** section (`/desk#roles`) lists the channel's chat
+moderators, VIPs and deck helpers together, one row per account, and can show one
+role alone. It adds and removes them with the calls below and in
+[deploy/chat/README.md](../deploy/chat/README.md#channel-moderators); removing
+asks first. The Chat and Link deck sections link to it.
+
+`GET /api/me/roles` returns the caller's own channel as `{"roles": [...]}`, each
+with `name`, `role` (`moderator`, `vip` or `helper`), `changed_at` and the three
+helper permissions. It needs a streamer or admin session. `changed_at` is null
+for a role given before the column existed.
+
 ### Link deck settings
 
 In Account → Channel → Link deck, a streamer can save the submission command

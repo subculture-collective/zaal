@@ -11,7 +11,7 @@ import { ActivityFeed } from "./ActivityFeed.tsx";
 import { AlertSettings } from "./AlertSettings.tsx";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
-import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
+import { ChannelModerators } from "./ChannelModerators.tsx";
 import { ChannelTrends } from "./ChannelTrends.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
@@ -40,6 +40,7 @@ import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
 import { Recordings } from "./Recordings.tsx";
 import { RewardDesk } from "./Rewards.tsx";
+import { RolesDesk } from "./RolesDesk.tsx";
 import { SafetyGroups } from "./SafetyGroups.tsx";
 import { SectionLayout } from "./SectionLayout.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
@@ -196,6 +197,11 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
             </div>
           </>
         ),
+        roles: (
+          <div className="producer">
+            <RolesDesk channel={channel} />
+          </div>
+        ),
         review: <DeskModeration broadcast={broadcast} />,
         channel: (
           <div className="desk-settings">
@@ -207,7 +213,6 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         chat: (
           <div className="desk-settings">
             <ChannelModerators channel={channel} />
-            <ChannelVIPs channel={channel} />
             <ChatCommands channel={channel} />
             <EmotesSection channel={channel} />
             <SafetyGroups key={`groups-${channel}`} />

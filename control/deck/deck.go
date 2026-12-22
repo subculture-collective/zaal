@@ -152,6 +152,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	for _, path := range []string{"GET /api/me/deck", "PUT /api/me/deck", "PUT /api/me/deck/helpers/{name}", "DELETE /api/me/deck/helpers/{name}"} {
 		mux.Handle(path, protect.Handler(http.HandlerFunc(h.serve)))
 	}
+	mux.HandleFunc("GET /api/me/roles", h.roles)
 }
 
 var command = regexp.MustCompile(`^[!?#.$%+~-][a-z0-9-]{1,32}$`)
@@ -263,7 +264,7 @@ func (h *Handler) changeHelper(ctx context.Context, u *auth.User, name string, p
 		err = tx.QueryRow(ctx, "DELETE FROM deck_helpers WHERE channel_id=$1 AND user_id=$2 RETURNING user_id", u.ID, id).Scan(&id)
 	} else {
 		_, err = tx.Exec(ctx, `INSERT INTO deck_helpers(channel_id,user_id,can_triage,can_set_now_playing,can_curate)
- VALUES($1,$2,$3,$4,$5) ON CONFLICT(channel_id,user_id) DO UPDATE SET can_triage=$3,can_set_now_playing=$4,can_curate=$5`, u.ID, id, p.Triage, p.NowPlaying, p.Curate)
+ VALUES($1,$2,$3,$4,$5) ON CONFLICT(channel_id,user_id) DO UPDATE SET can_triage=$3,can_set_now_playing=$4,can_curate=$5,changed_at=now()`, u.ID, id, p.Triage, p.NowPlaying, p.Curate)
 	}
 	if err != nil {
 		return err

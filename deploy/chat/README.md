@@ -575,8 +575,8 @@ older than two days. Failed handlers retry after five seconds.
 
 ### Channel moderators
 
-On Account → Channel, enter an account name under Chat moderators. The owner can
-remove the grant there too. Open the moderation console for that broadcast at
+In the producer desk's **Roles** section, choose **Add role**, enter an account
+name and pick Moderator. The owner removes the grant in the same table. Open the moderation console for that broadcast at
 `/moderate?broadcast=alice.hang` (for Alice). Grants apply only to that
 room. Platform moderators and admins still moderate every room. Reload chat to
 refresh the controls after a grant changes.
@@ -600,8 +600,7 @@ Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
 
 ### VIPs
 
-A streamer names trusted viewers under VIPs, beside Chat moderators on the
-account page. A VIP's messages carry the `vip` badge, and in that channel they
+A streamer names trusted viewers as VIPs in the desk's **Roles** section. A VIP's messages carry the `vip` badge, and in that channel they
 skip slow mode, link holding and followers-only chat. Everything else applies to
 them as to any viewer: blocked words, screening rules, the classifier,
 emote-only chat, raid mode, the rate limit and the [chat delay](#chat-delay).
