@@ -1,0 +1,45 @@
+/* The desk's roles table: a row per account, with each of its roles and their buttons. */
+.roles {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.roles :is(th, td) {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+.roles ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roles li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.roles li + li {
+  margin-top: 8px;
+}
+.roles li > span {
+  margin-inline-end: auto;
+}
+/* On a phone each account is a block: name, then roles, then the date. */
+@media (max-width: 600px) {
+  .roles thead {
+    display: none;
+  }
+  .roles :is(tr, th, td) {
+    display: block;
+  }
+  .roles :is(th, td) {
+    padding-block: 4px;
+    border: 0;
+  }
+  .roles tr {
+    padding-block: 8px;
+    border-bottom: 1px solid var(--rule);
+  }
+}
