@@ -1,0 +1,34 @@
+/* The quick actions span the desk, above its two columns, and so does the card an action opens. */
+.quick-actions.producer {
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: 24px;
+}
+.quick-actions-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.producer .quick-actions-strip .btn {
+  margin: 0;
+}
+.quick-actions-state {
+  margin-left: 8px;
+  font-weight: 400;
+}
+.quick-actions :is(ol, ul) {
+  list-style: none;
+  padding: 0;
+}
+.quick-actions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+}
+.quick-actions li span {
+  flex: 1 1 12rem;
+}
+.producer .quick-actions li .btn {
+  margin: 0;
+}

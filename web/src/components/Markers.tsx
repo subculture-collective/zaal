@@ -1,7 +1,7 @@
 // The producer desk's markers: moments of the stream under way, which become chapters on its
 // recording. The streamer and the channel's moderators add them.
 
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { api } from "../account-api.ts";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 
@@ -14,6 +14,7 @@ interface Session {
 const refreshMs = 15_000;
 
 export function Markers({ channel }: { channel: string }) {
+  const title = useId();
   const [session, setSession] = useState<Session>();
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("");
@@ -49,8 +50,8 @@ export function Markers({ channel }: { channel: string }) {
   }
 
   return (
-    <section aria-labelledby="markers-title">
-      <h2 id="markers-title">Markers</h2>
+    <section aria-labelledby={title}>
+      <h2 id={title}>Markers</h2>
       <p className="quiet">Mark a moment to find it again as a chapter of the recording.</p>
       <form aria-label="Markers" onSubmit={add}>
         <label>
