@@ -21,6 +21,7 @@ import { EmotesSection } from "./Emotes.tsx";
 import { FeaturedSettings } from "./FeaturedSettings.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
+import { LiveStats } from "./LiveStats.tsx";
 import { Markers } from "./Markers.tsx";
 import { Metadata } from "./Metadata.tsx";
 import { MixLayers } from "./MixLayers.tsx";
@@ -127,6 +128,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         </>
       }
       sections={deskSections}
+      notice={<LiveStats channel={channel} />}
       links={[{ label: "Account settings", href: "/account" }]}
       panels={{
         live: (

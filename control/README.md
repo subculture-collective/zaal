@@ -505,6 +505,35 @@ send heartbeats, so one client address adds at most 200 viewers (set
 `TRUST_PROXY` behind a proxy, or all viewers share its address). They are kept in
 memory: each instance counts on its own, and a restart starts from zero.
 
+## Live stats
+
+The strip across the top of the producer desk shows how the streamer's own stream is going.
+`GET /api/channel/stats`, for a signed-in streamer or admin, answers for the caller's channel
+and no other: `{"live": false}`, or while live
+
+```json
+{"live": true, "seconds": 4327, "viewers": 12, "follows": 3,
+ "ingest": {"state": "healthy", "kbps": 4500}}
+```
+
+`seconds` counts from the start of the stored broadcast (`broadcast_sessions`, which survives a
+restart of controld), `viewers` is the directory's count and `follows` is how many follows of
+the channel made since that start still stand. They are counts only, and nothing new about a
+viewer is recorded. The page asks every 5 s. A streamer can hide tiles; the choice is kept in
+the browser, apart for each account, because the server has no store for desk settings.
+
+The bitrate is measured from `ingestd`'s own byte counters, which controld reads every 5 s from
+`INGEST_METRICS_URL`, such as `http://127.0.0.1:9103/metrics`: the ingest unit's
+`INGEST_METRICS_ADDR`, on loopback. Without the variable every state is `unknown`.
+
+| `ingest.state` | Meaning |
+|---|---|
+| `healthy` | 1,000 kbps or more over SRT or RTMP |
+| `low` | 10 to 999 kbps |
+| `none` | less than 10 kbps: nothing is arriving from the encoder |
+| `unmeasured` | the streamer publishes over WHIP, whose media goes to the `moq import` listener and never passes through `ingestd` |
+| `unknown` | the counters could not be read, or there are not two readings yet |
+
 ## Player QoE
 
 `POST /api/qoe` takes the batches of quality-of-experience events that players
@@ -1986,9 +2015,33 @@ that still exist then. Chat is read from the retained replay, as summaries read 
 chat does not answer for an hour, or runs without `CHAT_TOKEN_SECRET`, `chat_messages`
 stays null.
 
+### Reading it
+
+Only the channel's streamer or an administrator can read these. Responses are private and
+uncached. Both take `?broadcast=` and default to the caller's own channel.
+
+| Method and path | Result |
+|---|---|
+| `GET /api/channel/streams` | `streams`: the newest 100 finished broadcasts, newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
+| `GET /api/channel/streams/{id}` | `stream` as above, `previous` (the channel's finished broadcast before it, or null) and `minutes`: `at`, `viewers`, `chat_messages`, `follows`, `clips` |
+
+A broadcast that is still live is not listed. A figure nothing is known about is null,
+never zero. While any minute waits to be counted, `counting` is true and the totals of
+chat messages, follows and clips are null. If the chat could not be read for some minutes,
+`chat_messages` adds up the others.
+
+The desk's **Past broadcasts** section shows one of these broadcasts at a time: tiles with
+the change from the one before, and a timeline that marks the minutes with chat messages,
+follows and clips. A mark opens the recording at that time. The time is measured from the
+recording's first frame, so a gap inside a recording puts later marks that much late. A
+long broadcast puts several minutes under one mark. Playback quality under it comes from
+the summary below, and a recording with no stored broadcast still opens that summary.
+
 ## Private broadcast summaries
 
-The producer desk and the link under a finished recording open the same summary.
+The link under a finished recording opens the desk. A recording that has a stored
+[broadcast](#broadcast-history) shows its figures; the estimates below stand in for one that
+has none, and supply the playback quality for one that has.
 Only the channel's streamer or an administrator can read
 `GET /api/vods/{broadcast}/{recording}/summary`. Responses are private and uncached.
 The source index supplies the first frame's capture time and the playable duration.
