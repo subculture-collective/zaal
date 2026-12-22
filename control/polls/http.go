@@ -88,6 +88,8 @@ func (h Handler) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	d.DisallowUnknownFields()
+	// question stays empty for a vote, so the channel's history lists only polls that started.
+	var question string
 	if r.Pattern == votePoll {
 		var v vote
 		if d.Decode(&v) != nil || d.Decode(new(any)) != io.EOF || v.Request == uuid.Nil || v.Poll == uuid.Nil {
@@ -115,6 +117,7 @@ func (h Handler) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = create(ctx, h.DB, owner, s)
+		question = s.Question
 		if err == nil && h.Audit != nil {
 			action := chat.Action{
 				Event:       chat.Event{Type: "poll", Channel: "chat:" + name + ".hang", AtMS: time.Now().UnixMilli()},
@@ -131,7 +134,7 @@ func (h Handler) serve(w http.ResponseWriter, r *http.Request) {
 			h.Notify(name, "poll")
 		}
 		if h.Publish != nil {
-			h.Publish(owner, "poll", "")
+			h.Publish(owner, "poll", question)
 		}
 		w.WriteHeader(204)
 	case errActive, errClosed, errFree, errExtra, points.ErrInsufficient:

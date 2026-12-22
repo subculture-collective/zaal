@@ -269,3 +269,28 @@
     margin-inline: 0;
   }
 }
+/* The activity feed scrolls inside its card, so older events load without moving the desk. */
+.producer .activity-list {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  max-height: 28rem;
+  overflow-y: auto;
+}
+.activity-list time {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.activity-filter summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.activity-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.producer.popped .activity-list {
+  max-height: calc(100vh - 17rem);
+  min-height: 12rem;
+}

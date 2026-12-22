@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -67,6 +68,11 @@ func Record(db *pgxpool.Pool) func(owner string, e Event) {
 		if uuid.Validate(owner) != nil {
 			return
 		}
+		// A poll event without its question is a vote: it only tells overlays to
+		// read the tally again, and would bury the history.
+		if e.Type == "poll" && e.Value == "" {
+			return
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if _, err := db.Exec(ctx, "INSERT INTO channel_events(id, channel_id, at, type, value) VALUES($1, $2, $3, $4, $5)",
@@ -113,9 +119,11 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 			t := time.UnixMicro(micros)
 			before = &t
 		}
+		// type may repeat. Without one, every type is listed.
+		types := slices.DeleteFunc(r.URL.Query()["type"], func(t string) bool { return t == "" })
 		rows, err := db.Query(r.Context(), `SELECT id, at, type, value FROM channel_events
-			WHERE channel_id = $1 AND ($2::timestamptz IS NULL OR at < $2) AND ($3 = '' OR type = $3)
-			ORDER BY at DESC LIMIT $4`, u.ID, before, r.URL.Query().Get("type"), pageSize)
+			WHERE channel_id = $1 AND ($2::timestamptz IS NULL OR at < $2) AND (coalesce(cardinality($3::text[]), 0) = 0 OR type = ANY($3))
+			ORDER BY at DESC LIMIT $4`, u.ID, before, types, pageSize)
 		var list []Event
 		if err == nil {
 			list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) {

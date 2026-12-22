@@ -34,7 +34,8 @@ export const settings: readonly Setting[] = [
   { section: "live", label: "Automatic mix rules", keywords: "when then trigger" },
   { section: "live", label: "Stage mix", keywords: "layers alerts ticker nameplates scenes" },
   { section: "live", label: "Local OBS", keywords: "studio launcher" },
-  { section: "live", label: "Recent events", keywords: "activity alerts log" },
+  { section: "live", label: "Activity", keywords: "recent events alerts log filter pop out" },
+  { section: "live", label: "Filter events", keywords: "activity kinds show hide" },
   { section: "polls", label: "Poll", keywords: "vote question", control: "Poll question" },
   {
     section: "polls",
