@@ -7,22 +7,25 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     let grants = 0;
     await page.routeWebSocket("**/connection/websocket", (socket) => {
       socket.onMessage((message) => {
-        const command = JSON.parse(String(message));
-        if (!command.connect) return;
-        socket.send(
-          JSON.stringify({
-            id: command.id,
-            connect: { client: "desk", subs: { "events:alice": {} } },
-          }),
-        );
-        socket.send(
-          JSON.stringify({
-            push: {
-              channel: "events:alice",
-              pub: { data: { id: "sample", at: 1000000, type: "title", value: "Opening set" } },
-            },
-          }),
-        );
+        // One frame can hold several commands, one to a line.
+        for (const line of String(message).split("\n").filter(Boolean)) {
+          const command = JSON.parse(line);
+          if (!command.connect) continue;
+          socket.send(
+            JSON.stringify({
+              id: command.id,
+              connect: { client: "desk", subs: { "events:alice": {} } },
+            }),
+          );
+          socket.send(
+            JSON.stringify({
+              push: {
+                channel: "events:alice",
+                pub: { data: { id: "sample", at: 1000000, type: "title", value: "Opening set" } },
+              },
+            }),
+          );
+        }
       });
     });
     await page.route("**/api/**", (route) => {
@@ -79,7 +82,7 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     // The chat token endpoint is unavailable. The rest of the desk still works.
     await expect(page.getByText("Raid mode status unavailable.")).toBeVisible();
     await expect(
-      page.getByText(role === "streamer" ? /title Opening set/ : /Events unavailable/),
+      page.getByText(role === "streamer" ? /Title changed to “Opening set”/ : /Events unavailable/),
     ).toBeVisible();
     // The Channel section has a fuller form with the same fields; this is the quick one.
     const live = page.locator('[data-section="live"]');
@@ -100,12 +103,11 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     });
     await openSection(page, "Overlays and goals");
     const url = new URL("/overlay.html?broadcast=alice.hang", page.url()).href;
-    await expect(page.getByLabel("Browser source URL")).toHaveValue(url);
-    await expect(page.getByText("Preview chat")).toHaveAttribute("href", url);
-    await page.getByText("Send test event").click();
-    await expect(page.locator('iframe[title="Test events"]')).toHaveAttribute(
+    await expect(page.getByLabel("Chat address", { exact: true })).toHaveValue(url);
+    await page.getByRole("button", { name: "Preview Chat" }).click();
+    await expect(page.locator('iframe[title="Chat preview"]')).toHaveAttribute(
       "src",
-      "/overlay.html?demo=1",
+      "/overlay.html?broadcast=alice.hang&demo=1",
     );
   });
 }
@@ -116,17 +118,20 @@ test("the owner deck refetches on reconnect and shows risk without a summary", a
   let connections = 0;
   await page.routeWebSocket("**/connection/websocket", (socket) => {
     socket.onMessage((message) => {
-      const command = JSON.parse(String(message));
-      if (command.connect?.token !== "test") return;
-      connections++;
-      if (disconnect) reconnected = true;
-      socket.send(
-        JSON.stringify({
-          id: command.id,
-          connect: { client: "desk", subs: { "events:alice": {} } },
-        }),
-      );
-      disconnect = () => socket.close({ code: 1001 });
+      // One frame can hold several commands, one to a line.
+      for (const line of String(message).split("\n").filter(Boolean)) {
+        const command = JSON.parse(line);
+        if (command.connect?.token !== "test") continue;
+        connections++;
+        if (disconnect) reconnected = true;
+        socket.send(
+          JSON.stringify({
+            id: command.id,
+            connect: { client: "desk", subs: { "events:alice": {} } },
+          }),
+        );
+        disconnect = () => socket.close({ code: 1001 });
+      }
     });
   });
   await page.route("**/api/**", (route) => {

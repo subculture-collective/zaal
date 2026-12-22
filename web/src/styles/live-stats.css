@@ -1,0 +1,63 @@
+/* The producer desk's stats strip, above whichever section is open. */
+.live-stats {
+  margin-bottom: 24px;
+}
+.live-stats dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.live-stats dl > div {
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--board);
+}
+.live-stats :is(dt, .live-stats-note) {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.live-stats dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.live-stats dd.live-stats-note {
+  font-size: 14px;
+  font-weight: 400;
+}
+/* The words carry the state; the edge only draws the eye to it. */
+.live-stats [data-state="low"],
+.live-stats [data-state="none"] {
+  border-color: var(--live);
+}
+.live-stats details {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.live-stats summary {
+  width: max-content;
+  min-height: 24px;
+  color: var(--quiet);
+  cursor: pointer;
+}
+.live-stats fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+.live-stats legend {
+  margin-bottom: 8px;
+  color: var(--quiet);
+}
+.live-stats label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}

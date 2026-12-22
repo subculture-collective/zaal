@@ -187,7 +187,10 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
   useEffect(() => {
     let current = true;
     const load = async () => {
-      const recordings = await pastBroadcasts(stream, { live: true }).catch(() => undefined);
+      // A link to a hidden recording plays it for its streamer and admins.
+      const recordings = await pastBroadcasts(stream, { live: true, hidden: true }).catch(
+        () => undefined,
+      );
       if (!current) return;
       if (requestedRecording) {
         const found = recordings?.find((item) => item.id === requestedRecording);
@@ -242,7 +245,7 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
     }
     let current = true;
     const poll = () => {
-      void pastBroadcasts(stream, { live: true })
+      void pastBroadcasts(stream, { live: true, hidden: true })
         .then((items) => {
           if (!current || !items) return;
           setLiveRecording(items.find((item) => item.live) ?? null);

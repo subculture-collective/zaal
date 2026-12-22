@@ -25,7 +25,7 @@ var historyDB = pgtest.NewTemplate(auth.Migrate, events.Migrate, events.Migrate)
 
 func TestMain(m *testing.M) { historyDB.Run(m) }
 
-func broker(t *testing.T) *nats.Conn {
+func broker(t *testing.T, args ...string) *nats.Conn {
 	t.Helper()
 	bin := os.Getenv("NATS_SERVER_BIN")
 	if bin == "" {
@@ -37,7 +37,7 @@ func broker(t *testing.T) *nats.Conn {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	cmd := exec.Command(bin, "-a", "127.0.0.1", "-p", strings.TrimPrefix(addr, "127.0.0.1:"))
+	cmd := exec.Command(bin, append([]string{"-a", "127.0.0.1", "-p", strings.TrimPrefix(addr, "127.0.0.1:")}, args...)...)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +108,8 @@ func TestPublishedEventsAreKept(t *testing.T) {
 	// A follower who hid their name is published, and so kept, without it.
 	publish(h.users["alice"].ID, "follow", "")
 	publish.DeckChanged(h.users["alice"].ID)
+	// A vote goes out live only: a poll without its question is not history.
+	publish(h.users["alice"].ID, "poll", "")
 
 	got := h.get("alice", "", 200)
 	if len(got) != 3 {
@@ -123,6 +125,9 @@ func TestPublishedEventsAreKept(t *testing.T) {
 		if err := json.Unmarshal(msg.Data, &live); err != nil || live != got[i] {
 			t.Fatalf("live %+v, kept %+v, %v", live, got[i], err)
 		}
+	}
+	if msg, err := sub.NextMsg(time.Second); err != nil || !strings.Contains(string(msg.Data), `"poll"`) {
+		t.Fatal("the vote still goes out live", err)
 	}
 	if got[0].Type != "deck.changed" || got[1].Value != "" || got[2].Value != "River" {
 		t.Fatalf("kept %+v", got)
@@ -145,7 +150,7 @@ func TestHistoryPagesAndAccess(t *testing.T) {
 		}
 		record(h.users["alice"].ID, events.Event{ID: strconv.Itoa(i), At: now.Add(time.Duration(i) * time.Microsecond).UnixMicro(), Type: kind})
 	}
-	record(h.users["bob"].ID, events.Event{ID: "bobs", At: now.UnixMicro(), Type: "poll"})
+	record(h.users["bob"].ID, events.Event{ID: "bobs", At: now.UnixMicro(), Type: "poll", Value: "Which?"})
 
 	first := h.get("alice", "", 200)
 	if len(first) != 50 || first[0].ID != "59" || first[49].ID != "10" {
@@ -163,6 +168,12 @@ func TestHistoryPagesAndAccess(t *testing.T) {
 	}
 	if own := h.get("bob", "", 200); len(own) != 1 || own[0].ID != "bobs" {
 		t.Fatalf("bob sees %+v", own)
+	}
+	if both := h.get("alice", "?type=clip&type=follow&before="+strconv.FormatInt(first[49].At, 10), 200); len(both) != 10 {
+		t.Fatalf("both types %+v", both)
+	}
+	if none := h.get("alice", "?type=raid.in&type=raid.out", 200); len(none) != 0 {
+		t.Fatalf("raids %+v", none)
 	}
 	h.get("alice", "?before=yesterday", 400)
 	h.get("", "", 401)
