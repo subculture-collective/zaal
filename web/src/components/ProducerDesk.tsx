@@ -35,6 +35,7 @@ import { QuickActions } from "./QuickActions.tsx";
 import { QuickAddSettings } from "./QuickAdd.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
+import { Recordings } from "./Recordings.tsx";
 import { RewardDesk } from "./Rewards.tsx";
 import { SafetyGroups } from "./SafetyGroups.tsx";
 import { SectionLayout } from "./SectionLayout.tsx";
@@ -223,6 +224,11 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
             <BroadcastSummaries broadcast={broadcast} />
             <StreamPlayback />
             <StreamSources />
+          </div>
+        ),
+        recordings: (
+          <div className="producer">
+            <Recordings broadcast={broadcast} />
           </div>
         ),
       }}

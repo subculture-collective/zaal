@@ -130,7 +130,8 @@ func (c *Clips) followedRecordings(r *http.Request, userID string) ([]FollowingV
 		FROM follows f
 		JOIN users ch ON ch.id = f.channel_id AND ch.role IN ('streamer', 'admin')
 		CROSS JOIN LATERAL (SELECT broadcast, recording, views, title, category FROM recording_stats
-			WHERE broadcast = lower(ch.name) || '.hang' ORDER BY recording DESC LIMIT $2) s
+			WHERE broadcast = lower(ch.name) || '.hang' AND hidden_at IS NULL AND deleted_at IS NULL
+			ORDER BY recording DESC LIMIT $2) s
 		WHERE f.follower_id = $1
 		ORDER BY s.recording DESC, s.broadcast LIMIT $3`, userID, followingListed, 2*followingListed)
 	if err != nil {
