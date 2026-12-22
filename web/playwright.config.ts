@@ -32,7 +32,9 @@ const ingestStreams = [...Object.values(streams), mixed, ...raidStreams];
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
-  use: { ...devices["Desktop Chrome"], baseURL: webUrl },
+  // A failure keeps its trace (CI uploads test-results/): the page snapshot alone could not say
+  // why a flaky save lost a field.
+  use: { ...devices["Desktop Chrome"], baseURL: webUrl, trace: "retain-on-failure" },
   projects: [
     {
       name: "main",
