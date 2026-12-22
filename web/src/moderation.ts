@@ -37,12 +37,15 @@ export interface Action {
     | "raidmode"
     | "log"
     | "hold"
+    | "channel_info"
     | "note"
     | "report"
     | "warn"
     | "ack"
     | "grant"
     | "remove"
+    | "vip"
+    | "unvip"
     | "clip_reject"
     | "clip_skip"
     | "removeSuggestion"
@@ -69,6 +72,7 @@ export interface Action {
     | "deck_remove"
     | "followers"
     | "emoteonly"
+    | "delay"
     | "clear";
   channel: string;
   note?: string;
@@ -82,10 +86,14 @@ export interface Action {
   followers_only?: boolean;
   followers_seconds?: number;
   emote_only?: boolean;
+  delay_seconds?: number;
+  /** Who cleared chat, on the event the channel publishes. */
+  by?: string;
   at_ms: number;
   moderator: string;
   seq: number;
   phrase?: string;
+  changes?: { field: string; old: string; new: string }[];
   affected?: number;
   users?: number;
   window_seconds?: number;
@@ -103,10 +111,16 @@ export const QUEUE_POLL_MS = 3000;
 
 export const time = (ms: number) => new Date(ms).toLocaleTimeString();
 
+function describeChange({ field, old, new: to }: NonNullable<Action["changes"]>[number]): string {
+  if (field === "mature") return `turned the mature flag ${to === "true" ? "on" : "off"}`;
+  return `changed the ${field} from “${old}” to “${to}”`;
+}
+
 /** One line for an action in the log: who did what, and when. */
 export function describeAction(action: Action): string {
   const who = action.user || action.user_id;
   const what = {
+    channel_info: action.changes?.map(describeChange).join(", "),
     appeal: `decided the appeal from ${who} (${action.rule_id})`,
     mix: `requested mix command ${action.phrase}`,
     automation: `posted a message for rule ${action.rule_id}`,
@@ -125,6 +139,8 @@ export function describeAction(action: Action): string {
     ack: "acknowledged a warning",
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,
+    vip: `made ${who} a VIP`,
+    unvip: `removed ${who} as VIP`,
     clip_reject: `rejected clip room item #${action.id} from ${who} (${action.note})`,
     clip_skip: `skipped clip room item #${action.id} from ${who} (${action.note})`,
     removeSuggestion: `removed suggestion ${action.id} from ${who}`,
@@ -157,6 +173,9 @@ export function describeAction(action: Action): string {
         ? `set followers-only chat to ${followerLabel(action.followers_seconds)}`
         : "set followers-only chat to any follower",
     emoteonly: action.emote_only ? "turned emote-only chat on" : "turned emote-only chat off",
+    delay: action.delay_seconds
+      ? `set the chat delay to ${action.delay_seconds} s`
+      : "turned the chat delay off",
     clear: "cleared chat",
   }[action.type];
   return `${time(action.at_ms)} ${action.moderator} ${what} in ${action.channel}`;

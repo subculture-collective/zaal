@@ -71,10 +71,10 @@ func (s *Service) recordChatted(ctx context.Context, stream, userID string) erro
 }
 
 // checkVerified refuses a sender the channel's rule asks to confirm their email address.
-// The channel's streamer, moderators and admins are never asked. Without controld nothing
+// The channel's streamer, moderators, VIPs and admins are never asked. Without controld nothing
 // says who has confirmed, so the rule is off; a failed lookup refuses for a moment.
 func (s *Service) checkVerified(ctx context.Context, stream string, from caller, now time.Time) error {
-	if exempt(stream, from) || s.control == nil {
+	if exempt(stream, from) || from.vip || s.control == nil {
 		return nil
 	}
 	rules, err := s.rules(ctx, stream)

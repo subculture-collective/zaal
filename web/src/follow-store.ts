@@ -23,6 +23,8 @@ const refreshMs = 10_000;
 export const undoMs = 6000;
 export const pendingKey = "zaal-follow-pending";
 export const readKey = "zaal-notifications-read";
+/** Fired on window after `saved`: what a follower alone may do can have changed. */
+export const followsSaved = "zaal-follows-saved";
 
 export interface State {
   /** "loading" until the first list arrives, and while the control plane cannot be reached. */
@@ -47,6 +49,8 @@ export interface Deps {
   go: (path: string) => void;
   /** Opens the sign-in dialog over this page for a Follow; false when the page has none. */
   signIn?: (channelName: string) => boolean;
+  /** Told once the server has taken a follow, an unfollow or a notification choice. */
+  saved?: () => void;
 }
 
 function reasonOf(error: unknown): string {
@@ -99,7 +103,7 @@ export function createFollowStore(deps: Deps) {
             body: JSON.stringify({ notify }),
           }),
     });
-    if (response.ok) return;
+    if (response.ok) return deps.saved?.();
     if (response.status === 401) set({ status: "signedOut", channels: [] });
     const reply = (await response.json().catch(() => ({}))) as { error?: string };
     throw new Error(reply.error ?? `${response.status} ${response.statusText}`);
@@ -335,6 +339,7 @@ export function followStore(): FollowStore {
       origin: location.origin,
       go: (path) => location.assign(path),
       signIn: (name) => requestAuth({ kind: "follow", name }),
+      saved: () => dispatchEvent(new Event(followsSaved)),
     });
     addEventListener(sessionChanged, () => shared?.restart());
   }

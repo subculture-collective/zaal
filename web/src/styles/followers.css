@@ -1,0 +1,14 @@
+/* The desk's follower list. */
+.followers {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.followers :is(th, td) {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.followers tbody th {
+  font-weight: inherit;
+  overflow-wrap: anywhere;
+}

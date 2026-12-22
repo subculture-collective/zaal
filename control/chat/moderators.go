@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -14,6 +15,7 @@ type moderatorResult struct {
 	Arrivals  int
 	Allowed   bool
 	Verified  bool
+	VIP       bool
 	Names     []string
 	ID, Name  string
 	Error     string
@@ -46,20 +48,23 @@ func (c *FollowClient) moderators(ctx context.Context, owner, actor, action, nam
 	}
 }
 
+// grantActions are the changes to a channel's two lists: its moderators and its VIPs.
+var grantActions = []string{"list", "grant", "remove", "vips", "vip", "unvip"}
+
 func (s *Service) manageModerators(ctx context.Context, from caller, channel, action, name string, at time.Time) ([]string, error) {
 	stream, err := streamFor(channel)
 	if err != nil {
 		return nil, err
 	}
 	owner := ownerOf(stream)
-	if s.control == nil || owner == "" || stream != owner+".hang" || from.id == "" || (action != "grant" && action != "remove" && action != "list") {
+	if s.control == nil || owner == "" || stream != owner+".hang" || from.id == "" || !slices.Contains(grantActions, action) {
 		return nil, &refusal{codeForbidden, "channel owner required"}
 	}
 	result, err := s.control.moderators(ctx, owner, from.id, action, name)
 	if err != nil {
 		return nil, err
 	}
-	if action != "list" {
+	if action != "list" && action != "vips" {
 		err = s.record(ctx, Action{Event: Event{Type: action, Channel: channel, UserID: result.ID, AtMS: at.UnixMilli()}, User: result.Name, ModeratorID: from.id, Moderator: from.name})
 	}
 	return result.Names, err

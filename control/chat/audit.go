@@ -32,14 +32,23 @@ type Action struct {
 	Affected      int    `json:"affected,omitempty"`
 	Users         int    `json:"users,omitempty"`
 	Event
-	RuleID      string `json:"rule_id,omitempty"`
-	ModeratorID string `json:"moderator_id"`
+	// Changes are the settings a "channel_info" action changed.
+	Changes     []Change `json:"changes,omitempty"`
+	RuleID      string   `json:"rule_id,omitempty"`
+	ModeratorID string   `json:"moderator_id"`
 	// Moderator is the moderator's display name at the time.
 	Moderator string `json:"moderator"`
 	// User is the display name of UserID, if the service had a message of theirs.
 	User string `json:"user,omitempty"`
 	// Seq is the entry's place in the log.
 	Seq uint64 `json:"seq,omitempty"`
+}
+
+// Change is one setting's value before and after.
+type Change struct {
+	Field string `json:"field"`
+	Old   string `json:"old"`
+	New   string `json:"new"`
 }
 
 // UserHistory is what moderators see of one user.
@@ -148,15 +157,103 @@ func (s *Service) userHistory(ctx context.Context, by caller, userID string) (Us
 }
 
 // auditLog returns the page of the audit log before the entry with this Seq,
-// or the latest page if it is 0. Only admins may read it.
+// or the latest page if it is 0. Only admins may read the whole log; a streamer reads
+// their own channel's part of it with channelActivity (chat:activity).
 func (s *Service) auditLog(ctx context.Context, by caller, before uint64) (AuditLog, error) {
 	if !by.admin() {
 		return AuditLog{}, &refusal{codeForbidden, "only admins can do that"}
 	}
+	actions, next, err := s.auditWindow(ctx, by, before)
+	if err != nil {
+		return AuditLog{}, err
+	}
+	return AuditLog{Actions: actions, Before: next}, nil
+}
+
+// activityKinds are the entries a streamer reads of their own channel, and the filter each
+// falls under. It lists what is shown, so a new kind of entry stays with admins until someone
+// adds it here. Left out: viewers' reports, which go to platform moderators; "log", a screening
+// rule that only noted a match; and "automation", which is what an automation posted.
+var activityKinds = map[string]string{
+	"channel_info": "channel",
+
+	"delete": "moderation", "timeout": "moderation", "ban": "moderation", "unban": "moderation",
+	"warn": "moderation", "ack": "moderation", "note": "moderation", "appeal": "moderation",
+	"slow": "moderation", "links": "moderation", "followers": "moderation", "emoteonly": "moderation",
+	"delay": "moderation", "clear": "moderation", "approve": "moderation", "reject": "moderation",
+	"hold": "moderation", "nuke": "moderation", "raidmode": "moderation", "screening": "moderation",
+
+	"grant": "roles", "remove": "roles", "vip": "roles", "unvip": "roles",
+	"deck_grant": "roles", "deck_remove": "roles",
+
+	"poll": "points", "points_grant": "points", "points_remove": "points", "points_reset": "points",
+
+	"giveaway": "giveaways", "giveawayReroll": "giveaways",
+
+	// Under no filter of their own: they show among everything.
+	"mix": "other", "removeSuggestion": "other", "clip_reject": "other", "clip_skip": "other",
+	"deck_approve": "other", "deck_reject": "other", "deck_question_approve": "other",
+	"deck_question_show": "other", "deck_question_hide": "other", "deck_question_answered": "other",
+	"deck_ai_grant": "other", "deck_ai_revoke": "other", "deck_ai_budget": "other",
+}
+
+const (
+	// activityEnough ends a read of a channel's activity once it has this many entries, and
+	// activityWindows ends it after this many windows of the log, however few it has. The log
+	// is shared by every channel, so a quiet one is found a stretch at a time.
+	activityEnough  = 25
+	activityWindows = 10
+)
+
+// channelActivity returns entries of one channel's part of the audit log, newest first, of one
+// kind if kind is not empty. The channel's own streamer may read it, and an admin. Before works
+// as for auditLog, and a page with few entries or none can still have older ones.
+func (s *Service) channelActivity(ctx context.Context, by caller, channel, kind string, before uint64) (AuditLog, error) {
+	stream, err := streamFor(channel)
+	if err != nil {
+		return AuditLog{}, err
+	}
+	if kind != "" && !slices.Contains([]string{"channel", "moderation", "roles", "points", "giveaways"}, kind) {
+		return AuditLog{}, &refusal{codeBadRequest, "unknown filter"}
+	}
+	if !by.admin() {
+		owner := ownerOf(stream)
+		if s.control == nil || owner == "" || stream != owner+".hang" || by.id == "" {
+			return AuditLog{}, &refusal{codeForbidden, "channel owner required"}
+		}
+		// controld lists moderators only for the channel's owner, and checks on every call, so
+		// this does not trust the name or role the connection was made with.
+		if _, err := s.control.moderators(ctx, owner, by.id, "list", ""); err != nil {
+			return AuditLog{}, err
+		}
+	}
 	page := AuditLog{Actions: []Action{}}
+	for range activityWindows {
+		actions, next, err := s.auditWindow(ctx, by, before)
+		if err != nil {
+			return AuditLog{}, err
+		}
+		for _, a := range actions {
+			if k := activityKinds[a.Type]; a.Channel == channel && k != "" && (kind == "" || kind == k) {
+				page.Actions = append(page.Actions, a)
+			}
+		}
+		page.Before, before = next, next
+		if next == 0 || len(page.Actions) >= activityEnough {
+			break
+		}
+	}
+	return page, nil
+}
+
+// auditWindow returns the AuditPage entries before the one with this Seq, or the latest ones
+// if it is 0, newest first, without notes about the caller. next is the Seq to ask for the
+// older ones, or 0 if there are none.
+func (s *Service) auditWindow(ctx context.Context, by caller, before uint64) (actions []Action, next uint64, err error) {
+	actions = []Action{}
 	info, err := s.audit.Info(ctx)
 	if err != nil {
-		return AuditLog{}, fmt.Errorf("read audit log: %w", err)
+		return nil, 0, fmt.Errorf("read audit log: %w", err)
 	}
 	// Nothing is removed from the log but its oldest entries, so its sequence
 	// numbers have no gaps from FirstSeq to LastSeq.
@@ -165,7 +262,7 @@ func (s *Service) auditLog(ctx context.Context, by caller, before uint64) (Audit
 		end = before
 	}
 	if info.State.Msgs == 0 || end <= first {
-		return page, nil
+		return actions, 0, nil
 	}
 	start := first
 	if end-first > AuditPage {
@@ -177,21 +274,21 @@ func (s *Service) auditLog(ctx context.Context, by caller, before uint64) (Audit
 		OptStartSeq:   start,
 	}, int(end-start))
 	if err != nil {
-		return AuditLog{}, err
+		return nil, 0, err
 	}
 	for _, raw := range slices.Backward(logged) {
 		action, err := decodeAction(raw)
 		if err != nil {
-			return AuditLog{}, err
+			return nil, 0, err
 		}
 		if action.Seq < end && !(action.Type == "note" && by.id == action.UserID) {
-			page.Actions = append(page.Actions, action)
+			actions = append(actions, action)
 		}
 	}
 	if start > first {
-		page.Before = start
+		next = start
 	}
-	return page, nil
+	return actions, next, nil
 }
 
 func decodeAction(raw jetstream.Msg) (Action, error) {

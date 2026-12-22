@@ -5,7 +5,7 @@ import { signUp } from "./accounts.ts";
 import { openSection } from "./sections.ts";
 import { control } from "./stack.ts";
 
-/** Makes a streamer's account and leaves the page on its account page, signed in, in the Channel section. */
+/** Makes a streamer's account and leaves the page on the producer desk, signed in, in the Channel section. */
 export async function signUpStreamer(page: Page, name: string): Promise<void> {
   await signUp(page, name, "streamer");
   // The page the confirmation link opened still shows the role from before.

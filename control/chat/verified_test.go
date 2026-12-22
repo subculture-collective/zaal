@@ -17,12 +17,13 @@ func TestVerifiedEmailRule(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	type profile struct {
-		verified, moderator, down bool
-		age                       time.Duration
+		verified, moderator, vip, down bool
+		age                            time.Duration
 	}
 	accounts := map[string]profile{
 		"user-alice":  {age: 400 * 24 * time.Hour},                  // the owner, unconfirmed
 		"user-mod":    {age: time.Hour, moderator: true},            // a channel moderator, unconfirmed
+		"user-vip":    {age: time.Hour, vip: true},                  // a channel VIP, unconfirmed
 		"user-old":    {age: 30 * 24 * time.Hour},                   // unconfirmed, a month old
 		"user-fresh":  {age: time.Hour},                             // unconfirmed, an hour old
 		"user-sure":   {age: time.Hour, verified: true},             // confirmed, an hour old
@@ -44,6 +45,7 @@ func TestVerifiedEmailRule(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"allowed":   a.moderator || req.Actor == "user-"+req.Channel,
 			"verified":  a.verified,
+			"vip":       a.vip,
 			"createdMS": time.Now().Add(-a.age).UnixMilli(),
 			"arrivals":  1,
 		})
@@ -55,7 +57,7 @@ func TestVerifiedEmailRule(t *testing.T) {
 
 	const room = "chat:alice.hang"
 	enter := func(name, role string) *member { return join(ctx, t, s.gateways[0], account{name, role}, room) }
-	owner, mod := enter("alice", "streamer"), enter("mod", "viewer")
+	owner, mod, vip := enter("alice", "streamer"), enter("mod", "viewer"), enter("vip", "viewer")
 	old, fresh, sure, talker, flaky := enter("old", "viewer"), enter("fresh", "viewer"), enter("sure", "viewer"), enter("talker", "viewer"), enter("flaky", "viewer")
 	talker.send(ctx, t, "before the rule")
 	set := func(who string, days int) {
@@ -72,7 +74,7 @@ func TestVerifiedEmailRule(t *testing.T) {
 		m.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 432, "this channel asks chatters to confirm their email address first")
 	}
 	flaky.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 429, "could not check your email address")
-	for _, m := range []*member{owner, mod, sure} {
+	for _, m := range []*member{owner, mod, vip, sure} {
 		m.send(ctx, t, "all: "+m.name)
 	}
 

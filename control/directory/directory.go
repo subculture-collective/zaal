@@ -230,6 +230,10 @@ func (d *Directory) heartbeat(w http.ResponseWriter, r *http.Request) {
 		// A random ID the player makes for itself; it identifies no one.
 		Viewer    string `json:"viewer"`
 		Broadcast string `json:"broadcast"`
+		// Where a new viewer came from, sent until the reply says it is
+		// counted; Referrer is an outside site's host name.
+		Source   string `json:"source"`
+		Referrer string `json:"referrer"`
 	}
 	// Requiring the JSON media type keeps plain HTML forms from posting here.
 	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
@@ -243,10 +247,16 @@ func (d *Directory) heartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	// Kept before the channel is live too, so a viewer who is waiting for it
 	// counts as soon as it is.
+	counted := false
 	if channelname.ValidBroadcast(req.Broadcast) {
-		d.viewers.beat(d.cfg.ClientIP(r), req.Viewer, req.Broadcast, d.now())
+		key := viewerKey{d.cfg.ClientIP(r), req.Viewer}
+		d.viewers.beat(key.addr, key.id, req.Broadcast, d.now())
+		counted = d.arrive(r.Context(), key, req.Broadcast, req.Source, req.Referrer)
 	}
-	writeJSON(w, http.StatusOK, map[string]int64{"interval_ms": d.cfg.Heartbeat.Milliseconds()})
+	writeJSON(w, http.StatusOK, struct {
+		Interval int64 `json:"interval_ms"`
+		Counted  bool  `json:"counted,omitempty"`
+	}{d.cfg.Heartbeat.Milliseconds(), counted})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

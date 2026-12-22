@@ -22,7 +22,7 @@ test("redeem with private text, show the alert, refund and fulfil from the desk"
   const overlay = await browser.newPage();
   try {
     const { watch } = await participants(page, viewer);
-    await openSection(page, "Points and rewards");
+    await openSection(page, "Channel points");
     await page.getByLabel("Reward title").fill("Play a song");
     await page.getByLabel("Point cost").fill("300");
     await page.getByLabel("Stock (").fill("1");

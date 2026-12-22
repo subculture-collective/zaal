@@ -42,8 +42,13 @@ async function serve(page: Page, origin: string, problems: string[]) {
   await chatSocket(page.context(), { "chat:replay": { messages: replay } });
 }
 
+/** Chat methods whose real answer is a list. The desk loads every section at once, so a stub
+ *  that answered these with an object would make a panel throw and take the page down. */
+const lists = ["chat:catches", "chat:moderators", "chat:appeals"];
+
 /** Centrifugo's JSON protocol as far as the pages need it: connecting, subscribing to a silent
- *  channel, and `replies` by RPC. */
+ *  channel, and `replies` by RPC method; a function is given the call's data, and may answer later with a promise. Methods not in
+ *  `replies` get an empty list or an empty object, as their real answer would be. */
 export async function chatSocket(target: Page | BrowserContext, replies: Record<string, unknown>) {
   await target.routeWebSocket(/\/connection\/websocket/, (socket) => {
     socket.onMessage((message) => {
@@ -54,8 +59,12 @@ export async function chatSocket(target: Page | BrowserContext, replies: Record<
         } else if (command.subscribe) {
           socket.send(JSON.stringify({ id: command.id, subscribe: {} }));
         } else if (command.rpc) {
-          const data = replies[command.rpc.method] ?? {};
-          socket.send(JSON.stringify({ id: command.id, rpc: { data } }));
+          const found =
+            replies[command.rpc.method] ?? (lists.includes(command.rpc.method) ? [] : {});
+          const reply = typeof found === "function" ? found(command.rpc.data) : found;
+          Promise.resolve(reply).then((data) => {
+            socket.send(JSON.stringify({ id: command.id, rpc: { data } }));
+          });
         }
       }
     });
@@ -84,6 +93,11 @@ async function answer(route: Route, url: URL): Promise<boolean> {
     return json({ error: "not signed in" }, 401);
   }
   if (pathname === "/api/auth/sign-up/status") return json({ open: true });
+  // The desk's saved layouts, for the tests that sign in their own way: nothing saved, so the
+  // Live controls section opens the Standard layout.
+  if (pathname === "/api/desk/layouts" && route.request().method() === "GET") {
+    return json({ active: "", layouts: [] });
+  }
   if (pathname === "/api/directory") return json({ channels });
   if (pathname === "/api/directory/heartbeat" || pathname === "/api/qoe") {
     await route.fulfill({ status: 204 });
@@ -94,6 +108,9 @@ async function answer(route: Route, url: URL): Promise<boolean> {
     if (broadcast) return json({ recordings: broadcast === "alice.hang" ? [recording] : [] });
     return json({ recordings: [{ ...recording, broadcast: "alice.hang" }] });
   }
+  if (pathname === "/api/highlights") return json({ highlights: [] });
+  if (pathname === "/api/channel/recording-retention")
+    return json({ days: 0, platform_days: 30, recordings: {} });
   if (pathname === "/api/clips") {
     const channel = query.get("channel");
     return json({ clips: !channel || channel === clip.broadcast ? [clip] : [] });
@@ -116,10 +133,18 @@ async function answer(route: Route, url: URL): Promise<boolean> {
       about: `${live.name} is a made-up streamer.`,
       rules: "",
       rules_version: 0,
+      accent: "",
+      banner_url: "",
       links: [],
       panels: [],
     });
   }
+  if (/^\/api\/channels\/\w+\/clip-access$/.test(pathname)) return json({ allowed: true });
+  if (pathname === "/api/channel/clip-settings")
+    return json({ enabled: true, who: "everyone", follow_days: 0 });
+  if (/^\/api\/channels\/\w+\/featured$/.test(pathname))
+    return json({ featured: null, suggested: [] });
+  if (pathname === "/api/playlists") return json({ playlists: [], signed_in: false });
   // The parts of a channel that these channels have nothing in.
   const part = /^\/api\/(?:channels\/\w+\/(\w+)|(giveaways|polls)\/\w+)$/.exec(pathname);
   switch (part?.[1] ?? part?.[2]) {

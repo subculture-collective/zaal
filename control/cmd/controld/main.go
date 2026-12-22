@@ -42,10 +42,13 @@ import (
 	"github.com/subculture-collective/zaal/control/evasion"
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/giveaway"
+	"github.com/subculture-collective/zaal/control/history"
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/layout"
 	"github.com/subculture-collective/zaal/control/levels"
+	"github.com/subculture-collective/zaal/control/livestats"
 	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/polls"
 	"github.com/subculture-collective/zaal/control/preview"
@@ -81,6 +84,9 @@ func main() {
 	err = auth.Migrate(migrateCtx, db)
 	if err == nil {
 		err = address.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = events.Migrate(migrateCtx, db)
 	}
 	if err == nil {
 		err = evasion.Migrate(migrateCtx, db)
@@ -145,6 +151,12 @@ func main() {
 	if err == nil {
 		err = schedule.Migrate(migrateCtx, db)
 	}
+	if err == nil {
+		err = history.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = layout.Migrate(migrateCtx, db)
+	}
 	cancel()
 	if err != nil {
 		log.Fatal(err)
@@ -206,8 +218,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	recordings.WithStats(db)
+	recordings.WithStats(db).WithUsers(service.SessionUser)
 	go recordings.RunChapters(ctx)
+	go recordings.RunRetention(ctx)
 	clips := vod.NewClips(recordings, db, func(r *http.Request) (string, error) {
 		u, err := service.SessionUser(r)
 		if u == nil {
@@ -225,6 +238,9 @@ func main() {
 			}
 			if err := address.Prune(ctx, db); err != nil {
 				log.Print("address observation cleanup failed")
+			}
+			if err := events.Prune(ctx, db); err != nil {
+				log.Printf("channel event history: prune: %v", err)
 			}
 			if err := deck.Prune(ctx, db); err != nil {
 				log.Printf("deck prune: %v", err)
@@ -309,7 +325,7 @@ func main() {
 		handlers["giveaway"] = giveaway.Command(nc)
 		handlers["room"] = cliproom.RoomCommand(nc)
 		go cliproom.RunModeration(ctx, db, js)
-		live.Publish = points.TrackStreams(db, events.New(nc))
+		live.Publish = points.TrackStreams(db, events.New(nc, events.Record(db)))
 		decks.Publish = live.Publish
 		decks.TokenSecret = cfg.ChatTokenSecret
 		decks.Announce = func(ctx context.Context, msg intake.BotReply) error { return intake.Announce(ctx, nc, msg) }
@@ -317,6 +333,7 @@ func main() {
 		handlers["deck"] = decks.Submit
 		go handlers.Run(ctx, db, js)
 		go points.RunChat(ctx, db, nc, live.Live)
+		go events.RunAppeals(ctx, db, nc)
 		commands.Publish = live.Publish
 		if err := commands.Subscribe(ctx, nc); err != nil {
 			log.Fatal(err)
@@ -327,6 +344,13 @@ func main() {
 		commands.Audit = audit
 		reports.RecordChat = chat.ReportRecorder(nc)
 	}
+	streamHistory := history.New(db, live.Live)
+	streamHistory.Recording, streamHistory.Messages = recordings.LiveRecording, recordings.ReplayCount
+	streamHistory.Arrivals = live.TakeArrivals
+	go streamHistory.Run(ctx)
+	// ingestd's own counters, on its loopback metrics listener.
+	meter := ingest.NewMeter(os.Getenv("INGEST_METRICS_URL"))
+	go meter.Run(ctx)
 	go giveaway.Run(ctx, db, chatConn)
 	go stills.Run(ctx, live)
 	go decks.RunMetadata(ctx, extractor)
@@ -335,7 +359,9 @@ func main() {
 		log.Print("deck AI configuration unavailable")
 	}
 	go decks.RunEnrichment(ctx, provider)
-	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports)
+	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports, audit)
+	streamHistory.Routes(public, service.SessionUser)
+	history.Routes(public, db, service.SessionUser, retention)
 	reputation.Routes(public, db, service.SessionUser, os.Getenv("REPUTATION_ENABLED") == "true", func(ctx context.Context, id string, since time.Time) ([]chat.ActiveBan, error) {
 		return chat.ActiveBans(ctx, broker, id, since)
 	})
@@ -362,6 +388,8 @@ func main() {
 	}
 	decks.Routes(public)
 	commands.Routes(public)
+	livestats.Handler{DB: db, User: service.SessionUser, Live: live.Live, Bitrate: meter.Bitrate}.Routes(public)
+	vod.Markers{DB: db, User: service.SessionUser, Since: liveSince(live.Live)}.Routes(public)
 	reader, err := extract.New(db, cfg.PublicURL, "")
 	if err != nil {
 		log.Fatal(err)
@@ -387,9 +415,22 @@ func main() {
 	log.Fatal(server.ListenAndServe())
 }
 
+// liveSince reads from the directory when a stream that is live began.
+func liveSince(live func(context.Context) ([]directory.Channel, error)) func(context.Context, string) (time.Time, bool, error) {
+	return func(ctx context.Context, broadcast string) (time.Time, bool, error) {
+		channels, err := live(ctx)
+		for _, c := range channels {
+			if c.Broadcast == broadcast {
+				return c.StartedAt, true, nil
+			}
+		}
+		return time.Time{}, false, err
+	}
+}
+
 func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Directory,
 	stills http.Handler, sessions *session.Handler, collector *qoe.Collector, recordings *vod.Handler,
-	clips *vod.Clips, images emote.Store, reports *report.Handler) (public, internalMux *http.ServeMux) {
+	clips *vod.Clips, images emote.Store, reports *report.Handler, audit func(context.Context, chat.Action) error) (public, internalMux *http.ServeMux) {
 	channels := live.Handler()
 	public = http.NewServeMux()
 	public.Handle("/api/stills", stills)
@@ -400,6 +441,8 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	public.Handle("GET /api/categories", channels)
 	public.Handle("GET /api/search", channels)
 	public.Handle("GET /api/session", sessions)
+	events.Routes(public, db, service.SessionUser)
+	events.TestAlertRoutes(public, service.SessionUser, live.Publish)
 	public.Handle("POST /api/qoe", collector)
 	recordings.Routes(public)
 	public.HandleFunc("GET /api/vods/{broadcast}/{recording}/summary", recordings.Summary(service.SessionUser))
@@ -412,7 +455,10 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	emotes.Routes(public)
 	info := channel.New(db, images, service.SessionUser)
 	info.Publish = live.Publish
+	info.Audit = audit
+	info.Lookup = clips.Featured
 	info.Routes(public)
+	public.HandleFunc("GET /api/channel/alerts/source", service.SourceHandler(info.AlertsSource))
 	reports.Routes(public)
 	safety.Routes(public, db, service.SessionUser)
 	follows := follow.New(db, service.SessionUser, live.Live)
@@ -420,6 +466,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	follows.Routes(public)
 	raid.New(db, service.SessionUser, live.Live, live.Publish).Routes(public)
 	preview.New(service.SessionUser).Routes(public)
+	layout.Routes(public, db, service.SessionUser)
 
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())

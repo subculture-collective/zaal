@@ -83,6 +83,21 @@ func (m *memStore) Folders(_ context.Context, prefix string) ([]string, error) {
 	return names, nil
 }
 
+func (m *memStore) List(_ context.Context, prefix string) ([]string, error) {
+	var keys []string
+	for key := range m.objects {
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return keys, nil
+}
+
+func (m *memStore) Delete(ctx context.Context, key string) error {
+	return m.objects.Delete(ctx, key)
+}
+
 func box(kind string, parts ...[]byte) []byte {
 	body := bytes.Join(parts, nil)
 	out := binary.BigEndian.AppendUint32(nil, uint32(8+len(body)))
@@ -365,6 +380,29 @@ func TestServesALiveRecordingAsAnEventPlaylist(t *testing.T) {
 	}
 	if m.heads-heads != 3 || m.gets != gets {
 		t.Errorf("a reload made %d HEADs and %d GETs, want 3 and 0", m.heads-heads, m.gets-gets)
+	}
+}
+
+func TestLiveRecording(t *testing.T) {
+	_, h, now := newLiveTest(t, 10, 5)
+	read := func(broadcast string) string {
+		t.Helper()
+		got, err := h.LiveRecording(t.Context(), broadcast)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := read("alice.hang"); got != rec {
+		t.Errorf("live: %q", got)
+	}
+	if got := read("bob.hang"); got != "" {
+		t.Errorf("never recorded: %q", got)
+	}
+	// The recorder stops writing.
+	*now = now.Add(time.Minute)
+	if got := read("alice.hang"); got != "" {
+		t.Errorf("stopped: %q", got)
 	}
 }
 

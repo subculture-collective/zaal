@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
-import { openSection } from "./sections.ts";
+import { addRole } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("chat arrivals respect private audiences, revocation and independent channel decisions", async ({
@@ -58,11 +58,7 @@ test("chat arrivals respect private audiences, revocation and independent channe
     const other = (await groups(late)).find((g) => g.name === "Weekend");
     await groups(late, { action: "accept", membership: other?.id });
     await recipient.goto(control.accountUrl);
-    await openSection(recipient, "Chat");
-    await recipient.getByLabel("Moderator name").fill(helper);
-    await recipient.getByRole("button", { name: "Add moderator" }).click();
-    const revoke = recipient.getByRole("button", { name: `Remove ${helper}` });
-    await expect(revoke).toBeVisible();
+    const revoke = await addRole(recipient, helper, "Moderator");
     async function arrive(room: string) {
       await viewer.goto(`${control.webUrl}/chat.html?broadcast=${room}.hang`);
       await expect(viewer.getByRole("status")).toHaveText(`joined chat:${room}.hang as ${fan}`);
@@ -113,6 +109,7 @@ test("chat arrivals respect private audiences, revocation and independent channe
     );
     await warning(mod).getByRole("button", { name: "Watch", exact: true }).click();
     await expect(warning(mod)).toContainText("watching");
+    recipient.once("dialog", (dialog) => void dialog.accept());
     await revoke.click();
     await expect(warning(mod)).toHaveCount(0);
     await recipient.goto(watch(peer));

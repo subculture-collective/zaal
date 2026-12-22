@@ -7,7 +7,8 @@ The chat panel of the watch page (beside the video) and of the chat page
 ## Names
 
 Each row shows the sender's name in the colour chatd stamped on the message, after
-a badge for a streamer, moderator or admin ([identity.ts](identity.ts),
+a badge for a streamer, moderator, admin or one of the channel's
+[VIPs](../../deploy/chat/README.md#vips) ([identity.ts](identity.ts),
 [ChatName.tsx](../src/components/ChatName.tsx)). The fields are described in
 [deploy/chat](../../deploy/chat/README.md#client-protocol).
 
@@ -67,8 +68,8 @@ buttons. The API and what moderators see are in
 
 ## Moderating from the chat column
 
-A moderator or admin (`room.moderator` in `chat:history`'s reply) gets a delete button on each
-row, and in a user's card a Moderation section
+A moderator, admin or the channel's streamer (`room.moderator` in `chat:history`'s reply) gets a
+delete button on each row, and in a user's card a Moderation section
 ([ChatModerate.tsx](../src/components/ChatModerate.tsx)). They call the same
 [moderator calls](../../deploy/chat/README.md#moderation) as the
 [console](../../deploy/chat/README.md#moderator-console), so every action is in the audit log.
@@ -193,8 +194,8 @@ Moderators and admins (`room.moderator`) also get a Channel modes group at the t
 ([modes.ts](modes.ts)), whose row shows the modes that are on: Slow mode (Off, 5 s, 10 s, 30 s, 1 min, 2 min or 5 min, or the length the
 [console](../../deploy/chat/README.md#moderator-console) set), Followers-only (Off, Any follower,
 10 minutes, 30 minutes, 1 hour, 1 day, 1 week, 1 month or 3 months, or the length a command set),
-Hold links for review and Emote-only chat. Each shows the channel's value and changes it for
-everyone at once, through the same [`chat:slow`, `chat:followers`, `chat:links` and
+Chat delay (Off, 2 s, 4 s or 6 s), Hold links for review and Emote-only chat. Each shows the channel's value and changes it for
+everyone at once, through the same [`chat:slow`, `chat:followers`, `chat:delay`, `chat:links` and
 `chat:emoteonly`](../../deploy/chat/README.md#moderation) calls as the console, so the change is in
 the audit log. A refusal shows in the chat's status line. Clear chat, below them, asks first, then
 empties every viewer's log and the [overlay](overlay.ts) through
@@ -203,13 +204,20 @@ cleared by" the moderator's name, and viewers "Chat was cleared by a moderator".
 away when it happened sees the same line when they come back, if they still showed messages from
 before it. Show channel modes, below the
 groups, takes the group away for a moderator who wants the viewers' menu; it is saved with the
-other settings. The chat service gives a streamer no rights in their own channel, so a streamer
-sees the group only with a moderator or admin role.
+other settings. A streamer sees the group in their own channel, where the chat service treats
+them as a moderator, and not in anyone else's unless they hold a grant there
+([channel moderators](../../deploy/chat/README.md#channel-moderators)).
+
+With a [chat delay](../../deploy/chat/README.md#chat-delay) on, the chat panel and the
+[console](../../deploy/chat/README.md#moderator-console) also read the channel's `mods:`
+channel for a moderator, so they show each message as it is sent and can delete it before
+viewers get it. The line above the send box names the delay. The [overlay](overlay.ts) reads
+as a guest, so it shows messages when viewers do.
 
 ## Chat rules
 
 A streamer writes the channel's chat rules, up to 500 characters, in
-[Channel info](../../control/README.md#channel-info) on their account page. The first time a
+[Channel info](../../control/README.md#channel-info) in the Channel section of their producer desk. The first time a
 viewer focuses the send box in a channel with rules, the panel shows them in a modal card with a
 Got it button ([ChatRules.tsx](../src/components/ChatRules.tsx)). Got it keeps the agreement in
 `localStorage`, under `zaal-chat-rules:<channel>`, as the version of the rules
@@ -353,7 +361,7 @@ While [followers-only chat](../../deploy/chat/README.md#followers-only-chat) is 
 the box says so. A signed-in viewer who does not follow sees "Followers-only chat: follow this
 channel to chat." and a Follow button under it; following there, or with the page's other Follow
 button, lets them send, and one who followed too recently sees how long is left, counting down.
-The streamer, moderators and admins are not stopped. A viewer already in the channel when a
+The streamer, moderators, admins and VIPs are not stopped. A viewer already in the channel when a
 moderator turns it on finds out on their next send, as the service does not tell each viewer
 whether they follow.
 

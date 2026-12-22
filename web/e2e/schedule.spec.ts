@@ -30,6 +30,17 @@ test("a public stream appears in the viewer's zone and can be cancelled", async 
         }),
     ),
   ).toBeTruthy();
+  // A break over that day hides the start from others and says why, until the owner ends it.
+  await page.getByLabel("Break from").fill("2035-07-01");
+  await page.getByLabel("Last day of break").fill("2035-07-20");
+  await page.getByRole("button", { name: "Set break" }).click();
+  await expect(page.getByText("(hidden during your break)")).toBeVisible();
+  await viewer.reload();
+  await expect(viewer.getByText("On a break from")).toBeVisible();
+  await expect(time).toHaveCount(0);
+  await page.getByRole("button", { name: "End break" }).click();
+  await viewer.reload();
+  await expect(time).toBeVisible();
   await cancel.click();
   await expect(cancel).toHaveCount(0);
   await viewer.close();

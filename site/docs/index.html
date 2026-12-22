@@ -50,6 +50,7 @@
       <li><a href="#obs">OBS settings</a></li>
       <li><a href="#stage">Stage and the front row</a></li>
       <li><a href="#past">Past broadcasts</a></li>
+      <li><a href="#figures">Your channel's figures</a></li>
       <li><a href="#run">Run it yourself</a></li>
       <li><a href="#trouble">When something goes wrong</a></li>
       <li><a href="#more">More</a></li>
@@ -78,14 +79,14 @@
     <p>Chat sits beside the video. Choose Sign up in the top bar and enter an email address, a display name, your date of birth and a password. Open the link in your email within 24 hours to confirm the address and sign in. Read the <a href="../viewer-guide/">viewer guide</a> for account terms, privacy and help. Sign up and Log in open over the page you are on. Pressing Follow on a channel when you are signed out opens it too. Escape closes it. The <a href="../account">account page</a> has the same forms, and Ctrl-click or a middle click on Log in or Sign up opens it in a new tab.</p>
     <p>If you submit a link in chat and a moderator approves it for the streamer's deck, Zaal may send up to 5,500 characters of text from the linked page to a model provider for a summary and content warnings. This is off by default. Both an admin and the streamer must turn it on. Zaal does not include your chat message, account details or moderator notes in the request.</p>
     <p>When both have turned on AI and the site has enabled related reports, the deck team can search for other coverage of an approved article. Zaal sends words from the original headline to the site's SearXNG search service, which may share them with its news providers. Zaal caches the results for 24 hours.</p>
-    <p>The account page has tabs: Profile (your name), Security (email address, password, two-factor sign-in, sessions and passkeys), Preferences, and, for streamers, Channel (stream key, channel info and emotes). Choose Settings in the account menu to open it.</p>
+    <p>The account page has tabs: Profile (your name), Security (email address, password, two-factor sign-in, sessions and passkeys) and Preferences. Choose Settings in the account menu to open it. Streamers run their channel from the <a href="../desk">producer desk</a>, which holds the stream key, channel info, chat settings, channel points and the link deck.</p>
     <p>Messages show as soon as people send them. If you rewind, or watch a past broadcast, chat replays beside the picture: each message shows when the video reaches the moment it was sent. The message box closes while you're behind live and comes back when you return to live.</p>
     <p>Moderators can delete messages, time people out, ban them from a channel and turn on slow mode.</p>
 
     <h2 id="go-live">Go live</h2>
     <p>On SUBCULT's instance, a channel is set up by hand: each streamer gets their own ingest ports. Email <a href="mailto:info@subcult.tv">info@subcult.tv</a> to request one. Once your account has the streamer role:</p>
     <ol class="steps">
-      <li>Open the Channel section of the account page and make a stream key. Keep it private: anyone with it can stream on your channel.</li>
+      <li>Open the Channel section of the producer desk and make a stream key. Keep it private: anyone with it can stream on your channel.</li>
       <li>Set up your encoder with the address SUBCULT gave you and your key, as below.</li>
       <li>Start streaming. Your channel shows up in the directory, and your stream plays at your channel's watch page.</li>
     </ol>
@@ -130,6 +131,19 @@
     <h2 id="past">Past broadcasts</h2>
     <p>Finished broadcasts are recorded and listed under past broadcasts on the watch page. They play back with their chat. While one plays, the row under the video shows what the stream was called when it was recorded: its title and category, how long ago it was streamed and how many times it was watched. It does not show the channel's current title. The browser tab reads "title · channel · Zaal" for a live broadcast and for a recording.</p>
 
+    <h2 id="figures">Your channel's figures</h2>
+    <p>A streamer's producer desk shows each finished stream under Past broadcasts, and how they add up over time under Trends. Zaal keeps counts only, nothing about who watched or wrote, from the time it began recording streams.</p>
+    <ul>
+      <li><b>Average viewers:</b> the viewers counted in each minute you were live, averaged over those minutes.</li>
+      <li><b>Peak viewers:</b> the most people watching at once in any minute.</li>
+      <li><b>Time streamed:</b> from the start to the end of each stream. A break of up to two minutes does not end a stream.</li>
+      <li><b>Follows:</b> follows made while you were live that still existed a few minutes later. Follows between streams are not counted here.</li>
+      <li><b>Chat messages:</b> messages sent in your chat while you were live, without deleted ones.</li>
+      <li><b>Clips:</b> clips made of your stream while you were live.</li>
+    </ul>
+    <p>In Trends a stream counts on the day it started. The last three figures appear a few minutes after a stream ends. "Not enough data" means Zaal does not know the figure, which is not the same as zero.</p>
+    <p><b>Download CSV</b> saves what Trends shows, or the minutes of one past broadcast, for a spreadsheet. Times in the file are UTC, and an empty cell is a figure Zaal does not know.</p>
+
     <h2 id="run">Run it yourself</h2>
     <p>You need Linux (x86_64 or aarch64) with <code>make</code>, <code>curl</code>, <code>git</code>, <code>ffmpeg</code> (with libx264, drawtext and libsrt), Rust through <code>rustup</code>, Go 1.27 and Node 26.</p>
 <pre><code>git clone https://github.com/subculture-collective/zaal
@@ -140,7 +154,7 @@ make dev</code></pre>
 
     <h2 id="trouble">When something goes wrong</h2>
     <ul>
-      <li><b>Your key leaked:</b> make a new key in the Channel section of the account page. The old one stops working for new connections.</li>
+      <li><b>Your key leaked:</b> make a new key in the Channel section of the producer desk. The old one stops working for new connections.</li>
       <li><b>OBS has no WHIP service:</b> some Linux builds ship without the WHIP plugin. Use SRT instead.</li>
       <li><b>Viewers wait a long time for the picture:</b> check that the keyframe interval is 1 s and B-frames are off.</li>
       <li><b>Encoder refused:</b> a missing or wrong key is refused (SRT reports 1401, WHIP 401, RTMP "publish denied"). Another channel's key is refused on your ports too.</li>

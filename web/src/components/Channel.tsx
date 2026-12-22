@@ -5,6 +5,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { accentStyle } from "../accent.ts";
 import { livePage } from "../browse-tabs.ts";
 import { categoryPage } from "../category.ts";
 import {
@@ -18,6 +19,7 @@ import {
   parseClipView,
   type Tab,
   tabs,
+  type VideoFilter,
   type VideoSort,
   watchPage,
 } from "../channel.ts";
@@ -37,7 +39,9 @@ import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
 import { MyAppeals } from "./Appeals.tsx";
 import { Avatar } from "./Avatar.tsx";
+import { FeaturedItem, SuggestedChannels, useChannelHome } from "./Featured.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { HighlightCards } from "./HighlightCards.tsx";
 import { ChannelLevels } from "./Levels.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
 import { Schedule } from "./Schedule.tsx";
@@ -75,6 +79,8 @@ export function Channel() {
     () => watchViewer((user) => setOwner(user !== null && channelOf(user.name) === name)),
     [name],
   );
+  const info = head.kind === "ready" ? head.items[0] : undefined;
+  const accent = accentStyle(info?.accent);
   const followers = head.kind === "ready" ? head.items[0]?.followers : undefined;
   const avatar = head.kind === "ready" ? head.items[0]?.avatar_url : listed?.avatar_url;
 
@@ -96,8 +102,12 @@ export function Channel() {
   const move = (to: string) => void navigate(to, { preventScrollReset: true });
 
   return (
-    <div className="channel-page">
-      <div className="channel-banner" aria-hidden="true" />
+    <div className="channel-page" data-accent={accent ? "" : undefined} style={accent}>
+      {info?.banner_url ? (
+        <img className="channel-banner" src={info.banner_url} alt="" />
+      ) : (
+        <div className="channel-banner" aria-hidden="true" />
+      )}
       <header className="channel-head">
         <div className="channel-avatar" aria-hidden="true">
           <Avatar name={shownName} url={avatar} />
@@ -126,7 +136,7 @@ export function Channel() {
             channel={{ ...listed, name: shownName, broadcast }}
             live={listed !== undefined}
           />
-          {owner && <a href="/account#channel">Edit channel</a>}
+          {owner && <a href="/desk#channel">Edit channel</a>}
           <ShareButton />
         </div>
       </header>
@@ -147,6 +157,7 @@ export function Channel() {
       <section className="channel-panel" aria-label={tabLabels[tab]}>
         {tab === "home" && (
           <Home
+            channel={name}
             broadcast={broadcast}
             name={shownName}
             live={listed !== undefined}
@@ -195,7 +206,7 @@ function AboutTab({ owner, name, shownName }: { owner: boolean; name: string; sh
         ) : (
           <p className="quiet" data-testid="about-empty">
             {shownName} has not written a bio yet.{" "}
-            {owner && <a href="/account#channel">Add one on your account page.</a>}
+            {owner && <a href="/desk#channel">Add one in your channel settings.</a>}
           </p>
         )
       }
@@ -204,18 +215,22 @@ function AboutTab({ owner, name, shownName }: { owner: boolean; name: string; sh
 }
 
 function Home({
+  channel,
   broadcast,
   name,
   live,
   offline,
 }: {
+  channel: string;
   broadcast: string;
   name: string;
   live: boolean;
   offline: boolean;
 }) {
+  const home = useChannelHome(channel);
   return (
     <>
+      <FeaturedItem broadcast={broadcast} featured={home?.featured ?? null} />
       {offline && <OfflineBanner broadcast={broadcast} name={name} />}
       {live && (
         <p>
@@ -228,6 +243,7 @@ function Home({
       <Videos broadcast={broadcast} limit={4} />
       <TopClips broadcast={broadcast} />
       <RecentCategories broadcast={broadcast} />
+      <SuggestedChannels name={name} channels={home?.suggested ?? []} />
     </>
   );
 }
@@ -296,22 +312,26 @@ export function List<T>({
   return <>{children(state.items)}</>;
 }
 
-const sortLabels: Record<VideoSort, string> = { recent: "Recent", popular: "Popular" };
+const filterLabels: Record<VideoFilter, string> = {
+  recent: "Recent",
+  popular: "Popular",
+  highlights: "Highlights",
+};
 
-/** The videos tab: past broadcasts, sorted recent or popular, the sort kept in the address. */
+/** The videos tab: past broadcasts, recent or popular, or highlights, as the address says. */
 function VideosTab({
   broadcast,
   sort,
   onSort,
 }: {
   broadcast: string;
-  sort: VideoSort;
-  onSort: (sort: VideoSort) => void;
+  sort: VideoFilter;
+  onSort: (sort: VideoFilter) => void;
 }) {
   return (
     <>
       <nav className="channel-sort" aria-label="Sort videos">
-        {(Object.keys(sortLabels) as VideoSort[]).map((id) => (
+        {(Object.keys(filterLabels) as VideoFilter[]).map((id) => (
           <a
             key={id}
             href={channelPage(broadcast, "videos", id)}
@@ -322,11 +342,15 @@ function VideosTab({
               onSort(id);
             }}
           >
-            {sortLabels[id]}
+            {filterLabels[id]}
           </a>
         ))}
       </nav>
-      <Videos broadcast={broadcast} sort={sort} />
+      {sort === "highlights" ? (
+        <HighlightCards broadcast={broadcast} />
+      ) : (
+        <Videos broadcast={broadcast} sort={sort} />
+      )}
     </>
   );
 }

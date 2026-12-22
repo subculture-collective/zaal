@@ -89,6 +89,41 @@ func TestScreeningOrder(t *testing.T) {
 	}
 }
 
+func TestPermittedTerms(t *testing.T) {
+	rules := screeningRules{
+		Terms:     []string{"shot", "free coins"},
+		Permitted: []string{"Moon Shot", "shot", "coins"},
+		Blocked:   "hold",
+	}
+	for _, tc := range []struct{ text, want string }{
+		{"free coins", "hold"}, // a permitted word inside a blocked phrase does not excuse it
+		{"SHOT!", ""},
+		{"moon shot", ""},
+	} {
+		var m matches
+		rules.match(tc.text, &m)
+		if got := m.action; got != tc.want {
+			t.Errorf("match(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+	rules.Permitted = []string{"moon shot", "class act"}
+	rules.Links = "delete"
+	for _, tc := range []struct{ text, want string }{
+		{"shot", "hold"},
+		{"a moon-shot", ""},
+		{"moon shot moon shot", ""},
+		{"moon shot, then a shot", "hold"},
+		{"class act: free coins", "hold"},
+		{"moon shot example.com", "delete"},
+	} {
+		var m matches
+		rules.match(tc.text, &m)
+		if got := m.action; got != tc.want {
+			t.Errorf("match(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}
+
 func TestSpamWindow(t *testing.T) {
 	var l spamWindowLog
 	r := screeningRules{Rate: spamLimit{1, "hold"}}

@@ -133,6 +133,9 @@ func (c *Clips) Routes(mux *http.ServeMux) {
 		mux.Handle("DELETE /api/clips/{id}/"+kind, handler)
 	}
 	mux.HandleFunc("GET /api/clips", c.list)
+	mux.HandleFunc("GET /api/channels/{channel}/clip-access", c.access)
+	mux.HandleFunc("GET /api/channel/clip-settings", c.settings)
+	mux.Handle("PUT /api/channel/clip-settings", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.settings)))
 	mux.HandleFunc("GET /api/following/videos", c.followingVideos)
 	mux.HandleFunc("GET /api/clips/{id}", c.get)
 	c.tagRoutes(mux)
@@ -253,6 +256,12 @@ func (c *Clips) create(w http.ResponseWriter, r *http.Request) {
 	case title != "":
 		err = checkTitle(title)
 	}
+	if err == nil {
+		var reason string
+		if reason, err = c.refusal(r.Context(), req.Broadcast, userID); err == nil && reason != "" {
+			err = &httpError{http.StatusForbidden, reason}
+		}
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -261,6 +270,12 @@ func (c *Clips) create(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", fmt.Sprint(int(math.Ceil(wait.Seconds()))))
 		h.fail(w, r, &httpError{http.StatusTooManyRequests, "too many clips; wait a little"})
 		return
+	}
+	if req.Recording != "" {
+		if err := h.access(w.Header(), r, req.Broadcast, req.Recording); err != nil {
+			h.fail(w, r, err)
+			return
+		}
 	}
 	var cut *cutClip
 	if req.Recording == "" {
@@ -387,6 +402,11 @@ func (c *Clips) cutLive(ctx context.Context, broadcast string, length time.Durat
 		return nil, notRecording
 	}
 	recording := names[0]
+	if mark, err := h.mark(ctx, broadcast, recording); err != nil {
+		return nil, err
+	} else if mark != (recordingMark{}) {
+		return nil, notRecording
+	}
 	deadline := h.now().Add(liveWait)
 	source, modified, err := h.liveIndex(ctx, broadcast, recording, sourceRendition, nil, time.Time{})
 	if err != nil {
@@ -640,13 +660,15 @@ func (c *Clips) save(ctx context.Context, userID string, cut *cutClip, title str
 	}
 	length, started := cut.duration()
 	var owner string
-	err = c.db.QueryRow(ctx,
-		// The category is the one the channel's streamer has set now (control/channel), if any.
-		`INSERT INTO clips (id, user_id, broadcast, recording, started_at, duration_ms, renditions, created_at, checked_at, category, title)
+	err = whileKept(ctx, c.db, cut.broadcast, cut.recording, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx,
+			// The category is the one the channel's streamer has set now (control/channel), if any.
+			`INSERT INTO clips (id, user_id, broadcast, recording, started_at, duration_ms, renditions, created_at, checked_at, category, title)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, (
 			SELECT nullif(ci.category, '') FROM channel_info ci JOIN users u ON u.id = ci.user_id
 			WHERE lower(u.name) || '.hang' = $3), $9) RETURNING coalesce((SELECT id::text FROM users WHERE lower(name) || '.hang' = $3), '')`,
-		base64.RawURLEncoding.EncodeToString(id), userID, cut.broadcast, cut.recording, started, length.Milliseconds(), renditions, c.vod.now(), title).Scan(&owner)
+			base64.RawURLEncoding.EncodeToString(id), userID, cut.broadcast, cut.recording, started, length.Milliseconds(), renditions, c.vod.now(), title).Scan(&owner)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -818,10 +840,10 @@ func (c *Clips) check(ctx context.Context, id, broadcast, recording string, rend
 	return present, err
 }
 
-// Sweep checks the clips not checked for a day, at most limit of them, and
+// Sweep checks the clips not checked for a day, at most limit of them,
 // deletes the rows of clips that have been gone for 30 days, whether their
-// recording was deleted or the clip was. controld runs it
-// every hour.
+// recording was deleted or the clip was, and removes what deleted recordings
+// no longer need to keep. controld runs it every hour.
 func (c *Clips) Sweep(ctx context.Context, limit int) error {
 	c.vod.posters.sweep(c.vod.now())
 	if c.vod.store == nil {
@@ -857,8 +879,10 @@ func (c *Clips) Sweep(ctx context.Context, limit int) error {
 			return err
 		}
 	}
-	_, err = c.db.Exec(ctx, "DELETE FROM clips WHERE gone_at < $1", c.vod.now().Add(-goneKept))
-	return err
+	if _, err = c.db.Exec(ctx, "DELETE FROM clips WHERE gone_at < $1", c.vod.now().Add(-goneKept)); err != nil {
+		return err
+	}
+	return c.vod.purgeDeleted(ctx)
 }
 
 // multivariant answers a clip's multivariant playlist, as for a recording.

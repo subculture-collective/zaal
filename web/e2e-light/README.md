@@ -1,7 +1,9 @@
 # Light browser tests
 
 The core viewer flows in Chromium, Firefox and WebKit: the home page, Browse and its filters,
-a channel page, Back and Forward, the search box, and a past broadcast on the watch page.
+a channel page, Back and Forward, the search box, and a past broadcast on the watch page. It
+also checks the producer desk's sidebar for a streamer: its groups, the channel settings that
+moved there from the account page, and every section by keyboard at desktop and phone widths.
 They need no media stack. `vite build` and `vite preview` serve the app, and each test answers
 the API from made-up data, so a run gives the same result every time.
 

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  announceInfo,
   type ChannelInfo,
   channelOfStream,
   hasAbout,
   infoPath,
   languageName,
+  onInfoSaved,
   parseTags,
 } from "./channel-info.ts";
 
@@ -46,10 +48,23 @@ test("hasAbout is false for a channel that wrote nothing", () => {
     about: "",
     rules: "",
     rules_version: 0,
+    accent: "",
+    banner_url: "",
     links: [],
     panels: [],
   };
   assert.equal(hasAbout(empty), false);
   assert.equal(hasAbout({ ...empty, about: "Hi" }), true);
   assert.equal(hasAbout({ ...empty, links: [{ label: "x", url: "https://x.example" }] }), true);
+});
+
+test("onInfoSaved hears saves of its own channel until stopped", () => {
+  const heard: string[] = [];
+  const stop = onInfoSaved("alice", (info) => heard.push(info.title));
+  const info = { title: "Any%" } as Parameters<typeof announceInfo>[1];
+  announceInfo("alice", info);
+  announceInfo("bob", { ...info, title: "other" });
+  stop();
+  announceInfo("alice", { ...info, title: "late" });
+  assert.deepEqual(heard, ["Any%"]);
 });

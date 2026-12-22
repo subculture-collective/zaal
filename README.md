@@ -73,7 +73,8 @@ channel move to its path and keep their other parameters. Build and read these a
 
 To go live from OBS or ffmpeg, run `make control` and then
 `make ingest STREAMS=<name>.hang:4481:4482:4479` in other terminals, make a stream key
-in the Channel section of the account page, and open <http://127.0.0.1:5180/?broadcast=<name>.hang>.
+in the Channel section of the producer desk (`/desk#channel`), and open
+<http://127.0.0.1:5180/?broadcast=<name>.hang>.
 `INGEST_AUTH=off make ingest` skips keys for a quick local try with `live.hang`.
 URLs, keys and encoder settings are in [services/ingest](services/ingest/README.md).
 

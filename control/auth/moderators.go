@@ -46,9 +46,12 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Action == "arrival" || req.Action == "check" {
 		var created int64
-		var verified bool
-		if err = s.db.QueryRow(ctx, "SELECT (extract(epoch from created_at)*1000)::bigint, email_verified_at IS NOT NULL FROM users WHERE id=$1", req.Actor).Scan(&created, &verified); err != nil {
-			s.internal(w, "read account age", err)
+		var vip, verified bool
+		if err = s.db.QueryRow(ctx, `SELECT (extract(epoch from created_at)*1000)::bigint,
+ EXISTS (SELECT FROM channel_vips WHERE channel_id=NULLIF($2,'')::uuid AND user_id=users.id),
+ email_verified_at IS NOT NULL
+ FROM users WHERE id=$1`, req.Actor, owner).Scan(&created, &vip, &verified); err != nil {
+			s.internal(w, "read account", err)
 			return
 		}
 		var count int
@@ -59,15 +62,25 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, 200, map[string]any{"allowed": allowed, "createdMS": created, "arrivals": count, "verified": verified})
+		writeJSON(w, 200, map[string]any{"allowed": allowed, "vip": vip, "createdMS": created, "arrivals": count, "verified": verified})
 		return
 	}
 	if !allowed || req.Actor != owner {
 		writeError(w, 403, "channel owner required")
 		return
 	}
-	var id, name string
+	// VIPs are a second list of the same shape, which gives no moderation.
+	table, action, kind := "channel_moderators", req.Action, "moderator"
 	switch req.Action {
+	case "vips":
+		table, action, kind = "channel_vips", "list", "VIP"
+	case "vip":
+		table, action, kind = "channel_vips", "grant", "VIP"
+	case "unvip":
+		table, action, kind = "channel_vips", "remove", "VIP"
+	}
+	var id, name string
+	switch action {
 	case "list":
 	case "grant", "remove":
 		err = s.db.QueryRow(ctx, "SELECT id,name FROM users WHERE lower(name)=lower($1) AND id<>$2", req.Name, owner).Scan(&id, &name)
@@ -76,20 +89,20 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			s.internal(w, "find moderator", err)
+			s.internal(w, "find account", err)
 			return
 		}
-		query := "INSERT INTO channel_moderators VALUES ($1,$2) ON CONFLICT DO NOTHING"
-		if req.Action == "remove" {
-			query = "DELETE FROM channel_moderators WHERE channel_id=$1 AND user_id=$2"
+		query := "INSERT INTO " + table + " VALUES ($1,$2) ON CONFLICT DO NOTHING"
+		if action == "remove" {
+			query = "DELETE FROM " + table + " WHERE channel_id=$1 AND user_id=$2"
 		}
 		tag, err := s.db.Exec(ctx, query, owner, id)
 		if err != nil {
-			s.internal(w, "change moderator", err)
+			s.internal(w, "change "+kind, err)
 			return
 		}
 		if tag.RowsAffected() == 0 {
-			writeError(w, 400, "moderator list already up to date")
+			writeError(w, 400, kind+" list already up to date")
 			return
 		}
 	default:
@@ -97,9 +110,9 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var names []string
-	err = s.db.QueryRow(ctx, `SELECT ARRAY(SELECT name FROM channel_moderators JOIN users ON users.id=user_id WHERE channel_id=$1 ORDER BY lower(name))`, owner).Scan(&names)
+	err = s.db.QueryRow(ctx, "SELECT ARRAY(SELECT name FROM "+table+" JOIN users ON users.id=user_id WHERE channel_id=$1 ORDER BY lower(name))", owner).Scan(&names)
 	if err != nil {
-		s.internal(w, "list moderators", err)
+		s.internal(w, "list "+kind+"s", err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"names": names, "id": id, "name": name})

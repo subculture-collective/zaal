@@ -16,6 +16,7 @@ test("server subscriptions ignore other channels and replay after reconnect", as
   client.emit("publication", { channel, data });
   client.emit("publication", { channel, data: { ...data, id: "two", at: 2 } });
   client.emit("publication", { channel, data });
-  assert.deepEqual(received, ["one", "two"]);
+  client.emit("publication", { channel, data: { id: "goal", at: 3, type: "goal.reached" } });
+  assert.deepEqual(received, ["one", "two", "goal"]);
   client.disconnect();
 });

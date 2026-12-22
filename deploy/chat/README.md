@@ -102,7 +102,7 @@ against `ws://<gateway>/connection/websocket`.
    so drop repeats by `id`. If a moderator has [cleared chat](#moderation), the
    reply also has `cleared_ms`, when, and leaves out every message from before
    then; remove any still on screen. `room` is
-   `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms", "followers_only", "followers_seconds", "following", "followed_ms", "emote_only"}`:
+   `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms", "followers_only", "followers_seconds", "following", "followed_ms", "emote_only", "delay_seconds", "vip"}`:
    slow mode and the link rule, the caller's account ID (empty for a guest) to
    match live `timeout`, `ban` and `unban` actions with, whether the caller is a
    moderator, and how long the caller's time-out and slow-mode wait have left,
@@ -110,13 +110,17 @@ against `ws://<gateway>/connection/websocket`.
    four are [followers-only chat](#followers-only-chat): whether it is on, how
    long a viewer must have followed, whether the caller counts as following, and
    how many milliseconds ago they followed (0 when that does not matter).
-   `emote_only` is [emote-only chat](#emote-only-chat).
+   `emote_only` is [emote-only chat](#emote-only-chat), `delay_seconds` the
+   [chat delay](#chat-delay), and `vip` whether the caller is one of the
+   channel's [VIPs](#vips).
 4. Send with `chat:send` and `{"channel": "chat:test.hang", "text": "hi"}`. Text
    is one line of 1 to 500 characters. The reply is the stored message; show it
    from there, as a busy channel's batch may leave it out. To
    [reply](#replies) to a message, add `"reply_to": "<its id>"`. If the reply has
    `"pending": true`, the message waits for review and nobody else has it yet.
    Clients cannot publish to a channel directly.
+   With a [chat delay](#chat-delay) on, the reply's `release_at_ms` is when the
+   others get it.
 5. To play chat back beside a recording, call `chat:replay` with
    `{"channel": "chat:test.hang", "from_ms": …, "to_ms": …}` (Unix
    milliseconds, at most 48 hours apart). Anyone may call it, without
@@ -261,6 +265,7 @@ channel.
 | `chat:links` | `hold` (`true` or `false`) | Holds, or stops holding, messages with links for review | `links`, `hold_links` |
 | `chat:emoteonly` | `on` (`true` or `false`) | Lets messages hold only the channel's emotes and emoji, or words again; see [Emote-only chat](#emote-only-chat) | `emoteonly`, `emote_only` |
 | `chat:followers` | `on` (`true` or `false`), `seconds` (0 to 7776000; 0 is any follower) | Only followers who followed at least that long ago can send; see [Followers-only chat](#followers-only-chat) | `followers`, `followers_only`, and `followers_seconds` while on |
+| `chat:delay` | `seconds` (0, 2, 4 or 6; 0 is off) | Viewers' messages reach other viewers that much later; see [Chat delay](#chat-delay) | `delay`, `delay_seconds` |
 | `chat:approve` | `id` | Sends a held message to everyone | `approve`, `id`, `user_id` |
 | `chat:reject` | `id` | Drops a held message; history lists it as deleted | `reject`, `id`, `user_id` |
 | `chat:clear` | none | Clears chat: every message received until then leaves screens and history | `clear`, `by` (the moderator's display name) |
@@ -304,13 +309,40 @@ Limits, in the order a message meets them:
 8. **Review** checks the moderator link rule, then the classifier. See
    [Held for review](#held-for-review).
 
-Bans, time-outs, slow mode, followers-only chat and emote-only chat are kept in NATS and survive
-restarts. The rate
+Bans, time-outs, slow mode, followers-only chat, emote-only chat and the chat delay are kept in
+NATS and survive restarts. The rate
 limit and the last send times for slow mode are kept in the chat service's
 memory, so each instance counts on its own.
 
 A deleted message is erased from the logs, and clients remove it, but whoever
 received it may keep a copy.
+
+### Chat delay
+
+`chat:delay` holds viewers' messages for 2, 4 or 6 seconds before other viewers
+get them, so that a moderator can delete one first. A message deleted, or
+removed by a time-out, ban or clear, while it waits is never published and is
+erased from replay and cards. Its sender sees it at once, from the reply to
+`chat:send` and from `chat:history`, and then sees a deletion like any other.
+
+The streamer, moderators and admins are not delayed, and they read ahead of the
+delay: besides `chat:<stream>` they subscribe to `mods:<stream>`, which brings
+each waiting message as a `batch` as soon as it is sent. It arrives again on the
+channel when it is due, so drop repeats by `id`. The gateway asks the chat
+service (`POST /centrifugo/subscribe`) who may subscribe, and asks again every
+minute (`/centrifugo/sub_refresh`), so a moderator who loses the role stops
+reading ahead.
+
+A message carries `release_at_ms` while the delay applies to it. Until then
+`chat:history` gives it only to its sender and to those who moderate the
+channel, and `chat:replay` and `chat:card` leave it out for everyone. A reply to
+a waiting message waits as long as the message it quotes. Bot replies and timers
+are delayed like viewers' messages; a held message is not delayed again once
+approved. Changing the delay does not move messages already waiting.
+
+Waiting messages are queued in the chat service's memory. A restart drops them
+from the screens of viewers who were already there; history has them once they
+are due. With several instances, each keeps its own queue.
 
 ### Followers-only chat
 
@@ -356,12 +388,28 @@ them in the channel's NATS state. The response is the saved rules object.
 ```
 
 Each action defaults to off (`""`). Terms use the global blocklist's word
-matching, with up to 50 phrases of 128 bytes each. Links use the detector
+matching, with up to 50 phrases of 128 bytes each.
+
+`permitted` lists up to 500 words or phrases of 100 bytes each that the blocked
+terms rule lets through, matched the same way. A permitted term excuses only the
+words it spans: with `shot` blocked and `moon shot` permitted, "moon shot" passes
+and "moon shot, then a shot" does not. It does not override chatd's own
+blocklist, phrase nukes or the other screening rules.
+
+Links use the detector
 below. Capitals requires at least ten uppercase or lowercase letters, of
 which at least 80% are uppercase. Hold sends the message to review. Delete
 and timeout refuse it with 430 before fan-out and publish the usual moderation
 event. A timeout lasts ten minutes. The audit log attributes these actions
 to Channel rules and records settings changes under the owner's name.
+
+`chat:screentest` with `channel` and `text` answers what the saved rules would do
+to a viewer's message: `action` (empty when it would pass), the `rule` that
+matched and any `logged` log-only matches. Only the owner can call it. It sends,
+records and counts nothing. It leaves out the rate and repeat limits, which
+depend on earlier messages, and everything outside these rules: chatd's
+blocklist, `chat:links` and the classifier. The screening form has a **Test**
+field for it.
 
 ### Confirmed email
 
@@ -369,8 +417,8 @@ The screening rules' `verified` field asks some chatters to have confirmed
 their email address before they send: `{"who":""}` (off, the default),
 `{"who":"all"}`, `{"who":"new","days":7}` (accounts younger than 1 to 90
 days) or `{"who":"first"}` (anyone with no message admitted in this channel
-before). The channel's streamer, its moderators and platform moderators and
-admins are never asked. A refused sender gets 432 with one of these reasons,
+before). The channel's streamer, its moderators and [VIPs](#vips), and platform
+moderators and admins are never asked. A refused sender gets 432 with one of these reasons,
 and the chat panel adds a link to the account page, which sends a new link:
 
 - "this channel asks chatters to confirm their email address first"
@@ -437,6 +485,15 @@ with Approve and Reject; the list is read every 3 seconds, because viewers are
 not told that a message was held. Admins also see the audit log, newest first,
 with an Older button.
 
+The producer desk's Review and appeals section (`/desk#review`,
+[DeskModeration.tsx](../../web/src/components/DeskModeration.tsx)) gives a streamer the held
+queue with Approve and Reject, the card of anyone in it and the appeal inbox, through the same
+calls. It also lists moderator actions, filtered by deletes, timeouts, bans, mode changes or
+warnings. Streamers may not call `chat:audit`, so that list holds only what the desk has seen
+since it opened: actions published on the channel, its own calls and the history of anyone
+opened. A published action does not say who took it. Warnings are not published, so they show
+only from a chatter's history.
+
 The chat column on the watch page and the pop-out chat gives moderators the same calls
 (delete on each message; time out, ban and unban in a user's card), see
 [web/chat](../../web/chat/README.md#moderating-from-the-chat-column).
@@ -451,6 +508,7 @@ grants no chat or watch log access.
 | `chat:pending` | none | moderators and admins | `messages`: the channel's held messages, oldest first, each with `reason` (`blocked term`, `link`, `capitals` or `classifier`) and `score` if the classifier held it; `hold_links`: whether the link rule is on |
 | `chat:user` | `user_id` | moderators and admins | `user_id`; `messages`: the user's last 50 in any channel from the past 24 hours, newest first; `actions`: the last 50 actions against them, newest first |
 | `chat:audit` | `before`, optional | admins | `actions`: 100 entries of the audit log, newest first, all older than `before` if given; `before`: the value for the next older page, missing on the last |
+| `chat:activity` | `channel`; `kind` and `before`, optional | the channel's owner and admins | the same shape as `chat:audit`, holding only that channel's entries; see [Channel activity](#channel-activity) |
 
 ### Audit log
 
@@ -465,6 +523,21 @@ action.
 Each user's messages are copied to the stream `CHAT_USERS` (50 per user, 24
 hours), which `chat:user` reads, and to `CHAT_CARDS` (40 per user and channel,
 24 hours), which `chat:card` reads. A message is published even if a copy fails.
+
+### Channel activity
+
+A streamer reads their own channel's entries in the producer desk's **Activity log**
+section (`/desk#activity-log`), filtered by `kind`: `channel` (title, category, tags
+and mature flag), `moderation`, `roles`, `points` (polls and points) or
+`giveaways`. Actions by moderators, deck helpers, platform moderators, admins and
+the channel's screening rules are included, with their names, the target's name
+and the text of a moderator's note. Viewers' reports, rules that only logged a
+match and automation posts are left out, as is any kind of entry not listed in
+`activityKinds` (`control/chat/audit.go`).
+
+Chatd asks controld on each call whether the caller owns the channel. It reads
+the shared log backwards, at most 1,000 entries a call, so a page can be short or
+empty and still have a `before` for older ones.
 
 ## Load test
 
@@ -548,11 +621,21 @@ older than two days. Failed handlers retry after five seconds.
 
 ### Channel moderators
 
-On Account → Channel, enter an account name under Chat moderators. The owner can
-remove the grant there too. Open the moderation console for that broadcast at
+In the producer desk's **Roles** section, choose **Add role**, enter an account
+name and pick Moderator. The owner removes the grant in the same table. Open the moderation console for that broadcast at
 `/moderate?broadcast=alice.hang` (for Alice). Grants apply only to that
 room. Platform moderators and admins still moderate every room. Reload chat to
 refresh the controls after a grant changes.
+
+The channel's owner needs no grant in their own room: `auth.CanModerate` counts
+the streamer or admin whose account name is the channel as one of its
+moderators. They can delete, warn, time out, ban and unban, change the slow,
+link, followers-only and emote-only modes, clear chat, turn on raid mode, review
+held messages and appeals, and read a chatter's record in that room, and the
+audit log names them as the actor. Their role gives them nothing in another
+streamer's room. The whole audit log (`chat:audit`) stays admin only; the owner
+reads [their channel's part of it](#channel-activity). Moderation in every room
+stays with platform moderators and admins.
 
 `chat:moderators` accepts a channel, an action (`list`, `grant` or `remove`)
 and a name for changes. Only the owner can use it. Chatd asks controld on its
@@ -561,6 +644,21 @@ no extra access. Include the channel in `chat:user` for room-scoped access.
 The existing audit log records grants, removals and moderation actions.
 The auth migration adds `channel_moderators` with cascading user references.
 Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
+
+### VIPs
+
+A streamer names trusted viewers as VIPs in the desk's **Roles** section. A VIP's messages carry the `vip` badge, and in that channel they
+skip slow mode, link holding, followers-only chat and the
+[confirmed email](#confirmed-email) rule. Everything else applies to them as to any viewer: blocked words, screening rules, the classifier,
+emote-only chat, raid mode, the rate limit and the [chat delay](#chat-delay).
+A VIP has no moderation rights.
+
+The same `chat:moderators` call manages the list, with the actions `vips`, `vip`
+and `unvip` in place of `list`, `grant` and `remove`; only the owner can use it,
+and the audit log records `vip` and `unvip`. Chatd learns a sender's role from
+the same controld lookup as moderator grants, so a removal counts on the next
+message. The auth migration adds `channel_vips`, which `auth.CanModerate` does
+not read.
 
 ### Scheduled announcements
 
@@ -648,6 +746,9 @@ to 500 characters. Reload that page to see the reply, even after an unban.
 Only one appeal may be open per ban. After a decision to keep the ban, the
 viewer can submit again 30 days after the previous submission. A new ban
 starts its own clock.
+
+A new appeal also appears under **My channel** in the streamer's bell
+([control/README.md](../../control/README.md#channel-events-for-the-desk-and-browser-sources)).
 
 Open **Ban appeals** on the moderation page for the channel. The streamer,
 appointed moderators and platform moderators can read the ban entry and

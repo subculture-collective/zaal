@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
-import { openSection } from "./sections.ts";
+import { addRole } from "./sections.ts";
 import { control } from "./stack.ts";
 
 test("desk poll updates chat and a single-use paired source on free and paid votes", async ({
@@ -37,7 +37,7 @@ test("desk poll updates chat and a single-use paired source on free and paid vot
   await page.getByLabel("Choices (").fill("Forest\nOcean");
   await page.getByLabel("Points per extra vote").fill("200");
   await page.getByRole("button", { name: "Start poll" }).click();
-  await expect(page.getByText(/Poll started/)).toBeVisible();
+  await expect(page.getByText("Poll started. Follow the results in chat.")).toBeVisible();
   await expect(obs.getByText("Forest · 0")).toBeVisible();
   await viewer.getByRole("button", { name: "Vote for Forest" }).click();
   await expect(obs.getByText("Forest · 1")).toBeVisible();
@@ -80,10 +80,7 @@ test("channel moderator opens the poll desk from help without owner controls", a
   await mod.goto(`${control.webUrl}/desk?channel=${owner}`);
   await expect(mod.getByText(/need permission/)).toBeVisible();
   await page.goto(control.accountUrl);
-  await openSection(page, "Chat");
-  await page.getByLabel("Moderator name").fill(name);
-  await page.getByRole("button", { name: "Add moderator" }).click();
-  await expect(page.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
+  await addRole(page, name, "Moderator");
   await mod.goto(`${control.webUrl}/chat.html?broadcast=${owner}.hang`);
   await expect(mod.locator("#status")).toContainText("joined");
   const box = mod.getByLabel("Message", { exact: true });

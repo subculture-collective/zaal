@@ -30,6 +30,10 @@ export interface ChannelInfo {
   rules: string;
   /** Counts the saves that changed `rules`; the server sets it. */
   rules_version: number;
+  /** The channel page's highlight colour as #rrggbb, or empty for Zaal's own. */
+  accent: string;
+  /** The uploaded banner's address, or empty; the server sets it. */
+  banner_url: string;
   links: Link[];
   panels: Panel[];
 }
@@ -84,4 +88,27 @@ export function parseTags(typed: string): string[] {
 /** Whether the about section has anything to show. */
 export function hasAbout(info: ChannelInfo): boolean {
   return info.about !== "" || info.links.length > 0 || info.panels.length > 0;
+}
+
+/**
+ * Tells every form on the page what a save stored. The producer desk keeps a quick stream form and
+ * the full channel form loaded at once; without this, saving one would send the other's stale
+ * title back.
+ */
+export const infoSaved = new EventTarget();
+
+export function announceInfo(channel: string, info: ChannelInfo): void {
+  infoSaved.dispatchEvent(new CustomEvent<SavedInfo>("saved", { detail: { channel, info } }));
+}
+
+export type SavedInfo = { channel: string; info: ChannelInfo };
+
+/** Calls `apply` with each save of `channel`'s info until the returned function is called. */
+export function onInfoSaved(channel: string, apply: (info: ChannelInfo) => void): () => void {
+  const listener = (event: Event) => {
+    const { detail } = event as CustomEvent<SavedInfo>;
+    if (detail.channel === channel) apply(detail.info);
+  };
+  infoSaved.addEventListener("saved", listener);
+  return () => infoSaved.removeEventListener("saved", listener);
 }

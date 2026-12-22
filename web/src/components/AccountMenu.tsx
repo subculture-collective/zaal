@@ -94,7 +94,7 @@ export function AccountMenu({ page }: { page?: string }) {
               <a role="menuitem" href="/desk">
                 Producer desk
               </a>
-              <a role="menuitem" href="/account#channel">
+              <a role="menuitem" href="/desk#channel">
                 Start streaming
               </a>
             </>

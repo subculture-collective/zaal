@@ -112,7 +112,7 @@ func (s *Service) screen(ctx context.Context, stream string, msg Message) (Held,
 	if action != "" {
 		return Held{}, false, s.enforce(ctx, stream, msg, action, reason)
 	}
-	if hasLink(msg.Text) {
+	if hasLink(msg.Text) && !slices.Contains(msg.Badges, badgeVIP) {
 		_, hold, err := s.get(ctx, linksKey(stream))
 		if err != nil || hold {
 			return Held{Message: msg, Reason: reasonLink}, hold, err
@@ -280,6 +280,8 @@ func (s *Service) decide(ctx context.Context, stream string, args moderation, do
 	done.UserID, done.User = e.UserID, e.User
 	msg := e.Message
 	msg.Pending = false
+	// A moderator has read it, so the chat delay has nothing left to do.
+	msg.ReleaseAtMS = 0
 	msg.complete()
 	if done.Type == "approve" {
 		// The message it answers may have been deleted while it waited.

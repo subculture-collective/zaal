@@ -495,7 +495,7 @@ test("a channel with no bio says so, and only its owner is offered the edit", as
   await page.reload();
   await expect(page.getByRole("link", { name: /Add one/ })).toHaveAttribute(
     "href",
-    "/account#channel",
+    "/desk#channel",
   );
 });
 
@@ -508,7 +508,7 @@ test("Follow signs a visitor in first, in a dialog, and follows after, and the f
   await signUp(page, channel, "streamer");
   await page.goto(`${control.webUrl}/@${channel}`);
   const edit = page.getByRole("link", { name: "Edit channel" });
-  await expect(edit).toHaveAttribute("href", "/account#channel");
+  await expect(edit).toHaveAttribute("href", "/desk#channel");
   await expect(page.getByTestId("channel-followers")).toHaveText("0 followers");
   // Each link signs the browser in, so it starts again from nothing before the next account;
   // a link that differs only in its fragment would not reload the page.

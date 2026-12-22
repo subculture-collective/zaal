@@ -12,6 +12,8 @@ Environment=CENTRIFUGO_HTTP_SERVER_INTERNAL_ADDRESS=127.0.0.1
 Environment=CENTRIFUGO_HTTP_SERVER_INTERNAL_PORT=9105
 Environment=CENTRIFUGO_CLIENT_ALLOWED_ORIGINS=https://zaal.subcult.tv
 Environment=CENTRIFUGO_RPC_PROXY_ENDPOINT=http://127.0.0.1:4706/centrifugo/rpc
+Environment=CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_ENDPOINT=http://127.0.0.1:4706/centrifugo/subscribe
+Environment=CENTRIFUGO_CHANNEL_PROXY_SUB_REFRESH_ENDPOINT=http://127.0.0.1:4706/centrifugo/sub_refresh
 Environment=CENTRIFUGO_BROKER_NATS_URL=nats://127.0.0.1:4704
 # The chat token secret, shared with controld.
 EnvironmentFile=/etc/switch-tv/chat/gateway.env

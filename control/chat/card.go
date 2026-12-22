@@ -80,6 +80,10 @@ func (s *Service) card(ctx context.Context, channel, key, userID, name string, a
 		if err := json.Unmarshal(raw.Data(), &msg); err != nil {
 			return Card{}, fmt.Errorf("decode card log of %s: %w", channel, err)
 		}
+		// The chat delay still holds it back from viewers.
+		if msg.waiting(at) {
+			continue
+		}
 		msg.complete()
 		card.Messages = append(card.Messages, msg)
 	}

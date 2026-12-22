@@ -1,6 +1,8 @@
 package chat_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,6 +53,76 @@ func TestChannelScreening(t *testing.T) {
 	case <-mod.inbox:
 		t.Fatal("screened message reached viewers")
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestPermittedTermLimits(t *testing.T) {
+	ctx := t.Context()
+	gateways := startStack(ctx, t, unlimited).gateways
+	owner := join(ctx, t, gateways[0], account{"alice", "streamer"}, "chat:alice.hang")
+	refused := func(permitted []string, reason string) {
+		t.Helper()
+		owner.refused(ctx, t, "chat:screening", map[string]any{"rules": map[string]any{"permitted": permitted}}, 400, reason)
+	}
+	refused(make([]string, 501), "at most 500")
+	refused([]string{strings.Repeat("a", 101)}, "100 bytes")
+	refused([]string{"!!!"}, "letter or digit")
+	// Both lists full still fit in one request.
+	full := func(n, size int) []string { return slices.Repeat([]string{strings.Repeat("a", size)}, n) }
+	owner.rpc(ctx, t, "chat:screening", map[string]any{"rules": map[string]any{"terms": full(50, 128), "permitted": full(500, 100)}}, nil)
+	var saved struct{ Permitted []string }
+	owner.rpc(ctx, t, "chat:screening", nil, &saved)
+	if len(saved.Permitted) != 500 {
+		t.Fatalf("saved %d permitted terms", len(saved.Permitted))
+	}
+}
+
+func TestScreeningSample(t *testing.T) {
+	ctx := t.Context()
+	gateways := startStack(ctx, t, unlimited).gateways
+	const channel = "chat:alice.hang"
+	owner := join(ctx, t, gateways[0], account{"alice", "streamer"}, channel)
+	bob := join(ctx, t, gateways[1], viewer("bob"), channel)
+	limit := func(action string) map[string]any { return map[string]any{"max": 1, "action": action} }
+	rules := map[string]any{
+		"terms": []string{"sale"}, "blocked": "hold", "links": "delete", "capitals": "log",
+		"mentions": limit("timeout"), "rate": limit("timeout"), "repeats": limit("timeout"),
+	}
+	owner.rpc(ctx, t, "chat:screening", map[string]any{"rules": rules}, nil)
+	type result struct {
+		Action, Rule string
+		Logged       []string
+	}
+	for _, tc := range []struct {
+		text string
+		want result
+	}{
+		{"hello", result{}},
+		{"hello", result{}}, // neither the rate nor the repeat limit counts a test
+		{"SALE EXAMPLE.ORG", result{"hold", "blocked term", []string{"capitals"}}},
+		{"see example.org", result{Action: "delete", Rule: "link"}},
+		{"@a @b sale", result{Action: "timeout", Rule: "too many mentions"}},
+	} {
+		var got result
+		owner.rpc(ctx, t, "chat:screentest", map[string]any{"text": tc.text}, &got)
+		if got.Action != tc.want.Action || got.Rule != tc.want.Rule || !slices.Equal(got.Logged, tc.want.Logged) {
+			t.Errorf("test %q = %+v, want %+v", tc.text, got, tc.want)
+		}
+	}
+	bob.refused(ctx, t, "chat:screentest", map[string]any{"text": "sale"}, 403, "owner")
+	owner.refused(ctx, t, "chat:screentest", map[string]any{"channel": "chat:bob.hang", "text": "sale"}, 403, "owner")
+	owner.refused(ctx, t, "chat:screentest", map[string]any{"text": " "}, 400, "invalid text")
+	var hits []struct{ Rule string }
+	owner.rpc(ctx, t, "chat:catches", nil, &hits)
+	var queue chat.Review
+	mod := join(ctx, t, gateways[0], account{"boss", "admin"}, channel)
+	mod.rpc(ctx, t, "chat:pending", nil, &queue)
+	var audit struct{ Actions []chat.Action }
+	mod.rpc(ctx, t, "chat:audit", nil, &audit)
+	// The only entry is the rules being saved.
+	if len(mod.history(ctx, t).Messages) != 0 || len(queue.Messages) != 0 || len(hits) != 0 ||
+		len(audit.Actions) != 1 || audit.Actions[0].Type != "screening" {
+		t.Fatalf("a test left a trace: %+v %+v %+v", queue, hits, audit)
 	}
 }
 

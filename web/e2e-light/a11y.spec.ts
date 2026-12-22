@@ -88,8 +88,16 @@ const states: Record<string, (page: Page) => Promise<void>> = {
   },
   "player settings": async (page) => {
     await page.goto("/watch/alice/recordings/20260110T180000Z");
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await expect(page.getByRole("radio", { name: "1.5x" })).toBeVisible();
+    // The clip link arrives with the session and moves the buttons after it; a click aimed at
+    // Settings before then can land on the next button.
+    await expect(page.getByRole("link", { name: "Sign in to clip" })).toBeVisible();
+    const speed = page.getByRole("radio", { name: "1.5x" });
+    await expect(async () => {
+      if (!(await speed.isVisible())) {
+        await page.getByRole("button", { name: "Settings", exact: true }).click();
+      }
+      await expect(speed).toBeVisible({ timeout: 1000 });
+    }).toPass();
   },
   "keyboard shortcuts dialog": async (page) => {
     await page.goto("/watch/alice/recordings/20260110T180000Z");
@@ -120,6 +128,8 @@ async function mature(page: Page) {
         about: "",
         rules: "",
         rules_version: 0,
+        accent: "",
+        banner_url: "",
         links: [],
         panels: [],
       },

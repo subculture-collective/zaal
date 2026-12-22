@@ -24,7 +24,7 @@ const (
 // once, and its Type tells it apart from a batch of messages.
 type Event struct {
 	// Type is "delete", "timeout", "ban", "unban", "slow", "approve", "reject",
-	// "links", "followers", "emoteonly" or "clear".
+	// "links", "followers", "emoteonly", "delay" or "clear".
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
 	// ID is the deleted, approved or rejected message.
@@ -44,6 +44,8 @@ type Event struct {
 	FollowersSeconds *int  `json:"followers_seconds,omitempty"`
 	// EmoteOnly is whether messages may now hold only emotes and emoji.
 	EmoteOnly *bool `json:"emote_only,omitempty"`
+	// DelaySeconds is the channel's new chat delay; 0 turns it off.
+	DelaySeconds *int `json:"delay_seconds,omitempty"`
 	// By is the display name of the moderator who cleared chat. Clients show it
 	// to moderators only.
 	By string `json:"by,omitempty"`
@@ -116,6 +118,8 @@ func (s *Service) moderate(ctx context.Context, action string, by caller, args m
 		err = s.setFollowers(ctx, stream, args, &done.Event)
 	case "emoteonly":
 		err = s.setEmoteOnly(ctx, stream, args.On, &done.Event)
+	case "delay":
+		err = s.setDelay(ctx, stream, args.Seconds, &done.Event)
 	case "approve", "reject":
 		err = s.decide(ctx, stream, args, &done)
 	case "clear":
@@ -321,8 +325,7 @@ func (s *Service) clearUser(ctx context.Context, stream string, event *Event) er
 	if _, err := s.js.Publish(ctx, deletedSubject+stream, data); err != nil {
 		return fmt.Errorf("record %s: %w", event.Type, err)
 	}
-	s.batches.removeUser(stream, event.UserID, event.AtMS)
-	return nil
+	return s.withdraw(ctx, stream, s.batches.removeUser(stream, event.UserID, event.AtMS))
 }
 
 // clearChat takes every message received up to the action off screens. It
@@ -334,8 +337,11 @@ func (s *Service) clearChat(ctx context.Context, stream string, event *Event) er
 	if _, err := s.state.Put(ctx, clearedKey(stream), strconv.AppendInt(nil, event.AtMS, 10)); err != nil {
 		return fmt.Errorf("clear chat: %w", err)
 	}
-	s.batches.removeUntil(stream, event.AtMS)
-	return s.publish(stream, event)
+	removed := s.batches.removeUntil(stream, event.AtMS)
+	if err := s.publish(stream, event); err != nil {
+		return err
+	}
+	return s.withdraw(ctx, stream, removed)
 }
 
 // setSlowMode makes everyone but moderators wait between messages in a channel.
@@ -401,7 +407,7 @@ func (s *Service) checkSlowMode(ctx context.Context, stream, userID string, now 
 
 // room reads the channel's rules and the caller's standing at now.
 func (s *Service) room(ctx context.Context, stream string, from caller, now time.Time) (Room, error) {
-	room := Room{UserID: from.id, Moderator: from.moderator()}
+	room := Room{UserID: from.id, Moderator: from.moderator(), VIP: from.vip}
 	seconds, _, err := s.mode(ctx, stream, true)
 	if err != nil {
 		return Room{}, err
@@ -413,6 +419,11 @@ func (s *Service) room(ctx context.Context, stream string, from caller, now time
 	if _, room.EmoteOnly, err = s.get(ctx, emoteOnlyKey(stream)); err != nil {
 		return Room{}, err
 	}
+	delay, err := s.delay(ctx, stream)
+	if err != nil {
+		return Room{}, err
+	}
+	room.DelaySeconds = int(delay / time.Second)
 	if err := s.followersRoom(ctx, stream, from, now, &room); err != nil {
 		return Room{}, err
 	}
@@ -427,7 +438,7 @@ func (s *Service) room(ctx context.Context, stream string, from caller, now time
 		return Room{}, err
 	}
 	room.TimeoutMS = max(0, time.UnixMilli(until).Sub(now).Milliseconds())
-	if seconds > 0 && !room.Moderator {
+	if seconds > 0 && !room.Moderator && !room.VIP {
 		wait := s.slow.wait(stream+" "+from.id, time.Duration(seconds)*time.Second, now)
 		room.SlowWaitMS = wait.Milliseconds()
 	}

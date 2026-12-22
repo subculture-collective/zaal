@@ -138,49 +138,104 @@ test("Settings in the account menu opens the Profile section", async ({ page }) 
   await expect(page.getByRole("form", { name: "Name" })).toBeVisible();
 });
 
-test("a streamer has the channel's sections, and a way to the producer desk", async ({ page }) => {
+test("a streamer runs the channel from the desk, and the account page keeps the personal sections", async ({
+  page,
+}) => {
   const name = `tabs_${unique()}`;
   await signUpStreamer(page, name);
+  const desk = `${control.webUrl}/desk`;
+  // signUpStreamer followed Channel settings from the account page, then opened Channel.
+  await expect(page).toHaveURL(`${desk}#channel`);
+  await expect(sectionNav(page).getByRole("heading")).toHaveText([
+    "Stream",
+    "Audience",
+    "Content",
+    "Moderation",
+    "Settings",
+    "Output",
+  ]);
   await expect(sectionNav(page).getByRole("link")).toHaveText([
-    ...viewerSections,
+    "Live controls",
+    "Stage",
+    "Followers",
+    "Polls and giveaways",
+    "Channel points",
+    "Raids and screening",
+    "Link deck",
+    "Clip room",
+    "Clips",
+    "Review and appeals",
+    "Moderation console",
+    "Activity log",
+    "Roles",
     "Channel",
     "Chat",
-    "Channel points",
-    "Link deck",
-    "Producer desk",
-    "Moderation",
+    "Overlays and goals",
+    "Trends",
+    "Past broadcasts",
+    "Recordings",
+    "Account settings",
   ]);
-  // signUpStreamer opened it by a click.
-  await expect(page).toHaveURL(`${control.accountUrl}#channel`);
+  // The moderation console keeps its own page.
+  await expect(sectionLink(page, "Moderation console")).toHaveAttribute("href", "/moderate");
+  await expect(panel(page, "moderation")).toHaveCount(0);
   await expect(panel(page, "channel").getByRole("region", { name: "Stream key" })).toBeVisible();
   await expect(
     panel(page, "channel").getByRole("region", { name: "Stream and channel" }),
   ).toBeVisible();
-  await expect(page.getByRole("form", { name: "Name" })).toBeHidden();
   await openSection(page, "Chat");
   await expect(panel(page, "chat").getByRole("region", { name: "Emotes" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Stream key" })).toBeHidden();
+  await openSection(page, "Channel points");
+  await expect(
+    panel(page, "points").getByRole("button", { name: "Save point settings" }),
+  ).toBeVisible();
+  await openSection(page, "Link deck");
+  await expect(panel(page, "deck").getByRole("region", { name: "Quick add" })).toBeVisible();
 
-  // A fresh load of the fragment lands on it too.
-  await page.goto("about:blank");
-  await page.goto(`${control.accountUrl}#channel`);
-  await expectOpen(page, "Channel");
-  await expect(page.getByRole("region", { name: "Stream key" })).toBeVisible();
+  // The account page has only the personal sections, and a way to the desk.
+  await openSection(page, "Account settings");
+  await expect(page).toHaveURL(control.accountUrl);
+  await expect(sectionNav(page).getByRole("link")).toHaveText([
+    ...viewerSections,
+    "Producer desk",
+    "Channel settings",
+    "Moderation",
+  ]);
+  await expect(panel(page, "channel")).toHaveCount(0);
 
-  // The desk has a sidebar of its own. What is typed and the query survive a change of section.
+  // An old link to a channel section opens it on the desk, fragment and all.
+  for (const [hash, label] of [
+    ["#channel", "Channel"],
+    ["#chat", "Chat"],
+    ["#points", "Channel points"],
+    ["#deck", "Link deck"],
+  ]) {
+    await page.goto("about:blank");
+    await page.goto(`${control.accountUrl}${hash}`);
+    await expect(page).toHaveURL(`${desk}${hash}`);
+    await expectOpen(page, label);
+  }
+  // Back leaves the desk for the page before, not for the address that moved.
+  await page.goBack();
+  await expect(page).toHaveURL("about:blank");
+
+  // What is typed and the query survive a change of section.
+  await page.goto(control.accountUrl);
   await openSection(page, "Producer desk");
-  await expect(page).toHaveURL(`${control.webUrl}/desk`);
+  await expect(page).toHaveURL(desk);
   await expectOpen(page, "Live controls");
-  await page.getByLabel("Stream title").fill("Half typed");
+  const title = panel(page, "live").getByLabel("Stream title");
+  await title.fill("Half typed");
   await openSection(page, "Polls and giveaways");
   await expect(page.getByLabel("Poll question")).toBeVisible();
-  await expect(page.getByLabel("Stream title")).toBeHidden();
+  await expect(title).toBeHidden();
   await page.goBack();
-  await expect(page.getByLabel("Stream title")).toHaveValue("Half typed");
-  await page.goto(`${control.webUrl}/desk?list=none#shelves`);
+  await expect(title).toHaveValue("Half typed");
+  await page.goto(`${desk}?list=none#shelves`);
   await expectOpen(page, "Link deck");
   await openSection(page, "Past broadcasts");
-  await expect(page).toHaveURL(`${control.webUrl}/desk?list=none#summary`);
+  await expect(page).toHaveURL(`${desk}?list=none#summary`);
 
   const folder = process.env.SCREENSHOTS;
   if (!folder) return;
@@ -192,18 +247,18 @@ test("a streamer has the channel's sections, and a way to the producer desk", as
     for (const path of [
       "account#profile",
       "account#security",
-      "account#channel",
-      "account#chat",
-      "account#points",
-      "account#deck",
       "desk#live",
-      "desk#deck",
-      "desk#clips",
       "desk#polls",
       "desk#points",
       "desk#raids",
+      "desk#deck",
+      "desk#clips",
+      "desk#clip-table",
+      "desk#channel",
+      "desk#chat",
       "desk#overlays",
       "desk#summary",
+      "desk#recordings",
       "browse",
       "search?q=x",
     ]) {

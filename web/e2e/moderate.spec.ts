@@ -2,7 +2,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { commandsFor } from "../chat/commands.ts";
 import { signUp, unique } from "./accounts.ts";
-import { openSection } from "./sections.ts";
+import { addRole } from "./sections.ts";
 import { closeGroup, openGroup, openSettings } from "./settings-menu.ts";
 import { chat, control } from "./stack.ts";
 
@@ -350,6 +350,60 @@ test("moderators set slow mode and link holding from the chat settings menu", as
   for (const page of [bob, mod, boss]) await page.context().close();
 });
 
+test("with a chat delay moderators see messages at once, and a deleted one never reaches viewers", async ({
+  browser,
+}) => {
+  const run = unique();
+  const broadcast = `delay-${run}.hang`;
+  const [bobName, carolName, modName] = ["bob", "carol", "mod"].map((who) => `${who}_${run}`);
+  const bob = await account(browser, bobName);
+  const carol = await account(browser, carolName);
+  const mod = await account(browser, modName, "moderator");
+  await join(bob, broadcast, bobName);
+  await join(carol, broadcast, carolName);
+  await join(mod, broadcast, modName);
+  // The moderation page reads ahead of the delay too.
+  const console_ = await mod.context().newPage();
+  await console_.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
+  await expect(console_.getByRole("status")).toHaveText(
+    `moderating chat:${broadcast} as ${modName}`,
+  );
+  const listed = console_
+    .getByRole("list", { name: "Messages", exact: true })
+    .getByRole("listitem");
+
+  const menu = await openSettings(mod);
+  await openGroup(menu, "Channel modes");
+  await menu.getByLabel("Chat delay").selectOption({ label: "6 s" });
+  await expect(bob.locator(".chat-rule")).toHaveText(["Chat delay: others see messages after 6s."]);
+  await closeGroup(menu, "Channel modes");
+  await expect(menu.getByRole("button", { name: "Channel modes delay 6 s" })).toBeVisible();
+  await mod.keyboard.press("Escape");
+
+  const ours = mod.locator(".chat-log").getByRole("listitem");
+  const theirs = carol.locator(".chat-log").getByRole("listitem");
+  const sent = Date.now();
+  await send(bob, "keep");
+  await send(bob, "remove");
+  await expect(ours).toHaveText([/: keep$/, /: remove$/], { timeout: 3000 });
+  await expect(listed).toHaveText([/: keep/, /: remove/], { timeout: 3000 });
+  await expect(theirs).toHaveCount(0);
+  await ours
+    .last()
+    .getByRole("button", { name: `Delete message from ${bobName}` })
+    .click();
+  await expect(ours.last()).toHaveClass(/deleted/);
+
+  await expect(theirs).toHaveText([/: keep$/], { timeout: 10_000 });
+  // The browser and this test read one clock.
+  expect(Date.now() - sent).toBeGreaterThanOrEqual(5900);
+  // The deleted message was due just after the kept one.
+  await carol.waitForTimeout(1000);
+  await expect(theirs).toHaveText([/: keep$/]);
+
+  for (const page of [bob, carol, mod]) await page.context().close();
+});
+
 test("a moderator clears chat for everyone from the chat settings menu, the overlay too", async ({
   browser,
 }) => {
@@ -633,6 +687,7 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   const mod = await account(browser, `mod_${run}`, "moderator");
   await owner.goto(`${control.webUrl}/moderate`);
   await owner.getByLabel(/Words or phrases/).fill("spam here");
+  await owner.getByLabel(/Permitted terms/).fill("no spam here");
   await owner.getByLabel("Blocked terms").selectOption("hold");
   await owner.getByRole("combobox", { name: "Links" }).selectOption("delete");
   await owner.getByLabel("Capitals").selectOption("timeout");
@@ -640,9 +695,14 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   await expect(owner.getByRole("status")).toHaveText("Screening rules saved");
   await owner.reload();
   await expect(owner.getByLabel(/Words or phrases/)).toHaveValue("spam here");
+  await owner.getByRole("textbox", { name: "Test" }).fill("Spam here!");
+  await owner.getByRole("button", { name: "Test message" }).click();
+  await expect(owner.getByText("Would be held for review: blocked term.")).toBeVisible();
   await mod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await join(owner, broadcast, name);
   await join(viewer, broadcast, `reader_${run}`);
+  await send(viewer, "No spam here.");
+  await expect(owner.getByRole("listitem")).toHaveText([/: No spam here\.$/]);
   await send(viewer, "Spam here!");
   await expect(mod.getByText(/Spam here!.*blocked term/)).toBeVisible();
   await send(viewer, "example.com");
@@ -651,7 +711,11 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   await expect(viewer.locator("#blocked")).toHaveText(/^You are timed out for another/);
   await expect.poll(() => callAs(viewer, "chat:send", { channel, text: "still here" })).toBe(426);
   await send(owner, "after");
-  await expect(owner.getByRole("listitem")).toHaveText([/: after$/]);
+  // The time-out took the earlier message with it.
+  await expect(owner.getByRole("listitem")).toHaveText([
+    /: No spam here\. \(deleted\)$/,
+    /: after$/,
+  ]);
   await Promise.all([owner.close(), viewer.close(), mod.close()]);
 });
 
@@ -691,19 +755,42 @@ test("a streamer can grant and revoke moderation in just their room", async ({ b
   const owner = await account(browser, ownerName, "streamer");
   const viewer = await account(browser, name);
   await owner.goto(`${control.webUrl}/account`);
-  await openSection(owner, "Chat");
-  await owner.getByLabel("Moderator name").fill(name);
-  await owner.getByRole("button", { name: "Add moderator" }).click();
-  const remove = owner.getByRole("button", { name: `Remove ${name}` });
-  await expect(remove).toBeVisible();
+  const remove = await addRole(owner, name, "Moderator");
   await viewer.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await expect(viewer.getByRole("status")).toHaveText(`moderating ${channel} as ${name}`);
   expect(await callAs(viewer, "chat:slow", { channel, seconds: 2 })).toBeUndefined();
   expect(await callAs(viewer, "chat:clear", { channel: "chat:other.hang" })).toBe(403);
   expect(await callAs(viewer, "chat:moderators", { channel, action: "list" })).toBe(403);
+  owner.once("dialog", (dialog) => void dialog.accept());
   await remove.click();
   await expect(remove).toBeHidden();
   expect(await callAs(viewer, "chat:clear", { channel })).toBe(403);
+  await owner.context().close();
+  await viewer.context().close();
+});
+
+test("a streamer's VIP is badged and skips slow mode, without moderating", async ({ browser }) => {
+  const run = unique();
+  const ownerName = `owner_${run}`,
+    name = `vip_${run}`;
+  const broadcast = `${ownerName.toLowerCase()}.hang`;
+  const channel = `chat:${broadcast}`;
+  const owner = await account(browser, ownerName, "streamer");
+  const viewer = await account(browser, name);
+  await owner.goto(`${control.webUrl}/account`);
+  const remove = await addRole(owner, name, "VIP");
+  expect(await callAs(owner, "chat:slow", { channel, seconds: 30 })).toBeUndefined();
+  await join(viewer, broadcast, name);
+  await expect(viewer.locator(".chat-rule")).toHaveText(["Slow mode is on (30s); VIPs skip it."]);
+  await send(viewer, "one");
+  await send(viewer, "two");
+  const lines = viewer.locator(".chat-log").getByRole("listitem");
+  await expect(lines).toHaveText([/: one$/, /: two$/]);
+  await expect(viewer.locator(".chat-log .chat-badge.vip")).toHaveCount(2);
+  expect(await callAs(viewer, "chat:slow", { channel, seconds: 0 })).toBe(403);
+  owner.once("dialog", (dialog) => void dialog.accept());
+  await remove.click();
+  await expect(remove).toBeHidden();
   await owner.context().close();
   await viewer.context().close();
 });

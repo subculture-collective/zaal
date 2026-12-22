@@ -54,14 +54,30 @@ export function sendBlock(room: RoomRules, now: number): Block | null {
 /** The room's standing rules, for a line above the send box. */
 export function roomRules(room: RoomRules): string[] {
   const rules: string[] = [];
+  // Who this viewer is, if the limits below do not hold them.
+  const skips = room.moderator ? "moderators" : room.vip ? "VIPs" : "";
   if (room.slowSeconds > 0) {
     rules.push(
-      room.moderator
-        ? `Slow mode is on (${formatWait(room.slowSeconds * 1000)}); moderators skip it.`
+      skips
+        ? `Slow mode is on (${formatWait(room.slowSeconds * 1000)}); ${skips} skip it.`
         : `Slow mode: one message every ${formatWait(room.slowSeconds * 1000)}.`,
     );
   }
-  if (room.holdLinks) rules.push("Messages with links wait for a moderator.");
+  if (room.holdLinks) {
+    rules.push(
+      room.vip && !room.moderator
+        ? "Messages with links are held for review; VIPs skip it."
+        : "Messages with links wait for a moderator.",
+    );
+  }
+  if (room.delaySeconds > 0) {
+    const wait = formatWait(room.delaySeconds * 1000);
+    rules.push(
+      room.moderator
+        ? `Chat delay is on (${wait}); moderators see messages at once.`
+        : `Chat delay: others see messages after ${wait}.`,
+    );
+  }
   if (room.emoteOnly) {
     rules.push(
       room.moderator
@@ -71,8 +87,8 @@ export function roomRules(room: RoomRules): string[] {
   }
   if (room.followersOnly) {
     const age = room.followersSeconds ? followerLabel(room.followersSeconds) : "";
-    if (room.moderator) {
-      rules.push(`Followers-only chat is on (${age || "any follower"}); moderators skip it.`);
+    if (skips) {
+      rules.push(`Followers-only chat is on (${age || "any follower"}); ${skips} skip it.`);
     } else {
       rules.push(
         age ? `Only those who have followed for ${age} can chat.` : "Only followers can chat.",
