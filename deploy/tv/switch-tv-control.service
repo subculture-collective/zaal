@@ -25,6 +25,8 @@ Environment=LIVEKIT_API_KEY=switch-tv
 # The address streamers connect to, which the account page shows next to their ports. The
 # ingest unit's INGEST_BIND, and reachable from the LAN only.
 Environment=INGEST_HOST=10.0.0.50
+# The ingest unit's INGEST_METRICS_ADDR, which the producer desk's ingest bitrate is read from.
+Environment=INGEST_METRICS_URL=http://127.0.0.1:9103/metrics
 # Emails go to files here until /etc/switch-tv/control/mail.env sets BREVO_API_KEY.
 Environment=MAIL_DIR=/var/lib/switch-tv-control/mail
 StateDirectory=switch-tv-control

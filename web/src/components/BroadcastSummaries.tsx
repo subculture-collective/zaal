@@ -44,7 +44,7 @@ function Recordings({ broadcast }: { broadcast: string }) {
   const [rows, setRows] = useState<Recording[] | null>();
   useEffect(() => {
     let active = true;
-    void pastBroadcasts(broadcast)
+    void pastBroadcasts(broadcast, { hidden: true })
       .catch(() => undefined)
       .then((list) => {
         if (active) setRows(list ?? null);

@@ -1,7 +1,7 @@
 // Package s3 is the little of the S3 API that controld uses: it reads
-// recordings (get one object or its headers, list the folders under a prefix)
-// and writes channel emotes (put and delete one object), path-style, signed with
-// AWS Signature Version 4. Cloudflare R2 and Garage both take it, as for the
+// recordings (get one object or its headers, list the folders or objects under a
+// prefix), deletes the ones their streamer removes, and writes channel emotes
+// (put and delete one object), path-style, signed with AWS Signature Version 4. Cloudflare R2 and Garage both take it, as for the
 // recorder (services/recorder/src/s3.rs).
 package s3
 
@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -116,46 +117,73 @@ func (s *Store) ReadAll(ctx context.Context, key string, limit int64) ([]byte, h
 // "b" and "c" for "a/b/x" and "a/c/y" under "a/", sorted.
 func (s *Store) Folders(ctx context.Context, prefix string) ([]string, error) {
 	var names []string
-	token := ""
-	for {
-		query := url.Values{"list-type": {"2"}, "delimiter": {"/"}, "prefix": {prefix}}
-		if token != "" {
-			query.Set("continuation-token", token)
-		}
-		resp, err := s.do(ctx, http.MethodGet, "/"+s.bucket, query, nil, nil)
-		if err != nil {
-			return nil, err
-		}
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-		resp.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("list %s: %w", prefix, err)
-		}
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("list %s: %s %s", prefix, resp.Status, strings.TrimSpace(string(body[:min(len(body), 1024)])))
-		}
-		var page struct {
-			CommonPrefixes []struct {
-				Prefix string
-			}
-			IsTruncated           bool
-			NextContinuationToken string
-		}
-		if err := xml.Unmarshal(body, &page); err != nil {
-			return nil, fmt.Errorf("list %s: %w", prefix, err)
-		}
+	err := s.list(ctx, prefix, url.Values{"delimiter": {"/"}}, func(page listPage) {
 		for _, p := range page.CommonPrefixes {
 			if name := strings.TrimSuffix(strings.TrimPrefix(p.Prefix, prefix), "/"); name != "" {
 				names = append(names, name)
 			}
 		}
-		if !page.IsTruncated || page.NextContinuationToken == "" {
-			break
-		}
-		token = page.NextContinuationToken
+	})
+	if err != nil {
+		return nil, err
 	}
 	slices.Sort(names)
 	return names, nil
+}
+
+// List returns the keys of every object under prefix.
+func (s *Store) List(ctx context.Context, prefix string) ([]string, error) {
+	var keys []string
+	err := s.list(ctx, prefix, url.Values{}, func(page listPage) {
+		for _, object := range page.Contents {
+			keys = append(keys, object.Key)
+		}
+	})
+	return keys, err
+}
+
+type listPage struct {
+	CommonPrefixes []struct {
+		Prefix string
+	}
+	Contents []struct {
+		Key string
+	}
+	IsTruncated           bool
+	NextContinuationToken string
+}
+
+// list reads every page of a ListObjectsV2 of prefix.
+func (s *Store) list(ctx context.Context, prefix string, extra url.Values, each func(listPage)) error {
+	token := ""
+	for {
+		query := url.Values{"list-type": {"2"}, "prefix": {prefix}}
+		maps.Copy(query, extra)
+		if token != "" {
+			query.Set("continuation-token", token)
+		}
+		resp, err := s.do(ctx, http.MethodGet, "/"+s.bucket, query, nil, nil)
+		if err != nil {
+			return err
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		resp.Body.Close()
+		if err != nil {
+			return fmt.Errorf("list %s: %w", prefix, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("list %s: %s %s", prefix, resp.Status, strings.TrimSpace(string(body[:min(len(body), 1024)])))
+		}
+		var page listPage
+		if err := xml.Unmarshal(body, &page); err != nil {
+			return fmt.Errorf("list %s: %w", prefix, err)
+		}
+		each(page)
+		if !page.IsTruncated || page.NextContinuationToken == "" {
+			return nil
+		}
+		token = page.NextContinuationToken
+	}
 }
 
 // Put stores body as the object, with this Content-Type.
