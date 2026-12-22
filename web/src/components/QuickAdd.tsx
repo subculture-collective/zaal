@@ -180,7 +180,7 @@ export function QuickAdd({ url }: { url: string }) {
       )}
       {error && (
         <p role="alert">
-          {error} <a href="/account#channel">Account settings</a>
+          {error} <a href="/desk#channel">Channel settings</a>
         </p>
       )}
     </div>

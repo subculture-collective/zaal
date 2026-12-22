@@ -89,12 +89,20 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   changes and the emailed links stay on `/account`, and so do the prompts that
   link to it, such as "Sign in or sign up to chat".
 - **Account menu** shows your avatar or initial and your name. Start streaming
-  opens the stream key settings in the Channel section for streamers and admins.
-  Other viewers see how to request the streamer role.
-- **Account page tabs** are the fragment too: `/account#profile`, `#security`,
-  `#preferences` and, for streamers and admins, `#channel`. With no fragment, or one
-  for a tab the account lacks, the page opens Profile. Signed out it shows the sign-in
-  forms and Preferences, with no tabs.
+  opens the stream key settings in the Channel section of the producer desk for
+  streamers and admins. Other viewers see how to request the streamer role.
+- **Account page tabs** are the fragment too: `/account#profile`, `#security` and
+  `#preferences`, the same for every account. With no fragment, or an unknown one, the
+  page opens Profile. Signed out it shows the sign-in forms and Preferences, with no
+  tabs.
+- **Producer desk** (`/desk`) is the one dashboard for running a channel. Its sidebar
+  groups the sections as Stream, Audience, Content, Moderation, Settings and Output;
+  `web/src/sections.ts` lists them, and a new dashboard page is one entry there and
+  one panel in `ProducerDesk.tsx`. The channel's settings (`#channel`, `#chat`,
+  `#points`, `#deck`) moved there from the account page, and a streamer's old
+  `/account#channel` link opens `/desk#channel`. The moderation console keeps its own
+  route, `/moderate`, linked from the Moderation group. Helpers use
+  `/desk?channel=<name>`, which shows only what they may run, with no sidebar.
 
 ## Viewer registration
 
@@ -1234,7 +1242,7 @@ desk's list; the recording keeps the chapters.
 A channel's emotes are images its streamer uploads, each with a code; chat
 shows the image where the code is typed as a word in that channel. `control/emote`
 keeps the images in a bucket and their codes in Postgres (`emotes`, one row per
-emote). The Chat section of the account page lists, adds and removes them.
+emote). The Chat section of the producer desk lists, adds and removes them.
 
 | Method and path | Body | Result |
 |---|---|---|
@@ -1291,7 +1299,7 @@ uses its Garage store.
 
 What a streamer says about their stream and channel, in `control/channel`
 (Postgres table `channel_info`, one row per channel, made on the first save).
-The Channel section of the account page edits it. The producer desk's **Stream
+The Channel section of the producer desk edits it. The producer desk's **Stream
 details** edits the stream's part (title, category, tags, language and the mature
 flag) and sends the rest back as stored. The watch page shows it in the channel's
 row and an About section under the video, offline too, and asks again every
@@ -1347,7 +1355,7 @@ nofollow ugc"`.
 ### Channel avatar
 
 A streamer uploads a JPEG, PNG or WebP file of at most 2 MB, or removes it, on
-the Channel section of the account page. The avatar is the `avatar_url` of the
+the Channel section of the producer desk. The avatar is the `avatar_url` of the
 channel info. controld keeps it in the emote bucket and serves it from the
 site's own address, so a viewer's browser never asks a host the streamer chose.
 
@@ -1671,7 +1679,7 @@ that fetches the picture much later than the page shows none.
 | `QOE_RETENTION` | How long player QoE events are kept, a Go duration of 1h or more | `336h` |
 | `LIVEKIT_URL` | The LiveKit signalling URL handed to browsers, `ws://` or `wss://` | |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | LiveKit's API key and secret (at least 32 bytes), for Stage join tokens | no Stage (`make control` uses the local ones) |
-| `INGEST_HOST` | The address streaming software connects to, a host name or IP address with no scheme or port; the account page shows it with each streamer's ports | no addresses |
+| `INGEST_HOST` | The address streaming software connects to, a host name or IP address with no scheme or port; the Channel section of the producer desk shows it with each streamer's ports | no addresses |
 | `INGEST_STREAMS` | The streamers' ports, the list [ingest.sh](../services/ingest/README.md#several-streams) takes: `<name>.hang:<srt>:<whip>[:<rtmp>[:<mix>]]`, space-separated. controld refuses to start on a bad list | no slots |
 | `STAGE_FRONT_ROW_SEATS` | Front-row seats per stream; 0 turns the front row off | `5` |
 | `RECORD_S3_ENDPOINT`, `RECORD_S3_BUCKET`, `RECORD_S3_REGION`, `RECORD_PREFIX`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The bucket of [past broadcasts](#past-broadcasts), as the recorder's; the region defaults to `auto` | no past broadcasts |

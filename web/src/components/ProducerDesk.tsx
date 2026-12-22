@@ -6,12 +6,17 @@ import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
-import { deskSections, ownsChannel } from "../sections.ts";
+import { type DeskLink, type DeskSection, deskSections, ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
+import { ChannelInfoSection } from "./ChannelInfo.tsx";
+import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
+import { ChatCommands } from "./ChatCommands.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
+import { DeckSettings } from "./DeckSettings.tsx";
+import { EmotesSection } from "./Emotes.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
 import { Markers } from "./Markers.tsx";
@@ -19,15 +24,21 @@ import { Metadata } from "./Metadata.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { PointDesk } from "./PointDesk.tsx";
+import { PointSettings } from "./PointSettings.tsx";
 import { PollDesk } from "./Polls.tsx";
 import { Predictions } from "./Predictions.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
+import { QuickAddSettings } from "./QuickAdd.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
 import { RewardDesk } from "./Rewards.tsx";
+import { SafetyGroups } from "./SafetyGroups.tsx";
 import { SectionLayout } from "./SectionLayout.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
+import { StreamKeySection } from "./StreamKey.tsx";
 import { TestAlerts } from "./TestAlerts.tsx";
+// The settings forms are the account page's panels (.panel), so they bring its styles.
+import "../styles/account.css";
 import "../styles/desk.css";
 
 export function ProducerDesk() {
@@ -38,7 +49,12 @@ export function ProducerDesk() {
   const helping = room && /^[a-z0-9_]{3,25}$/.test(room) && room !== (user && channelOf(user.name));
   if (user && !target && !helping && ownsChannel(user.role))
     return (
-      <Desk streamer={user.role === "streamer"} key={user.name} channel={channelOf(user.name)} />
+      <Desk
+        streamer={user.role === "streamer"}
+        key={user.name}
+        channel={channelOf(user.name)}
+        onUser={setUser}
+      />
     );
   return (
     <>
@@ -65,7 +81,15 @@ export function ProducerDesk() {
   );
 }
 
-function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
+interface DeskProps {
+  channel: string;
+  streamer: boolean;
+  /** Making a stream key changes the account, which the stream key panel reads back. */
+  onUser: (user: User) => void;
+}
+
+/** The streamer's own desk: every section of deskSections, each with its panel below. */
+function Desk({ channel, streamer, onUser }: DeskProps) {
   const broadcast = broadcastOf(channel);
   const activity = useActivity();
   const [air, setAir] = useState("Checking stream…");
@@ -83,7 +107,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
     [broadcast],
   );
   return (
-    <SectionLayout
+    <SectionLayout<DeskSection, Exclude<DeskSection, DeskLink>>
       title="Producer desk"
       label="Desk sections"
       status={
@@ -95,10 +119,7 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
         </>
       }
       sections={deskSections}
-      links={[
-        { label: "Channel settings", href: "/account#channel" },
-        { label: "Moderation", href: "/moderate" },
-      ]}
+      links={[{ label: "Account settings", href: "/account" }]}
       panels={{
         live: (
           <div className="producer">
@@ -115,14 +136,20 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
           </div>
         ),
         deck: (
-          <div className="producer">
-            <div>
-              <DeckPanel channel={channel} ownerFeed={activity} />
+          <>
+            <div className="producer">
+              <div>
+                <DeckPanel channel={channel} ownerFeed={activity} />
+              </div>
+              <div>
+                <DeckAvailability channel={channel} />
+              </div>
             </div>
-            <div>
-              <DeckAvailability channel={channel} />
+            <div className="desk-settings">
+              <DeckSettings key={channel} />
+              <QuickAddSettings key={`quick-${channel}`} />
             </div>
-          </div>
+          </>
         ),
         clips: (
           <div className="producer">
@@ -139,9 +166,29 @@ function Desk({ channel, streamer }: { channel: string; streamer: boolean }) {
           </div>
         ),
         points: (
-          <div className="producer">
-            <RewardDesk channel={channel} />
-            <PointDesk channel={channel} />
+          <>
+            <div className="producer">
+              <RewardDesk channel={channel} />
+              <PointDesk channel={channel} />
+            </div>
+            <div className="desk-settings">
+              <PointSettings key={channel} />
+            </div>
+          </>
+        ),
+        channel: (
+          <div className="desk-settings">
+            <StreamKeySection onUser={onUser} />
+            <ChannelInfoSection channel={channel} />
+          </div>
+        ),
+        chat: (
+          <div className="desk-settings">
+            <ChannelModerators channel={channel} />
+            <ChannelVIPs channel={channel} />
+            <ChatCommands channel={channel} />
+            <EmotesSection channel={channel} />
+            <SafetyGroups key={`groups-${channel}`} />
           </div>
         ),
         raids: (

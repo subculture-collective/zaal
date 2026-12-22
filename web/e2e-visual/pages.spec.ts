@@ -75,11 +75,11 @@ const surfaces: Surface[] = [
     ready: (page) => shows(page, "signed out"),
   },
   {
-    name: "account-channel",
-    path: "/account#channel",
+    name: "desk-channel",
+    path: "/desk#channel",
     themes: all,
     signedIn: true,
-    ready: (page) => shows(page, "signed in as alice (streamer)"),
+    ready: (page) => shows(page, "alice · On air", "Replace the stream key", "Stream and channel"),
   },
   {
     name: "desk",

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { api } from "../account-api.ts";
 import {
+  announceInfo,
   type ChannelInfo,
   infoPath,
   LANGUAGES,
@@ -12,6 +13,7 @@ import {
   MAX_LINKS,
   MAX_PANELS,
   MAX_TAGS,
+  onInfoSaved,
   type Panel,
   parseTags,
 } from "../channel-info.ts";
@@ -120,6 +122,25 @@ export function ChannelInfoSection({ channel }: { channel: string }) {
   useEffect(() => {
     void attempt(async () => show(await api<ChannelInfo>("GET", infoPath(channel))));
   }, [attempt, channel, show]);
+  // Another form on the page saved: take its stream fields and keep any other edits typed here.
+  useEffect(
+    () =>
+      onInfoSaved(channel, (stored) => {
+        setInfo(
+          (current) =>
+            current && {
+              ...current,
+              title: stored.title,
+              category: stored.category,
+              tags: stored.tags,
+              language: stored.language,
+              mature: stored.mature,
+            },
+        );
+        setTags(stored.tags.join(", "));
+      }),
+    [channel],
+  );
 
   if (!info) {
     return (
@@ -150,7 +171,9 @@ export function ChannelInfoSection({ channel }: { channel: string }) {
         links: info.links.map(unkeyed),
         panels: info.panels.map(unkeyed),
       };
-      show(await api<ChannelInfo>("PUT", infoPath(channel), body));
+      const stored = await api<ChannelInfo>("PUT", infoPath(channel), body);
+      show(stored);
+      announceInfo(channel, stored);
       setSaved(true);
     });
 

@@ -1,4 +1,4 @@
-// The streamer's list of VIPs on the account page, beside the moderators'.
+// The streamer's list of VIPs in the desk's Chat section, beside the moderators'.
 import { chatSocket, expect, test } from "./api.ts";
 
 test("a streamer adds and removes a VIP by name", async ({ page }) => {
@@ -15,6 +15,8 @@ test("a streamer adds and removes a VIP by name", async ({ page }) => {
     return route.fulfill(found ? { json: found } : { status: 404, json: { error: "not here" } });
   });
   await chatSocket(page, {
+    // The desk's log-only matches are a list, not the object other chat requests get here.
+    "chat:catches": [],
     "chat:moderators": (call: { action: string; name?: string }) => {
       calls.push({ action: call.action, name: call.name });
       if (call.action === "vip") vips = [call.name as string];
@@ -22,7 +24,7 @@ test("a streamer adds and removes a VIP by name", async ({ page }) => {
       return call.action === "list" ? ["mona"] : vips;
     },
   });
-  await page.goto("/account#chat");
+  await page.goto("/desk#chat");
 
   const panel = page.locator("section", { has: page.getByRole("heading", { name: "VIPs" }) });
   await expect(panel).toContainText("They cannot moderate.");

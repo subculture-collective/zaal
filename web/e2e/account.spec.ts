@@ -294,6 +294,6 @@ test("the account menu shows the streamer avatar and links to stream keys", asyn
   await expect(menu.locator("img.badge")).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Start streaming" })).toHaveAttribute(
     "href",
-    "/account#channel",
+    "/desk#channel",
   );
 });

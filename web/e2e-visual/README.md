@@ -11,7 +11,7 @@ so a change of layout or colour shows up before viewers see it. CI runs this as 
 | Watch page, a recording paused at 0:04 | yes                      | yes                      |
 | Search results                         | yes                      |                          |
 | Account, signed out                    | yes                      |                          |
-| Account, a streamer's channel section  | yes                      | yes                      |
+| Producer desk, channel settings        | yes                      | yes                      |
 | Producer desk, live controls           | yes                      | yes                      |
 
 Desktop is 1280 by 800 and phone 390 by 844, one image pixel per point. The themes swap colour

@@ -3,7 +3,13 @@
 
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { api } from "../account-api.ts";
-import { type ChannelInfo, infoPath, parseTags } from "../channel-info.ts";
+import {
+  announceInfo,
+  type ChannelInfo,
+  infoPath,
+  onInfoSaved,
+  parseTags,
+} from "../channel-info.ts";
 import { LanguageField, MatureField, TagsField } from "./ChannelInfo.tsx";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 
@@ -35,6 +41,15 @@ export function Metadata({ channel }: { channel: string }) {
       current = false;
     };
   }, [attempt, path]);
+  // The full form in channel settings saved: show what it stored.
+  useEffect(
+    () =>
+      onInfoSaved(channel, (stored) => {
+        setInfo(stored);
+        setTags(stored.tags.join(", "));
+      }),
+    [channel],
+  );
 
   const change = (patch: Partial<ChannelInfo>) => {
     setStatus("");
@@ -59,6 +74,7 @@ export function Metadata({ channel }: { channel: string }) {
         });
         setInfo(stored);
         setTags(stored.tags.join(", "));
+        announceInfo(channel, stored);
         setStatus("Stream details saved.");
       } catch (failure) {
         setStatus("");

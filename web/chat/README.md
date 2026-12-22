@@ -217,7 +217,7 @@ as a guest, so it shows messages when viewers do.
 ## Chat rules
 
 A streamer writes the channel's chat rules, up to 500 characters, in
-[Channel info](../../control/README.md#channel-info) on their account page. The first time a
+[Channel info](../../control/README.md#channel-info) in the Channel section of their producer desk. The first time a
 viewer focuses the send box in a channel with rules, the panel shows them in a modal card with a
 Got it button ([ChatRules.tsx](../src/components/ChatRules.tsx)). Got it keeps the agreement in
 `localStorage`, under `zaal-chat-rules:<channel>`, as the version of the rules
