@@ -2,7 +2,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { commandsFor } from "../chat/commands.ts";
 import { signUp, unique } from "./accounts.ts";
-import { openSection } from "./sections.ts";
+import { addRole } from "./sections.ts";
 import { closeGroup, openGroup, openSettings } from "./settings-menu.ts";
 import { chat, control } from "./stack.ts";
 
@@ -755,16 +755,13 @@ test("a streamer can grant and revoke moderation in just their room", async ({ b
   const owner = await account(browser, ownerName, "streamer");
   const viewer = await account(browser, name);
   await owner.goto(`${control.webUrl}/account`);
-  await openSection(owner, "Chat");
-  await owner.getByLabel("Moderator name").fill(name);
-  await owner.getByRole("button", { name: "Add moderator" }).click();
-  const remove = owner.getByRole("button", { name: `Remove ${name}` });
-  await expect(remove).toBeVisible();
+  const remove = await addRole(owner, name, "Moderator");
   await viewer.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await expect(viewer.getByRole("status")).toHaveText(`moderating ${channel} as ${name}`);
   expect(await callAs(viewer, "chat:slow", { channel, seconds: 2 })).toBeUndefined();
   expect(await callAs(viewer, "chat:clear", { channel: "chat:other.hang" })).toBe(403);
   expect(await callAs(viewer, "chat:moderators", { channel, action: "list" })).toBe(403);
+  owner.once("dialog", (dialog) => void dialog.accept());
   await remove.click();
   await expect(remove).toBeHidden();
   expect(await callAs(viewer, "chat:clear", { channel })).toBe(403);
@@ -781,11 +778,7 @@ test("a streamer's VIP is badged and skips slow mode, without moderating", async
   const owner = await account(browser, ownerName, "streamer");
   const viewer = await account(browser, name);
   await owner.goto(`${control.webUrl}/account`);
-  await openSection(owner, "Chat");
-  await owner.getByLabel("VIP name").fill(name);
-  await owner.getByRole("button", { name: "Add VIP" }).click();
-  const remove = owner.getByRole("button", { name: `Remove VIP ${name}` });
-  await expect(remove).toBeVisible();
+  const remove = await addRole(owner, name, "VIP");
   expect(await callAs(owner, "chat:slow", { channel, seconds: 30 })).toBeUndefined();
   await join(viewer, broadcast, name);
   await expect(viewer.locator(".chat-rule")).toHaveText(["Slow mode is on (30s); VIPs skip it."]);
@@ -795,6 +788,7 @@ test("a streamer's VIP is badged and skips slow mode, without moderating", async
   await expect(lines).toHaveText([/: one$/, /: two$/]);
   await expect(viewer.locator(".chat-log .chat-badge.vip")).toHaveCount(2);
   expect(await callAs(viewer, "chat:slow", { channel, seconds: 0 })).toBe(403);
+  owner.once("dialog", (dialog) => void dialog.accept());
   await remove.click();
   await expect(remove).toBeHidden();
   await owner.context().close();

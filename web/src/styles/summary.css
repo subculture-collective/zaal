@@ -1,4 +1,5 @@
-/* The producer desk's figures for past broadcasts: tiles and the timeline of a recording. */
+/* The producer desk's figures: tiles for a past broadcast and the timeline of its recording,
+   and channel trends with their chart. */
 .stat-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -80,4 +81,84 @@
   padding: 6px 8px 6px 0;
   border-bottom: 1px solid var(--rule);
   text-align: start;
+}
+
+/* Channel trends: the tiles are the chart's choice. */
+/* The desk spaces what is in a fieldset; here the grid's gap does. */
+.producer fieldset.stat-tiles > button:not(:empty) {
+  margin: 0;
+}
+.stat-tiles > button {
+  display: grid;
+  align-content: start;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.stat-tiles > button[aria-pressed="true"] {
+  border-color: var(--mint-text);
+  box-shadow: inset 0 0 0 2px var(--mint-text);
+}
+.stat-tiles > button span {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.stat-tiles > button strong {
+  font-size: 22px;
+}
+.trends > * {
+  margin-block: 0;
+}
+.trends > * + * {
+  margin-top: 16px;
+}
+.trends[aria-busy="true"] {
+  opacity: 0.6;
+}
+.range-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* The dates give way, so both buttons stay on one row on a phone. */
+.range-step p {
+  flex: 1 1 0;
+  margin: 0;
+  text-align: center;
+}
+.trend-chart {
+  margin-inline: 0;
+}
+.trend-chart figcaption {
+  font-weight: 800;
+}
+.trend-chart p {
+  margin: 0;
+  font-size: 14px;
+}
+.trend-chart svg {
+  display: block;
+}
+.trend-chart line {
+  stroke: var(--rule);
+}
+.trend-chart text {
+  fill: var(--quiet);
+  font-size: 12px;
+}
+.trend-chart path {
+  fill: var(--mint-text);
+}
+.trend-chart path[data-over] {
+  fill: var(--ink);
+}
+.trend-chart rect {
+  fill: transparent;
 }

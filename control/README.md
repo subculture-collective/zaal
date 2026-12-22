@@ -1558,7 +1558,9 @@ notification for each channel and `started_at`, and counts those the viewer has 
 opened. The server stores no notifications: the web app derives them from this list
 and keeps which are read in the browser (`web/src/notifications.ts`), so read marks
 do not follow the viewer to another device, and a session that ended before the page
-was opened is not listed.
+was opened is not listed. A streamer's bell also has a **My channel** tab, whose
+entries and read mark the server keeps (see
+[channel events](#channel-events-for-the-desk-and-browser-sources)).
 
 | Method and path | Result |
 |---|---|
@@ -1896,6 +1898,20 @@ opens the feed in its own window (`/desk?popout=activity`). A `live` that
 follows another within a day with no `offline` between them is the same stream,
 listed once.
 
+The bell in the top bar has a **My channel** tab for streamers: follows,
+incoming raids, redemptions and chat ban appeals, newest first, each linking to
+the dashboard section that deals with it. `GET /api/channel/events/away`
+returns the newest 50 as `events`, when the streamer last looked as `seen`
+(0 if never) and how many are newer as `unread`, counted up to 100. Showing the
+tab sends `PUT /api/channel/events/seen` with `{"at":<at of the newest>}` (204),
+so the count carries across devices; the mark never moves back or past now.
+Both answer as the history does to other accounts.
+
+Ban appeals reach the history from chatd's `CHAT_APPEALS` stream, which
+controld reads through its own consumer when chat is configured, so appeals
+sent while it was down are recorded too. They are not published live. A
+decided appeal that controld had not read is not recorded.
+
 ### Follower and clip alerts in OBS
 
 Preview `/alerts.html?demo=1` without an account or event connection. For a
@@ -2012,7 +2028,7 @@ uncached. Both take `?broadcast=` and default to the caller's own channel.
 
 | Method and path | Result |
 |---|---|
-| `GET /api/channel/streams` | `streams`: the newest 100 finished broadcasts, newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
+| `GET /api/channel/streams[?from=TIME&to=TIME]` | `streams`: the newest 100 finished broadcasts, or with both `from` and `to` (RFC 3339, at most 367 days apart, else 400) every one that started in [from, to), newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
 | `GET /api/channel/streams/{id}` | `stream` as above, `previous` (the channel's finished broadcast before it, or null) and `minutes`: `at`, `viewers`, `chat_messages`, `follows`, `clips` |
 
 A broadcast that is still live is not listed. A figure nothing is known about is null,
@@ -2026,6 +2042,13 @@ follows and clips. A mark opens the recording at that time. The time is measured
 recording's first frame, so a gap inside a recording puts later marks that much late. A
 long broadcast puts several minutes under one mark. Playback quality under it comes from
 the summary below, and a recording with no stored broadcast still opens that summary.
+
+The desk's **Trends** section charts a range of 7, 30 or 90 days, or a custom one of up to
+366 days, by day, week (from Monday) or month, in the browser's time zone. A broadcast
+counts on the day it started. Average viewers weighs each broadcast by its sampled minutes,
+peak viewers is the highest minute, and time streamed, follows and chat messages are added
+up. The figures are explained to streamers in the
+[site's docs](../site/docs/index.html).
 
 ## Private broadcast summaries
 
@@ -2052,6 +2075,30 @@ Chat counts retained replay messages, excluding deletions. Storage limits can
 shorten replay history. Chat is unavailable outside the replay retention period,
 when the broker is unavailable or when the read exceeds three seconds.
 Unavailable counts are JSON null. An empty QoE string means unavailable.
+
+### The roles table
+
+The producer desk's **Roles** section (`/desk#roles`) lists the channel's chat
+moderators, VIPs and deck helpers together, one row per account, and can show one
+role alone. It adds and removes them with the calls below and in
+[deploy/chat/README.md](../deploy/chat/README.md#channel-moderators); removing
+asks first. The Chat and Link deck sections link to it.
+
+`GET /api/me/roles` needs a session (401 without one) and returns two lists:
+
+- `roles`: who holds a role in the caller's own channel, each with `name`, `role`
+  (`moderator`, `vip` or `helper`), `changed_at` and the three helper permissions.
+  It is empty for anyone but a streamer or admin.
+- `channels`: the channels the caller helps run, each with `channel` and its `roles`,
+  shaped the same without `name`.
+
+`changed_at` is when the role was given (for a helper, when the permissions were
+last set), and null for a role given before the column existed.
+
+The producer desk shows a **Channel** switcher when `channels` is not empty. Choosing a channel you moderate or help with opens
+`/desk?channel=<name>`; a deck helper who does not moderate gets the link deck only.
+A channel where you are only a VIP has nothing to run, so the switcher opens its
+channel page.
 
 ### Link deck settings
 

@@ -55,9 +55,11 @@ export type DeskSection =
   | "clips"
   | "review"
   | "moderation"
+  | "roles"
   | "channel"
   | "chat"
   | "overlays"
+  | "trends"
   | "summary"
   | "recordings";
 
@@ -123,6 +125,12 @@ export const deskSections: Section<DeskSection>[] = [
     href: "/moderate",
   },
   {
+    id: "roles",
+    label: "Roles",
+    group: "Moderation",
+    about: "Your moderators, VIPs and deck helpers.",
+  },
+  {
     id: "channel",
     label: "Channel",
     group: "Settings",
@@ -132,13 +140,19 @@ export const deskSections: Section<DeskSection>[] = [
     id: "chat",
     label: "Chat",
     group: "Settings",
-    about: "Moderators, commands and emotes for your chat.",
+    about: "Commands and emotes for your chat.",
   },
   {
     id: "overlays",
     label: "Overlays and goals",
     group: "Output",
     about: "Add these pages to OBS as browser sources.",
+  },
+  {
+    id: "trends",
+    label: "Trends",
+    group: "Output",
+    about: "How your channel changed over days, weeks and months.",
   },
   {
     id: "summary",

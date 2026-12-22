@@ -26,6 +26,8 @@ export interface ChannelEvent {
     | "deck.now_playing"
     | "mix.changed"
     | "alerts.changed"
+    /** Only in the stored history: a viewer appealed a chat ban. */
+    | "appeal"
     /** Made by the alerts source itself when a poll closes; never published. */
     | "poll.result";
   value?: string;

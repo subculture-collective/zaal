@@ -88,59 +88,79 @@ func Prune(ctx context.Context, db *pgxpool.Pool) error {
 	return err
 }
 
+// channelOwner returns the signed-in streamer or admin, or nil after refusing
+// the request. user returns the account signed in on it, or nil.
+func channelOwner(w http.ResponseWriter, r *http.Request, user func(*http.Request) (*auth.User, error)) *auth.User {
+	w.Header().Set("Cache-Control", "no-store")
+	fail := func(status int, message string) {
+		_ = response.WriteJSON(w, status, map[string]string{"error": message})
+	}
+	u, err := user(r)
+	switch {
+	case err != nil:
+		failed(w, err)
+	case u == nil:
+		fail(http.StatusUnauthorized, "sign in first")
+	case u.Role != auth.Streamer && u.Role != auth.Admin:
+		fail(http.StatusForbidden, "only a streamer has a channel history")
+	default:
+		return u
+	}
+	return nil
+}
+
+func failed(w http.ResponseWriter, err error) {
+	log.Printf("channel event history: %v", err)
+	_ = response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read events"})
+}
+
+// read returns a page of a channel's history, newest first. Without types, every
+// type is listed.
+func read(ctx context.Context, db *pgxpool.Pool, channel string, before *time.Time, types []string) ([]Event, error) {
+	rows, err := db.Query(ctx, `SELECT id, at, type, value FROM channel_events
+		WHERE channel_id = $1 AND ($2::timestamptz IS NULL OR at < $2) AND (coalesce(cardinality($3::text[]), 0) = 0 OR type = ANY($3))
+		ORDER BY at DESC LIMIT $4`, channel, before, types, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) {
+		var e Event
+		var at time.Time
+		err := row.Scan(&e.ID, &at, &e.Type, &e.Value)
+		e.At = at.UnixMicro()
+		return e, err
+	})
+	if list == nil {
+		list = []Event{}
+	}
+	return list, err
+}
+
 // Routes adds the history of the signed-in streamer's own channel. user returns
 // the account signed in on the request, or nil.
 func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error)) {
+	awayRoutes(mux, db, user)
 	mux.HandleFunc("GET /api/channel/events", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		fail := func(status int, message string) {
-			_ = response.WriteJSON(w, status, map[string]string{"error": message})
-		}
-		u, err := user(r)
-		switch {
-		case err != nil:
-			log.Printf("channel event history: %v", err)
-			fail(http.StatusInternalServerError, "could not read events")
-			return
-		case u == nil:
-			fail(http.StatusUnauthorized, "sign in first")
-			return
-		case u.Role != auth.Streamer && u.Role != auth.Admin:
-			fail(http.StatusForbidden, "only a streamer has a channel history")
+		u := channelOwner(w, r, user)
+		if u == nil {
 			return
 		}
 		var before *time.Time
 		if s := r.URL.Query().Get("before"); s != "" {
 			micros, err := strconv.ParseInt(s, 10, 64)
 			if err != nil || micros <= 0 {
-				fail(http.StatusBadRequest, "before is the at of an event")
+				_ = response.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "before is the at of an event"})
 				return
 			}
 			t := time.UnixMicro(micros)
 			before = &t
 		}
-		// type may repeat. Without one, every type is listed.
+		// type may repeat.
 		types := slices.DeleteFunc(r.URL.Query()["type"], func(t string) bool { return t == "" })
-		rows, err := db.Query(r.Context(), `SELECT id, at, type, value FROM channel_events
-			WHERE channel_id = $1 AND ($2::timestamptz IS NULL OR at < $2) AND (coalesce(cardinality($3::text[]), 0) = 0 OR type = ANY($3))
-			ORDER BY at DESC LIMIT $4`, u.ID, before, types, pageSize)
-		var list []Event
-		if err == nil {
-			list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) {
-				var e Event
-				var at time.Time
-				err := row.Scan(&e.ID, &at, &e.Type, &e.Value)
-				e.At = at.UnixMicro()
-				return e, err
-			})
-		}
+		list, err := read(r.Context(), db, u.ID, before, types)
 		if err != nil {
-			log.Printf("channel event history: %v", err)
-			fail(http.StatusInternalServerError, "could not read events")
+			failed(w, err)
 			return
-		}
-		if list == nil {
-			list = []Event{}
 		}
 		_ = response.WriteJSON(w, http.StatusOK, map[string][]Event{"events": list})
 	})
