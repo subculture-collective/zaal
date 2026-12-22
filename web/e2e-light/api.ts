@@ -47,7 +47,7 @@ async function serve(page: Page, origin: string, problems: string[]) {
 const lists = ["chat:catches", "chat:moderators", "chat:appeals"];
 
 /** Centrifugo's JSON protocol as far as the pages need it: connecting, subscribing to a silent
- *  channel, and `replies` by RPC method; a function is given the call's data. Methods not in
+ *  channel, and `replies` by RPC method; a function is given the call's data, and may answer later with a promise. Methods not in
  *  `replies` get an empty list or an empty object, as their real answer would be. */
 export async function chatSocket(target: Page | BrowserContext, replies: Record<string, unknown>) {
   await target.routeWebSocket(/\/connection\/websocket/, (socket) => {
@@ -61,8 +61,10 @@ export async function chatSocket(target: Page | BrowserContext, replies: Record<
         } else if (command.rpc) {
           const found =
             replies[command.rpc.method] ?? (lists.includes(command.rpc.method) ? [] : {});
-          const data = typeof found === "function" ? found(command.rpc.data) : found;
-          socket.send(JSON.stringify({ id: command.id, rpc: { data } }));
+          const reply = typeof found === "function" ? found(command.rpc.data) : found;
+          Promise.resolve(reply).then((data) => {
+            socket.send(JSON.stringify({ id: command.id, rpc: { data } }));
+          });
         }
       }
     });

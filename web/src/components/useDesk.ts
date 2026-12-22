@@ -3,7 +3,14 @@
 // it opens is closed when the page goes away.
 
 import type { Centrifuge } from "centrifuge";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { modsChannel } from "../../chat/modes.ts";
 import { openSession } from "../chat-session.ts";
 import {
@@ -34,7 +41,7 @@ export function useDesk(
   gatewayUrl: string,
   channel: string,
   admin: boolean,
-  setStatus: (status: string) => void,
+  setStatus: Dispatch<SetStateAction<string>>,
 ) {
   const clientRef = useRef<Centrifuge | null>(null);
   /** The same as `user`, for calls that run after the render that set it. */
@@ -175,13 +182,26 @@ export function useDesk(
       clientRef.current = client;
       myName.current = name ?? "";
       const sub = client.newSubscription(channel);
+      // What the page showed when this connection started. Anything newer, such as the result of
+      // an action taken while the channel loads, stays when the loading ends.
+      let atStart = "";
+      sub.on("subscribing", () => {
+        setStatus((shown) => {
+          atStart = shown;
+          return shown;
+        });
+      });
       sub.on("subscribed", async () => {
         try {
           const { data } = await client.rpc("chat:history", { channel });
           learn((data.messages ?? []) as Message[]);
           setMessages((shown) => ((data.messages ?? []) as Message[]).reduce(addMessage, shown));
           await readQueue();
-          setStatus(`moderating ${channel} as ${name}`);
+          setStatus((shown) =>
+            shown === atStart || shown.startsWith("channel error:")
+              ? `moderating ${channel} as ${name}`
+              : shown,
+          );
         } catch (error) {
           setStatus(failed("history", error));
         }

@@ -58,6 +58,7 @@ export type DeskSection =
   | "channel"
   | "chat"
   | "overlays"
+  | "trends"
   | "summary"
   | "recordings";
 
@@ -138,6 +139,12 @@ export const deskSections: Section<DeskSection>[] = [
     label: "Overlays and goals",
     group: "Output",
     about: "Add these pages to OBS as browser sources.",
+  },
+  {
+    id: "trends",
+    label: "Trends",
+    group: "Output",
+    about: "How your channel changed over days, weeks and months.",
   },
   {
     id: "summary",

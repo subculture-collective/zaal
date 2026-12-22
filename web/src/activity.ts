@@ -114,6 +114,8 @@ export function wording({ type, value = "" }: ChannelEvent): string {
       return "New clip";
     case "goal.reached":
       return `Goal of ${value} reached`;
+    case "appeal":
+      return `${value} appealed a chat ban`;
     case "live":
       return "Stream went live";
     case "offline":

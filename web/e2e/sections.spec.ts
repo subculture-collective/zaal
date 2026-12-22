@@ -167,6 +167,7 @@ test("a streamer runs the channel from the desk, and the account page keeps the 
     "Channel",
     "Chat",
     "Overlays and goals",
+    "Trends",
     "Past broadcasts",
     "Recordings",
     "Account settings",

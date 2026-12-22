@@ -700,6 +700,9 @@ Only one appeal may be open per ban. After a decision to keep the ban, the
 viewer can submit again 30 days after the previous submission. A new ban
 starts its own clock.
 
+A new appeal also appears under **My channel** in the streamer's bell
+([control/README.md](../../control/README.md#channel-events-for-the-desk-and-browser-sources)).
+
 Open **Ban appeals** on the moderation page for the channel. The streamer,
 appointed moderators and platform moderators can read the ban entry and
 room history. A reviewer must reply and choose keep, unban or shorten.
