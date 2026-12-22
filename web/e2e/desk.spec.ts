@@ -103,12 +103,11 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     });
     await openSection(page, "Overlays and goals");
     const url = new URL("/overlay.html?broadcast=alice.hang", page.url()).href;
-    await expect(page.getByLabel("Browser source URL")).toHaveValue(url);
-    await expect(page.getByText("Preview chat")).toHaveAttribute("href", url);
-    await page.getByText("Send test event").click();
-    await expect(page.locator('iframe[title="Test events"]')).toHaveAttribute(
+    await expect(page.getByLabel("Chat address", { exact: true })).toHaveValue(url);
+    await page.getByRole("button", { name: "Preview Chat" }).click();
+    await expect(page.locator('iframe[title="Chat preview"]')).toHaveAttribute(
       "src",
-      "/overlay.html?demo=1",
+      "/overlay.html?broadcast=alice.hang&demo=1",
     );
   });
 }

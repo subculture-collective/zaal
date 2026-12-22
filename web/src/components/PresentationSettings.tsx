@@ -98,24 +98,6 @@ export function PresentationSettings() {
         </form>
       )}
       <p role="status">{message}</p>
-      <div className="desk-foot">
-        <label>
-          Presentation URL
-          <input
-            readOnly
-            value={new URL("/presentation.html", location.origin).href}
-            onFocus={(e) => e.target.select()}
-          />
-        </label>
-        <div className="desk-links">
-          <a href="/presentation.html?setup=1" target="_blank" rel="noreferrer">
-            Pair OBS
-          </a>
-          <a href="/presentation.html?demo=1" target="_blank" rel="noreferrer">
-            Preview sample
-          </a>
-        </div>
-      </div>
     </section>
   );
 }

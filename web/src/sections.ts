@@ -57,7 +57,8 @@ export type DeskSection =
   | "channel"
   | "chat"
   | "overlays"
-  | "summary";
+  | "summary"
+  | "recordings";
 
 /** The desk sections that link to a page of their own instead of opening a panel. */
 export type DeskLink = "moderation";
@@ -136,6 +137,12 @@ export const deskSections: Section<DeskSection>[] = [
     label: "Past broadcasts",
     group: "Output",
     about: "Viewers, chat and playback quality for finished broadcasts.",
+  },
+  {
+    id: "recordings",
+    label: "Recordings",
+    group: "Output",
+    about: "Rename, hide or delete the recordings of your streams.",
   },
 ];
 

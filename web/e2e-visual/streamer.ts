@@ -48,9 +48,26 @@ const answers: Record<string, unknown> = {
   // The producer desk.
   "GET /api/channel/playback": { streams: [] },
   "GET /api/channel/sources": { total: [], streams: [] },
+  "GET /api/channel/stats": {
+    live: true,
+    seconds: 4327,
+    viewers: 12,
+    follows: 3,
+    ingest: { state: "healthy", kbps: 4500 },
+  },
   "GET /api/channel/markers": {
     live: true,
     markers: [{ at: "2026-01-15T19:42:10Z", description: "First patch that works" }],
+  },
+  "GET /api/channel/alerts": {
+    alerts: {
+      follow: { enabled: true, seconds: 6, message: "" },
+      raid: { enabled: true, seconds: 6, message: "" },
+      redemption: { enabled: true, seconds: 6, message: "" },
+      clip: { enabled: true, seconds: 6, message: "" },
+      poll: { enabled: false, seconds: 6, message: "" },
+      goal: { enabled: false, seconds: 6, message: "" },
+    },
   },
   "GET /api/channel/mix": { scenes: true, alerts: true, ticker: false, names: true },
   "GET /api/channel/presentation": { screen: "" },

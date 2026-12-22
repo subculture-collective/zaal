@@ -49,6 +49,10 @@ func (h *Handler) poster(w http.ResponseWriter, r *http.Request) {
 		missingPoster(w, r)
 		return
 	}
+	if err = h.access(w.Header(), r, b, id); err != nil {
+		missingPoster(w, r)
+		return
+	}
 	if _, err = h.finishedIndex(r.Context(), b, id, sourceRendition); err != nil {
 		missingPoster(w, r)
 		return
@@ -223,7 +227,7 @@ func (c *posterCache) serve(w http.ResponseWriter, r *http.Request, key string, 
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	cacheFor(w, "public, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Write(value.([]byte))
