@@ -25,19 +25,29 @@ export interface ChannelEvent {
     | "deck.changed"
     | "deck.now_playing"
     | "mix.changed"
-    // Only in the stored history: a viewer appealed a chat ban.
-    | "appeal";
+    | "alerts.changed"
+    /** Only in the stored history: a viewer appealed a chat ban. */
+    | "appeal"
+    /** Made by the alerts source itself when a poll closes; never published. */
+    | "poll.result";
   value?: string;
+  /** Who and how many, for alert templates: set for raids and poll results. */
+  name?: string;
+  amount?: string;
   /** Sent by the streamer to try their alerts; not something that happened. */
   test?: boolean;
 }
 
-/** A raid travels as JSON; this is what it says. Undefined when it cannot be read. */
-export function raidSentence(type: "raid.in" | "raid.out", value = ""): string | undefined {
+/** A raid travels as JSON: its sentence, and who and how many. Undefined when it cannot be read. */
+export function readRaid(type: "raid.in" | "raid.out", value = "") {
   try {
     const raid = JSON.parse(value);
     const direction = type === "raid.in" ? `from ${raid.from}` : `to ${raid.to}`;
-    return `Raid ${direction} with ${raid.viewers} viewers`;
+    return {
+      value: `Raid ${direction} with ${raid.viewers} viewers`,
+      name: String(type === "raid.in" ? raid.from : raid.to),
+      amount: String(raid.viewers),
+    };
   } catch {
     return undefined;
   }
@@ -90,6 +100,7 @@ export async function channelEvents(
         "deck.changed",
         "deck.now_playing",
         "mix.changed",
+        "alerts.changed",
       ].includes(data.type) ||
       (data.value !== undefined && typeof data.value !== "string")
     )
@@ -97,8 +108,8 @@ export async function channelEvents(
     latest = data.at;
     if (data.type === "raid.in" || data.type === "raid.out") {
       // Malformed announcements are ignored.
-      const value = raidSentence(data.type, data.value);
-      if (value) receive({ ...data, value });
+      const raid = readRaid(data.type, data.value);
+      if (raid) receive({ ...data, ...raid });
       return;
     }
     receive(data);

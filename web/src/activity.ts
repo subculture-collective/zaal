@@ -1,7 +1,7 @@
 // The desk's activity feed: which channel events it lists, how history pages and live events
 // join into one list, and what each row says. No framework here, so node:test covers it.
 
-import { type ChannelEvent, raidSentence } from "./channel-events.ts";
+import { type ChannelEvent, readRaid } from "./channel-events.ts";
 
 export const categories = [
   { id: "follow", label: "Follows", types: ["follow"] },
@@ -34,7 +34,7 @@ export function historyPath(before?: number): string {
 export function fromHistory(events: ChannelEvent[]): ChannelEvent[] {
   return events.map((event) =>
     event.type === "raid.in" || event.type === "raid.out"
-      ? { ...event, value: raidSentence(event.type, event.value) ?? "Raid" }
+      ? { ...event, value: readRaid(event.type, event.value)?.value ?? "Raid" }
       : event,
   );
 }

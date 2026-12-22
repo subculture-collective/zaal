@@ -68,6 +68,16 @@ const answers: Record<string, unknown> = {
   },
   // Nothing unread, so the bell carries no count in the pictures.
   "GET /api/channel/events/away": { events: [], seen: 0, unread: 0 },
+  "GET /api/channel/alerts": {
+    alerts: {
+      follow: { enabled: true, seconds: 6, message: "" },
+      raid: { enabled: true, seconds: 6, message: "" },
+      redemption: { enabled: true, seconds: 6, message: "" },
+      clip: { enabled: true, seconds: 6, message: "" },
+      poll: { enabled: false, seconds: 6, message: "" },
+      goal: { enabled: false, seconds: 6, message: "" },
+    },
+  },
   "GET /api/channel/mix": { scenes: true, alerts: true, ticker: false, names: true },
   "GET /api/channel/presentation": { screen: "" },
   "GET /api/channel/raid": { accept: "everyone", pending: null },
