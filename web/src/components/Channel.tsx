@@ -5,6 +5,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { accentStyle } from "../accent.ts";
 import { livePage } from "../browse-tabs.ts";
 import { categoryPage } from "../category.ts";
 import {
@@ -75,6 +76,8 @@ export function Channel() {
     () => watchViewer((user) => setOwner(user !== null && channelOf(user.name) === name)),
     [name],
   );
+  const info = head.kind === "ready" ? head.items[0] : undefined;
+  const accent = accentStyle(info?.accent);
   const followers = head.kind === "ready" ? head.items[0]?.followers : undefined;
   const avatar = head.kind === "ready" ? head.items[0]?.avatar_url : listed?.avatar_url;
 
@@ -96,8 +99,12 @@ export function Channel() {
   const move = (to: string) => void navigate(to, { preventScrollReset: true });
 
   return (
-    <div className="channel-page">
-      <div className="channel-banner" aria-hidden="true" />
+    <div className="channel-page" data-accent={accent ? "" : undefined} style={accent}>
+      {info?.banner_url ? (
+        <img className="channel-banner" src={info.banner_url} alt="" />
+      ) : (
+        <div className="channel-banner" aria-hidden="true" />
+      )}
       <header className="channel-head">
         <div className="channel-avatar" aria-hidden="true">
           <Avatar name={shownName} url={avatar} />

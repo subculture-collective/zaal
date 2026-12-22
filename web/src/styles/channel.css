@@ -8,7 +8,37 @@
   border-radius: var(--radius);
   background: linear-gradient(120deg, var(--mint), var(--board));
 }
+img.channel-banner {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+/* A streamer's accent (#789), in the shade accent.ts found for the theme. It takes the place of
+   Zaal's mint inside the page: banner, tab underline, sort chips, filled buttons and links. The
+   focus ring stays Zaal's own. */
+.channel-page[data-accent] {
+  --accent: var(--accent-light);
+  --mint: var(--accent);
+  --mint-text: var(--accent);
+  --on-mint: var(--felt);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .channel-page[data-accent] {
+    --accent: var(--accent-dark);
+  }
+}
+:root[data-theme="dark"] .channel-page[data-accent] {
+  --accent: var(--accent-dark);
+}
+:root[data-theme="violet"] .channel-page[data-accent] {
+  --accent: var(--accent-violet);
+}
+/* Links take their colour from the body's rule, so it is named again under the new value. */
+.channel-page[data-accent] a:not(.btn) {
+  color: var(--mint-text);
+}
 .channel-head {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px 16px;

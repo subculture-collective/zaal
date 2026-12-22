@@ -117,6 +117,8 @@ async function answer(route: Route, url: URL): Promise<boolean> {
       about: `${live.name} is a made-up streamer.`,
       rules: "",
       rules_version: 0,
+      accent: "",
+      banner_url: "",
       links: [],
       panels: [],
     });

@@ -25,7 +25,7 @@ const avatarCache = "public, max-age=31536000, immutable"
 
 var avatarFilePattern = regexp.MustCompile(`^[0-9a-f]{16}\.(jpg|png)$`)
 
-// Store is the bucket the avatars are kept in, the emotes' bucket; *s3.Store is one.
+// Store is the bucket the avatars and banners are kept in, the emotes' bucket; *s3.Store is one.
 type Store interface {
 	Get(ctx context.Context, key string, header http.Header) (*http.Response, error)
 	Put(ctx context.Context, key string, body []byte, contentType string) error
@@ -37,25 +37,62 @@ type Store interface {
 // channel's avatar_url uses it. The channel is its name in lower case, as in the address.
 func AvatarURL(channel, file, pasted string) string {
 	if file != "" {
-		return avatarPath(channel, file)
+		return avatarPicture.url(channel, file)
 	}
 	return pasted
 }
 
-// avatarPath is where an uploaded avatar is served from, on Zaal's own address.
-func avatarPath(channel, file string) string { return "/api/avatars/" + channel + "/" + file }
+// picture is one of the two images a channel uploads. Both are stored, replaced, removed and
+// served the same way.
+type picture struct {
+	// noun names it in messages, and the lock its changes take turns under.
+	noun string
+	// column is where channel_info names the file; clear is what else a change empties.
+	column, clear string
+	// prefix starts its keys in the bucket, and route its address on Zaal.
+	prefix, route string
+	maxStored     int64
+	make          func([]byte) (avatarImage, error)
+}
 
-func avatarKey(channel, file string) string { return AvatarPrefix + channel + "/" + file }
+var (
+	avatarPicture = picture{"avatar", "avatar_file", ", avatar_url = ''", AvatarPrefix, "/api/avatars/", MaxAvatarBytes, makeAvatar}
+	bannerPicture = picture{"banner", "banner_file", "", BannerPrefix, "/api/banners/", maxStoredBannerBytes, makeBanner}
+)
 
-// putAvatar makes the avatar from the request's body, which is the image file itself.
+func (p picture) url(channel, file string) string { return p.route + channel + "/" + file }
+
+func (p picture) key(channel, file string) string { return p.prefix + channel + "/" + file }
+
 func (h *Handler) putAvatar(w http.ResponseWriter, r *http.Request) {
+	h.putPicture(w, r, avatarPicture)
+}
+
+func (h *Handler) putBanner(w http.ResponseWriter, r *http.Request) {
+	h.putPicture(w, r, bannerPicture)
+}
+
+func (h *Handler) deleteAvatar(w http.ResponseWriter, r *http.Request) {
+	h.deletePicture(w, r, avatarPicture)
+}
+
+func (h *Handler) deleteBanner(w http.ResponseWriter, r *http.Request) {
+	h.deletePicture(w, r, bannerPicture)
+}
+
+func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) { h.servePicture(w, r, avatarPicture) }
+
+func (h *Handler) banner(w http.ResponseWriter, r *http.Request) { h.servePicture(w, r, bannerPicture) }
+
+// putPicture makes a picture from the request's body, which is the image file itself.
+func (h *Handler) putPicture(w http.ResponseWriter, r *http.Request, p picture) {
 	u, id, err := h.editor(w, r, h.avatarLimit)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
 	if h.store == nil {
-		h.fail(w, &httpError{http.StatusServiceUnavailable, "avatars are not configured"})
+		h.fail(w, &httpError{http.StatusServiceUnavailable, p.noun + "s are not configured"})
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxAvatarBytes))
@@ -74,97 +111,97 @@ func (h *Handler) putAvatar(w http.ResponseWriter, r *http.Request) {
 	case <-r.Context().Done():
 		return
 	}
-	img, err := makeAvatar(data)
+	img, err := p.make(data)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
 	channel := r.PathValue("channel")
-	if err := h.setAvatar(r.Context(), id, channel, img); err != nil {
+	if err := h.setPicture(r.Context(), p, id, channel, img); err != nil {
 		h.fail(w, err)
 		return
 	}
-	log.Printf("channel: user %s uploaded the avatar of channel %s", u.ID, channel)
-	writeJSON(w, http.StatusOK, map[string]string{"avatar_url": avatarPath(channel, img.file)})
+	log.Printf("channel: user %s uploaded the %s of channel %s", u.ID, p.noun, channel)
+	writeJSON(w, http.StatusOK, map[string]string{p.noun + "_url": p.url(channel, img.file)})
 }
 
-// setAvatar stores the image and makes it the channel's avatar, in place of an uploaded one and
-// of a pasted URL, then deletes the old object. Changes to one channel's avatar take turns, so
-// the old file named under the lock is the one replaced.
-func (h *Handler) setAvatar(ctx context.Context, id, channel string, img avatarImage) error {
+// setPicture stores the image and makes it the channel's, in place of an uploaded one (and, for
+// an avatar, of a pasted URL), then deletes the old object. Changes to one channel's picture take
+// turns, so the old file named under the lock is the one replaced.
+func (h *Handler) setPicture(ctx context.Context, p picture, id, channel string, img avatarImage) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('avatar:' || $1, 0))", id); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($2 || ':' || $1, 0))", id, p.noun); err != nil {
 		return err
 	}
 	var old string
-	if err := tx.QueryRow(ctx, "SELECT avatar_file FROM channel_info WHERE user_id = $1", id).Scan(&old); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, "SELECT "+p.column+" FROM channel_info WHERE user_id = $1", id).Scan(&old); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	key := avatarKey(channel, img.file)
+	key := p.key(channel, img.file)
 	if err := h.store.Put(ctx, key, img.data, img.contentType); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `
-		INSERT INTO channel_info (user_id, avatar_file) VALUES ($1, $2)
-		ON CONFLICT (user_id) DO UPDATE SET avatar_file = EXCLUDED.avatar_file, avatar_url = '', updated_at = now()`,
+	_, err = tx.Exec(ctx, "INSERT INTO channel_info (user_id, "+p.column+") VALUES ($1, $2) "+
+		"ON CONFLICT (user_id) DO UPDATE SET "+p.column+" = EXCLUDED."+p.column+p.clear+", updated_at = now()",
 		id, img.file)
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		// The same image uploaded again has the same name, and is the live avatar.
+		// The same image uploaded again has the same name, and is the live picture.
 		if img.file != old {
 			h.deleteObject(key)
 		}
 		return err
 	}
 	if old != "" && old != img.file {
-		h.deleteObject(avatarKey(channel, old))
+		h.deleteObject(p.key(channel, old))
 	}
 	return nil
 }
 
-// deleteAvatar removes the channel's avatar, uploaded or pasted. A channel without one answers 204 too.
-func (h *Handler) deleteAvatar(w http.ResponseWriter, r *http.Request) {
+// deletePicture removes the channel's avatar (uploaded or pasted) or banner. A channel without one
+// answers 204 too.
+func (h *Handler) deletePicture(w http.ResponseWriter, r *http.Request, p picture) {
 	u, id, err := h.editor(w, r, h.avatarLimit)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
 	channel := r.PathValue("channel")
-	old, err := h.clearAvatar(r.Context(), id)
+	old, err := h.clearPicture(r.Context(), p, id)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
 	if old != "" && h.store != nil {
-		h.deleteObject(avatarKey(channel, old))
+		h.deleteObject(p.key(channel, old))
 	}
-	log.Printf("channel: user %s removed the avatar of channel %s", u.ID, channel)
+	log.Printf("channel: user %s removed the %s of channel %s", u.ID, p.noun, channel)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// clearAvatar empties both avatar columns and returns the uploaded file the channel had, if any.
-func (h *Handler) clearAvatar(ctx context.Context, id string) (string, error) {
+// clearPicture empties the picture's columns and returns the uploaded file the channel had, if any.
+func (h *Handler) clearPicture(ctx context.Context, p picture, id string) (string, error) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('avatar:' || $1, 0))", id); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($2 || ':' || $1, 0))", id, p.noun); err != nil {
 		return "", err
 	}
 	var old string
-	err = tx.QueryRow(ctx, "SELECT avatar_file FROM channel_info WHERE user_id = $1", id).Scan(&old)
+	err = tx.QueryRow(ctx, "SELECT "+p.column+" FROM channel_info WHERE user_id = $1", id).Scan(&old)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	if err == nil {
-		_, err = tx.Exec(ctx, "UPDATE channel_info SET avatar_file = '', avatar_url = '', updated_at = now() WHERE user_id = $1", id)
+		_, err = tx.Exec(ctx, "UPDATE channel_info SET "+p.column+" = ''"+p.clear+", updated_at = now() WHERE user_id = $1", id)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -172,8 +209,8 @@ func (h *Handler) clearAvatar(ctx context.Context, id string) (string, error) {
 	return old, err
 }
 
-// deleteObject removes an image that is no longer the avatar. A failure leaves the object
-// unreachable, since avatars are served only while the channel names them, so it is logged and
+// deleteObject removes an image the channel no longer uses. A failure leaves the object
+// unreachable, since pictures are served only while the channel names them, so it is logged and
 // not reported.
 func (h *Handler) deleteObject(key string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -183,32 +220,32 @@ func (h *Handler) deleteObject(key string) {
 	}
 }
 
-// avatar serves an uploaded avatar while the channel has it as its avatar.
-func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
+// servePicture serves an uploaded picture while the channel names it.
+func (h *Handler) servePicture(w http.ResponseWriter, r *http.Request, p picture) {
 	channel, file := r.PathValue("channel"), r.PathValue("file")
 	if !channelname.Valid(channel) || !avatarFilePattern.MatchString(file) {
-		h.fail(w, errNoAvatar)
+		h.fail(w, errNoPicture)
 		return
 	}
 	if h.store == nil {
-		h.fail(w, &httpError{http.StatusServiceUnavailable, "avatars are not configured"})
+		h.fail(w, &httpError{http.StatusServiceUnavailable, p.noun + "s are not configured"})
 		return
 	}
 	var found bool
 	err := h.db.QueryRow(r.Context(),
-		"SELECT EXISTS (SELECT 1 FROM channel_info c JOIN users u ON u.id = c.user_id WHERE lower(u.name) = $1 AND c.avatar_file = $2)",
+		"SELECT EXISTS (SELECT 1 FROM channel_info c JOIN users u ON u.id = c.user_id WHERE lower(u.name) = $1 AND c."+p.column+" = $2)",
 		channel, file).Scan(&found)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
 	if !found {
-		h.fail(w, errNoAvatar)
+		h.fail(w, errNoPicture)
 		return
 	}
-	resp, err := h.store.Get(r.Context(), avatarKey(channel, file), nil)
+	resp, err := h.store.Get(r.Context(), p.key(channel, file), nil)
 	if errors.Is(err, s3.ErrNotFound) {
-		h.fail(w, errNoAvatar)
+		h.fail(w, errNoPicture)
 		return
 	}
 	if err != nil {
@@ -227,7 +264,7 @@ func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 		header.Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, io.LimitReader(resp.Body, MaxAvatarBytes))
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, p.maxStored))
 }
 
-var errNoAvatar = &httpError{http.StatusNotFound, "no such avatar"}
+var errNoPicture = &httpError{http.StatusNotFound, "no such picture"}
