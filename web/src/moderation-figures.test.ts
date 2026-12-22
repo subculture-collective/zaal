@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { type Figures, gaps, gone, rows, span } from "./moderation-figures.ts";
 import type { StreamTotals } from "./stream-summary.ts";
 
-const none = { deleted: 0, warns: 0, timeouts: 0, bans: 0, settings: 0 };
+const none = { deleted: 0, warns: 0, timeouts: 0, bans: 0, terms: 0, settings: 0 };
 const figures = (more: Partial<Figures> = {}): Figures => ({
   total: none,
   moderators: [],
@@ -38,6 +38,7 @@ test("figures say what they leave out", () => {
   assert.deepEqual(gaps(figures({ kept_from_ms: 10 * day + 5 }), 10 * day), []);
   assert.match(gaps(figures({ kept_from_ms: 10 * day }), 5 * day)[0], /before that is not counted/);
   assert.match(gaps(figures({ counted_from_ms: 6 * day }), 5 * day)[0], /partial/);
+  assert.match(gaps(figures({ terms_uncounted: true }), 2000)[0], /did not record how many terms/);
 });
 
 test("automatic actions are a row of their own, shown only if there were any", () => {

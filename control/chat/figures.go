@@ -22,21 +22,40 @@ const (
 	figuresSlack = time.Minute
 )
 
-// Tally counts a channel's moderation actions. There is no figure for the terms added to the
-// screening rules: an entry records that the rules changed, not what changed in them.
+// Tally counts a channel's moderation actions.
 type Tally struct {
 	Deleted  int `json:"deleted"`
 	Warns    int `json:"warns"`
 	Timeouts int `json:"timeouts"`
 	Bans     int `json:"bans"`
+	// Terms is how many terms were added to the screening lists. The change that added them
+	// is one of Settings too.
+	Terms    int `json:"terms"`
 	Settings int `json:"settings"`
 }
 
-// add counts an entry of this type, and reports whether any figure counts it. Undoing
+// termsAdded counts the terms in after that before did not have, telling terms apart as the
+// blocklist does, so that a change of case or spacing adds nothing.
+func termsAdded(before, after []string) int {
+	had := map[string]bool{}
+	for _, term := range before {
+		had[fold(term)] = true
+	}
+	added := 0
+	for _, term := range after {
+		if folded := fold(term); !had[folded] {
+			had[folded] = true
+			added++
+		}
+	}
+	return added
+}
+
+// add counts an entry, and reports whether any figure counts it. Undoing
 // something, as "unban" does, counts for nothing, and neither does "nuke": each message it
 // removes has a "delete" entry of its own.
-func (t *Tally) add(kind string) bool {
-	switch kind {
+func (t *Tally) add(a Action) bool {
+	switch a.Type {
 	case "delete":
 		t.Deleted++
 	case "warn":
@@ -49,6 +68,9 @@ func (t *Tally) add(kind string) bool {
 		t.Settings++
 	default:
 		return false
+	}
+	if a.TermsAdded != nil {
+		t.Terms += *a.TermsAdded
 	}
 	return true
 }
@@ -75,6 +97,9 @@ type Figures struct {
 	// CountedFromMS is set when the count stopped at its limit: it holds only what happened
 	// from this time on.
 	CountedFromMS int64 `json:"counted_from_ms,omitempty"`
+	// TermsUncounted is set when a rule change in the range is from before the log noted how
+	// many terms it added, so Terms may be short.
+	TermsUncounted bool `json:"terms_uncounted,omitempty"`
 }
 
 // channelFigures adds up a channel's moderation actions in [fromMS, toMS). Whoever may read the
@@ -121,12 +146,15 @@ read:
 			if a.AtMS < fromMS-figuresSlack.Milliseconds() {
 				break read
 			}
-			if a.Channel != channel || a.AtMS < fromMS || a.AtMS >= toMS || !figures.Total.add(a.Type) {
+			if a.Channel != channel || a.AtMS < fromMS || a.AtMS >= toMS || !figures.Total.add(a) {
 				continue
+			}
+			if a.Type == "screening" && a.TermsAdded == nil {
+				figures.TermsUncounted = true
 			}
 			// Screening rules name no moderator, and raid mode's own changes name "system".
 			if a.ModeratorID == "" || a.ModeratorID == "system" {
-				figures.Automatic.add(a.Type)
+				figures.Automatic.add(a)
 				continue
 			}
 			person := people[a.ModeratorID]
@@ -134,7 +162,7 @@ read:
 				person = &ModeratorTally{ID: a.ModeratorID, Name: a.Moderator}
 				people[a.ModeratorID] = person
 			}
-			person.add(a.Type)
+			person.add(a)
 		}
 		if next == 0 {
 			break

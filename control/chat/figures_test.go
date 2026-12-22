@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,7 +108,7 @@ func TestChannelFigures(t *testing.T) {
 	got := read(owner, from, to)
 	want := []chat.ModeratorTally{
 		{ID: mod.id, Name: "mona", Tally: chat.Tally{Deleted: 2, Warns: 1, Timeouts: 1, Bans: 1, Settings: 6}},
-		{ID: owner.id, Name: "alice", Tally: chat.Tally{Settings: 2}},
+		{ID: owner.id, Name: "alice", Tally: chat.Tally{Terms: 1, Settings: 2}},
 	}
 	if !reflect.DeepEqual(got.Moderators, want) {
 		t.Errorf("moderators = %+v, want %+v", got.Moderators, want)
@@ -115,7 +116,7 @@ func TestChannelFigures(t *testing.T) {
 	if want := (chat.Tally{Deleted: 1, Settings: 1}); got.Automatic != want {
 		t.Errorf("automatic = %+v, want %+v", got.Automatic, want)
 	}
-	if want := (chat.Tally{Deleted: 3, Warns: 1, Timeouts: 1, Bans: 1, Settings: 9}); got.Total != want {
+	if want := (chat.Tally{Deleted: 3, Warns: 1, Timeouts: 1, Bans: 1, Terms: 1, Settings: 9}); got.Total != want {
 		t.Errorf("total = %+v, want %+v", got.Total, want)
 	}
 	if got.CountedFromMS != 0 || got.KeptFromMS > from {
@@ -154,6 +155,81 @@ func TestChannelFigures(t *testing.T) {
 	}
 	if got := read(owner, from, to); got.KeptFromMS <= from {
 		t.Errorf("kept from %d, want the oldest entry left, after %d", got.KeptFromMS, from)
+	}
+}
+
+// A rule change notes how many terms it added to either list, and no term.
+func TestTermsAddedAreCounted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	cfg := unlimited
+	cfg.Control = figuresControl(t)
+	s := startStack(ctx, t, cfg)
+	js, err := jetstream.New(s.nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const room = "chat:alice.hang"
+	owner := join(ctx, t, s.gateways[0], account{"alice", "streamer"}, room)
+	from := time.Now().UnixMilli()
+	saves := []struct {
+		what             string
+		terms, permitted []string
+		added            int
+	}{
+		{"adding to both lists", []string{"zebra crossing", "quokka"}, []string{"narwhal"}, 3},
+		{"saving again", []string{"zebra crossing", "quokka"}, []string{"narwhal"}, 0},
+		{"changing case, spacing and punctuation", []string{"Zebra   Crossing!", "QUOKKA"}, []string{"Narwhal"}, 0},
+		{"removing", []string{"quokka"}, nil, 0},
+		{"adding one, written twice, and moving one across", []string{"quokka", "axolotl", "Axolotl"}, []string{"quokka"}, 2},
+	}
+	for _, save := range saves {
+		owner.rpc(ctx, t, "chat:screening", map[string]any{"rules": map[string]any{"terms": save.terms, "permitted": save.permitted}}, nil)
+	}
+	figures := func() chat.Figures {
+		t.Helper()
+		var got chat.Figures
+		owner.rpc(ctx, t, "chat:figures", map[string]any{"channel": room, "from_ms": from, "to_ms": time.Now().Add(time.Minute).UnixMilli()}, &got)
+		return got
+	}
+	got := figures()
+	if want := (chat.Tally{Terms: 5, Settings: len(saves)}); got.Total != want || got.TermsUncounted {
+		t.Fatalf("figures = %+v, want %+v and nothing uncounted", got, want)
+	}
+	if len(got.Moderators) != 1 || got.Moderators[0].Tally != got.Total {
+		t.Fatalf("moderators = %+v, want alice with the total", got.Moderators)
+	}
+
+	stream, err := js.Stream(ctx, "CHAT_AUDIT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, save := range saves {
+		raw, err := stream.GetMsg(ctx, uint64(i+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var entry chat.Action
+		if err := json.Unmarshal(raw.Data, &entry); err != nil {
+			t.Fatal(err)
+		}
+		if entry.Type != "screening" || entry.TermsAdded == nil || *entry.TermsAdded != save.added {
+			t.Errorf("%s: entry %s, want %d terms added", save.what, raw.Data, save.added)
+		}
+		for _, term := range []string{"zebra", "quokka", "narwhal", "axolotl"} {
+			if strings.Contains(strings.ToLower(string(raw.Data)), term) {
+				t.Errorf("%s: entry %s holds a term", save.what, raw.Data)
+			}
+		}
+	}
+
+	// An entry written before terms were counted has no number, which is not zero.
+	err = chat.AuditWriter(js)(ctx, chat.Action{Event: chat.Event{Type: "screening", Channel: room, AtMS: time.Now().UnixMilli()}, ModeratorID: owner.id, Moderator: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := figures(); got.Total.Terms != 5 || got.Total.Settings != len(saves)+1 || !got.TermsUncounted {
+		t.Fatalf("figures = %+v, want the older change marked as uncounted", got)
 	}
 }
 

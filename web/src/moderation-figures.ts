@@ -8,6 +8,7 @@ export interface Tally {
   warns: number;
   timeouts: number;
   bans: number;
+  terms: number;
   settings: number;
 }
 
@@ -20,6 +21,8 @@ export interface Figures {
   kept_from_ms: number;
   /** Set when the count stopped at its limit: it holds only what happened from this time on. */
   counted_from_ms?: number;
+  /** Set when a rule change in that time did not note how many terms it added. */
+  terms_uncounted?: boolean;
 }
 
 export const columns: [keyof Tally, string][] = [
@@ -27,6 +30,7 @@ export const columns: [keyof Tally, string][] = [
   ["warns", "Warnings"],
   ["timeouts", "Time-outs"],
   ["bans", "Bans"],
+  ["terms", "Terms added"],
   ["settings", "Setting changes"],
 ];
 
@@ -71,6 +75,8 @@ export function gaps(figures: Figures, from: number): string[] {
     notes.push(
       `These figures are partial: there was too much in the log to count at once. They start at ${when(figures.counted_from_ms)}.`,
     );
+  if (figures.terms_uncounted)
+    notes.push("Some earlier rule changes did not record how many terms were added.");
   return notes;
 }
 

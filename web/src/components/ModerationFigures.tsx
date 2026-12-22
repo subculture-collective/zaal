@@ -113,15 +113,7 @@ function Counted({ figures, from, to }: { figures: Figures; from: number; to: nu
             <dd>{figures.total[key].toLocaleString("en")}</dd>
           </div>
         ))}
-        <div>
-          <dt>Terms added</dt>
-          <dd>Not recorded</dd>
-        </div>
       </dl>
-      <p className="quiet">
-        The log notes that screening rules changed, not which terms were added, so those changes
-        count as setting changes.
-      </p>
       {people.length === 0 ? (
         <p>No moderation to show for this time.</p>
       ) : (

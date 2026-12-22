@@ -30,6 +30,15 @@ test("moderation and roles read as sentences", () => {
   assert.equal(sentence(entry("vip", { user: "vera" })), "mona made vera a VIP");
 });
 
+test("a screening change says how many terms it added, if it added any", () => {
+  const said = (terms_added?: number) => sentence(entry("screening", { terms_added }));
+  assert.equal(said(3), "mona changed the screening rules and added 3 terms");
+  assert.equal(said(1), "mona changed the screening rules and added 1 term");
+  // Nothing added, and an entry from before terms were counted.
+  assert.equal(said(0), "mona changed the screening rules");
+  assert.equal(said(), "mona changed the screening rules");
+});
+
 test("times are relative, and never in the future", () => {
   assert.equal(ago(0, 30_000), "30 seconds ago");
   assert.equal(ago(0, 180_000), "3 minutes ago");

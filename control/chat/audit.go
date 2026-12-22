@@ -31,6 +31,9 @@ type Action struct {
 	WindowSeconds int    `json:"window_seconds,omitempty"`
 	Affected      int    `json:"affected,omitempty"`
 	Users         int    `json:"users,omitempty"`
+	// TermsAdded is how many terms a "screening" action added, never the terms themselves.
+	// Entries from before it was counted have none.
+	TermsAdded *int `json:"terms_added,omitempty"`
 	Event
 	// Changes are the settings a "channel_info" action changed.
 	Changes     []Change `json:"changes,omitempty"`

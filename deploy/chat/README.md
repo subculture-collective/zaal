@@ -509,7 +509,7 @@ grants no chat or watch log access.
 | `chat:user` | `user_id` | moderators and admins | `user_id`; `messages`: the user's last 50 in any channel from the past 24 hours, newest first; `actions`: the last 50 actions against them, newest first |
 | `chat:audit` | `before`, optional | admins | `actions`: 100 entries of the audit log, newest first, all older than `before` if given; `before`: the value for the next older page, missing on the last |
 | `chat:activity` | `channel`; `kind` and `before`, optional | the channel's owner and admins | the same shape as `chat:audit`, holding only that channel's entries; see [Channel activity](#channel-activity) |
-| `chat:figures` | `channel`, `from_ms`, `to_ms` | the channel's owner and admins | `total`, `moderators` and `automatic`: counts of `deleted`, `warns`, `timeouts`, `bans` and `settings`; `kept_from_ms`; `counted_from_ms` when partial; see [Moderation figures](#moderation-figures) |
+| `chat:figures` | `channel`, `from_ms`, `to_ms` | the channel's owner and admins | `total`, `moderators` and `automatic`: counts of `deleted`, `warns`, `timeouts`, `bans`, `terms` and `settings`; `kept_from_ms`; `counted_from_ms` when partial; `terms_uncounted` when an older rule change has no term count; see [Moderation figures](#moderation-figures) |
 
 ### Audit log
 
@@ -553,11 +553,17 @@ and the same people may read them. Nothing extra is stored.
 | Warnings | `warn` |
 | Time-outs | `timeout` |
 | Bans | `ban` |
+| Terms added | the `terms_added` number of each `screening` entry |
 | Setting changes | `channel_info`, `slow`, `links`, `followers`, `emoteonly`, `delay`, `screening` and `raidmode` (turning it on and off each count) |
 
 `unban` and every other kind count for nothing. What screening rules and raid mode
-did by themselves is under **Automatic**, not under a person. There is no count of
-terms added: a `screening` entry says that the rules changed, not what changed.
+did by themselves is under **Automatic**, not under a person.
+
+Saving screening rules puts in its `screening` entry how many terms were added: the
+terms in the new blocked or permitted list that the same list did not hold before,
+compared as the blocklist compares them, so a change of case, spacing or
+punctuation adds nothing. The entry holds the number only, never a term. Entries
+from before this have no number, and the panel says so when its range holds one.
 
 The log keeps entries for a year and up to 1 GiB, oldest dropped first, and every
 channel shares it. One call reads at most 10,000 entries, for at most two seconds,
