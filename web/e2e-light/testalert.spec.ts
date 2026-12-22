@@ -38,19 +38,22 @@ test("the desk's feed leaves test events out", async ({ page }) => {
   });
   await page.routeWebSocket("**/connection/websocket", (socket) => {
     socket.onMessage((message) => {
-      const command = JSON.parse(String(message));
-      if (command.connect?.token !== "desk") return;
-      socket.send(
-        JSON.stringify({
-          id: command.id,
-          connect: { client: "desk", subs: { "events:alice": {} } },
-        }),
-      );
-      for (const data of [
-        { at: 1, id: "a", type: "follow", value: "Test viewer", test: true },
-        { at: 2, id: "b", type: "follow", value: "River" },
-      ])
-        socket.send(JSON.stringify({ push: { channel: "events:alice", pub: { data } } }));
+      // Other panels' clients send several commands in one frame, one to a line.
+      for (const line of String(message).split("\n").filter(Boolean)) {
+        const command = JSON.parse(line);
+        if (command.connect?.token !== "desk") continue;
+        socket.send(
+          JSON.stringify({
+            id: command.id,
+            connect: { client: "desk", subs: { "events:alice": {} } },
+          }),
+        );
+        for (const data of [
+          { at: 1, id: "a", type: "follow", value: "Test viewer", test: true },
+          { at: 2, id: "b", type: "follow", value: "River" },
+        ])
+          socket.send(JSON.stringify({ push: { channel: "events:alice", pub: { data } } }));
+      }
     });
   });
   await page.goto("/desk");
