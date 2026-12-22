@@ -1,9 +1,11 @@
 // A signed-in streamer, alice, who is live, for the account page and the producer desk. These
 // answers come before the light suite's signed-out ones; anything not here falls through to
 // those, so a request with no answer in either still fails the test.
+
 import type { Page } from "@playwright/test";
 import { chatSocket } from "../e2e-light/api.ts";
 import { recording } from "../e2e-light/data.ts";
+import { defaultStyle } from "../src/alert-settings.ts";
 
 const answers: Record<string, unknown> = {
   "GET /api/me": { email: "alice@example.test", name: "alice", role: "streamer" },
@@ -99,6 +101,7 @@ const answers: Record<string, unknown> = {
         image: "",
         sound: "",
         volume: 100,
+        style: defaultStyle,
         randomize: false,
         variants: [],
       },
@@ -109,6 +112,7 @@ const answers: Record<string, unknown> = {
         image: "",
         sound: "",
         volume: 100,
+        style: defaultStyle,
         randomize: false,
         variants: [],
       },
@@ -119,6 +123,7 @@ const answers: Record<string, unknown> = {
         image: "",
         sound: "",
         volume: 100,
+        style: defaultStyle,
         randomize: false,
         variants: [],
       },
@@ -129,6 +134,7 @@ const answers: Record<string, unknown> = {
         image: "",
         sound: "",
         volume: 100,
+        style: defaultStyle,
         randomize: false,
         variants: [],
       },
@@ -139,6 +145,7 @@ const answers: Record<string, unknown> = {
         image: "",
         sound: "",
         volume: 100,
+        style: defaultStyle,
         randomize: false,
         variants: [],
       },
@@ -149,6 +156,7 @@ const answers: Record<string, unknown> = {
         image: "",
         sound: "",
         volume: 100,
+        style: defaultStyle,
         randomize: false,
         variants: [],
       },

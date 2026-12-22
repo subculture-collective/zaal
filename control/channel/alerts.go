@@ -39,12 +39,39 @@ type alertLook struct {
 	Message string `json:"message"`
 	// Image and Sound name files uploaded for alerts (alertmedia.go), or are empty. Volume is the
 	// sound's, 0 to 100. The URLs are the server's, for reading; a save ignores them.
-	Image    string `json:"image"`
-	Sound    string `json:"sound"`
-	Volume   int    `json:"volume"`
-	ImageURL string `json:"image_url,omitempty"`
-	SoundURL string `json:"sound_url,omitempty"`
+	Image    string     `json:"image"`
+	Sound    string     `json:"sound"`
+	Volume   int        `json:"volume"`
+	ImageURL string     `json:"image_url,omitempty"`
+	SoundURL string     `json:"sound_url,omitempty"`
+	Style    alertStyle `json:"style"`
 }
+
+// alertStyle is how one alert looks. The zero values, with an opacity of 93 and a radius of 8,
+// are the source's own look.
+type alertStyle struct {
+	// Font is one the source ships (web/src/alert-card.ts), or empty for the system's.
+	Font string `json:"font"`
+	// Size is in pixels; 0 fits the text to the source's width.
+	Size int `json:"size"`
+	// Color is the text's, Accent the bar's and Background the card's. Empty is the source's own.
+	Color      string `json:"color"`
+	Accent     string `json:"accent"`
+	Background string `json:"background"`
+	// Opacity is the background's, 0 to 100.
+	Opacity int `json:"opacity"`
+	// Padding is in pixels; null keeps the source's, which grows with the text.
+	Padding *int `json:"padding"`
+	Radius  int  `json:"radius"`
+	// In and Out name the animation as the alert arrives and leaves, or are empty for none.
+	In  string `json:"in"`
+	Out string `json:"out"`
+}
+
+var (
+	alertFonts      = []string{"", "gabarito", "mono", "serif"}
+	alertAnimations = []string{"", "fade", "slide-up", "slide-down", "pop"}
+)
 
 // alertSetting is how the alerts source shows one type of event. Its own look is the standard
 // alert, shown when no variant matches.
@@ -68,7 +95,9 @@ type alertVariant struct {
 	Weight    int `json:"weight"`
 }
 
-func defaultLook() alertLook { return alertLook{Seconds: 6, Volume: 100} }
+func defaultLook() alertLook {
+	return alertLook{Seconds: 6, Volume: 100, Style: alertStyle{Opacity: 93, Radius: 8}}
+}
 
 // UnmarshalJSON gives the fields a variant leaves out their defaults.
 func (v *alertVariant) UnmarshalJSON(data []byte) error {
@@ -314,5 +343,29 @@ func checkLook(s *alertLook) error {
 		return badRequest("volume must be 0 to 100")
 	}
 	s.ImageURL, s.SoundURL = "", ""
+	return checkStyle(s.Style)
+}
+
+func checkStyle(s alertStyle) error {
+	if !slices.Contains(alertFonts, s.Font) || !slices.Contains(alertAnimations, s.In) || !slices.Contains(alertAnimations, s.Out) {
+		return badRequest("choose a listed font and animations")
+	}
+	if s.Size != 0 && (s.Size < 8 || s.Size > 96) {
+		return badRequest("a text size is 8 to 96 pixels")
+	}
+	for _, colour := range []string{s.Color, s.Accent, s.Background} {
+		if colour != "" && !accentPattern.MatchString(colour) {
+			return badRequest("a colour is # and six lower-case hex digits")
+		}
+	}
+	if s.Opacity < 0 || s.Opacity > 100 {
+		return badRequest("opacity must be 0 to 100")
+	}
+	if s.Padding != nil && (*s.Padding < 0 || *s.Padding > 64) {
+		return badRequest("padding must be 0 to 64 pixels")
+	}
+	if s.Radius < 0 || s.Radius > 48 {
+		return badRequest("rounded corners must be 0 to 48 pixels")
+	}
 	return nil
 }

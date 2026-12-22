@@ -1,48 +1,95 @@
-// A type's variants: other looks for larger raids or dearer rewards, or to take turns by chance.
+// The editor's left column, which picks the alert to edit, and the rules that choose a variant.
 
 import {
+  type AlertKind,
   type AlertSetting,
+  type AlertSettings,
   type AlertVariant,
+  alertAmounts,
+  alertKinds,
   maxAlertVariants,
   newVariant,
 } from "../alert-settings.ts";
-import { AlertFields } from "./AlertFields.tsx";
 
-export function AlertVariants({
-  name,
-  amount,
-  standard,
-  hint,
-  setting,
+/** A type, and one of its variants or its standard alert. */
+export interface Selected {
+  kind: AlertKind;
+  id?: string;
+}
+
+export function AlertList({
+  labels,
+  settings,
+  selected,
+  onSelect,
   onChange,
 }: {
-  name: string;
-  /** What the type's amount is, or undefined for a type without one. */
-  amount?: string;
-  standard: string;
-  hint: string;
-  setting: AlertSetting;
-  /** An upload ends after later edits, so a change is made to the setting of that moment. */
+  labels: Record<AlertKind, { label: string }>;
+  settings: AlertSettings;
+  selected: Selected;
+  onSelect: (selected: Selected) => void;
+  /** Changes the selected type's setting. */
   onChange: (change: (now: AlertSetting) => AlertSetting) => void;
 }) {
+  const { kind, id } = selected;
+  const setting = settings[kind];
   // A server without variants answers with none.
   const variants = setting.variants ?? [];
-  const list = (change: (now: AlertVariant[]) => AlertVariant[]) =>
-    onChange((now) => ({ ...now, variants: change(now.variants ?? []) }));
-  const move = (from: number, to: number) =>
-    list((now) => {
-      const next = [...now];
-      next.splice(to, 0, ...next.splice(from, 1));
-      return next;
-    });
+  const amount = alertAmounts[kind];
+  function add() {
+    const variant = newVariant(setting.style);
+    onChange((now) => ({ ...now, variants: [...(now.variants ?? []), variant] }));
+    onSelect({ kind, id: variant.id });
+  }
   return (
-    <div className="alert-variants">
+    <div className="alert-list">
+      <label>
+        Event
+        <select value={kind} onChange={(e) => onSelect({ kind: e.target.value as AlertKind })}>
+          {alertKinds.map((k) => (
+            <option key={k} value={k}>
+              {labels[k].label}
+              {settings[k].enabled ? "" : " (off)"}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={setting.enabled}
+          onChange={(e) => {
+            const enabled = e.target.checked;
+            onChange((now) => ({ ...now, enabled }));
+          }}
+        />{" "}
+        Show
+      </label>
+      <ul aria-label="Alerts">
+        {[undefined, ...variants].map((variant, i) => (
+          <li key={variant?.id ?? ""}>
+            <button
+              type="button"
+              aria-pressed={variant?.id === id}
+              onClick={() => onSelect({ kind, id: variant?.id })}
+            >
+              {variant ? `Variant ${i}` : "Standard"}
+              {variant && amount && variant.min_amount > 0 && ` · ${variant.min_amount}+`}
+              {variant && !variant.enabled && " · off"}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        className="btn"
+        type="button"
+        disabled={variants.length >= maxAlertVariants}
+        onClick={add}
+      >
+        Add variant
+      </button>
       {variants.length > 0 && (
         <>
-          <p className="quiet">
-            The first variant that matches is shown, so put the largest minimum first. With none,
-            the alert above is shown.
-          </p>
           <label>
             <input
               type="checkbox"
@@ -52,94 +99,89 @@ export function AlertVariants({
                 onChange((now) => ({ ...now, randomize }));
               }}
             />{" "}
-            Randomize: pick among the matching variants by weight
+            Randomize by weight
           </label>
+          <p className="quiet">
+            {setting.randomize
+              ? "One of the matching variants is picked, the heavier ones more often."
+              : "The first variant that matches is shown, so put the largest minimum first."}{" "}
+            With none, the standard alert is shown.
+          </p>
         </>
       )}
-      {variants.map((variant, i) => {
-        const title = `${name} variant ${i + 1}`;
-        const change = (part: Partial<AlertVariant>) =>
-          list((now) => now.map((v) => (v.id === variant.id ? { ...v, ...part } : v)));
-        return (
-          <fieldset key={variant.id}>
-            <legend>Variant {i + 1}</legend>
-            <label>
-              <input
-                type="checkbox"
-                checked={variant.enabled}
-                onChange={(e) => change({ enabled: e.target.checked })}
-              />{" "}
-              On
-            </label>
-            {amount && (
-              <label>
-                Minimum {amount}
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  max={1_000_000_000}
-                  value={variant.min_amount}
-                  onChange={(e) => change({ min_amount: Number(e.target.value) })}
-                />
-              </label>
-            )}
-            {setting.randomize && (
-              <label>
-                Weight
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={100}
-                  value={variant.weight || ""}
-                  onChange={(e) => change({ weight: Number(e.target.value) })}
-                />
-              </label>
-            )}
-            <AlertFields
-              name={title}
-              look={variant}
-              standard={standard}
-              hint={hint}
-              onChange={change}
-            />
-            <div className="actions">
-              <button
-                className="btn"
-                type="button"
-                disabled={i === 0}
-                onClick={() => move(i, i - 1)}
-              >
-                Move up
-              </button>
-              <button
-                className="btn"
-                type="button"
-                disabled={i === variants.length - 1}
-                onClick={() => move(i, i + 1)}
-              >
-                Move down
-              </button>
-              <button
-                className="btn"
-                type="button"
-                onClick={() => list((now) => now.filter((v) => v.id !== variant.id))}
-              >
-                Remove variant
-              </button>
-            </div>
-          </fieldset>
-        );
-      })}
-      <button
-        className="btn"
-        type="button"
-        disabled={variants.length >= maxAlertVariants}
-        onClick={() => list((now) => [...now, newVariant()])}
-      >
-        Add variant
-      </button>
     </div>
+  );
+}
+
+/** A variant's switch, condition, weight and place in the order. */
+export function VariantRules({
+  variant,
+  number,
+  amount,
+  randomize,
+  count,
+  onChange,
+  onMove,
+  onRemove,
+}: {
+  variant: AlertVariant;
+  /** Its place, from 1. */
+  number: number;
+  /** What the type's amount is, or undefined for a type without one. */
+  amount?: string;
+  randomize: boolean;
+  count: number;
+  onChange: (part: Partial<AlertVariant>) => void;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <>
+      <label>
+        <input
+          type="checkbox"
+          checked={variant.enabled}
+          onChange={(e) => onChange({ enabled: e.target.checked })}
+        />{" "}
+        On
+      </label>
+      {amount && (
+        <label>
+          Minimum {amount}
+          <input
+            type="number"
+            required
+            min={0}
+            max={1_000_000_000}
+            value={variant.min_amount}
+            onChange={(e) => onChange({ min_amount: Number(e.target.value) })}
+          />
+        </label>
+      )}
+      {randomize && (
+        <label>
+          Weight
+          <input
+            type="number"
+            required
+            min={1}
+            max={100}
+            value={variant.weight || ""}
+            onChange={(e) => onChange({ weight: Number(e.target.value) })}
+          />
+        </label>
+      )}
+      <div className="actions">
+        <button className="btn" type="button" disabled={number === 1} onClick={() => onMove(-1)}>
+          Move up
+        </button>
+        <button className="btn" type="button" disabled={number === count} onClick={() => onMove(1)}>
+          Move down
+        </button>
+        <button className="btn" type="button" onClick={onRemove}>
+          Remove variant
+        </button>
+      </div>
+    </>
   );
 }

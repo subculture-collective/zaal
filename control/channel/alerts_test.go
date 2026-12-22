@@ -14,7 +14,7 @@ import (
 
 // setting is a type's setting with a standard alert and no variants.
 func setting(enabled bool, seconds int, message string) alertSetting {
-	return alertSetting{Enabled: enabled, alertLook: alertLook{Seconds: seconds, Message: message, Volume: 100}, Variants: []alertVariant{}}
+	return alertSetting{Enabled: enabled, alertLook: alertLook{Seconds: seconds, Message: message, Volume: 100, Style: defaultLook().Style}, Variants: []alertVariant{}}
 }
 
 func TestAlerts(t *testing.T) {
@@ -123,9 +123,10 @@ func TestAlertVariants(t *testing.T) {
 	}
 	// What a variant leaves out has its default.
 	code, got := save("raid", map[string]any{"id": "big", "min_amount": 50, "message": " {name}! "}, map[string]any{"id": "off", "enabled": false, "weight": 3, "seconds": 9, "volume": 0})
+	plain := defaultLook().Style
 	want := []alertVariant{
-		{ID: "big", Enabled: true, alertLook: alertLook{Seconds: 6, Message: "{name}!", Volume: 100}, MinAmount: 50, Weight: 1},
-		{ID: "off", alertLook: alertLook{Seconds: 9}, Weight: 3},
+		{ID: "big", Enabled: true, alertLook: alertLook{Seconds: 6, Message: "{name}!", Volume: 100, Style: plain}, MinAmount: 50, Weight: 1},
+		{ID: "off", alertLook: alertLook{Seconds: 9, Style: plain}, Weight: 3},
 	}
 	if code != 200 || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%d %+v", code, got)
@@ -154,6 +155,50 @@ func TestAlertVariants(t *testing.T) {
 	} {
 		if code, _ := save(c.kind, c.variants...); code != 400 {
 			t.Errorf("%s: %d", name, code)
+		}
+	}
+}
+
+func TestAlertStyle(t *testing.T) {
+	c := newChannelTest(t)
+	c.h.limit = ratelimit.New(time.Nanosecond, 1000)
+	save := func(style string) (int, alertStyle) {
+		t.Helper()
+		body := map[string]any{}
+		for k, s := range defaultAlerts() {
+			body[k] = s
+		}
+		body["follow"] = json.RawMessage(`{"enabled":true,"seconds":6,"style":` + style + `}`)
+		w := c.do("PUT", "/api/channel/alerts", "Alice_1", map[string]any{"alerts": body})
+		var got alertBody
+		if w.Code == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return w.Code, got.Alerts["follow"].Style
+	}
+	// What a style leaves out, and a setting without one, keep the source's own look.
+	for _, none := range []string{`{}`, `null`} {
+		if code, got := save(none); code != 200 || !reflect.DeepEqual(got, defaultLook().Style) {
+			t.Fatalf("%s: %d %+v", none, code, got)
+		}
+	}
+	padding := 0
+	want := alertStyle{Font: "mono", Size: 96, Color: "#ff0000", Accent: "#00ff00", Background: "#000000",
+		Padding: &padding, In: "slide-up", Out: "pop"}
+	code, got := save(`{"font":"mono","size":96,"color":"#ff0000","accent":"#00ff00","background":"#000000",
+		"opacity":0,"padding":0,"radius":0,"in":"slide-up","out":"pop"}`)
+	if code != 200 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%d %+v", code, got)
+	}
+	for _, bad := range []string{
+		`{"font":"Comic Sans"}`, `{"size":7}`, `{"size":97}`, `{"color":"red"}`, `{"accent":"#FFF"}`,
+		`{"background":"url(x)"}`, `{"opacity":101}`, `{"padding":65}`, `{"padding":-1}`, `{"radius":49}`,
+		`{"in":"spin"}`, `{"out":"spin"}`,
+	} {
+		if code, _ := save(bad); code != 400 {
+			t.Errorf("%s: %d", bad, code)
 		}
 	}
 }

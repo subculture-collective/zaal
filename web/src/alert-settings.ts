@@ -16,7 +16,42 @@ export interface AlertLook {
   /** Where the files are. The server's: a save ignores them. */
   image_url?: string;
   sound_url?: string;
+  style: AlertStyle;
 }
+
+export type AlertFont = "" | "gabarito" | "mono" | "serif";
+export type AlertAnimation = "" | "fade" | "slide-up" | "slide-down" | "pop";
+
+/** How an alert looks. The defaults are the source's own look (styles/alerts.css). */
+export interface AlertStyle {
+  font: AlertFont;
+  /** Pixels, or 0 to fit the text to the source's width. */
+  size: number;
+  /** Text, bar and card colours as #rrggbb. Empty means the source's own. */
+  color: string;
+  accent: string;
+  background: string;
+  /** The card's, 0 to 100. */
+  opacity: number;
+  /** Pixels, or null for the source's, which grows with the text. */
+  padding: number | null;
+  radius: number;
+  in: AlertAnimation;
+  out: AlertAnimation;
+}
+
+export const defaultStyle: Readonly<AlertStyle> = {
+  font: "",
+  size: 0,
+  color: "",
+  accent: "",
+  background: "",
+  opacity: 93,
+  padding: null,
+  radius: 8,
+  in: "",
+  out: "",
+};
 
 /** Another look for a type, used for events of at least min_amount. */
 export interface AlertVariant extends AlertLook {
@@ -47,7 +82,14 @@ export const alertAmounts: Partial<Record<AlertKind, string>> = {
   goal: "goal target",
 };
 
-const look = (): AlertLook => ({ seconds: 6, message: "", image: "", sound: "", volume: 100 });
+const look = (style: AlertStyle = defaultStyle): AlertLook => ({
+  seconds: 6,
+  message: "",
+  image: "",
+  sound: "",
+  volume: 100,
+  style: { ...style },
+});
 
 // The same as defaultAlerts in control/channel/alerts.go. The demo page and a source that could
 // not read its settings use these. A new object for each type: a shared one would change together with its copies.
@@ -66,8 +108,9 @@ export const defaultAlerts: AlertSettings = {
   goal: setting(false),
 };
 
-export const newVariant = (): AlertVariant => ({
-  ...look(),
+/** A new variant starts with the standard alert's style, and its own words and files. */
+export const newVariant = (style?: AlertStyle): AlertVariant => ({
+  ...look(style),
   id: Math.random().toString(36).slice(2, 10),
   enabled: true,
   min_amount: 0,

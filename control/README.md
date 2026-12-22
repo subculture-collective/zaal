@@ -1988,9 +1988,11 @@ a real one, as does the Stage mix while its alerts layer is on, so viewers see
 it if the source is on air. The history, the desk's activity feed, automatic mix
 rules and chat's raid announcement ignore it.
 
-**Alert settings** in the desk's overlay section switch each type on or off and
-set its seconds on screen (1 to 99) and message (up to 160 characters). A blank
-message gives the standard wording. A channel that never saved them shows
+**Alert settings** in the desk's overlay section is an editor: an event's alerts
+on the left, a preview in the middle and the chosen alert's words, files and style
+on the right. It switches each type on or off and sets an alert's seconds on
+screen (1 to 99) and message (up to 160 characters). A blank message gives the
+standard wording. A channel that never saved them shows
 follows, raids, redemptions and clips for six seconds each, and no poll results
 or reached goals. In a message:
 
@@ -2032,8 +2034,24 @@ and clips have none. The first variant that is on and matches is shown. With
 When none matches, the type's own message and media are shown. Redemption events
 carry the cost as `amount` for this.
 
+Every alert, standard or variant, has a `style`: `font` (`""` for the system's,
+`gabarito`, `mono` or `serif`), `size` in pixels (8 to 96, or 0 to fit the
+source's width), `color` (the text), `accent` (the bar) and `background` as
+`#rrggbb` or empty, `opacity` of the background (0 to 100), `padding` in pixels
+(0 to 64, or `null` to grow with the text), `radius` (0 to 48), and `in` and `out`
+animations (`""`, `fade`, `slide-up`, `slide-down` or `pop`). The out animation is
+the last 0.4 s of the alert's seconds. With `opacity` 93, `radius` 8 and the rest
+empty the source looks as it did before alerts had styles. A browser that asks for
+reduced motion gets a fade instead of a slide or pop. There is no custom HTML or
+CSS.
+
+The editor's preview is `/alerts.html?preview=1` in a frame, drawn as an 800 by
+450 source. It connects to nothing: the desk hands it the alert to show. Changes
+are kept until **Save** or **Discard**, and leaving the desk with unsaved changes
+asks first.
+
 `GET /api/channel/alerts` answers
-`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":"","image":"","sound":"","volume":100,"randomize":false,"variants":[]},…}}`
+`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":"","image":"","sound":"","volume":100,"style":{"font":"","size":0,"color":"","accent":"","background":"","opacity":93,"padding":null,"radius":8,"in":"","out":""},"randomize":false,"variants":[]},…}}`
 to a signed-in streamer or admin, and `PUT` takes the same shape with all six
 types; a field left out gets its default. A variant also has `id` (lower-case
 letters and digits, unique within its type), `enabled`, `min_amount` and
