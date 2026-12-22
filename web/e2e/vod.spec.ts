@@ -19,7 +19,7 @@ const TOLERANCE_MS = 500;
 
 test.afterEach(() => stopAll(children));
 
-test("a deck play marks the captured picture on the growing and finished recording", async ({
+test("a deck play and a marker mark the captured picture on the growing and finished recording", async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -60,6 +60,12 @@ test("a deck play marks the captured picture on the growing and finished recordi
   await expect(ticks).toHaveCount(1);
   await chapter.click();
   await expect(page.getByRole("button", { name: "Return to live" })).toBeVisible();
+  // A marker from the desk becomes a chapter too.
+  const marked = await page.request.post(`${base}/api/channel/markers`, {
+    data: { description: "A good part" },
+  });
+  expect(marked.status()).toBe(201);
+  await expect(ticks).toHaveCount(2, { timeout: 25_000 });
 
   publisher.kill("SIGINT");
   const list = async () =>
@@ -68,13 +74,14 @@ test("a deck play marks the captured picture on the growing and finished recordi
     .poll(async () => (await list()).length, { timeout: 60_000, intervals: [1_000] })
     .toBe(1);
   const [recording] = await list();
-  expect(recording.chapters).toHaveLength(1);
-  const [mark] = recording.chapters;
+  expect(recording.chapters).toHaveLength(2);
+  const [mark, second] = recording.chapters;
   expect(mark).toEqual({ offset_ms: expect.any(Number), title: "The opening" });
+  expect(second).toEqual({ offset_ms: expect.any(Number), title: "A good part" });
   expect(Math.abs(Date.parse(recording.started_at) + mark.offset_ms - played)).toBeLessThan(1000);
 
   await page.goto(`${base}/?broadcast=${stream}&recording=${recording.id}`);
-  await expect(ticks).toHaveCount(1);
+  await expect(ticks).toHaveCount(2);
   await expect.poll(() => position(page)).toBeGreaterThan(0);
   await chapter.click();
   await expect.poll(() => position(page)).toBeGreaterThanOrEqual(mark.offset_ms / 1000 - 0.1);

@@ -7,7 +7,8 @@ The chat panel of the watch page (beside the video) and of the chat page
 ## Names
 
 Each row shows the sender's name in the colour chatd stamped on the message, after
-a badge for a streamer, moderator or admin ([identity.ts](identity.ts),
+a badge for a streamer, moderator, admin or one of the channel's
+[VIPs](../../deploy/chat/README.md#vips) ([identity.ts](identity.ts),
 [ChatName.tsx](../src/components/ChatName.tsx)). The fields are described in
 [deploy/chat](../../deploy/chat/README.md#client-protocol).
 
@@ -360,7 +361,7 @@ While [followers-only chat](../../deploy/chat/README.md#followers-only-chat) is 
 the box says so. A signed-in viewer who does not follow sees "Followers-only chat: follow this
 channel to chat." and a Follow button under it; following there, or with the page's other Follow
 button, lets them send, and one who followed too recently sees how long is left, counting down.
-The streamer, moderators and admins are not stopped. A viewer already in the channel when a
+The streamer, moderators, admins and VIPs are not stopped. A viewer already in the channel when a
 moderator turns it on finds out on their next send, as the service does not tell each viewer
 whether they follow.
 

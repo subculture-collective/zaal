@@ -1,8 +1,7 @@
-import { type FormEvent, useEffect, useState } from "react";
-import { api, type User } from "../account-api.ts";
+import { useEffect, useState } from "react";
+import type { User } from "../account-api.ts";
 import { broadcastOf } from "../channel.ts";
 import { type ChannelEvent, channelEvents } from "../channel-events.ts";
-import { announceInfo, type ChannelInfo, infoPath, onInfoSaved } from "../channel-info.ts";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
@@ -11,7 +10,7 @@ import { type DeskLink, type DeskSection, deskSections, ownsChannel } from "../s
 import { watchViewer } from "../viewer.ts";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
-import { ChannelModerators } from "./ChannelModerators.tsx";
+import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
@@ -20,6 +19,8 @@ import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
+import { Markers } from "./Markers.tsx";
+import { Metadata } from "./Metadata.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { PointDesk } from "./PointDesk.tsx";
@@ -68,6 +69,7 @@ export function ProducerDesk() {
         <div className="producer">
           <DeckAvailability key={`availability-${user.name}`} channel={room} />
           <DeckPanel key={user.name} channel={room} />
+          <Markers key={`markers-${room}`} channel={room} />
           <StreamCommands channel={room} />
           <PointDesk channel={room} />
           <PollDesk channel={room} owner={false} />
@@ -123,6 +125,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
           <div className="producer">
             <div>
               <Metadata channel={channel} />
+              <Markers channel={channel} />
               <StreamCommands channel={channel} />
             </div>
             <div>
@@ -182,6 +185,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         chat: (
           <div className="desk-settings">
             <ChannelModerators channel={channel} />
+            <ChannelVIPs channel={channel} />
             <ChatCommands channel={channel} />
             <EmotesSection channel={channel} />
             <SafetyGroups key={`groups-${channel}`} />
@@ -209,85 +213,6 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         ),
       }}
     />
-  );
-}
-
-function Metadata({ channel }: { channel: string }) {
-  const path = infoPath(channel);
-  const [info, setInfo] = useState<ChannelInfo>();
-  const [message, setMessage] = useState("Loading stream details…");
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    // A reply that arrives after this effect is replaced must not overwrite what is typed.
-    let current = true;
-    void api<ChannelInfo>("GET", path).then(
-      (data) => {
-        if (!current) return;
-        setInfo(data);
-        setMessage("");
-      },
-      () => {
-        if (current) setMessage("Could not load stream details. Reload to retry.");
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [path]);
-  // The full channel form below saved: show what it stored.
-  useEffect(() => onInfoSaved(channel, setInfo), [channel]);
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (!info || saving) return;
-    setSaving(true);
-    setMessage("Saving…");
-    try {
-      // PUT replaces the whole profile. Keep unrelated changes from the account page.
-      const current = await api<ChannelInfo>("GET", path);
-      const stored = await api<ChannelInfo>("PUT", path, {
-        ...current,
-        title: info.title,
-        category: info.category,
-      });
-      setInfo(stored);
-      announceInfo(channel, stored);
-      setMessage("Stream details saved.");
-    } catch (error) {
-      setMessage((error as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <section>
-      <h2>Stream details</h2>
-      {info && (
-        <form onSubmit={save}>
-          <label>
-            Stream title
-            <input
-              disabled={saving}
-              maxLength={140}
-              value={info.title}
-              onChange={(e) => setInfo({ ...info, title: e.target.value })}
-            />
-          </label>
-          <label>
-            Category
-            <input
-              disabled={saving}
-              maxLength={50}
-              value={info.category}
-              onChange={(e) => setInfo({ ...info, category: e.target.value })}
-            />
-          </label>
-          <button className="btn fill" disabled={saving} type="submit">
-            Save changes
-          </button>
-        </form>
-      )}
-      <p role="status">{message}</p>
-    </section>
   );
 }
 

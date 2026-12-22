@@ -139,3 +139,12 @@ test("the chat delay is named to those it holds and to moderators", () => {
     "Chat delay is on (2s); moderators see messages at once.",
   ]);
 });
+
+test("a VIP is told which limits pass them by", () => {
+  const room = { ...openRoom, vip: true, slowSeconds: 5, holdLinks: true, followersOnly: true };
+  assert.deepEqual(roomRules(room), [
+    "Slow mode is on (5s); VIPs skip it.",
+    "Messages with links are held for review; VIPs skip it.",
+    "Followers-only chat is on (any follower); VIPs skip it.",
+  ]);
+});

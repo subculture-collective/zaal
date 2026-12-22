@@ -303,6 +303,10 @@ and reconnect clients. Unexpired bans resume on reactivation with the same key.
 
 Each user has one role: `viewer` (the default), `streamer`, `moderator` or
 `admin`. The role is read on every request, so a change applies at once.
+A streamer's per-channel grants are apart from these: chat moderators
+(`channel_moderators`) and [VIPs](../deploy/chat/README.md#vips) (`channel_vips`),
+who skip some chat limits and moderate nothing. Chatd reads both from the
+internal `POST /internal/moderators`.
 
 | Endpoints | Allowed |
 |---|---|
@@ -1215,6 +1219,24 @@ them uses the native player and `getStartDate()`. The recordings carry H.264 as
 `avc3` (parameter sets in the stream), and whether Safari accepts that in
 fragmented MP4 HLS is unknown. No request has gone to R2: the tests use Garage.
 
+### Markers
+
+While live, the streamer and the channel's moderators (and site moderators)
+mark moments from the desk. A marker is a chapter of the recording, beside those
+made when a deck item opens (`vod_chapters`, with `marker` set): controld finds
+its place from the recording's capture clock, and drops it if that moment was
+never recorded.
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/channel/markers?channel=alice` | | `live`, and `markers` (`at`, `description`) of the stream under way, oldest first; 401, 403 or 404 |
+| `POST /api/channel/markers` | `channel` and `description`, both optional | 201 the marker; 400, 401, 403, 404, 409 when not live, or 429 past 100 markers in one stream |
+
+Without `channel` it is the caller's own. A description is one line of up to 140
+characters; an empty one is stored as `Marker`. "This stream" starts when the
+directory first saw it, so restarting controld during a stream empties the
+desk's list; the recording keeps the chapters.
+
 ## Emotes
 
 A channel's emotes are images its streamer uploads, each with a code; chat
@@ -1277,9 +1299,11 @@ uses its Garage store.
 
 What a streamer says about their stream and channel, in `control/channel`
 (Postgres table `channel_info`, one row per channel, made on the first save).
-The Channel section of the producer desk edits it; the watch page shows it in the channel's row and an
-About section under the video, offline too, and asks again every minute; the
-directory lists the stream's part while the channel is live.
+The Channel section of the producer desk edits it. The producer desk's **Stream
+details** edits the stream's part (title, category, tags, language and the mature
+flag) and sends the rest back as stored. The watch page shows it in the channel's
+row and an About section under the video, offline too, and asks again every
+minute; the directory lists the stream's part while the channel is live.
 
 | Method and path | Body | Result |
 |---|---|---|

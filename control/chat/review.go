@@ -112,7 +112,7 @@ func (s *Service) screen(ctx context.Context, stream string, msg Message) (Held,
 	if action != "" {
 		return Held{}, false, s.enforce(ctx, stream, msg, action, reason)
 	}
-	if hasLink(msg.Text) {
+	if hasLink(msg.Text) && !slices.Contains(msg.Badges, badgeVIP) {
 		_, hold, err := s.get(ctx, linksKey(stream))
 		if err != nil || hold {
 			return Held{Message: msg, Reason: reasonLink}, hold, err

@@ -114,9 +114,7 @@ test("a title saved in Live controls is the one the channel form saves next", as
   });
 
   await page.goto("/desk#live");
-  const quick = page
-    .locator("form")
-    .filter({ has: page.getByRole("button", { name: "Save changes" }) });
+  const quick = page.getByRole("form", { name: "Stream details" });
   await quick.getByLabel("Stream title").fill("New title");
   await quick.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Stream details saved.")).toBeVisible();

@@ -102,7 +102,7 @@ against `ws://<gateway>/connection/websocket`.
    so drop repeats by `id`. If a moderator has [cleared chat](#moderation), the
    reply also has `cleared_ms`, when, and leaves out every message from before
    then; remove any still on screen. `room` is
-   `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms", "followers_only", "followers_seconds", "following", "followed_ms", "emote_only", "delay_seconds"}`:
+   `{"slow_seconds", "hold_links", "user_id", "moderator", "banned", "timeout_ms", "slow_wait_ms", "followers_only", "followers_seconds", "following", "followed_ms", "emote_only", "delay_seconds", "vip"}`:
    slow mode and the link rule, the caller's account ID (empty for a guest) to
    match live `timeout`, `ban` and `unban` actions with, whether the caller is a
    moderator, and how long the caller's time-out and slow-mode wait have left,
@@ -110,8 +110,9 @@ against `ws://<gateway>/connection/websocket`.
    four are [followers-only chat](#followers-only-chat): whether it is on, how
    long a viewer must have followed, whether the caller counts as following, and
    how many milliseconds ago they followed (0 when that does not matter).
-   `emote_only` is [emote-only chat](#emote-only-chat), and `delay_seconds` the
-   [chat delay](#chat-delay).
+   `emote_only` is [emote-only chat](#emote-only-chat), `delay_seconds` the
+   [chat delay](#chat-delay), and `vip` whether the caller is one of the
+   channel's [VIPs](#vips).
 4. Send with `chat:send` and `{"channel": "chat:test.hang", "text": "hi"}`. Text
    is one line of 1 to 500 characters. The reply is the stored message; show it
    from there, as a busy channel's batch may leave it out. To
@@ -587,6 +588,22 @@ no extra access. Include the channel in `chat:user` for room-scoped access.
 The existing audit log records grants, removals and moderation actions.
 The auth migration adds `channel_moderators` with cascading user references.
 Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
+
+### VIPs
+
+A streamer names trusted viewers under VIPs, beside Chat moderators on the
+account page. A VIP's messages carry the `vip` badge, and in that channel they
+skip slow mode, link holding and followers-only chat. Everything else applies to
+them as to any viewer: blocked words, screening rules, the classifier,
+emote-only chat, raid mode, the rate limit and the [chat delay](#chat-delay).
+A VIP has no moderation rights.
+
+The same `chat:moderators` call manages the list, with the actions `vips`, `vip`
+and `unvip` in place of `list`, `grant` and `remove`; only the owner can use it,
+and the audit log records `vip` and `unvip`. Chatd learns a sender's role from
+the same controld lookup as moderator grants, so a removal counts on the next
+message. The auth migration adds `channel_vips`, which `auth.CanModerate` does
+not read.
 
 ### Scheduled announcements
 

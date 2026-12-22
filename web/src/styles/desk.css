@@ -72,6 +72,13 @@
   display: block;
   font-weight: 600;
 }
+.producer .hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 400;
+}
 .producer label:has(> input[type="checkbox"]) {
   display: flex;
   align-items: center;

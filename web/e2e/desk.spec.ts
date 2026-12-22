@@ -56,7 +56,14 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
       if (path === "/api/channels/alice/info") {
         if (route.request().method() === "PUT") saved = route.request().postDataJSON();
         return route.fulfill({
-          json: saved ?? { title: "Old", category: "Music", about: "Keep me" },
+          json: saved ?? {
+            title: "Old",
+            category: "Music",
+            tags: [],
+            language: "",
+            mature: false,
+            about: "Keep me",
+          },
         });
       }
       return route.fulfill({ status: 404 });
@@ -78,9 +85,19 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     const live = page.locator('[data-section="live"]');
     await live.getByLabel("Stream title").fill("Concert");
     await live.getByLabel("Category", { exact: true }).fill("Live music");
+    await live.getByLabel("Tags").fill("jazz, #live");
+    await live.getByLabel("Language").selectOption("en");
+    await live.getByLabel(/Mature/).check();
     await live.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Stream details saved.")).toBeVisible();
-    expect(saved).toEqual({ title: "Concert", category: "Live music", about: "Keep me" });
+    expect(saved).toEqual({
+      title: "Concert",
+      category: "Live music",
+      tags: ["jazz", "live"],
+      language: "en",
+      mature: true,
+      about: "Keep me",
+    });
     await openSection(page, "Overlays and goals");
     const url = new URL("/overlay.html?broadcast=alice.hang", page.url()).href;
     await expect(page.getByLabel("Browser source URL")).toHaveValue(url);
