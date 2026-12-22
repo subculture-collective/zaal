@@ -3,7 +3,7 @@
 // read. Shown only to a signed-in viewer. A streamer also gets a My channel tab (ChannelNews.tsx),
 // which counts as read once it is shown.
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { User } from "../account-api.ts";
 import { watchPage } from "../channel.ts";
 import { markEntry } from "../entry.ts";
@@ -12,10 +12,14 @@ import { notificationsOf, unreadOf } from "../notifications.ts";
 import { ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
 import { Avatar } from "./Avatar.tsx";
-import { ChannelNewsList, useChannelNews } from "./ChannelNews.tsx";
+import { useChannelNews } from "./useChannelNews.ts";
 import { useFollows } from "./useFollows.ts";
 import { useMenu } from "./useMenu.ts";
 import { viewers } from "./watch/ChannelRail.tsx";
+
+const ChannelNewsList = lazy(async () => ({
+  default: (await import("./ChannelNews.tsx")).ChannelNewsList,
+}));
 
 export function NotificationBell() {
   const [{ status, channels, read }, store] = useFollows();
@@ -87,13 +91,15 @@ export function NotificationBell() {
             </div>
           )}
           {mine && streamer ? (
-            <ChannelNewsList
-              streamer={streamer}
-              news={news}
-              failed={failed}
-              since={since ?? news?.seen ?? 0}
-              onOpen={() => menu.setOpen(false)}
-            />
+            <Suspense fallback={<p className="quiet bell-empty">Loading…</p>}>
+              <ChannelNewsList
+                streamer={streamer}
+                news={news}
+                failed={failed}
+                since={since ?? news?.seen ?? 0}
+                onOpen={() => menu.setOpen(false)}
+              />
+            </Suspense>
           ) : (
             <>
               {all.length === 0 && <p className="quiet bell-empty">No one you follow is live.</p>}
