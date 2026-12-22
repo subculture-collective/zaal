@@ -1779,7 +1779,7 @@ air. Add `/alerts.html` on the same site as a browser source in OBS. Choose
 Interact and paste the single-use code within five minutes. Never put the
 code or credentials in the source URL.
 
-The source shows two alerts at a time for six seconds each. Set `?max=1`
+The source shows two alerts at a time. Set `?max=1`
 through `?max=5` to change the visible count. It remembers the last 256
 alert IDs and keeps up to 32 waiting alerts, dropping the oldest waiting
 alert when full. Demo alerts stay visible.
@@ -1793,6 +1793,30 @@ with `"test":true` and made-up names. Every paired alerts source shows it like
 a real one, as does the Stage mix while its alerts layer is on, so viewers see
 it if the source is on air. The history, the desk's recent events, automatic mix
 rules and chat's raid announcement ignore it.
+
+**Alert settings** in the desk's overlay section switch each type on or off and
+set its seconds on screen (1 to 99) and message (up to 160 characters). A blank
+message gives the standard wording. A channel that never saved them shows
+follows, raids, redemptions and clips for six seconds each, and no poll results
+or reached goals. In a message:
+
+| Type (`key`) | `{name}` | `{amount}` |
+| --- | --- | --- |
+| New follower (`follow`) | follower, or "Someone" if hidden | empty |
+| Incoming raid (`raid`) | raiding channel | its viewers |
+| Reward redemption (`redemption`) | viewer | empty |
+| New clip (`clip`) | empty | empty |
+| Poll result (`poll`) | winning choice, or choices tied | its votes |
+| Goal reached (`goal`) | empty | the goal's target |
+
+The source announces a poll that closes while it is connected, and only if
+somebody voted. `GET /api/channel/alerts` answers
+`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":""},…}}` to a signed-in
+streamer or admin, and `PUT` takes the same shape with all six types. A save
+publishes `alerts.changed`, and the source reads
+`GET /api/channel/alerts/source` with its credential then, when it starts and when
+it reconnects. These settings are for `alerts.html`; the Stage mix's alerts layer
+keeps the defaults.
 
 The desk calls `POST /api/channel/events/pair`. Codes are held in memory
 and expire on server restart. The source sends the code as a bearer to

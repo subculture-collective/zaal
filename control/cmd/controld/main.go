@@ -443,6 +443,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	info.Publish = live.Publish
 	info.Audit = audit
 	info.Routes(public)
+	public.HandleFunc("GET /api/channel/alerts/source", service.SourceHandler(info.AlertsSource))
 	reports.Routes(public)
 	safety.Routes(public, db, service.SessionUser)
 	follows := follow.New(db, service.SessionUser, live.Live)

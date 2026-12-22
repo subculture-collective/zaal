@@ -8,6 +8,7 @@ import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { type DeskLink, type DeskSection, deskSections, ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
+import { AlertSettings } from "./AlertSettings.tsx";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
@@ -240,6 +241,7 @@ function Overlays({ broadcast }: { broadcast: string }) {
         </div>
       </section>
       <TestAlerts />
+      <AlertSettings />
       <section>
         <h2>Deck overlay</h2>
         <p>Add ?next=1 to the OBS URL to show the next approved title.</p>
