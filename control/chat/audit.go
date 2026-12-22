@@ -216,16 +216,8 @@ func (s *Service) channelActivity(ctx context.Context, by caller, channel, kind 
 	if kind != "" && !slices.Contains([]string{"channel", "moderation", "roles", "points", "giveaways"}, kind) {
 		return AuditLog{}, &refusal{codeBadRequest, "unknown filter"}
 	}
-	if !by.admin() {
-		owner := ownerOf(stream)
-		if s.control == nil || owner == "" || stream != owner+".hang" || by.id == "" {
-			return AuditLog{}, &refusal{codeForbidden, "channel owner required"}
-		}
-		// controld lists moderators only for the channel's owner, and checks on every call, so
-		// this does not trust the name or role the connection was made with.
-		if _, err := s.control.moderators(ctx, owner, by.id, "list", ""); err != nil {
-			return AuditLog{}, err
-		}
+	if err := s.readsActivity(ctx, by, stream); err != nil {
+		return AuditLog{}, err
 	}
 	page := AuditLog{Actions: []Action{}}
 	for range activityWindows {
@@ -244,6 +236,22 @@ func (s *Service) channelActivity(ctx context.Context, by caller, channel, kind 
 		}
 	}
 	return page, nil
+}
+
+// readsActivity refuses everyone but the stream's own streamer and admins, who may read its
+// part of the audit log.
+func (s *Service) readsActivity(ctx context.Context, by caller, stream string) error {
+	if by.admin() {
+		return nil
+	}
+	owner := ownerOf(stream)
+	if s.control == nil || owner == "" || stream != owner+".hang" || by.id == "" {
+		return &refusal{codeForbidden, "channel owner required"}
+	}
+	// controld lists moderators only for the channel's owner, and checks on every call, so
+	// this does not trust the name or role the connection was made with.
+	_, err := s.control.moderators(ctx, owner, by.id, "list", "")
+	return err
 }
 
 // auditWindow returns the AuditPage entries before the one with this Seq, or the latest ones

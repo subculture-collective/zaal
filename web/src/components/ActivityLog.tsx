@@ -7,6 +7,7 @@ import { ago, type Entry, type Filter, filters, sentence } from "../activity-log
 import { broadcastOf } from "../channel.ts";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
+import { ModerationFigures } from "./ModerationFigures.tsx";
 
 interface Page {
   actions: Entry[];
@@ -63,6 +64,8 @@ export function ActivityLog({ channel }: { channel: string }) {
     <section>
       <h2>Activity log</h2>
       <p>Changes to your channel by you, your moderators and your helpers, from the past year.</p>
+      <ModerationFigures key={channel} channel={channel} />
+      <h3>Entries</h3>
       <div className="desk-foot">
         <label>
           Show{" "}

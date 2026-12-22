@@ -44,3 +44,58 @@ test("a streamer reads, filters and pages the channel's activity", async ({ page
     { channel: "chat:alice.hang", kind: "giveaways", before: 0 },
   ]);
 });
+
+test("a streamer reads the moderation figures of a stream and of a range", async ({ page }) => {
+  const asked: { from_ms: number; to_ms: number }[] = [];
+  const none = { deleted: 0, warns: 0, timeouts: 0, bans: 0, settings: 0 };
+  const stream = {
+    id: 3,
+    title: "Kiln night",
+    started_at: "2026-10-20T18:00:00Z",
+    ended_at: "2026-10-20T20:00:00Z",
+  };
+  await page.route("**/api/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const replies: Record<string, unknown> = {
+      "/api/me": { name: "alice", role: "streamer", email: "alice@example.com" },
+      "/api/chat/token": { token: "light", name: "alice" },
+      "/api/channel/streams": { streams: [stream] },
+    };
+    const found = replies[pathname];
+    return route.fulfill(found ? { json: found } : { status: 404, json: { error: "not here" } });
+  });
+  await chatSocket(page, {
+    "chat:activity": { actions: [] },
+    "chat:figures": (call: { from_ms: number; to_ms: number }) => {
+      asked.push(call);
+      // The stream is counted in part; the log no longer holds the last year's start.
+      const first = asked.length === 1;
+      return {
+        total: { ...none, deleted: 4, bans: 1 },
+        moderators: [{ ...none, id: "u1", name: "mona", deleted: 1, bans: 1 }],
+        automatic: { ...none, deleted: 3 },
+        kept_from_ms: first ? 1 : Date.now() - 30 * 86_400_000,
+        ...(first && { counted_from_ms: Date.parse("2026-10-20T19:00:00Z") }),
+      };
+    },
+  });
+  await page.goto("/desk#activity-log");
+
+  const panel = page.locator("section", {
+    has: page.getByRole("heading", { name: "Moderation figures" }),
+  });
+  await expect(panel.getByLabel("Figures for")).toHaveValue("stream:3");
+  await expect(panel.getByText(/These figures are partial/)).toBeVisible();
+  await expect(panel.locator("dl > div", { hasText: "Messages deleted" })).toContainText("4");
+  await expect(panel.locator("dl > div", { hasText: "Terms added" })).toContainText("Not recorded");
+  const rows = panel.getByRole("table", { name: "Actions by moderator" }).locator("tbody tr");
+  await expect(rows).toHaveText(["mona10010", "Automatic30000"]);
+  await panel.getByLabel("Figures for").selectOption({ label: "Last 12 months" });
+  await expect(panel.getByText(/Anything before that is not counted/)).toBeVisible();
+  await expect(panel.getByText(/These figures are partial/)).toHaveCount(0);
+  expect(asked[0]).toEqual({
+    channel: "chat:alice.hang",
+    from_ms: Date.parse(stream.started_at),
+    to_ms: Date.parse(stream.ended_at) + 1,
+  });
+});
