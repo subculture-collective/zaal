@@ -53,6 +53,7 @@ export type DeskSection =
   | "raids"
   | "deck"
   | "clips"
+  | "review"
   | "moderation"
   | "channel"
   | "chat"
@@ -107,6 +108,12 @@ export const deskSections: Section<DeskSection>[] = [
     label: "Clip room",
     group: "Content",
     about: "Review the clips viewers send, then play them on stream.",
+  },
+  {
+    id: "review",
+    label: "Review and appeals",
+    group: "Moderation",
+    about: "Messages held for review, what moderators did and ban appeals.",
   },
   {
     id: "moderation",

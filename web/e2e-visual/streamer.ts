@@ -46,6 +46,7 @@ const answers: Record<string, unknown> = {
   "GET /api/me/deck/quick-add": { active: false, ready: true, channel: "alice" },
 
   // The producer desk.
+  "GET /api/channel/streams": { streams: [] },
   "GET /api/channel/playback": { streams: [] },
   "GET /api/channel/sources": { total: [], streams: [] },
   "GET /api/channel/stats": {
@@ -125,5 +126,6 @@ export async function signInAsStreamer(page: Page) {
     "chat:raidmode": {},
     "chat:commands": { prefix: "!", lines: "" },
     "chat:moderators": ["bruno"],
+    "chat:pending": { messages: [], hold_links: false },
   });
 }
