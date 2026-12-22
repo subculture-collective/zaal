@@ -80,12 +80,12 @@ a.hang     3        1    1       1      33.3%      0            1        0      
 b.hang     2        1    1       0      50.0%      1            0        0      1
 `, `
 Startup, latency and rebuffering, in seconds
-broadcast  tier    viewers  startup p50  p95   latency p50  p95   p99   rebuffers  rebuffer ratio  fatal errors
-a.hang     Stage   1        -            -     0.20         0.20  0.20  0          0.0%            0
-a.hang     MoQ     3        0.70         0.79  0.35         0.40  0.40  0          0.0%            0
-a.hang     LL-HLS  1        2.00         2.00  3.00         3.00  3.00  0          0.0%            0
-b.hang     MoQ     1        -            -     -            -     -     1          100.0%          0
-b.hang     LL-HLS  2        1.00         1.00  2.00         2.00  2.00  1          50.0%           1
+broadcast  tier    viewers  startup p50  p95   latency p50  p95   p99   rebuffers  rebuffer ratio  fatal errors  stalls/viewer-hour
+a.hang     Stage   1        -            -     0.20         0.20  0.20  0          0.0%            0             0.00
+a.hang     MoQ     3        0.70         0.79  0.35         0.40  0.40  0          0.0%            0             0.00
+a.hang     LL-HLS  1        2.00         2.00  3.00         3.00  3.00  0          0.0%            0             0.00
+b.hang     MoQ     1        -            -     -            -     -     1          100.0%          0             1800.00
+b.hang     LL-HLS  2        1.00         1.00  2.00         2.00  2.00  1          50.0%           1             360.00
 `, `
 Every 1h, in seconds
 from (UTC)        tier    viewers  latency p50  p95   startup p50  rebuffer ratio
@@ -115,6 +115,33 @@ START  LL-HLS  2        2.50         2.95  1.50         33.3%
 		if got := report(o); !strings.HasSuffix(got, "\nNo player sent anything in this window.\n") {
 			t.Errorf("%+v:\n%s", o, got)
 		}
+	}
+}
+
+// Measure gives the desk the same figures the report prints.
+func TestMeasure(t *testing.T) {
+	pool := testPool(t)
+	savePlayers(t, NewDB(pool))
+	from, to := time.Now().Add(-time.Hour), time.Now().Add(time.Minute)
+	got, err := Measure(context.Background(), pool, "b.hang", from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Viewers != 2 || got.MoQ != 1 || got.HLS != 1 || got.Stage != 0 || len(got.Tiers) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	hls := got.Tiers[1]
+	if hls.Tier != "fallback" || hls.Viewers != 2 || *hls.DelayP50 != 2 || *hls.DelayP95 != 2 || *hls.StallsPerHour != 360 {
+		t.Errorf("LL-HLS: %+v", hls)
+	}
+	if moq := got.Tiers[0]; moq.DelayP50 != nil || *moq.StallsPerHour != 1800 {
+		t.Errorf("MoQ: %+v", moq)
+	}
+	if got, err := Measure(context.Background(), pool, "nobody.hang", from, to); err != nil || got.Viewers != 0 || got.Tiers == nil {
+		t.Errorf("nobody: %+v, %v", got, err)
+	}
+	if _, err := Measure(context.Background(), pool, "", from, to); err == nil {
+		t.Error("no broadcast would measure them all")
 	}
 }
 

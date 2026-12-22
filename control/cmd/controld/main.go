@@ -339,6 +339,7 @@ func main() {
 	}
 	streamHistory := history.New(db, live.Live)
 	streamHistory.Recording, streamHistory.Messages = recordings.LiveRecording, recordings.ReplayCount
+	streamHistory.Arrivals = live.TakeArrivals
 	go streamHistory.Run(ctx)
 	go giveaway.Run(ctx, db, chatConn)
 	go stills.Run(ctx, live)
@@ -349,6 +350,7 @@ func main() {
 	}
 	go decks.RunEnrichment(ctx, provider)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports, audit)
+	history.Routes(public, db, service.SessionUser, retention)
 	reputation.Routes(public, db, service.SessionUser, os.Getenv("REPUTATION_ENABLED") == "true", func(ctx context.Context, id string, since time.Time) ([]chat.ActiveBan, error) {
 		return chat.ActiveBans(ctx, broker, id, since)
 	})
@@ -442,6 +444,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	info := channel.New(db, images, service.SessionUser)
 	info.Publish = live.Publish
 	info.Audit = audit
+	info.Lookup = clips.Featured
 	info.Routes(public)
 	reports.Routes(public)
 	safety.Routes(public, db, service.SessionUser)
