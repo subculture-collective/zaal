@@ -67,6 +67,8 @@ test("a streamer gives an alert an image and a sound", async ({ page }) => {
     .getByLabel("New follower image file")
     .setInputFiles({ name: "a.png", mimeType: "image/png", buffer: png });
   await expect(follow.getByRole("img", { name: "New follower alert" })).toBeVisible();
+  // The button stands in for the picker.
+  await expect(follow.getByLabel("New follower image file")).toBeHidden();
   await follow
     .getByLabel("New follower sound file")
     .setInputFiles({ name: "a.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("long") });
