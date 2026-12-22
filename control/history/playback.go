@@ -1,6 +1,7 @@
 package history
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"time"
@@ -12,10 +13,11 @@ import (
 	"github.com/subculture-collective/zaal/control/qoe"
 )
 
-// playbackStreams is how many of a channel's latest streams the desk shows.
-const playbackStreams = 10
+// latestStreams is how many of a channel's latest streams the desk shows.
+const latestStreams = 10
 
 type stream struct {
+	id        int64
 	Title     string     `json:"title"`
 	StartedAt time.Time  `json:"started_at"`
 	EndedAt   *time.Time `json:"ended_at"`
@@ -29,40 +31,10 @@ type stream struct {
 // channel. retention is how long players' events are kept.
 func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*auth.User, error), retention time.Duration) {
 	// GET /api/channel/playback: how playback went on the latest streams.
-	mux.HandleFunc("GET /api/channel/playback", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "private, no-store")
-		reply := func(status int, body any) { _ = response.WriteJSON(w, status, body) }
-		fail := func(status int, message string) { reply(status, map[string]string{"error": message}) }
-		u, err := user(r)
-		switch {
-		case err != nil:
-			fail(http.StatusServiceUnavailable, "could not check account")
-			return
-		case u == nil:
-			fail(http.StatusUnauthorized, "sign in first")
-			return
-		case u.Role != auth.Streamer && u.Role != auth.Admin:
-			fail(http.StatusForbidden, "only a channel owner has streams")
-			return
-		}
-		broadcast := auth.Broadcast(u.Name)
-		unavailable := func(err error) {
-			log.Printf("history: playback: %v", err)
-			fail(http.StatusServiceUnavailable, "playback figures are unavailable; try again")
-		}
-		rows, err := db.Query(r.Context(), `SELECT title, started_at, ended_at FROM broadcast_sessions
-			WHERE broadcast = $1 ORDER BY started_at DESC LIMIT $2`, broadcast, playbackStreams)
+	mux.HandleFunc("GET /api/channel/playback", owned(db, user, func(ctx context.Context, broadcast string) (any, error) {
+		streams, err := latest(ctx, db, broadcast)
 		if err != nil {
-			unavailable(err)
-			return
-		}
-		streams, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s stream, err error) {
-			err = row.Scan(&s.Title, &s.StartedAt, &s.EndedAt)
-			return s, err
-		})
-		if err != nil {
-			unavailable(err)
-			return
+			return nil, err
 		}
 		now := time.Now()
 		for i, s := range streams {
@@ -75,13 +47,57 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 			if s.EndedAt != nil {
 				to = *s.EndedAt
 			}
-			p, err := qoe.Measure(r.Context(), db, broadcast, s.StartedAt, to)
+			p, err := qoe.Measure(ctx, db, broadcast, s.StartedAt, to)
 			if err != nil {
-				unavailable(err)
-				return
+				return nil, err
 			}
 			streams[i].Playback = &p
 		}
-		reply(http.StatusOK, map[string]any{"streams": streams})
+		return map[string]any{"streams": streams}, nil
+	}))
+	// GET /api/channel/sources: where the latest streams' viewers came from.
+	mux.HandleFunc("GET /api/channel/sources", owned(db, user, func(ctx context.Context, broadcast string) (any, error) {
+		return sources(ctx, db, broadcast)
+	}))
+}
+
+// owned answers a signed-in channel owner with what read finds about their own
+// broadcast.
+func owned(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error),
+	read func(ctx context.Context, broadcast string) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		reply := func(status int, body any) { _ = response.WriteJSON(w, status, body) }
+		fail := func(status int, message string) { reply(status, map[string]string{"error": message}) }
+		u, err := user(r)
+		switch {
+		case err != nil:
+			fail(http.StatusServiceUnavailable, "could not check account")
+		case u == nil:
+			fail(http.StatusUnauthorized, "sign in first")
+		case u.Role != auth.Streamer && u.Role != auth.Admin:
+			fail(http.StatusForbidden, "only a channel owner has streams")
+		default:
+			body, err := read(r.Context(), auth.Broadcast(u.Name))
+			if err != nil {
+				log.Printf("history: %s: %v", r.URL.Path, err)
+				fail(http.StatusServiceUnavailable, "these figures are unavailable; try again")
+				return
+			}
+			reply(http.StatusOK, body)
+		}
+	}
+}
+
+// latest is the channel's latest streams, newest first.
+func latest(ctx context.Context, db *pgxpool.Pool, broadcast string) ([]stream, error) {
+	rows, err := db.Query(ctx, `SELECT id, title, started_at, ended_at FROM broadcast_sessions
+		WHERE broadcast = $1 ORDER BY started_at DESC LIMIT $2`, broadcast, latestStreams)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (s stream, err error) {
+		err = row.Scan(&s.id, &s.Title, &s.StartedAt, &s.EndedAt)
+		return s, err
 	})
 }

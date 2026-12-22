@@ -17,6 +17,7 @@ import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
+import { FeaturedSettings } from "./FeaturedSettings.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
 import { LiveStats } from "./LiveStats.tsx";
@@ -38,6 +39,7 @@ import { SectionLayout } from "./SectionLayout.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
 import { StreamPlayback } from "./StreamPlayback.tsx";
+import { StreamSources } from "./StreamSources.tsx";
 import { TestAlerts } from "./TestAlerts.tsx";
 // The settings forms are the account page's panels (.panel), so they bring its styles.
 import "../styles/account.css";
@@ -183,6 +185,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
           <div className="desk-settings">
             <StreamKeySection onUser={onUser} />
             <ChannelInfoSection channel={channel} />
+            <FeaturedSettings key={channel} channel={channel} />
           </div>
         ),
         chat: (
@@ -213,6 +216,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
           <div className="producer">
             <BroadcastSummaries broadcast={broadcast} />
             <StreamPlayback />
+            <StreamSources />
           </div>
         ),
       }}

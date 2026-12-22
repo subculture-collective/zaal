@@ -47,6 +47,7 @@ const answers: Record<string, unknown> = {
 
   // The producer desk.
   "GET /api/channel/playback": { streams: [] },
+  "GET /api/channel/sources": { total: [], streams: [] },
   "GET /api/channel/stats": {
     live: true,
     seconds: 4327,

@@ -284,3 +284,19 @@ dialog.confirm h3 {
 dialog.confirm p {
   margin: 0 0 16px;
 }
+.banner-preview {
+  display: block;
+  width: 100%;
+  height: 72px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+}
+.accent-field input[type="color"] {
+  width: 56px;
+  height: 36px;
+  padding: 2px;
+}
+.accent-field .actions {
+  align-items: center;
+}

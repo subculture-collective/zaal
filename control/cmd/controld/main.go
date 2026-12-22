@@ -340,6 +340,7 @@ func main() {
 	}
 	streamHistory := history.New(db, live.Live)
 	streamHistory.Recording, streamHistory.Messages = recordings.LiveRecording, recordings.ReplayCount
+	streamHistory.Arrivals = live.TakeArrivals
 	go streamHistory.Run(ctx)
 	// ingestd's own counters, on its loopback metrics listener.
 	meter := ingest.NewMeter(os.Getenv("INGEST_METRICS_URL"))
@@ -448,6 +449,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	info := channel.New(db, images, service.SessionUser)
 	info.Publish = live.Publish
 	info.Audit = audit
+	info.Lookup = clips.Featured
 	info.Routes(public)
 	reports.Routes(public)
 	safety.Routes(public, db, service.SessionUser)

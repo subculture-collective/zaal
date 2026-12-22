@@ -48,6 +48,8 @@ test("hasAbout is false for a channel that wrote nothing", () => {
     about: "",
     rules: "",
     rules_version: 0,
+    accent: "",
+    banner_url: "",
     links: [],
     panels: [],
   };
