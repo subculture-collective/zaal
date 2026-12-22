@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import type { User } from "../account-api.ts";
 import { broadcastOf } from "../channel.ts";
-import { type ChannelEvent, channelEvents } from "../channel-events.ts";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { type DeskLink, type DeskSection, deskSections, ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
+import { ActivityFeed } from "./ActivityFeed.tsx";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
@@ -37,6 +37,7 @@ import { SectionLayout } from "./SectionLayout.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
 import { TestAlerts } from "./TestAlerts.tsx";
+import { useActivity } from "./useActivity.ts";
 // The settings forms are the account page's panels (.panel), so they bring its styles.
 import "../styles/account.css";
 import "../styles/desk.css";
@@ -131,7 +132,12 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
             <div>
               <MixLayers />
               <ObsControls />
-              <Activity events={activity.events} status={activity.status} />
+              <ActivityFeed
+                channel={channel}
+                live={activity.events}
+                connected={activity.connected}
+                status={activity.status}
+              />
             </div>
           </div>
         ),
@@ -250,61 +256,6 @@ function Overlays({ broadcast }: { broadcast: string }) {
         </div>
       </section>
     </>
-  );
-}
-
-function useActivity() {
-  const [revision, refreshDeck] = useState(0);
-  const [events, setEvents] = useState<ChannelEvent[]>([]);
-  const [status, setStatus] = useState("Connecting…");
-  useEffect(() => {
-    let stopped = false;
-    let disconnect: (() => void) | undefined;
-    const { gatewayUrl } = chatConfig(import.meta.env, "");
-    void channelEvents(gatewayUrl, (event) => {
-      // Test alerts are for the alert sources. They are not something that happened.
-      if (event.test) return;
-      if (event.type === "deck.changed") refreshDeck((n) => n + 1);
-      setEvents((rows) => [event, ...rows].slice(0, 20));
-    })
-      .then((client) => {
-        if (stopped) return;
-        disconnect = () => client.disconnect();
-        client.on("connected", () => {
-          refreshDeck((n) => n + 1);
-          setStatus("Connected");
-        });
-        client.on("connecting", () => {
-          setStatus("Connecting…");
-        });
-        client.on("disconnected", () => {
-          setStatus("Disconnected. Reload to reconnect.");
-        });
-        client.connect();
-      })
-      .catch(() => setStatus("Events unavailable. Reload to retry."));
-    return () => {
-      stopped = true;
-      disconnect?.();
-    };
-  }, []);
-  return { events, status, revision, connected: status === "Connected" };
-}
-
-function Activity({ events, status }: { events: ChannelEvent[]; status: string }) {
-  return (
-    <section>
-      <h2>Recent events</h2>
-      <p role="status">{status}</p>
-      <p className="quiet">Up to 20 events received since opening this desk.</p>
-      <ul>
-        {events.map((event) => (
-          <li key={event.id}>
-            {new Date(event.at / 1000).toLocaleTimeString()} · {event.type} {event.value}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

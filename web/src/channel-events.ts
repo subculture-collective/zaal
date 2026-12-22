@@ -30,6 +30,17 @@ export interface ChannelEvent {
   test?: boolean;
 }
 
+/** A raid travels as JSON; this is what it says. Undefined when it cannot be read. */
+export function raidSentence(type: "raid.in" | "raid.out", value = ""): string | undefined {
+  try {
+    const raid = JSON.parse(value);
+    const direction = type === "raid.in" ? `from ${raid.from}` : `to ${raid.to}`;
+    return `Raid ${direction} with ${raid.viewers} viewers`;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function ownerGrant(): Promise<EventGrant> {
   const response = await fetch("/api/channel/events/token", { method: "POST" });
   if ([401, 403].includes(response.status)) throw new UnauthorizedError("channel access ended");
@@ -83,13 +94,9 @@ export async function channelEvents(
       return;
     latest = data.at;
     if (data.type === "raid.in" || data.type === "raid.out") {
-      try {
-        const raid = JSON.parse(data.value);
-        const direction = data.type === "raid.in" ? `from ${raid.from}` : `to ${raid.to}`;
-        receive({ ...data, value: `Raid ${direction} with ${raid.viewers} viewers` });
-      } catch {
-        /* Ignore malformed announcements. */
-      }
+      // Malformed announcements are ignored.
+      const value = raidSentence(data.type, data.value);
+      if (value) receive({ ...data, value });
       return;
     }
     receive(data);

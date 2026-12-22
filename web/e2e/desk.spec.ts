@@ -79,7 +79,7 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     // The chat token endpoint is unavailable. The rest of the desk still works.
     await expect(page.getByText("Raid mode status unavailable.")).toBeVisible();
     await expect(
-      page.getByText(role === "streamer" ? /title Opening set/ : /Events unavailable/),
+      page.getByText(role === "streamer" ? /Title changed to “Opening set”/ : /Events unavailable/),
     ).toBeVisible();
     // The Channel section has a fuller form with the same fields; this is the quick one.
     const live = page.locator('[data-section="live"]');
