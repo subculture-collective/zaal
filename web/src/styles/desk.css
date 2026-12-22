@@ -68,6 +68,10 @@
   color: inherit;
   font: 400 16px var(--display);
 }
+/* The rule above shows every input; a file picker behind its own button stays hidden. */
+.producer input[hidden] {
+  display: none;
+}
 .producer label {
   display: block;
   font-weight: 600;

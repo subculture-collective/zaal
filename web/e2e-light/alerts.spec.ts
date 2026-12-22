@@ -146,6 +146,8 @@ test("a streamer gives an alert an image and a sound", async ({ page }) => {
     .getByLabel("New follower image file")
     .setInputFiles({ name: "a.png", mimeType: "image/png", buffer: png });
   await expect(panel.getByRole("img", { name: "New follower alert" })).toBeVisible();
+  // The button stands in for the picker.
+  await expect(panel.getByLabel("New follower image file")).toBeHidden();
   const card = await previewed(page);
   await expect(card.locator("img")).toHaveAttribute("src", image);
   await panel
