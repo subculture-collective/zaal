@@ -50,7 +50,7 @@ export function ScreeningTest({ channel }: { channel: string }) {
       <label>
         Test <input name="sample" required maxLength={500} onChange={() => setResult("")} />
       </label>{" "}
-      <button type="submit" disabled={testing}>
+      <button type="submit" className="btn" disabled={testing}>
         Test message
       </button>
       <p aria-live="polite">{result}</p>
