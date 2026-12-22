@@ -93,6 +93,9 @@ const ProducerDesk = lazy(async () => ({
 const SharedShelf = lazy(async () => ({
   default: (await import("./components/Shelves.tsx")).SharedShelf,
 }));
+const ActivityWindow = lazy(async () => ({
+  default: (await import("./components/ActivityFeed.tsx")).ActivityWindow,
+}));
 function Desk() {
   return new URLSearchParams(useLocation().search).has("shelf") ? (
     <SharedShelf />
@@ -291,6 +294,16 @@ function Layout() {
     document.addEventListener("click", follow);
     return () => document.removeEventListener("click", follow);
   }, [navigate]);
+  // The desk's popped-out activity feed is a small window of its own, without the site's header.
+  if (pathname === "/desk" && params.get("popout") === "activity")
+    return (
+      <main id="main" tabIndex={-1} className="shell-main">
+        <h1>Channel activity</h1>
+        <Suspense fallback={<p role="status">Loading page…</p>}>
+          <ActivityWindow />
+        </Suspense>
+      </main>
+    );
   return (
     <Shell
       go={navigate}

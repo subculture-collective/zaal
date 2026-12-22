@@ -60,6 +60,20 @@ const answers: Record<string, unknown> = {
     live: true,
     markers: [{ at: "2026-01-15T19:42:10Z", description: "First patch that works" }],
   },
+  "GET /api/channel/events": {
+    events: [
+      // Times in microseconds, shortly before the fixed clock.
+      { id: "e1", at: Date.parse("2026-01-15T19:58:00Z") * 1000, type: "follow", value: "River" },
+      { id: "e2", at: Date.parse("2026-01-15T19:51:00Z") * 1000, type: "follow" },
+      {
+        id: "e3",
+        at: Date.parse("2026-01-15T19:30:00Z") * 1000,
+        type: "redemption",
+        value: "bruno redeemed Hydrate",
+      },
+      { id: "e4", at: Date.parse("2026-01-15T19:00:00Z") * 1000, type: "live" },
+    ],
+  },
   "GET /api/channel/alerts": {
     alerts: {
       follow: { enabled: true, seconds: 6, message: "" },
