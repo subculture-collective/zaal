@@ -46,6 +46,7 @@ const answers: Record<string, unknown> = {
   "GET /api/me/deck/quick-add": { active: false, ready: true, channel: "alice" },
 
   // The producer desk.
+  "GET /api/channel/streams": { streams: [] },
   "GET /api/channel/markers": {
     live: true,
     markers: [{ at: "2026-01-15T19:42:10Z", description: "First patch that works" }],

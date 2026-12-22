@@ -1815,7 +1815,6 @@ and the recording it made, if any. `broadcast_minutes` holds each minute of it: 
 viewers counted at once, and the chat messages, follows and clips made in that minute.
 Both hold counts only, nothing about who watched or wrote. They are never pruned, like
 `recording_stats`, so they outlive `QOE_RETENTION` and a recording the bucket has deleted.
-No endpoint reads them yet.
 
 It looks at the directory every 10 s. A broadcast that goes unseen for up to 2 minutes
 carries on; after longer it has ended, at the time it was last seen. A new recording
@@ -1830,9 +1829,33 @@ that still exist then. Chat is read from the retained replay, as summaries read 
 chat does not answer for an hour, or runs without `CHAT_TOKEN_SECRET`, `chat_messages`
 stays null.
 
+### Reading it
+
+Only the channel's streamer or an administrator can read these. Responses are private and
+uncached. Both take `?broadcast=` and default to the caller's own channel.
+
+| Method and path | Result |
+|---|---|
+| `GET /api/channel/streams` | `streams`: the newest 100 finished broadcasts, newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
+| `GET /api/channel/streams/{id}` | `stream` as above, `previous` (the channel's finished broadcast before it, or null) and `minutes`: `at`, `viewers`, `chat_messages`, `follows`, `clips` |
+
+A broadcast that is still live is not listed. A figure nothing is known about is null,
+never zero. While any minute waits to be counted, `counting` is true and the totals of
+chat messages, follows and clips are null. If the chat could not be read for some minutes,
+`chat_messages` adds up the others.
+
+The desk's **Past broadcasts** section shows one of these broadcasts at a time: tiles with
+the change from the one before, and a timeline that marks the minutes with chat messages,
+follows and clips. A mark opens the recording at that time. The time is measured from the
+recording's first frame, so a gap inside a recording puts later marks that much late. A
+long broadcast puts several minutes under one mark. Playback quality under it comes from
+the summary below, and a recording with no stored broadcast still opens that summary.
+
 ## Private broadcast summaries
 
-The producer desk and the link under a finished recording open the same summary.
+The link under a finished recording opens the desk. A recording that has a stored
+[broadcast](#broadcast-history) shows its figures; the estimates below stand in for one that
+has none, and supply the playback quality for one that has.
 Only the channel's streamer or an administrator can read
 `GET /api/vods/{broadcast}/{recording}/summary`. Responses are private and uncached.
 The source index supplies the first frame's capture time and the playable duration.
