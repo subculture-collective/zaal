@@ -2,7 +2,8 @@
 // and the link to the new clip, or why it failed, shows under the video (ClipStatus).
 import { type RefObject, useCallback, useEffect, useState } from "react";
 import type { Player } from "../../../player/index.ts";
-import { type Clip, createClip, MAX_CLIP_MS, signedIn } from "../../clips.ts";
+import { type Clip, createClip, MAX_CLIP_MS, mayClip, signedIn } from "../../clips.ts";
+import { followsSaved } from "../../follow-store.ts";
 import { liveBroadcastRecording, type Recording } from "../../past.ts";
 import { sessionChanged } from "../../viewer.ts";
 
@@ -15,6 +16,8 @@ export type ClipResult =
 export interface ClipState {
   /** Undefined until the page knows; signed out, the bar offers sign-in instead. */
   signedIn: boolean | undefined;
+  /** False when the streamer does not let this viewer clip; the player then has no Clip. */
+  allowed: boolean;
   result: ClipResult;
   draft?: { source: Recording; offset: number; seconds: number };
   cancel: () => void;
@@ -29,23 +32,29 @@ export function useClip(
   videoRef: RefObject<HTMLVideoElement | null>,
 ): ClipState {
   const [isSignedIn, setSignedIn] = useState<boolean>();
+  const [allowed, setAllowed] = useState(true);
   const [result, setResult] = useState<ClipResult>({ state: "idle" });
   const [draft, setDraft] = useState<ClipState["draft"]>();
   useEffect(() => {
     let revision = 0;
     const refresh = () => {
       const request = ++revision;
-      void signedIn().then((yes) => {
-        if (request === revision) setSignedIn(yes);
+      // Both at once, so a refused viewer never sees the button come and go.
+      void Promise.all([signedIn(), mayClip(stream)]).then(([yes, may]) => {
+        if (request !== revision) return;
+        setSignedIn(yes);
+        setAllowed(may);
       });
     };
     refresh();
     window.addEventListener(sessionChanged, refresh);
+    window.addEventListener(followsSaved, refresh);
     return () => {
       revision++;
       window.removeEventListener(sessionChanged, refresh);
+      window.removeEventListener(followsSaved, refresh);
     };
-  }, []);
+  }, [stream]);
 
   const busy = result.state === "clipping";
   const clip = useCallback(async () => {
@@ -99,6 +108,7 @@ export function useClip(
   }
   return {
     signedIn: isSignedIn,
+    allowed,
     result,
     draft,
     clip,

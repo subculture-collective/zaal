@@ -50,6 +50,7 @@
       <li><a href="#obs">OBS settings</a></li>
       <li><a href="#stage">Stage and the front row</a></li>
       <li><a href="#past">Past broadcasts</a></li>
+      <li><a href="#figures">Your channel's figures</a></li>
       <li><a href="#run">Run it yourself</a></li>
       <li><a href="#trouble">When something goes wrong</a></li>
       <li><a href="#more">More</a></li>
@@ -129,6 +130,19 @@
 
     <h2 id="past">Past broadcasts</h2>
     <p>Finished broadcasts are recorded and listed under past broadcasts on the watch page. They play back with their chat. While one plays, the row under the video shows what the stream was called when it was recorded: its title and category, how long ago it was streamed and how many times it was watched. It does not show the channel's current title. The browser tab reads "title · channel · Zaal" for a live broadcast and for a recording.</p>
+
+    <h2 id="figures">Your channel's figures</h2>
+    <p>A streamer's producer desk shows each finished stream under Past broadcasts, and how they add up over time under Trends. Zaal keeps counts only, nothing about who watched or wrote, from the time it began recording streams.</p>
+    <ul>
+      <li><b>Average viewers:</b> the viewers counted in each minute you were live, averaged over those minutes.</li>
+      <li><b>Peak viewers:</b> the most people watching at once in any minute.</li>
+      <li><b>Time streamed:</b> from the start to the end of each stream. A break of up to two minutes does not end a stream.</li>
+      <li><b>Follows:</b> follows made while you were live that still existed a few minutes later. Follows between streams are not counted here.</li>
+      <li><b>Chat messages:</b> messages sent in your chat while you were live, without deleted ones.</li>
+      <li><b>Clips:</b> clips made of your stream while you were live.</li>
+    </ul>
+    <p>In Trends a stream counts on the day it started. The last three figures appear a few minutes after a stream ends. "Not enough data" means Zaal does not know the figure, which is not the same as zero.</p>
+    <p><b>Download CSV</b> saves what Trends shows, or the minutes of one past broadcast, for a spreadsheet. Times in the file are UTC, and an empty cell is a figure Zaal does not know.</p>
 
     <h2 id="run">Run it yourself</h2>
     <p>You need Linux (x86_64 or aarch64) with <code>make</code>, <code>curl</code>, <code>git</code>, <code>ffmpeg</code> (with libx264, drawtext and libsrt), Rust through <code>rustup</code>, Go 1.27 and Node 26.</p>

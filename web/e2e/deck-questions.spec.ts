@@ -61,12 +61,9 @@ test("only a selected, reviewed question reaches the paired source", async ({
     await expect(panel).toContainText(question);
     await expect(queue.getByRole("button", { name: "Show on overlay" })).toHaveCount(0);
     await openSection(desk, "Overlays and goals");
-    const popup = desk.waitForEvent("popup");
-    await desk.getByRole("link", { name: "Pair deck browser source" }).click();
-    const setup = await popup;
+    await desk.getByRole("button", { name: "Get pairing code" }).click();
+    const code = await desk.getByLabel("Pairing code", { exact: true }).inputValue();
     await openSection(desk, "Link deck");
-    const code = (await setup.locator("#overlay p").textContent())?.trim().split(" ").at(-1) ?? "";
-    await setup.close();
     await obs.goto(`${base}/deck-overlay.html`);
     await obs.getByLabel("Pairing code").fill(code);
     const snapshot = `${base}/api/channel/deck/source`;

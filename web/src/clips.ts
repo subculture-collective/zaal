@@ -1,6 +1,8 @@
 // Clips: up to 60 s of a recording, or the last 30 s of a live stream, that a signed-in viewer
 // marks. controld keeps them (control/README.md#clips); each has its own page at /clips/<id>.
 
+import { channelOf } from "./channel.ts";
+
 export interface Reactions {
   votes: number;
   voted: boolean;
@@ -128,6 +130,18 @@ export function clipRequest(from: {
 /** Whether someone is signed in, who may make clips. */
 export async function signedIn(): Promise<boolean> {
   return (await fetch("/api/me").catch(() => undefined))?.ok ?? false;
+}
+
+/**
+ * Whether the viewer may clip this channel, so the player can leave the button out. Unknown
+ * counts as yes: controld checks again when the clip is made.
+ */
+export async function mayClip(broadcast: string): Promise<boolean> {
+  const path = `/api/channels/${encodeURIComponent(channelOf(broadcast))}/clip-access`;
+  const response = await fetch(path).catch(() => undefined);
+  if (!response?.ok) return true;
+  const body = await response.json().catch(() => ({}));
+  return body.allowed !== false;
 }
 
 /** Makes a clip; throws with controld's reason if it refuses. */

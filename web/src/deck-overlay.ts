@@ -11,7 +11,8 @@ interface NowPlaying {
 const next = new URLSearchParams(location.search).get("next") === "1";
 const path = "/api/channel/deck/source" + (next ? "?next=1" : "");
 
-selectionSource<NowPlaying>(path, "deck.changed", (card, item) => {
+const sample = { title: "A song for the evening", up_next: "A listener question" };
+function render(card: HTMLElement, item: NowPlaying) {
   if (item.trigger_warning) {
     const bar = document.createElement("div");
     bar.className = "deck-warning";
@@ -32,4 +33,5 @@ selectionSource<NowPlaying>(path, "deck.changed", (card, item) => {
     upcoming.textContent = `Up next · ${item.up_next}`;
     card.append(upcoming);
   }
-});
+}
+selectionSource<NowPlaying>(path, "deck.changed", render, { sample });

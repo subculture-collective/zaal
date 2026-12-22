@@ -23,8 +23,7 @@ test("a streamer searches, orders and pages their followers", async ({ page }) =
     // The page's other panels have nothing to show here.
     return route.fulfill({ status: 404, json: { error: "not here" } });
   });
-  // Other sections of the desk read these as lists, not the object other chat requests get.
-  await chatSocket(page, { "chat:catches": [], "chat:moderators": [] });
+  await chatSocket(page, {});
   await page.goto("/desk#followers");
 
   const panel = page.locator("section", { has: page.getByRole("heading", { name: "Followers" }) });

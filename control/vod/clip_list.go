@@ -76,8 +76,8 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 		err = &httpError{http.StatusBadRequest, "category: too long"}
 	case !knownWindow:
 		err = &httpError{http.StatusBadRequest, "window: need 24h, 7d, 30d or all"}
-	case sort != "top" && sort != "recent" && sort != "new" && sort != "hot":
-		err = &httpError{http.StatusBadRequest, "sort: need hot, top or new"}
+	case sort != "top" && sort != "recent" && sort != "new" && sort != "hot" && sort != "views":
+		err = &httpError{http.StatusBadRequest, "sort: need hot, top, new or views"}
 	}
 	if err == nil && q.Has("limit") {
 		if limit, err = strconv.Atoi(q.Get("limit")); err != nil || limit < 1 || limit > maxClipList {
@@ -115,6 +115,15 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
 		}
 		favouriteOf = &id
 	}
+	var madeBy *string
+	if q.Has("mine") {
+		id, err := c.requireViewer(r)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		madeBy = &id
+	}
 	var since *time.Time
 	if span > 0 {
 		t := cursor.AsOf.Add(-span)
@@ -125,6 +134,7 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
  CASE WHEN $9 IN ('top','hot') THEN
    (SELECT count(*) FROM clip_reactions WHERE clip_id=c.id AND kind='vote' AND created_at <= $8)::float8 /
    CASE WHEN $9='hot' THEN 2+extract(epoch FROM ($8::timestamptz-c.created_at))/3600 ELSE 1 END
+ WHEN $9='views' THEN c.views::float8
  ELSE 0 END AS score
  FROM clips c JOIN users u ON u.id=c.user_id
  WHERE c.gone_at IS NULL AND c.hidden_at IS NULL AND c.deleted_at IS NULL
@@ -132,10 +142,11 @@ func (c *Clips) list(w http.ResponseWriter, r *http.Request) {
  AND ($3::timestamptz IS NULL OR c.created_at >= $3) AND c.created_at <= $8
  AND ($6::uuid IS NULL OR EXISTS (SELECT FROM clip_reactions WHERE clip_id=c.id AND user_id=$6 AND kind='favourite'))
  AND ($7='' OR EXISTS (SELECT FROM clip_tags JOIN tags USING(slug) WHERE clip_id=c.id AND slug=$7 AND NOT blocked))
+ AND ($13::uuid IS NULL OR c.user_id=$13)
  )
  SELECT * FROM ranked
  WHERE $10='' OR (score,created_at)<($11,$12) OR (score=$11 AND created_at=$12 AND id>$10)
- ORDER BY score DESC,created_at DESC,id LIMIT $4 OFFSET $5`, channels, categorySlug(category), since, limit+1, offset, favouriteOf, q.Get("tag"), cursor.AsOf, sort, cursor.ID, cursor.Score, cursor.Created)
+ ORDER BY score DESC,created_at DESC,id LIMIT $4 OFFSET $5`, channels, categorySlug(category), since, limit+1, offset, favouriteOf, q.Get("tag"), cursor.AsOf, sort, cursor.ID, cursor.Score, cursor.Created, madeBy)
 	if err != nil {
 		h.fail(w, r, err)
 		return

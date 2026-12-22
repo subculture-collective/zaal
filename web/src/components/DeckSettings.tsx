@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { api, messageOf } from "../account-api.ts";
 
 const base = "/api/me/deck";
@@ -8,14 +9,8 @@ const flags = {
   allow_duplicates: "Allow duplicate links",
   chapter_on_open: "Start a chapter when opening a link",
 };
-const powers = {
-  can_triage: "Review submissions",
-  can_set_now_playing: "Set now playing",
-  can_curate: "Organize the deck",
-};
 type Settings = Record<keyof typeof flags, boolean> & { command: string };
-type Helper = Record<keyof typeof powers, boolean> & { name: string };
-type Deck = { ai_granted: boolean; ai_enabled: boolean; settings: Settings; helpers: Helper[] };
+type Deck = { ai_granted: boolean; ai_enabled: boolean; settings: Settings };
 
 export function DeckSettings() {
   const [deck, setDeck] = useState<Deck>();
@@ -46,53 +41,6 @@ export function DeckSettings() {
     } finally {
       setSaving(false);
     }
-  }
-  function helperForm(helper?: Helper) {
-    return (
-      <form
-        key={helper?.name ?? ""}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          const name = helper?.name ?? String(data.get("name")).trim();
-          if (!name) return;
-          void save(
-            "PUT",
-            `${base}/helpers/${encodeURIComponent(name)}`,
-            Object.fromEntries(Object.keys(powers).map((k) => [k, data.has(k)])),
-          );
-        }}
-      >
-        <fieldset disabled={saving}>
-          <legend>{helper?.name ?? "New helper"}</legend>
-          {!helper && (
-            <label>
-              Account name
-              <input name="name" required pattern="[a-zA-Z0-9_]{3,25}" />
-            </label>
-          )}
-          {(Object.keys(powers) as (keyof typeof powers)[]).map((k) => (
-            <label key={k}>
-              <input type="checkbox" name={k} defaultChecked={helper?.[k]} /> {powers[k]}
-            </label>
-          ))}
-          <button className="btn fill" type="submit">
-            {helper ? "Update permissions" : "Add helper"}
-          </button>
-          {helper && (
-            <button
-              className="btn"
-              type="button"
-              onClick={() =>
-                void save("DELETE", `${base}/helpers/${encodeURIComponent(helper.name)}`)
-              }
-            >
-              Remove {helper.name}
-            </button>
-          )}
-        </fieldset>
-      </form>
-    );
   }
   return (
     <section className="panel">
@@ -151,9 +99,9 @@ export function DeckSettings() {
             <p>AI summaries are off. An admin must allow them for this channel first.</p>
           )}
           <h3>Deck helpers</h3>
-          <p>Helpers get only the permissions you select. Chat moderation is separate.</p>
-          {deck.helpers.map(helperForm)}
-          {helperForm()}
+          <p>
+            Add helpers and set their permissions in <Link to={{ hash: "roles" }}>Roles</Link>.
+          </p>
         </>
       )}
       <p role="status">{notice}</p>

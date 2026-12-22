@@ -47,7 +47,7 @@ async function serve(page: Page, origin: string, problems: string[]) {
 const lists = ["chat:catches", "chat:moderators", "chat:appeals"];
 
 /** Centrifugo's JSON protocol as far as the pages need it: connecting, subscribing to a silent
- *  channel, and `replies` by RPC method; a function is given the call's data. Methods not in
+ *  channel, and `replies` by RPC method; a function is given the call's data, and may answer later with a promise. Methods not in
  *  `replies` get an empty list or an empty object, as their real answer would be. */
 export async function chatSocket(target: Page | BrowserContext, replies: Record<string, unknown>) {
   await target.routeWebSocket(/\/connection\/websocket/, (socket) => {
@@ -61,8 +61,10 @@ export async function chatSocket(target: Page | BrowserContext, replies: Record<
         } else if (command.rpc) {
           const found =
             replies[command.rpc.method] ?? (lists.includes(command.rpc.method) ? [] : {});
-          const data = typeof found === "function" ? found(command.rpc.data) : found;
-          socket.send(JSON.stringify({ id: command.id, rpc: { data } }));
+          const reply = typeof found === "function" ? found(command.rpc.data) : found;
+          Promise.resolve(reply).then((data) => {
+            socket.send(JSON.stringify({ id: command.id, rpc: { data } }));
+          });
         }
       }
     });
@@ -91,6 +93,11 @@ async function answer(route: Route, url: URL): Promise<boolean> {
     return json({ error: "not signed in" }, 401);
   }
   if (pathname === "/api/auth/sign-up/status") return json({ open: true });
+  // The desk's saved layouts, for the tests that sign in their own way: nothing saved, so the
+  // Live controls section opens the Standard layout.
+  if (pathname === "/api/desk/layouts" && route.request().method() === "GET") {
+    return json({ active: "", layouts: [] });
+  }
   if (pathname === "/api/directory") return json({ channels });
   if (pathname === "/api/directory/heartbeat" || pathname === "/api/qoe") {
     await route.fulfill({ status: 204 });
@@ -101,6 +108,9 @@ async function answer(route: Route, url: URL): Promise<boolean> {
     if (broadcast) return json({ recordings: broadcast === "alice.hang" ? [recording] : [] });
     return json({ recordings: [{ ...recording, broadcast: "alice.hang" }] });
   }
+  if (pathname === "/api/highlights") return json({ highlights: [] });
+  if (pathname === "/api/channel/recording-retention")
+    return json({ days: 0, platform_days: 30, recordings: {} });
   if (pathname === "/api/clips") {
     const channel = query.get("channel");
     return json({ clips: !channel || channel === clip.broadcast ? [clip] : [] });
@@ -129,6 +139,9 @@ async function answer(route: Route, url: URL): Promise<boolean> {
       panels: [],
     });
   }
+  if (/^\/api\/channels\/\w+\/clip-access$/.test(pathname)) return json({ allowed: true });
+  if (pathname === "/api/channel/clip-settings")
+    return json({ enabled: true, who: "everyone", follow_days: 0 });
   if (/^\/api\/channels\/\w+\/featured$/.test(pathname))
     return json({ featured: null, suggested: [] });
   if (pathname === "/api/playlists") return json({ playlists: [], signed_in: false });

@@ -97,3 +97,9 @@ test("clean channel paths retain the tab and legacy addresses still parse", () =
 test("watch links keep the full broadcast and encode query characters", () => {
   assert.equal(watchPage("Alice.hang/a +&"), "/?broadcast=Alice.hang%2Fa+%2B%26");
 });
+
+test("the videos tab keeps its highlights filter in the address", () => {
+  const page = channelPage("alice.hang", "videos", "highlights");
+  assert.equal(page, "/@alice?tab=videos&filter=highlights");
+  assert.equal(parseChannelLocation("/@alice", "?tab=videos&filter=highlights").sort, "highlights");
+});

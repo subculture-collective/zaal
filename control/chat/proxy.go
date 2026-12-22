@@ -38,6 +38,7 @@ const (
 	methodAppeal
 	methodInbox
 	methodScreenTest
+	methodActivity
 )
 
 var methods = map[string]chatMethod{
@@ -77,6 +78,7 @@ var methods = map[string]chatMethod{
 	"chat:screentest": methodScreenTest,
 	"chat:pending":    methodPending,
 	"chat:audit":      methodAudit,
+	"chat:activity":   methodActivity,
 	"chat:commands":   methodCommands,
 }
 
@@ -106,6 +108,8 @@ type rpcRequest struct {
 		// Name asks chat:card for a user by name, as a mention gives it.
 		Name   string `json:"name"`
 		Action string `json:"action"`
+		// Kind filters a channel's activity log.
+		Kind string `json:"kind"`
 		// ReplyTo is the message chat:send answers.
 		ReplyTo string `json:"reply_to"`
 		// Rules updates channel screening. Omit it to read the current rules.
@@ -263,6 +267,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.testScreening(r.Context(), req.Data.Channel, from, req.Data.Text)
 	case methodAudit:
 		data, err = s.auditLog(r.Context(), from, req.Data.Before)
+	case methodActivity:
+		data, err = s.channelActivity(r.Context(), from, req.Data.Channel, req.Data.Kind, req.Data.Before)
 	default:
 		err = &refusal{codeBadRequest, "unknown method"}
 	}

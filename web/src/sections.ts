@@ -47,20 +47,27 @@ export function ownsChannel(role: string): boolean {
 
 export type DeskSection =
   | "live"
+  | "stage"
   | "followers"
   | "polls"
   | "points"
   | "raids"
   | "deck"
   | "clips"
+  | "clip-table"
+  | "review"
   | "moderation"
+  | "activity-log"
+  | "roles"
   | "channel"
   | "chat"
   | "overlays"
-  | "summary";
+  | "trends"
+  | "summary"
+  | "recordings";
 
 /** The desk sections that link to a page of their own instead of opening a panel. */
-export type DeskLink = "moderation";
+export type DeskLink = "stage" | "moderation";
 
 export const deskSections: Section<DeskSection>[] = [
   {
@@ -68,6 +75,13 @@ export const deskSections: Section<DeskSection>[] = [
     label: "Live controls",
     group: "Stream",
     about: "Change the stream details and the mix while you are on air.",
+  },
+  {
+    id: "stage",
+    label: "Stage",
+    group: "Stream",
+    about: "Join your own Stage room and make invite links for guests.",
+    href: "/stage.html",
   },
   {
     id: "followers",
@@ -107,11 +121,35 @@ export const deskSections: Section<DeskSection>[] = [
     about: "Review the clips viewers send, then play them on stream.",
   },
   {
+    id: "clip-table",
+    label: "Clips",
+    group: "Content",
+    about: "The clips made on your channel and the ones you made.",
+  },
+  {
+    id: "review",
+    label: "Review and appeals",
+    group: "Moderation",
+    about: "Messages held for review, what moderators did and ban appeals.",
+  },
+  {
     id: "moderation",
     label: "Moderation console",
     group: "Moderation",
     about: "Screening rules, bans and reports for your chat.",
     href: "/moderate",
+  },
+  {
+    id: "activity-log",
+    label: "Activity log",
+    group: "Moderation",
+    about: "What you, your moderators and your helpers changed.",
+  },
+  {
+    id: "roles",
+    label: "Roles",
+    group: "Moderation",
+    about: "Your moderators, VIPs and deck helpers.",
   },
   {
     id: "channel",
@@ -123,7 +161,7 @@ export const deskSections: Section<DeskSection>[] = [
     id: "chat",
     label: "Chat",
     group: "Settings",
-    about: "Moderators, commands and emotes for your chat.",
+    about: "Commands and emotes for your chat.",
   },
   {
     id: "overlays",
@@ -132,10 +170,22 @@ export const deskSections: Section<DeskSection>[] = [
     about: "Add these pages to OBS as browser sources.",
   },
   {
+    id: "trends",
+    label: "Trends",
+    group: "Output",
+    about: "How your channel changed over days, weeks and months.",
+  },
+  {
     id: "summary",
     label: "Past broadcasts",
     group: "Output",
     about: "Viewers, chat and playback quality for finished broadcasts.",
+  },
+  {
+    id: "recordings",
+    label: "Recordings",
+    group: "Output",
+    about: "Rename, hide or delete the recordings of your streams.",
   },
 ];
 

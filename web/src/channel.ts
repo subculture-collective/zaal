@@ -5,6 +5,8 @@
 export const tabs = ["home", "videos", "clips", "about"] as const;
 export type Tab = (typeof tabs)[number];
 export type VideoSort = "recent" | "popular";
+/** What the videos tab lists: past broadcasts in one of two orders, or the highlights. */
+export type VideoFilter = VideoSort | "highlights";
 export type ClipSort = "recent" | "top" | "hot";
 export const clipWindows = ["all", "24h", "7d", "30d"] as const;
 export type ClipWindow = (typeof clipWindows)[number];
@@ -30,17 +32,18 @@ export function broadcastOf(channel: string): string {
 
 /**
  * The page of a channel, optionally on one tab; home is the default and is left out. The videos
- * tab keeps its sort too, unless it is the default, recent.
+ * tab keeps its sort or filter too, unless it is the default, recent.
  */
 export function channelPage(
   broadcast: string,
   tab: Tab = "home",
-  sort: VideoSort = "recent",
+  sort: VideoFilter = "recent",
   clips: ClipView = { sort: "recent", window: "all" },
 ): string {
   const query = new URLSearchParams();
   if (tab !== "home") query.set("tab", tab);
   if (tab === "videos" && sort === "popular") query.set("sort", sort);
+  if (tab === "videos" && sort === "highlights") query.set("filter", sort);
   if (tab === "clips") clipViewQuery(query, clips);
   const channel = encodeURIComponent(channelOf(broadcast));
   return query.size ? `/@${channel}?${query}` : `/@${channel}`;
@@ -49,7 +52,7 @@ export function channelPage(
 export type ChannelPlace = {
   name: string;
   tab: Tab;
-  sort: VideoSort;
+  sort: VideoFilter;
   clips: ClipView;
 };
 
@@ -71,7 +74,12 @@ export function parseChannelLocation(pathname: string, search: string): ChannelP
   return {
     name: name.trim(),
     tab: (tabs as readonly string[]).includes(tab ?? "") ? (tab as Tab) : "home",
-    sort: query.get("sort") === "popular" ? "popular" : "recent",
+    sort:
+      query.get("filter") === "highlights"
+        ? "highlights"
+        : query.get("sort") === "popular"
+          ? "popular"
+          : "recent",
     clips: parseClipView(search),
   };
 }

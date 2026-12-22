@@ -43,6 +43,12 @@ test("a section that is a page of its own never opens as a panel", () => {
   assert.equal(sectionFromHash("#moderation", deskSections), "live");
 });
 
+test("the Stream group links to the streamer's Stage page", () => {
+  const stage = deskSections.find((section) => section.id === "stage");
+  assert.equal(stage?.group, "Stream");
+  assert.equal(stage?.href, "/stage.html");
+});
+
 test("a link to the saved shelves opens the link deck", () => {
   assert.equal(sectionFromHash("#shelves", deskSections), "deck");
 });

@@ -30,7 +30,15 @@
   background: var(--player);
 }
 .watch[data-theater]
-  :is(.rail, .channel-bar, .about, .watch-chapters, .watch-phone-tabs, .watch-panel) {
+  :is(
+    .rail,
+    .channel-bar,
+    .about,
+    .watch-chapters,
+    .watch-phone-tabs,
+    .watch-panel,
+    .save-highlight
+  ) {
   display: none;
 }
 .watch-phone-tabs {
@@ -1202,4 +1210,30 @@
 .watch[data-minimized] .watch-mini-actions button:focus-visible {
   outline: 3px solid var(--mint);
   outline-offset: 2px;
+}
+
+/* The streamer's own form under a recording (#784). */
+.save-highlight {
+  padding: 8px 16px;
+}
+.save-highlight summary {
+  cursor: pointer;
+}
+.save-highlight form,
+.highlight-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.save-highlight form {
+  gap: 8px 20px;
+}
+.save-highlight label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.highlight-time input {
+  width: 7rem;
 }
