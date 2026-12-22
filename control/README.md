@@ -105,6 +105,10 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   [Review and appeals](../deploy/chat/README.md#moderator-console) section, and Stage keeps
   its own page, `/stage.html`, linked from the Stream group. Helpers use
   `/desk?channel=<name>`, which shows only what they may run, with no sidebar.
+  The desk's header has a search (Ctrl+/, Cmd+/ on a Mac) over its sections and
+  settings. It asks no server: `web/src/desk-search.ts` lists each setting with its
+  other words, so a new setting goes there too. Choosing a chat setting such as slow
+  mode opens the moderation console on your channel and focuses it.
 - **Quick actions** sit at the top of the desk's Live controls. The streamer picks them
   from a catalogue and orders them: add a marker (with or without a description), clip
   the last 30 seconds, edit stream details, raid, start a poll, clear chat, and turn

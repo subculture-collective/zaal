@@ -21,6 +21,7 @@ import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
 import { DeskModeration } from "./DeskModeration.tsx";
+import { DeskSearch } from "./DeskSearch.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { FeaturedSettings } from "./FeaturedSettings.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
@@ -143,6 +144,7 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
       label="Desk sections"
       status={
         <>
+          <DeskSearch broadcast={broadcast} />
           <p className="desk-air" data-air={air === "On air" || undefined}>
             {channel} · {air}
           </p>
