@@ -11,5 +11,5 @@ selectionSource<Selection>(
   (card, item) => {
     card.textContent = `Now showing · ${item.title || "Title unavailable"} · @${item.submitter}`;
   },
-  (item) => !item.title,
+  { retrySoon: (item) => !item.title, sample: { title: "A great catch", submitter: "river" } },
 );

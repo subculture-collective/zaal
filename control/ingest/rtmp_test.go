@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 func message(chunkStream uint32, kind byte, stream, timestamp uint32, payload []byte) *rtmpMessage {
@@ -182,6 +184,7 @@ func TestRTMP(t *testing.T) {
 	}
 
 	before := admissions("rtmp")
+	bytesBefore := testutil.ToFloat64(rtmpBytes.WithLabelValues("alice.hang"))
 	for _, c := range []struct{ what, key, reason string }{
 		{"no key", "", "publish with your stream key as the stream name"},
 		{"unknown key", "nope", "publish with your stream key as the stream name"},
@@ -210,6 +213,9 @@ func TestRTMP(t *testing.T) {
 		}
 	}
 
+	if got := testutil.ToFloat64(rtmpBytes.WithLabelValues("alice.hang")); got != bytesBefore {
+		t.Fatalf("refused callers counted %v bytes", got-bytesBefore)
+	}
 	conn, tail := publish("alice-key")
 	if _, err := conn.Write(tail); err != nil {
 		t.Fatal(err)
@@ -225,6 +231,10 @@ func TestRTMP(t *testing.T) {
 	}
 	if !reflect.DeepEqual(messages[4], video) {
 		t.Fatalf("media changed to %+v", messages[4])
+	}
+	// The bitrate is measured from these, so media that was forwarded is counted.
+	if got := testutil.ToFloat64(rtmpBytes.WithLabelValues("alice.hang")) - bytesBefore; got < float64(len(video.payload)) {
+		t.Fatalf("counted %v bytes", got)
 	}
 	checkAdmissions(t, "rtmp", before, map[string]float64{"allowed": 1, "unauthorized": 2, "forbidden": 1, "unavailable": 1})
 
