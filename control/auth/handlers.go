@@ -87,6 +87,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /api/channel/presentation/source", s.SourceHandler(s.readPresentation))
 	mux.Handle("POST /api/channel/events/token", streamer(s.eventToken))
 	mux.Handle("POST /api/channel/events/pair", streamer(s.eventPair))
+	mux.Handle("DELETE /api/channel/events/pair", streamer(s.endPairings))
 	mux.HandleFunc("POST /api/channel/events/source", s.eventSource)
 	mux.Handle("GET /api/stream-key", streamer(s.getStreamKey))
 	mux.Handle("POST /api/stream-key", streamer(s.newStreamKey))

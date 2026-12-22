@@ -156,17 +156,23 @@ test("a streamer runs the channel from the desk, and the account page keeps the 
   ]);
   await expect(sectionNav(page).getByRole("link")).toHaveText([
     "Live controls",
+    "Stage",
     "Polls and giveaways",
     "Channel points",
     "Raids and screening",
     "Link deck",
     "Clip room",
+    "Clips",
+    "Review and appeals",
     "Moderation console",
-    "Activity",
+    "Activity log",
+    "Roles",
     "Channel",
     "Chat",
     "Overlays and goals",
+    "Trends",
     "Past broadcasts",
+    "Recordings",
     "Account settings",
   ]);
   // The moderation console keeps its own page.
@@ -246,10 +252,12 @@ test("a streamer runs the channel from the desk, and the account page keeps the 
       "desk#raids",
       "desk#deck",
       "desk#clips",
+      "desk#clip-table",
       "desk#channel",
       "desk#chat",
       "desk#overlays",
       "desk#summary",
+      "desk#recordings",
       "browse",
       "search?q=x",
     ]) {

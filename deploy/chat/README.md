@@ -455,6 +455,15 @@ with Approve and Reject; the list is read every 3 seconds, because viewers are
 not told that a message was held. Admins also see the audit log, newest first,
 with an Older button.
 
+The producer desk's Review and appeals section (`/desk#review`,
+[DeskModeration.tsx](../../web/src/components/DeskModeration.tsx)) gives a streamer the held
+queue with Approve and Reject, the card of anyone in it and the appeal inbox, through the same
+calls. It also lists moderator actions, filtered by deletes, timeouts, bans, mode changes or
+warnings. Streamers may not call `chat:audit`, so that list holds only what the desk has seen
+since it opened: actions published on the channel, its own calls and the history of anyone
+opened. A published action does not say who took it. Warnings are not published, so they show
+only from a chatter's history.
+
 The chat column on the watch page and the pop-out chat gives moderators the same calls
 (delete on each message; time out, ban and unban in a user's card), see
 [web/chat](../../web/chat/README.md#moderating-from-the-chat-column).
@@ -488,7 +497,7 @@ hours), which `chat:user` reads, and to `CHAT_CARDS` (40 per user and channel,
 ### Channel activity
 
 A streamer reads their own channel's entries in the producer desk's **Activity**
-section (`/desk#activity`), filtered by `kind`: `channel` (title, category, tags
+section (`/desk#activity-log`), filtered by `kind`: `channel` (title, category, tags
 and mature flag), `moderation`, `roles`, `points` (polls and points) or
 `giveaways`. Actions by moderators, deck helpers, platform moderators, admins and
 the channel's screening rules are included, with their names, the target's name
@@ -582,8 +591,8 @@ older than two days. Failed handlers retry after five seconds.
 
 ### Channel moderators
 
-On Account → Channel, enter an account name under Chat moderators. The owner can
-remove the grant there too. Open the moderation console for that broadcast at
+In the producer desk's **Roles** section, choose **Add role**, enter an account
+name and pick Moderator. The owner removes the grant in the same table. Open the moderation console for that broadcast at
 `/moderate?broadcast=alice.hang` (for Alice). Grants apply only to that
 room. Platform moderators and admins still moderate every room. Reload chat to
 refresh the controls after a grant changes.
@@ -608,8 +617,7 @@ Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
 
 ### VIPs
 
-A streamer names trusted viewers under VIPs, beside Chat moderators on the
-account page. A VIP's messages carry the `vip` badge, and in that channel they
+A streamer names trusted viewers as VIPs in the desk's **Roles** section. A VIP's messages carry the `vip` badge, and in that channel they
 skip slow mode, link holding and followers-only chat. Everything else applies to
 them as to any viewer: blocked words, screening rules, the classifier,
 emote-only chat, raid mode, the rate limit and the [chat delay](#chat-delay).
@@ -708,6 +716,9 @@ to 500 characters. Reload that page to see the reply, even after an unban.
 Only one appeal may be open per ban. After a decision to keep the ban, the
 viewer can submit again 30 days after the previous submission. A new ban
 starts its own clock.
+
+A new appeal also appears under **My channel** in the streamer's bell
+([control/README.md](../../control/README.md#channel-events-for-the-desk-and-browser-sources)).
 
 Open **Ban appeals** on the moderation page for the channel. The streamer,
 appointed moderators and platform moderators can read the ban entry and

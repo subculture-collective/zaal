@@ -34,7 +34,8 @@ test("a test alert reaches the alerts source and nothing else", async ({ page, b
     }).toPass();
 
     // A real follow is kept and listed; the tests before it were not.
-    await signUp(viewer, `v${unique()}`);
+    const follower = `v${unique()}`;
+    await signUp(viewer, follower);
     expect(
       (await viewer.request.put(`${control.webUrl}/api/channels/${channel}/follow`)).ok(),
     ).toBeTruthy();
@@ -46,7 +47,7 @@ test("a test alert reaches the alerts source and nothing else", async ({ page, b
       .toEqual(["follow"]);
 
     await openSection(page, "Live controls");
-    await expect(page.getByText(/· follow /)).toBeVisible();
+    await expect(page.getByText(`${follower} followed`)).toBeVisible();
     await expect(page.getByText(/raid\.in|Raid from/)).toHaveCount(0);
   } finally {
     await overlay.close();

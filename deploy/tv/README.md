@@ -181,7 +181,7 @@ the owner's provider, price and budget decision (#633).
 
 See [deck permissions and failure handling](../../control/README.md#deck-ai-summaries).
 
-Channel emotes need a bucket: until `/etc/switch-tv/control/emote.env` (root, 600) sets `EMOTE_S3_*`, emote uploads and images answer 503. On Kvant it names the R2 bucket `zaal-emotes` ([control/README.md](../../control/README.md#emotes)). Like `mail.env`, `install.sh` never writes it; restart `switch-tv-control` after changing it.
+Channel emotes need a bucket: until `/etc/switch-tv/control/emote.env` (root, 600) sets `EMOTE_S3_*`, uploads of emotes, avatars, banners and alert images and sounds answer 503. On Kvant it names the R2 bucket `zaal-emotes` ([control/README.md](../../control/README.md#emotes)). Like `mail.env`, `install.sh` never writes it; restart `switch-tv-control` after changing it.
 
 controld reads past broadcasts with the recorder's R2 key. The control plane's README asks for a read-only key instead: put one in `/etc/switch-tv/control/r2-read.env` and point the `EnvironmentFile` line of `switch-tv-control.service` at it.
 

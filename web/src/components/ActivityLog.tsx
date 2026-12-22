@@ -27,7 +27,7 @@ async function activity(channel: string, kind: string, before: number): Promise<
 
 export function ActivityLog({ channel }: { channel: string }) {
   const room = `chat:${broadcastOf(channel)}`;
-  const open = useLocation().hash === "#activity";
+  const open = useLocation().hash === "#activity-log";
   const [kind, setKind] = useState<Filter | "">("");
   const [entries, setEntries] = useState<Entry[]>([]);
   const [before, setBefore] = useState(0);

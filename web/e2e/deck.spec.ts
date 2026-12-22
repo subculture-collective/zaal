@@ -208,12 +208,9 @@ test("the paired deck overlay follows play and finish in under a second", async 
   await desk.goto(`${base}/desk#deck`);
   const panel = desk.getByRole("region", { name: "Link deck" });
   await openSection(desk, "Overlays and goals");
-  const popup = desk.waitForEvent("popup");
-  await desk.getByRole("link", { name: "Pair deck browser source" }).click();
+  await desk.getByRole("button", { name: "Get pairing code" }).click();
+  const code = await desk.getByLabel("Pairing code", { exact: true }).inputValue();
   await openSection(desk, "Link deck");
-  const setup = await popup;
-  const code = (await setup.locator("#overlay p").textContent())?.trim().split(" ").at(-1) ?? "";
-  await setup.close();
   const obs = await browser.newPage();
   const source = `${base}/deck-overlay.html`;
   const snapshot = `${base}/api/channel/deck/source`;

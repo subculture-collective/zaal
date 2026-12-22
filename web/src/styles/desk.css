@@ -68,6 +68,10 @@
   color: inherit;
   font: 400 16px var(--display);
 }
+/* The rule above shows every input; a file picker behind its own button stays hidden. */
+.producer input[hidden] {
+  display: none;
+}
 .producer label {
   display: block;
   font-weight: 600;
@@ -151,6 +155,13 @@
 .producer li + li {
   border-top: 1px solid var(--rule);
 }
+.producer .copy-row .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.producer li > * + * {
+  margin-top: 8px;
+}
 .clip-room {
   grid-column: 1 / -1;
   min-width: 0;
@@ -205,4 +216,190 @@
 }
 .producer + .desk-settings {
   margin-top: 24px;
+}
+/* The desk's search (DeskSearch.tsx), above the page's status; its list floats over the panels. */
+.desk-search {
+  position: relative;
+  display: block;
+  width: min(20rem, 100%);
+  margin: 0 0 8px auto;
+  text-align: left;
+}
+.desk-search input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--quiet);
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: inherit;
+  font: 400 16px var(--display);
+}
+.desk-search-list,
+.desk-search-none {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  max-height: min(24rem, 60dvh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.desk-search-none {
+  padding: 8px 12px;
+}
+.desk-search [role="option"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.desk-search [role="option"][aria-selected="true"] {
+  background: var(--felt);
+}
+.desk-search [role="option"] span {
+  font-size: 14px;
+  text-align: right;
+}
+@container (max-width: 719px) {
+  .desk-search {
+    margin-inline: 0;
+  }
+}
+/* The switcher between the channels someone helps run (ChannelSwitcher.tsx). */
+.desk-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+.desk-switcher select {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--quiet);
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: inherit;
+  font: 400 16px var(--display);
+}
+/* The activity feed scrolls inside its card, so older events load without moving the desk. */
+.producer .activity-list {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  max-height: 28rem;
+  overflow-y: auto;
+}
+.activity-list time {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.activity-filter summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.activity-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.producer.popped .activity-list {
+  max-height: calc(100vh - 17rem);
+  min-height: 12rem;
+}
+
+.alert-file img {
+  max-width: 100%;
+  max-height: 8rem;
+}
+.alert-file audio {
+  display: block;
+  max-width: 100%;
+}
+
+/* The alert editor (AlertSettings.tsx): its alerts, the preview and the chosen one's settings,
+   in one column until there is room for three. */
+.producer + .producer {
+  margin-top: 24px;
+}
+@container (min-width: 900px) {
+  .producer .alert-columns {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr) 17rem;
+    align-items: start;
+    gap: 24px;
+  }
+  .producer .alert-editor fieldset.alert-columns > * + * {
+    margin-top: 0;
+  }
+  .producer .alert-preview {
+    position: sticky;
+    top: calc(var(--bar-h) + 16px);
+  }
+}
+.producer .alert-list > *,
+.producer .alert-preview > * {
+  margin-block: 0 12px;
+}
+.producer .alert-list ul {
+  padding: 0;
+  list-style: none;
+}
+.producer .alert-list li button {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: 400 16px var(--display);
+  text-align: left;
+  cursor: pointer;
+}
+.producer .alert-list li button[aria-pressed="true"] {
+  border-color: var(--quiet);
+  background: var(--felt);
+  font-weight: 800;
+}
+.producer input[type="color"] {
+  padding: 4px;
+}
+.alert-stage {
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.alert-stage[data-backdrop="checkered"] {
+  background: repeating-conic-gradient(#8a8793 0 25%, #b4b1bc 0 50%) 0 0 / 24px 24px;
+}
+.alert-stage[data-backdrop="black"] {
+  background: #000;
+}
+.alert-stage[data-backdrop="white"] {
+  background: #fff;
+}
+/* The frame is the size of a source, scaled into its stage. Its page is transparent, which a
+   colour scheme unlike its own would paint over. */
+.producer .alert-stage iframe {
+  width: 800px;
+  height: 450px;
+  border: 0;
+  background: transparent;
+  transform-origin: 0 0;
+  color-scheme: normal;
+}
+.producer .alert-editor legend {
+  padding: 0;
+  font-weight: 800;
 }

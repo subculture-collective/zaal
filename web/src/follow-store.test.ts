@@ -371,3 +371,15 @@ test("a deferred anonymous follow stops if the opt-out cannot be saved", async (
   );
   assert.equal(store.getState().channels.length, 0);
 });
+
+test("the page is told once the server has taken a follow, and not when it refuses", async () => {
+  const taken = setup();
+  const refused = setup({ refuse: { "PUT /api/channels/alice/follow": 500 } });
+  for (const { store, deps } of [taken, refused]) {
+    let told = 0;
+    deps.saved = () => told++;
+    await store.refresh();
+    await store.follow({ name: "Alice", broadcast: "alice.hang" });
+    assert.equal(told, store === taken.store ? 1 : 0);
+  }
+});

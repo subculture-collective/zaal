@@ -55,6 +55,7 @@ import { ChannelRail } from "./ChannelRail.tsx";
 import { ChatColumn } from "./ChatColumn.tsx";
 import { ClipStatus } from "./ClipStatus.tsx";
 import { OfflineCard } from "./OfflineCard.tsx";
+import { SaveHighlight } from "./SaveHighlight.tsx";
 import { useStored } from "./stored.ts";
 import { useChannelInfoState } from "./useChannelInfo.ts";
 import { useClip } from "./useClip.ts";
@@ -187,7 +188,10 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
   useEffect(() => {
     let current = true;
     const load = async () => {
-      const recordings = await pastBroadcasts(stream, { live: true }).catch(() => undefined);
+      // A link to a hidden recording plays it for its streamer and admins.
+      const recordings = await pastBroadcasts(stream, { live: true, hidden: true }).catch(
+        () => undefined,
+      );
       if (!current) return;
       if (requestedRecording) {
         const found = recordings?.find((item) => item.id === requestedRecording);
@@ -242,7 +246,7 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
     }
     let current = true;
     const poll = () => {
-      void pastBroadcasts(stream, { live: true })
+      void pastBroadcasts(stream, { live: true, hidden: true })
         .then((items) => {
           if (!current || !items) return;
           setLiveRecording(items.find((item) => item.live) ?? null);
@@ -404,12 +408,16 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
             changed={changed}
             theater={theater}
             onTheater={toggleTheater}
-            clip={{
-              signedIn: clip.signedIn,
-              label: recording ? "Clip from here" : "Clip the last 30 s",
-              busy: clip.result.state === "clipping",
-              onClip: clip.clip,
-            }}
+            clip={
+              clip.allowed
+                ? {
+                    signedIn: clip.signedIn,
+                    label: recording ? "Clip from here" : "Clip the last 30 s",
+                    busy: clip.result.state === "clipping",
+                    onClip: clip.clip,
+                  }
+                : undefined
+            }
             recording={recording ?? undefined}
             liveRecording={liveRecording ?? undefined}
             rewindPosition={rewindPosition}
@@ -460,6 +468,14 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
           actions={<FrontRowButton player={player} status={status} actions={actions} />}
         />
         <ClipStatus clip={clip} />
+        {!gated && isFinished(recording) && (
+          <SaveHighlight
+            key={recording.id}
+            broadcast={stream}
+            recording={recording.id}
+            video={getVideo}
+          />
+        )}
         <nav className="watch-phone-tabs" aria-label="Watch page sections">
           {[
             ["chat", "Chat"],

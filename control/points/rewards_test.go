@@ -21,7 +21,8 @@ func TestRewards(t *testing.T) {
 	}
 	var alerts atomic.Int32
 	send := func(channel, kind, value string) {
-		if channel != owner.ID || kind != "redemption" || value != "River redeemed Song" {
+		// "#77" is how Publish.Amount passes on what the reward cost.
+		if channel != owner.ID || kind != "redemption#77" || value != "River redeemed Song" {
 			t.Errorf("unexpected alert %s %s %s", channel, kind, value)
 		}
 		alerts.Add(1)

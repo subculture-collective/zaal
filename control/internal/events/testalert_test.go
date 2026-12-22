@@ -67,6 +67,12 @@ func TestTestAlerts(t *testing.T) {
 	if e := receive("bob"); e.Type != "raid.in" || !e.Test || json.Unmarshal([]byte(e.Value), &raid) != nil || raid.To != "bob" || raid.Viewers != 10 {
 		t.Fatalf("%+v", e)
 	}
+	// A redemption says what it cost, which alert variants go by.
+	time.Sleep(1100 * time.Millisecond)
+	send("alice", `{"type":"redemption"}`, 204)
+	if e := receive("alice"); e.Type != "redemption" || e.Amount != "100" || !e.Test {
+		t.Fatalf("%+v", e)
+	}
 	// Nothing else went out, and the tests are not in the history.
 	if msg, err := sub.NextMsg(100 * time.Millisecond); err == nil {
 		t.Fatalf("unexpected %s", msg.Data)

@@ -9,11 +9,17 @@ export function selectionSource<T>(
   path: string,
   changed: ChannelEvent["type"],
   render: (card: HTMLElement, item: T) => void,
-  retrySoon?: (item: T) => boolean,
+  { retrySoon, sample }: { retrySoon?: (item: T) => boolean; sample: T },
 ) {
-  const { root, fail } = overlayShell();
+  const { root, demo, fail } = overlayShell();
   root.classList.add("goals");
   let refresh = () => {};
+  if (demo) {
+    const card = document.createElement("section");
+    render(card, sample);
+    root.append(card);
+    return;
+  }
 
   void startEventSource(
     root,

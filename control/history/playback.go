@@ -61,31 +61,40 @@ func Routes(mux *http.ServeMux, db *pgxpool.Pool, user func(*http.Request) (*aut
 	}))
 }
 
+// owner is the signed-in channel owner asking, or nil once the refusal is
+// written. Every read of a channel's history starts here.
+func owner(w http.ResponseWriter, r *http.Request, user func(*http.Request) (*auth.User, error)) *auth.User {
+	w.Header().Set("Cache-Control", "private, no-store")
+	u, err := user(r)
+	switch {
+	case err != nil:
+		readError(w, http.StatusServiceUnavailable, "could not check account")
+	case u == nil:
+		readError(w, http.StatusUnauthorized, "sign in first")
+	case u.Role != auth.Streamer && u.Role != auth.Admin:
+		readError(w, http.StatusForbidden, "only a channel owner has streams")
+	default:
+		return u
+	}
+	return nil
+}
+
 // owned answers a signed-in channel owner with what read finds about their own
 // broadcast.
 func owned(db *pgxpool.Pool, user func(*http.Request) (*auth.User, error),
 	read func(ctx context.Context, broadcast string) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "private, no-store")
-		reply := func(status int, body any) { _ = response.WriteJSON(w, status, body) }
-		fail := func(status int, message string) { reply(status, map[string]string{"error": message}) }
-		u, err := user(r)
-		switch {
-		case err != nil:
-			fail(http.StatusServiceUnavailable, "could not check account")
-		case u == nil:
-			fail(http.StatusUnauthorized, "sign in first")
-		case u.Role != auth.Streamer && u.Role != auth.Admin:
-			fail(http.StatusForbidden, "only a channel owner has streams")
-		default:
-			body, err := read(r.Context(), auth.Broadcast(u.Name))
-			if err != nil {
-				log.Printf("history: %s: %v", r.URL.Path, err)
-				fail(http.StatusServiceUnavailable, "these figures are unavailable; try again")
-				return
-			}
-			reply(http.StatusOK, body)
+		u := owner(w, r, user)
+		if u == nil {
+			return
 		}
+		body, err := read(r.Context(), auth.Broadcast(u.Name))
+		if err != nil {
+			log.Printf("history: %s: %v", r.URL.Path, err)
+			readError(w, http.StatusServiceUnavailable, "these figures are unavailable; try again")
+			return
+		}
+		_ = response.WriteJSON(w, http.StatusOK, body)
 	}
 }
 

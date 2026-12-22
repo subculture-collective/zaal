@@ -46,7 +46,9 @@ import (
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/layout"
 	"github.com/subculture-collective/zaal/control/levels"
+	"github.com/subculture-collective/zaal/control/livestats"
 	"github.com/subculture-collective/zaal/control/points"
 	"github.com/subculture-collective/zaal/control/polls"
 	"github.com/subculture-collective/zaal/control/preview"
@@ -152,6 +154,9 @@ func main() {
 	if err == nil {
 		err = history.Migrate(migrateCtx, db)
 	}
+	if err == nil {
+		err = layout.Migrate(migrateCtx, db)
+	}
 	cancel()
 	if err != nil {
 		log.Fatal(err)
@@ -213,8 +218,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	recordings.WithStats(db)
+	recordings.WithStats(db).WithUsers(service.SessionUser)
 	go recordings.RunChapters(ctx)
+	go recordings.RunRetention(ctx)
 	clips := vod.NewClips(recordings, db, func(r *http.Request) (string, error) {
 		u, err := service.SessionUser(r)
 		if u == nil {
@@ -327,6 +333,7 @@ func main() {
 		handlers["deck"] = decks.Submit
 		go handlers.Run(ctx, db, js)
 		go points.RunChat(ctx, db, nc, live.Live)
+		go events.RunAppeals(ctx, db, nc)
 		commands.Publish = live.Publish
 		if err := commands.Subscribe(ctx, nc); err != nil {
 			log.Fatal(err)
@@ -341,6 +348,9 @@ func main() {
 	streamHistory.Recording, streamHistory.Messages = recordings.LiveRecording, recordings.ReplayCount
 	streamHistory.Arrivals = live.TakeArrivals
 	go streamHistory.Run(ctx)
+	// ingestd's own counters, on its loopback metrics listener.
+	meter := ingest.NewMeter(os.Getenv("INGEST_METRICS_URL"))
+	go meter.Run(ctx)
 	go giveaway.Run(ctx, db, chatConn)
 	go stills.Run(ctx, live)
 	go decks.RunMetadata(ctx, extractor)
@@ -350,6 +360,7 @@ func main() {
 	}
 	go decks.RunEnrichment(ctx, provider)
 	public, internalMux := listeners(service, db, live, stills, sessions, qoe.New(service.ClientIP, qoeStore), recordings, clips, images, reports, audit)
+	streamHistory.Routes(public, service.SessionUser)
 	history.Routes(public, db, service.SessionUser, retention)
 	reputation.Routes(public, db, service.SessionUser, os.Getenv("REPUTATION_ENABLED") == "true", func(ctx context.Context, id string, since time.Time) ([]chat.ActiveBan, error) {
 		return chat.ActiveBans(ctx, broker, id, since)
@@ -377,6 +388,7 @@ func main() {
 	}
 	decks.Routes(public)
 	commands.Routes(public)
+	livestats.Handler{DB: db, User: service.SessionUser, Live: live.Live, Bitrate: meter.Bitrate}.Routes(public)
 	vod.Markers{DB: db, User: service.SessionUser, Since: liveSince(live.Live)}.Routes(public)
 	reader, err := extract.New(db, cfg.PublicURL, "")
 	if err != nil {
@@ -446,6 +458,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	info.Audit = audit
 	info.Lookup = clips.Featured
 	info.Routes(public)
+	public.HandleFunc("GET /api/channel/alerts/source", service.SourceHandler(info.AlertsSource))
 	reports.Routes(public)
 	safety.Routes(public, db, service.SessionUser)
 	follows := follow.New(db, service.SessionUser, live.Live)
@@ -453,6 +466,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	follows.Routes(public)
 	raid.New(db, service.SessionUser, live.Live, live.Publish).Routes(public)
 	preview.New(service.SessionUser).Routes(public)
+	layout.Routes(public, db, service.SessionUser)
 
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())
