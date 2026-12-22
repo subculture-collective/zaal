@@ -64,6 +64,7 @@ const answers: Record<string, unknown> = {
   "GET /api/channel/playback": { streams: [] },
   "GET /api/channel/sources": { total: [], streams: [] },
   "GET /api/highlights": { highlights: [] },
+  "GET /api/channel/recording-retention": { days: 14, platform_days: 30, recordings: {} },
   "GET /api/channel/clip-settings": { enabled: true, who: "followers", follow_days: 7 },
   "GET /api/channel/stats": {
     live: true,

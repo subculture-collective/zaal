@@ -660,13 +660,15 @@ func (c *Clips) save(ctx context.Context, userID string, cut *cutClip, title str
 	}
 	length, started := cut.duration()
 	var owner string
-	err = c.db.QueryRow(ctx,
-		// The category is the one the channel's streamer has set now (control/channel), if any.
-		`INSERT INTO clips (id, user_id, broadcast, recording, started_at, duration_ms, renditions, created_at, checked_at, category, title)
+	err = whileKept(ctx, c.db, cut.broadcast, cut.recording, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx,
+			// The category is the one the channel's streamer has set now (control/channel), if any.
+			`INSERT INTO clips (id, user_id, broadcast, recording, started_at, duration_ms, renditions, created_at, checked_at, category, title)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, (
 			SELECT nullif(ci.category, '') FROM channel_info ci JOIN users u ON u.id = ci.user_id
 			WHERE lower(u.name) || '.hang' = $3), $9) RETURNING coalesce((SELECT id::text FROM users WHERE lower(name) || '.hang' = $3), '')`,
-		base64.RawURLEncoding.EncodeToString(id), userID, cut.broadcast, cut.recording, started, length.Milliseconds(), renditions, c.vod.now(), title).Scan(&owner)
+			base64.RawURLEncoding.EncodeToString(id), userID, cut.broadcast, cut.recording, started, length.Milliseconds(), renditions, c.vod.now(), title).Scan(&owner)
+	})
 	if err != nil {
 		return nil, err
 	}

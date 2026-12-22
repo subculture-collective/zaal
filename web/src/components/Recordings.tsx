@@ -4,7 +4,9 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../account-api.ts";
 import { formatDuration, formatViews, pastBroadcasts, type Recording, vodPage } from "../past.ts";
+import { type Retention, removalNote, retentionPath } from "../retention.ts";
 import { DeskHighlights } from "./DeskHighlights.tsx";
+import { RecordingRetention } from "./RecordingRetention.tsx";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 import "../styles/recordings.css";
 
@@ -21,7 +23,17 @@ export function Recordings({ broadcast }: { broadcast: string }) {
   const [deleting, setDeleting] = useState<Recording>();
   const [loadError, attemptLoad] = useAttempt();
   const [error, attempt] = useAttempt();
+  // Undefined until read, and where the server does not say.
+  const [retention, setRetention] = useState<Retention>();
+  const [retentionError, attemptRetention] = useAttempt();
 
+  const loadRetention = useCallback(
+    () =>
+      attemptRetention(async () => {
+        setRetention(await api<Retention>("GET", retentionPath));
+      }),
+    [attemptRetention],
+  );
   const load = useCallback(
     () =>
       attemptLoad(async () => {
@@ -31,7 +43,18 @@ export function Recordings({ broadcast }: { broadcast: string }) {
   );
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadRetention();
+  }, [load, loadRetention]);
+
+  async function keepFor(days: number) {
+    setBusy(true);
+    setStatus("");
+    await attemptRetention(async () => {
+      setRetention(await api<Retention>("PUT", retentionPath, { days }));
+      setStatus("Limit saved.");
+    });
+    setBusy(false);
+  }
 
   async function change(row: Recording, method: string, body: unknown, done: string) {
     setBusy(true);
@@ -41,7 +64,7 @@ export function Recordings({ broadcast }: { broadcast: string }) {
       await api(method, path, body);
       setStatus(done);
       setRenaming("");
-      await load();
+      await Promise.all([load(), loadRetention()]);
     });
     setBusy(false);
   }
@@ -53,6 +76,15 @@ export function Recordings({ broadcast }: { broadcast: string }) {
         A hidden recording is off your channel; you and admins can still play it. Clips made from a
         recording keep working when you hide or delete it.
       </p>
+      {retention && (
+        <RecordingRetention
+          key={retention.days}
+          retention={retention}
+          busy={busy}
+          onSave={keepFor}
+        />
+      )}
+      <FormError message={retentionError} />
       {rows === undefined && !loadError && <p>Loading recordings…</p>}
       {rows === null && <p>Recordings unavailable.</p>}
       {rows?.length === 0 && <p>No finished broadcasts yet.</p>}
@@ -69,6 +101,9 @@ export function Recordings({ broadcast }: { broadcast: string }) {
                 <p className="quiet">
                   {dateOf(row)} · {formatDuration(row.duration_ms)} · {formatViews(row.views ?? 0)}
                 </p>
+                {retention?.recordings[row.id] && (
+                  <p className="quiet">{removalNote(retention.recordings[row.id])}</p>
+                )}
                 {renaming === row.id ? (
                   <Rename
                     row={row}
@@ -118,7 +153,7 @@ export function Recordings({ broadcast }: { broadcast: string }) {
       )}
       <p role="status">{status}</p>
       <FormError message={error ?? loadError} />
-      <DeskHighlights broadcast={broadcast} after={rows} />
+      <DeskHighlights broadcast={broadcast} after={rows} onRemove={loadRetention} />
       {deleting && (
         <ConfirmDelete
           row={deleting}
