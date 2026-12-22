@@ -113,6 +113,12 @@ export const settings: readonly Setting[] = [
     keywords: "permissions team helpers roles",
     control: "Roles",
   },
+  {
+    section: "activity-log",
+    label: "Activity log filter",
+    keywords: "audit history changes who changed title roles",
+    control: "Show",
+  },
   { section: "review", label: "Held for review", keywords: "queue approve messages" },
   { section: "review", label: "Time-out length", keywords: "timeout duration" },
   { section: "review", label: "Moderator actions", keywords: "history bans", control: "Show" },

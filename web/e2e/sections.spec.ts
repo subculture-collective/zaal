@@ -165,6 +165,7 @@ test("a streamer runs the channel from the desk, and the account page keeps the 
     "Clips",
     "Review and appeals",
     "Moderation console",
+    "Activity log",
     "Roles",
     "Channel",
     "Chat",

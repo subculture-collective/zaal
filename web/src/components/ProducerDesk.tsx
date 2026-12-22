@@ -9,6 +9,7 @@ import { moderates } from "../my-roles.ts";
 import { type DeskLink, type DeskSection, deskSections, ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
 import { ActivityFeed } from "./ActivityFeed.tsx";
+import { ActivityLog } from "./ActivityLog.tsx";
 import { AlertSettings } from "./AlertSettings.tsx";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
@@ -228,6 +229,11 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
               <PointSettings key={channel} />
             </div>
           </>
+        ),
+        "activity-log": (
+          <div className="producer">
+            <ActivityLog channel={channel} />
+          </div>
         ),
         roles: (
           <div className="producer">
