@@ -1873,11 +1873,23 @@ not rewrite stored events. A restart announces the streams that are live again,
 so the history can hold a second `live` event for one stream. A failed write is
 logged and does not delay the live event.
 
+A poll that starts publishes `poll` with its question as the value. A vote
+publishes `poll` without one, for overlays to reread the tally, and is not
+stored.
+
 A signed-in streamer or admin reads their own channel's history with
 `GET /api/channel/events`. The reply is `{"events":[…]}`, newest first, 50 a
 page. For the next page send `before=<at of the last event>`; `type=follow`
-narrows the list to one type. A page with fewer than 50 events is the last.
-Signed-out requests get 401 and other accounts 403.
+narrows the list to one type, and `type` may repeat. A page with fewer than 50
+events is the last. Signed-out requests get 401 and other accounts 403.
+
+**Activity** in the desk's live controls shows that history with live events
+added on top: follows, raids, redemptions, polls, clips, goals and stream
+changes. Older events load at the end of the list. **Filter events** hides
+kinds of event; the choice is kept in the browser for each account. **Pop out**
+opens the feed in its own window (`/desk?popout=activity`). A `live` that
+follows another within a day with no `offline` between them is the same stream,
+listed once.
 
 ### Follower and clip alerts in OBS
 
@@ -1899,7 +1911,7 @@ To try the real source, a signed-in streamer or admin chooses a type under
 send one a second; sooner gets 429. The event goes to the sender's own channel
 with `"test":true` and made-up names. Every paired alerts source shows it like
 a real one, as does the Stage mix while its alerts layer is on, so viewers see
-it if the source is on air. The history, the desk's recent events, automatic mix
+it if the source is on air. The history, the desk's activity feed, automatic mix
 rules and chat's raid announcement ignore it.
 
 **Alert settings** in the desk's overlay section switch each type on or off and
