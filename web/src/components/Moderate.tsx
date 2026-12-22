@@ -3,7 +3,7 @@
 // slow mode and the link rule, and for admins the audit log. The calls are described in
 // deploy/chat/README.md#moderator-console.
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type Dispatch, type FormEvent, type SetStateAction, useEffect, useState } from "react";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
@@ -139,7 +139,12 @@ export function Moderate() {
   );
 }
 
-function Desk({ admin, setStatus }: { admin: boolean; setStatus: (status: string) => void }) {
+interface DeskProps {
+  admin: boolean;
+  setStatus: Dispatch<SetStateAction<string>>;
+}
+
+function Desk({ admin, setStatus }: DeskProps) {
   const [{ gatewayUrl, channel }] = useState(() => chatConfig(import.meta.env, location.search));
   const desk = useDesk(gatewayUrl, channel, admin, setStatus);
   const [phrase, setPhrase] = useState("");
