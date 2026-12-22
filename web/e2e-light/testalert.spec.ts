@@ -57,6 +57,6 @@ test("the desk's feed leaves test events out", async ({ page }) => {
     });
   });
   await page.goto("/desk");
-  await expect(page.getByText("follow River")).toBeVisible();
+  await expect(page.getByText("River followed")).toBeVisible();
   await expect(page.getByText("Test viewer")).toHaveCount(0);
 });

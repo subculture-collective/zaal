@@ -37,7 +37,7 @@ test("desk poll updates chat and a single-use paired source on free and paid vot
   await page.getByLabel("Choices (").fill("Forest\nOcean");
   await page.getByLabel("Points per extra vote").fill("200");
   await page.getByRole("button", { name: "Start poll" }).click();
-  await expect(page.getByText(/Poll started/)).toBeVisible();
+  await expect(page.getByText("Poll started. Follow the results in chat.")).toBeVisible();
   await expect(obs.getByText("Forest · 0")).toBeVisible();
   await viewer.getByRole("button", { name: "Vote for Forest" }).click();
   await expect(obs.getByText("Forest · 1")).toBeVisible();
