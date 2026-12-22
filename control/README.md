@@ -115,8 +115,21 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   emote-only, followers-only, slow or raid mode on and off. Each uses the same API or
   chat call as its own section. The toggles show the channel's current modes. Slow mode
   turns on at 30 seconds and followers-only for any follower; chat settings offer other
-  lengths. The server keeps no desk preferences, so the set is saved in the browser's
+  lengths. The set is not part of the desk layouts below: it is saved in the browser's
   local storage under the channel's name (`web/src/quick-actions.ts`).
+- **Desk layouts** arrange the panels of Live controls: quick actions, stream details,
+  markers, mix commands, Stage mix, local OBS and activity. The Layout menu opens a
+  saved layout or a preset: Standard (the desk as it was, and the default), Essentials,
+  Moderation or Wide. Edit layout adds, removes and reorders panels and sets each one's
+  width in quarters of the desk, with the arrow keys on its width handle or by dragging
+  it; the layout's name is edited there too, and nothing is kept until Save. Editing a
+  preset saves a new layout; New layout starts one from what is open. A saved layout can
+  be reset to the preset it started from, or deleted. Phones show every panel full
+  width. Layouts are stored per account (`control/layout`, table `desk_layouts`), so
+  they load on any device; the server checks their shape and limits (20 layouts, 40
+  panels each, names up to 40 characters) but not the panel names, and the desk drops
+  names it no longer has. Another section's panel joins Live controls by adding itself
+  to the catalogue in `web/src/desk-layout.ts`.
 
 ## Viewer registration
 
@@ -387,6 +400,8 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `POST /api/stage/front-row` | `broadcast` | 201 as `/api/stage/room` plus `seat` and `renew_in` (seconds); 404 when the room is not live, 409 when the front row is full or the address already holds 2 of its seats; needs no session |
 | `POST /api/stage/front-row/{seat}` | | 204, renews the seat; 404 when it has lapsed |
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
+| `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
+| `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
 | `GET /api/session?broadcast=NAME` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds) and `hls_url` if configured; see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
@@ -1823,7 +1838,7 @@ cannot silently drop email.
 ## Storage
 
 Postgres, as section 4.8 of the [architecture plan](../docs/architecture-plan.md)
-chooses for chat. The schema is in `auth/migrations`, `qoe/migrations`, `vod/migrations`, `emote/migrations`, `channel/migrations`, `follow/migrations` and `history/migrations`, each
+chooses for chat. The schema is in `auth/migrations`, `qoe/migrations`, `vod/migrations`, `emote/migrations`, `channel/migrations`, `follow/migrations`, `history/migrations` and `layout/migrations`, each
 with its own goose version table, applied under a Postgres advisory lock. Tests and `make control` run Postgres 18 through
 `github.com/fergusstrange/embedded-postgres` (`internal/pgtest`), which downloads
 the binaries from Maven Central on first use, checks their SHA-256 and caches
