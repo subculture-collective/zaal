@@ -55,6 +55,7 @@ export type DeskSection =
   | "deck"
   | "clips"
   | "clip-table"
+  | "mod-settings"
   | "review"
   | "moderation"
   | "activity-log"
@@ -127,6 +128,13 @@ export const deskSections: Section<DeskSection>[] = [
     about: "The clips made on your channel and the ones you made.",
   },
   {
+    id: "mod-settings",
+    label: "Moderation settings",
+    group: "Moderation",
+    about: "Who can chat, what gets filtered and how the channel is protected.",
+    aliases: ["screening", "raid-mode"],
+  },
+  {
     id: "review",
     label: "Review and appeals",
     group: "Moderation",
@@ -136,7 +144,7 @@ export const deskSections: Section<DeskSection>[] = [
     id: "moderation",
     label: "Moderation console",
     group: "Moderation",
-    about: "Screening rules, bans and reports for your chat.",
+    about: "Messages as they arrive, bans and reports for your chat.",
     href: "/moderate",
   },
   {

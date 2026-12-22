@@ -6,7 +6,7 @@ import { deskSections } from "./sections.ts";
 test("slow finds the slow mode setting first", () => {
   const [first] = searchDesk("slow");
   assert.equal(first.label, "Slow mode");
-  assert.equal(first.section.href, "/moderate");
+  assert.equal(first.section.id, "mod-settings");
 });
 
 test("every section is found by its name", () => {

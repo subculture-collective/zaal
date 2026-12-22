@@ -69,6 +69,8 @@ export interface ChatModes {
   followersOnly: boolean;
   followersSeconds: number;
   emoteOnly: boolean;
+  holdLinks: boolean;
+  delaySeconds: number;
   /** When raid mode ends; 0 is off. */
   raidUntil: number;
 }
@@ -80,6 +82,8 @@ export interface ModeEvent {
   followers_only?: boolean;
   followers_seconds?: number;
   emote_only?: boolean;
+  hold_links?: boolean;
+  delay_seconds?: number;
   until_ms?: number;
 }
 
@@ -90,6 +94,8 @@ export function roomModes(
     followers_only: boolean;
     followers_seconds: number;
     emote_only: boolean;
+    hold_links?: boolean;
+    delay_seconds?: number;
   },
   raidUntil = 0,
 ): ChatModes {
@@ -98,6 +104,8 @@ export function roomModes(
     followersOnly: room.followers_only,
     followersSeconds: room.followers_seconds,
     emoteOnly: room.emote_only,
+    holdLinks: Boolean(room.hold_links),
+    delaySeconds: room.delay_seconds ?? 0,
     raidUntil,
   };
 }
@@ -114,6 +122,10 @@ export function applyMode(modes: ChatModes, event: ModeEvent): ChatModes {
       };
     case "emoteonly":
       return { ...modes, emoteOnly: Boolean(event.emote_only) };
+    case "links":
+      return { ...modes, holdLinks: Boolean(event.hold_links) };
+    case "delay":
+      return { ...modes, delaySeconds: event.delay_seconds ?? 0 };
     case "raidmode":
       return { ...modes, raidUntil: event.until_ms ?? 0 };
     default:

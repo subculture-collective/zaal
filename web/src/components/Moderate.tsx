@@ -1,9 +1,9 @@
 // The moderator console: a channel's messages as they arrive, the messages held for review, each
 // user's recent messages and the actions against them, one-click delete, time-out, ban and unban,
-// slow mode and the link rule, and for admins the audit log. The calls are described in
+// the chat modes, and for admins the audit log. The calls are described in
 // deploy/chat/README.md#moderator-console.
 
-import { type Dispatch, type FormEvent, type SetStateAction, useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { describeAction, time } from "../moderation.ts";
@@ -15,10 +15,10 @@ import { AppealInbox } from "./Appeals.tsx";
 import { EvasionReview } from "./EvasionReview.tsx";
 import { Warnings } from "./FlagSharing.tsx";
 import { HeldQueue, TimeoutLength, UserCard } from "./ModerationPieces.tsx";
+import { ModerationSettings } from "./ModerationSettings.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { ReportList } from "./ReportList.tsx";
 import { Reputation } from "./Reputation.tsx";
-import { Screening } from "./Screening.tsx";
 import { Triage, triagePath } from "./Triage.tsx";
 import { useDesk } from "./useDesk.ts";
 import { WatchLog } from "./WatchLog.tsx";
@@ -26,6 +26,8 @@ import { WatchLog } from "./WatchLog.tsx";
 interface Access {
   admin: boolean;
   platform: boolean;
+  /** The console is on the signed-in streamer's own channel. */
+  own: boolean;
 }
 
 export function Moderate() {
@@ -76,7 +78,9 @@ export function Moderate() {
         }
         if (!controller.signal.aborted) {
           setStatus("");
-          setAccess({ admin: role === "admin", platform });
+          const { channel } = chatConfig(import.meta.env, location.search);
+          const own = role === "streamer" && channel === `chat:${broadcastOf(name)}`;
+          setAccess({ admin: role === "admin", platform, own });
         }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -129,7 +133,18 @@ export function Moderate() {
       ) : (
         <>
           {owner && <AppealInbox channel={`chat:${broadcastOf(owner)}`} />}
-          {owner && <Screening owner={owner} setStatus={setStatus} />}
+          {(owner || access?.own) && (
+            <p>
+              Screening rules and chat modes are in{" "}
+              <a href="/desk#mod-settings">Moderation settings</a> on your producer desk.
+            </p>
+          )}
+          {access && !access.own && (
+            <ModerationSettings
+              channel={chatConfig(import.meta.env, location.search).channel}
+              owner={false}
+            />
+          )}
           {access && <Desk admin={access.admin} setStatus={setStatus} />}
           {access?.admin && <EvasionReview />}
           {access?.admin && <DeckGrant key={room} channel={room} />}
@@ -151,13 +166,7 @@ function Desk({ admin, setStatus }: DeskProps) {
   const [phrase, setPhrase] = useState("");
   const [plan, setPlan] = useState<Awaited<ReturnType<typeof desk.preview>>>();
   const [busy, setBusy] = useState(false);
-  const [slowSeconds, setSlowSeconds] = useState("0");
   const [timeoutSeconds, setTimeoutSeconds] = useState("600");
-
-  const setSlow = (event: FormEvent) => {
-    event.preventDefault();
-    void desk.act("chat:slow", { seconds: Number(slowSeconds) });
-  };
 
   return (
     <div className="console">
@@ -235,33 +244,6 @@ function Desk({ admin, setStatus }: DeskProps) {
               </>
             ))}
         </details>
-        <form onSubmit={setSlow}>
-          <label>
-            Slow mode, seconds{" "}
-            <input
-              type="number"
-              min="0"
-              max="600"
-              required
-              value={slowSeconds}
-              onChange={(event) => setSlowSeconds(event.target.value)}
-            />
-          </label>
-          <button type="submit">Set slow mode</button>
-        </form>
-        <p>
-          <label>
-            <input
-              type="checkbox"
-              checked={desk.holdLinks}
-              onChange={(event) => {
-                desk.setHoldLinks(event.target.checked);
-                void desk.act("chat:links", { hold: event.target.checked });
-              }}
-            />{" "}
-            Hold messages with links for review
-          </label>
-        </p>
         <TimeoutLength seconds={timeoutSeconds} onChange={setTimeoutSeconds} />
         <h3>Held for review</h3>
         <HeldQueue desk={desk} />

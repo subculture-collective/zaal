@@ -9,7 +9,6 @@ interface Countdown {
   at: string;
 }
 interface Settings {
-  accept: string;
   pending: Countdown | null;
 }
 const path = "/api/channel/raid";
@@ -39,15 +38,14 @@ export function Raids({ broadcast }: { broadcast: string }) {
     }, 250);
     return () => clearInterval(timer);
   }, [pending, refresh]);
-  async function change(method: string, suffix = "", accept?: string) {
+  async function change(method: "POST" | "DELETE", suffix = "") {
     if (!state) return;
     setBusy(true);
     setMessage("");
     try {
       const data = await api<Countdown>(method, path + suffix);
       setNow(Date.now());
-      if (accept) setState({ ...state, accept });
-      else setState({ ...state, pending: method === "POST" ? data : null });
+      setState({ ...state, pending: method === "POST" ? data : null });
     } catch (error) {
       setMessage(messageOf(error));
     } finally {
@@ -66,84 +64,69 @@ export function Raids({ broadcast }: { broadcast: string }) {
   return (
     <section>
       <h2>Raids</h2>
-      {state && (
-        <>
-          <label>
-            Accept raids from
-            <select
+      {state &&
+        (pending ? (
+          <>
+            <p role="timer">
+              Raiding {pending.target} in{" "}
+              {Math.max(0, Math.ceil((Date.parse(pending.at) - now) / 1000))} s
+            </p>
+            <button
+              className="btn"
+              type="button"
               disabled={busy}
-              value={state.accept}
-              onChange={(e) => void change("PUT", `/settings/${e.target.value}`, e.target.value)}
+              onClick={() => void change("DELETE")}
             >
-              <option value="all">Everyone</option>
-              <option value="following">Channels I follow</option>
-              <option value="none">Nobody</option>
-            </select>
-          </label>
-          {pending ? (
-            <>
-              <p role="timer">
-                Raiding {pending.target} in{" "}
-                {Math.max(0, Math.ceil((Date.parse(pending.at) - now) / 1000))} s
-              </p>
-              <button
-                className="btn"
-                type="button"
-                disabled={busy}
-                onClick={() => void change("DELETE")}
+              Cancel raid
+            </button>
+          </>
+        ) : (
+          <>
+            <label>
+              Raid history filter
+              <select
+                value={filter}
+                onChange={(e) => {
+                  setFilter(e.target.value);
+                  setTarget("");
+                }}
               >
-                Cancel raid
-              </button>
-            </>
-          ) : (
-            <>
-              <label>
-                Raid history filter
-                <select
-                  value={filter}
-                  onChange={(e) => {
-                    setFilter(e.target.value);
-                    setTarget("");
-                  }}
-                >
-                  <option value="">All live channels</option>
-                  <option value="*">Previous raid partners</option>
-                  {tags.map((tag) => (
-                    <option key={tag} value={`tag:${tag}`}>
-                      {tag}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Raid target
-                <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                  <option value="">Choose a live channel</option>
-                  {others?.map((row) => (
-                    <option key={row.broadcast} value={channelOf(row.broadcast)}>
-                      {row.name}
-                      {peers.has(channelOf(row.broadcast)) &&
-                        ` · last raid ${new Date(peers.get(channelOf(row.broadcast))?.last ?? "").toLocaleString()}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                className="btn"
-                type="button"
-                disabled={
-                  busy ||
-                  !rows?.some((row) => row.broadcast === broadcast) ||
-                  !others?.some((row) => channelOf(row.broadcast) === target)
-                }
-                onClick={() => void change("POST", `/${target}`)}
-              >
-                Start 10-second raid
-              </button>
-            </>
-          )}
-        </>
-      )}
+                <option value="">All live channels</option>
+                <option value="*">Previous raid partners</option>
+                {tags.map((tag) => (
+                  <option key={tag} value={`tag:${tag}`}>
+                    {tag}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Raid target
+              <select value={target} onChange={(e) => setTarget(e.target.value)}>
+                <option value="">Choose a live channel</option>
+                {others?.map((row) => (
+                  <option key={row.broadcast} value={channelOf(row.broadcast)}>
+                    {row.name}
+                    {peers.has(channelOf(row.broadcast)) &&
+                      ` · last raid ${new Date(peers.get(channelOf(row.broadcast))?.last ?? "").toLocaleString()}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="btn"
+              type="button"
+              disabled={
+                busy ||
+                !rows?.some((row) => row.broadcast === broadcast) ||
+                !others?.some((row) => channelOf(row.broadcast) === target)
+              }
+              onClick={() => void change("POST", `/${target}`)}
+            >
+              Start 10-second raid
+            </button>
+          </>
+        ))}
       {state && details}
       <p role="status">{message}</p>
     </section>

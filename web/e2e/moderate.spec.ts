@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { Centrifuge } from "centrifuge";
 import { commandsFor } from "../chat/commands.ts";
 import { signUp, unique } from "./accounts.ts";
@@ -22,6 +22,14 @@ async function join(page: Page, broadcast: string, name: string): Promise<void> 
 async function send(page: Page, text: string): Promise<void> {
   await page.getByLabel("Message", { exact: true }).fill(text);
   await page.getByLabel("Message", { exact: true }).press("Enter");
+}
+
+/** Changes a mode on one of the console's settings cards and saves it. */
+async function saveMode(page: Page, name: string, change: (card: Locator) => Promise<unknown>) {
+  const card = page.getByRole("region", { name, exact: true });
+  await change(card);
+  await card.getByRole("button", { name: "Save changes" }).click();
+  await expect(card.locator(".mod-status")).toHaveText(/^Saved: /);
 }
 
 /** Makes a chat call as the account signed in on the page, and returns the error code if refused. */
@@ -131,16 +139,12 @@ test("moderators act from the console, and admins read the audit log", async ({ 
   await expect(bob.getByRole("listitem").last()).toHaveText(new RegExp(`${aliceName}: back$`));
   await expect(actions).toHaveCount(4);
 
-  await mod.getByLabel("Slow mode, seconds").fill("30");
-  await mod.getByRole("button", { name: "Set slow mode" }).click();
-  await expect(mod.getByRole("status")).toHaveText("done: slow");
+  await saveMode(mod, "Who can chat", (card) => card.getByLabel(/^Slow mode/).fill("30"));
   await send(bob, "one");
   await expect(alice.getByRole("listitem").last()).toHaveText(new RegExp(`${bobName}: one$`));
   await expect(bob.locator("#blocked")).toHaveText(/^Slow mode: you can send again in \d+s\.$/);
   await expect(bob.getByRole("button", { name: "Send" })).toBeDisabled();
-  await mod.getByLabel("Slow mode, seconds").fill("0");
-  await mod.getByRole("button", { name: "Set slow mode" }).click();
-  await expect(mod.getByRole("status")).toHaveText("done: slow");
+  await saveMode(mod, "Who can chat", (card) => card.getByLabel(/^Slow mode/).fill("0"));
 
   // The admin's console has the audit log, newest first. Other tests' actions may be in it too.
   const boss = await account(browser, bossName, "admin");
@@ -170,10 +174,9 @@ test("held messages wait for a moderator, and only their sender sees them", asyn
 
   await mod.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   await expect(mod.getByRole("status")).toHaveText(`moderating ${channel} as ${modName}`);
-  const holdLinks = mod.getByLabel("Hold messages with links for review");
-  await expect(holdLinks).not.toBeChecked();
-  await holdLinks.check();
-  await expect(mod.getByRole("status")).toHaveText("done: links");
+  await saveMode(mod, "Message filtering", (card) =>
+    card.getByLabel("Hold links for review").check(),
+  );
 
   await join(alice, broadcast, aliceName);
   await join(bob, broadcast, bobName);
@@ -685,16 +688,19 @@ test("channel owners screen messages before viewers see them", async ({ browser 
   const owner = await account(browser, name, "streamer");
   const viewer = await account(browser, `reader_${run}`);
   const mod = await account(browser, `mod_${run}`, "moderator");
-  await owner.goto(`${control.webUrl}/moderate`);
-  await owner.getByLabel(/Words or phrases/).fill("spam here");
-  await owner.getByLabel(/Permitted terms/).fill("no spam here");
-  await owner.getByLabel("Blocked terms").selectOption("hold");
-  await owner.getByRole("combobox", { name: "Links" }).selectOption("delete");
-  await owner.getByLabel("Capitals").selectOption("timeout");
-  await owner.getByRole("button", { name: "Save screening rules" }).click();
-  await expect(owner.getByRole("status")).toHaveText("Screening rules saved");
+  await owner.goto(`${control.webUrl}/desk#mod-settings`);
+  const filtering = owner.getByRole("region", { name: "Message filtering" });
+  await filtering.getByText("Advanced settings").click();
+  await saveMode(owner, "Message filtering", async (card) => {
+    await card.getByLabel(/Words or phrases/).fill("spam here");
+    await card.getByLabel(/Permitted terms/).fill("no spam here");
+    await card.getByLabel("Blocked terms").selectOption("hold");
+    await card.getByRole("combobox", { name: "Links" }).selectOption("delete");
+    await card.getByLabel("Capitals").selectOption("timeout");
+  });
   await owner.reload();
-  await expect(owner.getByLabel(/Words or phrases/)).toHaveValue("spam here");
+  await filtering.getByText("Advanced settings").click();
+  await expect(filtering.getByLabel(/Words or phrases/)).toHaveValue("spam here");
   await owner.getByRole("textbox", { name: "Test" }).fill("Spam here!");
   await owner.getByRole("button", { name: "Test message" }).click();
   await expect(owner.getByText("Would be held for review: blocked term.")).toBeVisible();

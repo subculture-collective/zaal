@@ -210,6 +210,75 @@
 #summary {
   scroll-margin-top: 100vh;
 }
+/* The moderation settings cards (ModerationSettings.tsx): one column, so the presets stay above
+   the cards they change. A moderator's cards hold a few modes each and sit side by side. */
+.producer.mod-settings {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 46rem;
+}
+.producer.mod-settings[data-moderator] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  max-width: none;
+  margin-bottom: 24px;
+}
+.mod-settings[data-moderator] > :is(p, .mod-all) {
+  grid-column: 1 / -1;
+}
+.mod-settings .mod-all {
+  justify-self: start;
+}
+/* The same title bar as the desk's other cards (sections.css), with Default or Custom in it. */
+.producer .mod-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: calc(-1 * var(--card)) calc(-1 * var(--card)) 0;
+  padding: 14px var(--card);
+  border-bottom: 1px solid var(--rule);
+}
+.producer .mod-head > * {
+  margin: 0;
+}
+.producer .mod-head h2 {
+  font-size: 18px;
+}
+.mod-head span {
+  padding: 2px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 600;
+}
+.mod-head span[data-state="Custom"] {
+  border-color: var(--quiet);
+  background: var(--felt);
+}
+.mod-preview {
+  padding: 12px;
+  border: 1px solid var(--quiet);
+  border-radius: var(--radius);
+}
+.producer .mod-preview > * {
+  margin-block: 0 12px;
+}
+.producer .mod-preview > :last-child {
+  margin-bottom: 0;
+}
+.producer .mod-preview ul {
+  list-style: disc;
+  padding-inline-start: 20px;
+}
+.producer .mod-preview li,
+.producer .mod-preview li + li {
+  padding: 0;
+  border: 0;
+}
+.mod-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
 /* The channel's settings: the account page's forms, at the width they had there. */
 .desk-settings {
   max-width: 46rem;

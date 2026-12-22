@@ -38,10 +38,9 @@ export function DeskSearch({ broadcast }: { broadcast: string }) {
     setText("");
     setOpen(false);
     input.current?.blur();
-    // The console shows a channel's chat settings when the address names the broadcast.
+    // The console shows a channel's messages when the address names the broadcast.
     if (section.id === "moderation") {
       void navigate(`/moderate?broadcast=${encodeURIComponent(broadcast)}`);
-      focusControl(() => document.getElementById("main"), controls);
     } else if (section.href) {
       location.assign(section.href);
     } else {
