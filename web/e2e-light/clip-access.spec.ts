@@ -16,9 +16,12 @@ test("a viewer who may not clip has no Clip button", async ({ page }) => {
   await page.route("**/api/chat/token", (route) =>
     route.fulfill({ status: 401, json: { error: "not signed in" } }),
   );
+  // Wait for the answer, not for Play: a recording may start on its own and show Pause.
+  const answered = page.waitForResponse("**/api/channels/alice/clip-access");
   await page.goto(`/watch/alice/recordings/${recording.id}`);
   const clip = page.getByRole("button", { name: "Clip from here" });
-  await expect(page.getByRole("button", { name: "Play", exact: true }).first()).toBeVisible();
+  await answered;
+  await expect(page.getByRole("toolbar", { name: "Player controls" })).toBeVisible();
   await expect(clip).toHaveCount(0);
 
   allowed = true;
