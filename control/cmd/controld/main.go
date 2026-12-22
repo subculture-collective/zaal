@@ -46,6 +46,7 @@ import (
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
 	"github.com/subculture-collective/zaal/control/internal/s3"
+	"github.com/subculture-collective/zaal/control/layout"
 	"github.com/subculture-collective/zaal/control/levels"
 	"github.com/subculture-collective/zaal/control/livestats"
 	"github.com/subculture-collective/zaal/control/points"
@@ -152,6 +153,9 @@ func main() {
 	}
 	if err == nil {
 		err = history.Migrate(migrateCtx, db)
+	}
+	if err == nil {
+		err = layout.Migrate(migrateCtx, db)
 	}
 	cancel()
 	if err != nil {
@@ -461,6 +465,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	follows.Routes(public)
 	raid.New(db, service.SessionUser, live.Live, live.Publish).Routes(public)
 	preview.New(service.SessionUser).Routes(public)
+	layout.Routes(public, db, service.SessionUser)
 
 	internalMux = http.NewServeMux()
 	internalMux.Handle("/", service.InternalHandler())

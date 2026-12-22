@@ -22,6 +22,7 @@ import { ClipTable } from "./ClipTable.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
+import { DeskLayout } from "./DeskLayout.tsx";
 import { DeskModeration } from "./DeskModeration.tsx";
 import { DeskSearch } from "./DeskSearch.tsx";
 import { EmotesSection } from "./Emotes.tsx";
@@ -163,26 +164,24 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
       links={[{ label: "Account settings", href: "/account" }]}
       panels={{
         live: (
-          <>
-            <QuickActions key={channel} channel={channel} />
-            <div className="producer">
-              <div>
-                <Metadata channel={channel} />
-                <Markers channel={channel} />
-                <StreamCommands channel={channel} />
-              </div>
-              <div>
-                <MixLayers />
-                <ObsControls />
+          <DeskLayout
+            panels={{
+              "quick-actions": <QuickActions key={channel} channel={channel} />,
+              "stream-details": <Metadata channel={channel} />,
+              markers: <Markers channel={channel} />,
+              "mix-commands": <StreamCommands channel={channel} />,
+              "stage-mix": <MixLayers />,
+              "local-obs": <ObsControls />,
+              activity: (
                 <ActivityFeed
                   channel={channel}
                   live={activity.events}
                   connected={activity.connected}
                   status={activity.status}
                 />
-              </div>
-            </div>
-          </>
+              ),
+            }}
+          />
         ),
         deck: (
           <>
