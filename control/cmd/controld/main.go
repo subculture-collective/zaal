@@ -339,6 +339,7 @@ func main() {
 	}
 	streamHistory := history.New(db, live.Live)
 	streamHistory.Recording, streamHistory.Messages = recordings.LiveRecording, recordings.ReplayCount
+	streamHistory.Arrivals = live.TakeArrivals
 	go streamHistory.Run(ctx)
 	go giveaway.Run(ctx, db, chatConn)
 	go stills.Run(ctx, live)

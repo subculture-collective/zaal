@@ -1,4 +1,4 @@
-// The producer desk's playback figures. The rest of the desk is unavailable here.
+// The producer desk's playback figures and viewer sources. The rest of the desk is unavailable here.
 import { chatSocket, expect, test } from "./api.ts";
 
 test("the desk shows each stream's playback, and says when the data has expired", async ({
@@ -32,6 +32,13 @@ test("the desk shows each stream's playback, and says when the data has expired"
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/me") return route.fulfill({ json: { name: "Alice", role: "streamer" } });
     if (path === "/api/channel/playback") return route.fulfill({ json: { streams } });
+    if (path === "/api/channel/sources") {
+      const total = [
+        { source: "following", viewers: 5 },
+        { source: "outside", domain: "example.org", viewers: 2 },
+      ];
+      return route.fulfill({ json: { total, streams: [] } });
+    }
     if (path === "/api/directory") return route.fulfill({ json: { channels: [] } });
     return route.fulfill({ status: 503, json: { error: "unavailable" } });
   });
@@ -40,4 +47,6 @@ test("the desk shows each stream's playback, and says when the data has expired"
   await expect(panel.getByText("4 viewers · 75.0% on MoQ · 25.0% on LL-HLS")).toBeVisible();
   await expect(panel.getByRole("row", { name: /^MoQ/ })).toContainText("0.35 s0.80 s1.50");
   await expect(panel.getByText("The playback data for this stream has expired.")).toBeVisible();
+  const sources = page.getByRole("region", { name: "Where viewers came from" });
+  await expect(sources.getByRole("row")).toHaveText([/Source/, "Following5", "example.org2"]);
 });
