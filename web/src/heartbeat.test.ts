@@ -43,6 +43,51 @@ test("reports while watching, as often as the control plane asks", async (t) => 
   assert.equal(sent.length, 4);
 });
 
+test("says where the viewer came from until the control plane has counted it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const store = new Map<string, string>();
+  const real = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+    },
+  });
+  t.after(() => {
+    if (real) Object.defineProperty(globalThis, "sessionStorage", real);
+  });
+  const sent: { source?: string; referrer?: string }[] = [];
+  let counted = false;
+  t.mock.method(globalThis, "fetch", async (_path: string, init: RequestInit) => {
+    sent.push(JSON.parse(init.body as string));
+    return Response.json({ interval_ms: 5000, ...(counted && { counted }) });
+  });
+  const beat = async () => {
+    t.mock.timers.tick(5000);
+    await settle();
+  };
+  const entry = { source: "outside", referrer: "example.org" } as const;
+  const stop = startHeartbeat({ broadcast: "alice.hang", watching: () => true, entry });
+  await settle();
+  counted = true;
+  await beat();
+  await beat();
+  stop();
+  // A reload keeps quiet too.
+  startHeartbeat({ broadcast: "alice.hang", watching: () => true, entry })();
+  await settle();
+  assert.deepEqual(
+    sent.map((body) => [body.source, body.referrer]),
+    [
+      ["outside", "example.org"],
+      ["outside", "example.org"],
+      [undefined, undefined],
+      [undefined, undefined],
+    ],
+  );
+});
+
 test("a reload in the same tab reports the same viewer", async (t) => {
   const store = new Map<string, string>();
   // Node has a sessionStorage of its own; mock.property cannot restore an accessor.

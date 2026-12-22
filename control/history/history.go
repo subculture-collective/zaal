@@ -80,6 +80,9 @@ type Recorder struct {
 	Recording func(context.Context, string) (string, error)
 	// Messages counts a broadcast's chat messages in [from, to). Nil without chat.
 	Messages func(ctx context.Context, broadcast string, from, to time.Time) (int, error)
+	// Arrivals takes the viewers counted by where they came from since it was
+	// last asked; see directory.Directory.TakeArrivals.
+	Arrivals func() map[directory.Arrival]int
 	now      func() time.Time
 }
 
@@ -114,7 +117,27 @@ func (r *Recorder) Run(ctx context.Context) {
 // sample notes who is live and counts the minutes that are due.
 func (r *Recorder) sample(ctx context.Context) error {
 	now := r.now().UTC()
-	return errors.Join(r.observe(ctx, now), r.count(ctx, now))
+	// Taken before looking at what is live: every one of them arrived at a
+	// broadcast that was live by then, so its row exists after observe.
+	var arrivals map[directory.Arrival]int
+	if r.Arrivals != nil {
+		arrivals = r.Arrivals()
+	}
+	return errors.Join(r.observe(ctx, now), r.arrive(ctx, arrivals), r.count(ctx, now))
+}
+
+// arrive adds the viewers to their broadcasts' counts by source. Those of a
+// broadcast without a row are dropped.
+func (r *Recorder) arrive(ctx context.Context, arrivals map[directory.Arrival]int) error {
+	for a, viewers := range arrivals {
+		if _, err := r.db.Exec(ctx, `INSERT INTO broadcast_sources AS b (session_id, minute, source, domain, viewers)
+			SELECT id, $2, $3, $4, $5 FROM broadcast_sessions WHERE broadcast = $1 AND ended_at IS NULL
+			ON CONFLICT (session_id, minute, source, domain) DO UPDATE SET viewers = b.viewers + excluded.viewers`,
+			a.Broadcast, a.Minute, a.Source, a.Domain, viewers); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *Recorder) observe(ctx context.Context, now time.Time) error {

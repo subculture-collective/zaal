@@ -181,6 +181,20 @@
   border-inline-start: 3px solid currentColor;
   padding-inline-start: 10px;
 }
+/* Four narrow columns that still fit a phone. */
+.playback {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.playback :is(th, td) {
+  padding: 6px 8px 6px 0;
+  text-align: left;
+  vertical-align: bottom;
+}
+.playback tbody tr {
+  border-top: 1px solid var(--rule);
+}
 /* A link to a summary opens its section from the top, not scrolled past the desk's heading. */
 #summary {
   scroll-margin-top: 100vh;
