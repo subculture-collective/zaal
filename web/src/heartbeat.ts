@@ -1,6 +1,8 @@
 // Tells the control plane that this page is watching a broadcast, so the directory can count
 // viewers. The control plane says how long to wait before the next heartbeat, 30 s by default.
 
+import { type Entry, isCounted, setCounted } from "./entry.ts";
+
 const path = "/api/directory/heartbeat";
 const defaultIntervalMs = 30_000;
 
@@ -8,13 +10,15 @@ export interface HeartbeatOptions {
   broadcast: string;
   /** Whether the viewer is watching now; a paused page is not counted. */
   watching: () => boolean;
+  /** Where the viewer came from, sent until the control plane says it has counted it. */
+  entry?: Entry;
 }
 
 /**
  * Sends a heartbeat now, and then as often as the control plane asks, until the returned
  * function stops it.
  */
-export function startHeartbeat({ broadcast, watching }: HeartbeatOptions): () => void {
+export function startHeartbeat({ broadcast, watching, entry }: HeartbeatOptions): () => void {
   const viewer = viewerId();
   let intervalMs = defaultIntervalMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -26,11 +30,12 @@ export function startHeartbeat({ broadcast, watching }: HeartbeatOptions): () =>
         const response = await fetch(path, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ viewer, broadcast }),
+          body: JSON.stringify({ viewer, broadcast, ...(!isCounted(broadcast) && entry) }),
           signal: AbortSignal.timeout(10_000),
         });
         const reply = await response.json();
         if (reply.interval_ms >= 1000) intervalMs = reply.interval_ms;
+        if (reply.counted) setCounted(broadcast);
       } catch {
         // Counting viewers must not disturb watching; the next heartbeat tries again.
       }
