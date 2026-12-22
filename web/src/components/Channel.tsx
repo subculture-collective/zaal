@@ -5,6 +5,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { accentStyle } from "../accent.ts";
 import { livePage } from "../browse-tabs.ts";
 import { categoryPage } from "../category.ts";
 import {
@@ -37,6 +38,7 @@ import "../styles/channel.css";
 import { watchViewer } from "../viewer.ts";
 import { MyAppeals } from "./Appeals.tsx";
 import { Avatar } from "./Avatar.tsx";
+import { FeaturedItem, SuggestedChannels, useChannelHome } from "./Featured.tsx";
 import { FollowButton } from "./FollowButton.tsx";
 import { ChannelLevels } from "./Levels.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
@@ -75,6 +77,8 @@ export function Channel() {
     () => watchViewer((user) => setOwner(user !== null && channelOf(user.name) === name)),
     [name],
   );
+  const info = head.kind === "ready" ? head.items[0] : undefined;
+  const accent = accentStyle(info?.accent);
   const followers = head.kind === "ready" ? head.items[0]?.followers : undefined;
   const avatar = head.kind === "ready" ? head.items[0]?.avatar_url : listed?.avatar_url;
 
@@ -96,8 +100,12 @@ export function Channel() {
   const move = (to: string) => void navigate(to, { preventScrollReset: true });
 
   return (
-    <div className="channel-page">
-      <div className="channel-banner" aria-hidden="true" />
+    <div className="channel-page" data-accent={accent ? "" : undefined} style={accent}>
+      {info?.banner_url ? (
+        <img className="channel-banner" src={info.banner_url} alt="" />
+      ) : (
+        <div className="channel-banner" aria-hidden="true" />
+      )}
       <header className="channel-head">
         <div className="channel-avatar" aria-hidden="true">
           <Avatar name={shownName} url={avatar} />
@@ -147,6 +155,7 @@ export function Channel() {
       <section className="channel-panel" aria-label={tabLabels[tab]}>
         {tab === "home" && (
           <Home
+            channel={name}
             broadcast={broadcast}
             name={shownName}
             live={listed !== undefined}
@@ -204,18 +213,22 @@ function AboutTab({ owner, name, shownName }: { owner: boolean; name: string; sh
 }
 
 function Home({
+  channel,
   broadcast,
   name,
   live,
   offline,
 }: {
+  channel: string;
   broadcast: string;
   name: string;
   live: boolean;
   offline: boolean;
 }) {
+  const home = useChannelHome(channel);
   return (
     <>
+      <FeaturedItem broadcast={broadcast} featured={home?.featured ?? null} />
       {offline && <OfflineBanner broadcast={broadcast} name={name} />}
       {live && (
         <p>
@@ -228,6 +241,7 @@ function Home({
       <Videos broadcast={broadcast} limit={4} />
       <TopClips broadcast={broadcast} />
       <RecentCategories broadcast={broadcast} />
+      <SuggestedChannels name={name} channels={home?.suggested ?? []} />
     </>
   );
 }

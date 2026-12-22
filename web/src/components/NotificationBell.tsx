@@ -2,6 +2,7 @@
 // session, with a count of those not yet opened. Opening one goes to the watch page and marks it
 // read. Shown only to a signed-in viewer.
 import { watchPage } from "../channel.ts";
+import { markEntry } from "../entry.ts";
 import "../styles/follow.css";
 import { notificationsOf, unreadOf } from "../notifications.ts";
 import { Avatar } from "./Avatar.tsx";
@@ -50,6 +51,7 @@ export function NotificationBell() {
               data-unread={!seen.has(key) || undefined}
               href={watchPage(channel.broadcast)}
               onClick={() => {
+                markEntry("reminder", channel.broadcast);
                 store.markRead([key]);
                 menu.setOpen(false);
               }}

@@ -30,6 +30,10 @@ export interface ChannelInfo {
   rules: string;
   /** Counts the saves that changed `rules`; the server sets it. */
   rules_version: number;
+  /** The channel page's highlight colour as #rrggbb, or empty for Zaal's own. */
+  accent: string;
+  /** The uploaded banner's address, or empty; the server sets it. */
+  banner_url: string;
   links: Link[];
   panels: Panel[];
 }
