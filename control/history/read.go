@@ -13,8 +13,13 @@ import (
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
-// listed is the most finished broadcasts one list holds.
-const listed = 100
+const (
+	// listed is the most finished broadcasts one list holds, without a range.
+	listed = 100
+	// longest is the widest range a list takes: a year, with room for the day
+	// a clock change adds. All of its broadcasts are listed.
+	longest = 367 * 24 * time.Hour
+)
 
 // Stream is one finished broadcast and its totals. A figure nothing is known
 // about is null, never zero.
@@ -106,15 +111,42 @@ func reader(w http.ResponseWriter, req *http.Request, user func(*http.Request) (
 	return broadcast, true
 }
 
-// list answers with the channel's finished broadcasts, newest first.
+// span reads the from and to of a list; both are zero when it has neither.
+func span(req *http.Request) (from, to time.Time, ok bool) {
+	q := req.URL.Query()
+	if !q.Has("from") && !q.Has("to") {
+		return from, to, true
+	}
+	from, err := time.Parse(time.RFC3339, q.Get("from"))
+	if err != nil {
+		return from, to, false
+	}
+	to, err = time.Parse(time.RFC3339, q.Get("to"))
+	return from, to, err == nil && to.After(from) && to.Sub(from) <= longest
+}
+
+// list answers with the channel's finished broadcasts, newest first: the latest
+// ones, or those that started in [from, to).
 func (r *Recorder) list(user func(*http.Request) (*auth.User, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		broadcast, ok := reader(w, req, user)
 		if !ok {
 			return
 		}
-		streams, err := r.streams(req.Context(),
-			" GROUP BY s.id ORDER BY s.started_at DESC, s.id DESC LIMIT $2", broadcast, listed)
+		from, to, ok := span(req)
+		if !ok {
+			readError(w, http.StatusBadRequest, "Send from and to as RFC 3339 times, up to a year apart.")
+			return
+		}
+		const newest = " GROUP BY s.id ORDER BY s.started_at DESC, s.id DESC"
+		var streams []Stream
+		var err error
+		if from.IsZero() {
+			streams, err = r.streams(req.Context(), newest+" LIMIT $2", broadcast, listed)
+		} else {
+			streams, err = r.streams(req.Context(),
+				" AND s.started_at >= $2 AND s.started_at < $3"+newest, broadcast, from, to)
+		}
 		if err != nil {
 			readFailed(w, err)
 			return

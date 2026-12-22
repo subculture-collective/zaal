@@ -102,6 +102,33 @@ func TestReadsFinishedBroadcasts(t *testing.T) {
 	}
 }
 
+func TestListsARange(t *testing.T) {
+	ht := newHistoryTest(t)
+	alice := &auth.User{Name: "alice", Role: auth.Streamer}
+	ht.stored(1, "alice.hang", 0, time.Minute)
+	ht.stored(2, "alice.hang", 24*time.Hour, time.Minute)
+	ht.stored(3, "alice.hang", 48*time.Hour, time.Minute)
+	at := func(offset time.Duration) string { return start.Add(offset).Format(time.RFC3339) }
+
+	var list struct{ Streams []Stream }
+	// From the start of the range, up to but not including its end.
+	path := "/api/channel/streams?from=" + at(0) + "&to=" + at(48*time.Hour)
+	if code := ht.get(alice, path, &list); code != 200 || len(list.Streams) != 2 ||
+		list.Streams[0].ID != 2 || list.Streams[1].ID != 1 {
+		t.Fatal(code, list.Streams)
+	}
+	for _, query := range []string{
+		"from=" + at(0),
+		"from=yesterday&to=" + at(0),
+		"from=" + at(time.Hour) + "&to=" + at(0),
+		"from=" + at(0) + "&to=" + at(400*24*time.Hour),
+	} {
+		if code := ht.get(alice, "/api/channel/streams?"+query, &list); code != 400 {
+			t.Errorf("%s: %d", query, code)
+		}
+	}
+}
+
 func TestOnlyTheStreamerReadsHistory(t *testing.T) {
 	ht := newHistoryTest(t)
 	ht.stored(1, "bob.hang", 0, time.Minute)
