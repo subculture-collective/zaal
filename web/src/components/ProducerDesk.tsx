@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { User } from "../account-api.ts";
 import { broadcastOf } from "../channel.ts";
 import { openSession } from "../chat-session.ts";
 import { chatConfig } from "../config.ts";
 import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
+import { moderates } from "../my-roles.ts";
 import { type DeskLink, type DeskSection, deskSections, ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
 import { ActivityFeed } from "./ActivityFeed.tsx";
@@ -12,6 +13,7 @@ import { AlertSettings } from "./AlertSettings.tsx";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators } from "./ChannelModerators.tsx";
+import { ChannelSwitcher, useHelped } from "./ChannelSwitcher.tsx";
 import { ChannelTrends } from "./ChannelTrends.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
@@ -59,6 +61,10 @@ export function ProducerDesk() {
   const [user, setUser] = useState<User | null>();
   useEffect(() => watchViewer(setUser), []);
   const helping = room && /^[a-z0-9_]{3,25}$/.test(room) && room !== (user && channelOf(user.name));
+  const helped = useHelped(user?.name);
+  const own = user && ownsChannel(user.role) ? channelOf(user.name) : undefined;
+  // A deck helper who does not moderate the channel gets the deck and nothing else.
+  const mod = !!user && !!room && moderates(helped, room, user.role);
   if (user && !target && !helping && ownsChannel(user.role))
     return (
       <Desk
@@ -66,11 +72,13 @@ export function ProducerDesk() {
         key={user.name}
         channel={channelOf(user.name)}
         onUser={setUser}
+        switcher={<ChannelSwitcher channels={helped} current={own} own={own} />}
       />
     );
   return (
     <>
       <h1>{user && helping && !target ? `Producer desk for ${room}` : "Producer desk"}</h1>
+      {user && !target && <ChannelSwitcher channels={helped} current={room} own={own} />}
       {user === undefined ? (
         <p>Checking access…</p>
       ) : user && target ? (
@@ -81,13 +89,22 @@ export function ProducerDesk() {
         <div className="producer">
           <DeckAvailability key={`availability-${user.name}`} channel={room} />
           <DeckPanel key={user.name} channel={room} />
-          <Markers key={`markers-${room}`} channel={room} />
-          <StreamCommands channel={room} />
-          <PointDesk channel={room} />
-          <PollDesk channel={room} owner={false} />
+          {mod && (
+            <>
+              <Markers key={`markers-${room}`} channel={room} />
+              <StreamCommands channel={room} />
+              <PointDesk channel={room} />
+              <PollDesk channel={room} owner={false} />
+              <a href={`/moderate?broadcast=${broadcastOf(room)}`}>Open moderation console</a>
+            </>
+          )}
         </div>
       ) : (
-        <p>Sign in as a channel owner or administrator to use the desk.</p>
+        <p>
+          {helped.length
+            ? "Choose a channel above to help run it."
+            : "Sign in as a channel owner or administrator to use the desk."}
+        </p>
       )}
     </>
   );
@@ -98,10 +115,12 @@ interface DeskProps {
   streamer: boolean;
   /** Making a stream key changes the account, which the stream key panel reads back. */
   onUser: (user: User) => void;
+  /** The way to the channels this account helps run, above the open section. */
+  switcher: ReactNode;
 }
 
 /** The streamer's own desk: every section of deskSections, each with its panel below. */
-function Desk({ channel, streamer, onUser }: DeskProps) {
+function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
   const broadcast = broadcastOf(channel);
   const activity = useActivity();
   const [air, setAir] = useState("Checking stream…");
@@ -131,7 +150,12 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         </>
       }
       sections={deskSections}
-      notice={<LiveStats channel={channel} />}
+      notice={
+        <>
+          {switcher}
+          <LiveStats channel={channel} />
+        </>
+      }
       links={[{ label: "Account settings", href: "/account" }]}
       panels={{
         live: (

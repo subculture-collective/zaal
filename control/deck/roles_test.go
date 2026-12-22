@@ -67,8 +67,36 @@ func TestRoles(t *testing.T) {
 		return body.Roles
 	}
 	get(401)
+	// Someone without a channel has no roles to hand out, and two channels to help run.
+	helping := func() []held {
+		t.Helper()
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/me/roles", nil))
+		var body struct{ Channels []held }
+		check(json.Unmarshal(w.Body.Bytes(), &body))
+		return body.Channels
+	}
 	actor = ana
-	get(403)
+	if got := get(200); len(got) != 0 {
+		t.Fatalf("roles = %+v", got)
+	}
+	channels := helping()
+	if len(channels) != 2 || channels[0].Channel != "Other" || channels[1].Channel != "Owner" {
+		t.Fatalf("channels = %+v", channels)
+	}
+	if got := channels[1].Roles; len(got) != 2 || got[0].Role != "helper" || got[0].Powers != (Powers{Triage: true, Curate: true}) || got[0].ChangedAt == nil || got[1].Role != "vip" {
+		t.Fatalf("Owner's roles = %+v", got)
+	}
+	// Revoked roles are gone at the next read, and so is a channel that may no longer stream.
+	exec("DELETE FROM channel_moderators WHERE channel_id=$1 AND user_id=$2", other.ID, ana.ID)
+	if got := helping(); len(got) != 1 || got[0].Channel != "Owner" {
+		t.Fatalf("channels = %+v", got)
+	}
+	exec("UPDATE users SET role='viewer' WHERE id=$1", owner.ID)
+	if got := helping(); len(got) != 0 {
+		t.Fatalf("channels = %+v", got)
+	}
+	exec("UPDATE users SET role='streamer' WHERE id=$1", owner.ID)
 	actor = owner
 	got := get(200)
 	if len(got) != 3 {

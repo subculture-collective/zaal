@@ -2080,10 +2080,21 @@ role alone. It adds and removes them with the calls below and in
 [deploy/chat/README.md](../deploy/chat/README.md#channel-moderators); removing
 asks first. The Chat and Link deck sections link to it.
 
-`GET /api/me/roles` returns the caller's own channel as `{"roles": [...]}`, each
-with `name`, `role` (`moderator`, `vip` or `helper`), `changed_at` and the three
-helper permissions. It needs a streamer or admin session. `changed_at` is null
-for a role given before the column existed.
+`GET /api/me/roles` needs a session (401 without one) and returns two lists:
+
+- `roles`: who holds a role in the caller's own channel, each with `name`, `role`
+  (`moderator`, `vip` or `helper`), `changed_at` and the three helper permissions.
+  It is empty for anyone but a streamer or admin.
+- `channels`: the channels the caller helps run, each with `channel` and its `roles`,
+  shaped the same without `name`.
+
+`changed_at` is when the role was given (for a helper, when the permissions were
+last set), and null for a role given before the column existed.
+
+The producer desk shows a **Channel** switcher when `channels` is not empty. Choosing a channel you moderate or help with opens
+`/desk?channel=<name>`; a deck helper who does not moderate gets the link deck only.
+A channel where you are only a VIP has nothing to run, so the switcher opens its
+channel page.
 
 ### Link deck settings
 
