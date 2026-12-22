@@ -73,7 +73,7 @@ func (p *WHIPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case http.MethodPost:
 		outcome := check(r.Context(), p.auth, p.broadcast, bearer(r))
-		keyChecks.WithLabelValues(p.broadcast, "whip", outcome.label()).Inc()
+		countCheck(p.broadcast, "whip", outcome)
 		switch outcome {
 		case allowed:
 		case unauthorized:
