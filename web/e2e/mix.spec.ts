@@ -385,7 +385,7 @@ test("desk commands reach the compositor with alerts hidden", async ({ page }) =
   await page.getByLabel("Presentation scene").selectOption("brb");
   await page.getByRole("button", { name: "Switch scene" }).click();
   await expect.poll(visible, { timeout: 2000, intervals: [50] }).toBe(255);
-  await expect(page.getByText(/mix.changed scene/)).toBeVisible();
+  await expect(page.getByText("Mix updated.")).toBeVisible();
   await page.getByRole("button", { name: "Hide layer" }).click();
   await expect.poll(visible, { timeout: 2000, intervals: [50] }).toBe(0);
 
