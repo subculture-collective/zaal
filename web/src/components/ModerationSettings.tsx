@@ -191,6 +191,13 @@ export function ModerationSettings({ channel, owner }: { channel: string; owner:
     const title = preset
       ? `Apply the ${preset.label} preset`
       : `Set ${CARDS[place as CardId]} to default`;
+    const listed = changes(current, target);
+    // What raid mode makes read as already there is saved all the same, so it is listed too.
+    const hidden = SETTINGS.filter(
+      (setting) =>
+        force.some((key) => key === setting.keys[0] && target[key] !== undefined) &&
+        !listed.some((change) => change.label === setting.label),
+    );
     return (
       <Preview
         key={title}
@@ -209,9 +216,14 @@ export function ModerationSettings({ channel, owner }: { channel: string; owner:
       >
         {preset && <p>{preset.about}</p>}
         <ul>
-          {changes(current, target).map((change) => (
+          {listed.map((change) => (
             <li key={change.label}>
               {change.label}: {change.from} → {change.to}
+            </li>
+          ))}
+          {hidden.map((setting) => (
+            <li key={setting.label}>
+              {setting.label}: saved as {setting.show({ ...(current as Values), ...target })}
             </li>
           ))}
         </ul>
