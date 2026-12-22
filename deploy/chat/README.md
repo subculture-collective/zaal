@@ -399,6 +399,9 @@ the page names what was saved and what was not. The preset values are in
 A moderator finds the chat modes (followers-only, slow mode, emote-only, hold links and chat delay)
 on the same cards in the [moderator console](#moderator-console).
 
+The chat column's settings menu keeps its own controls for those modes, so a moderator can change one
+without leaving a live stream. Both read and set the same room, so neither can be out of date.
+
 ### Channel screening
 
 Streamers set these rules on the [Moderation settings](#moderation-settings) cards.

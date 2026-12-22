@@ -6,11 +6,13 @@ import {
   followerLabel,
   modsChannel,
   parseFollowerAge,
+  SLOW_MODES,
+  slowChoices,
   slowLabel,
 } from "./modes.ts";
 
 test("slow mode lengths read as Twitch's menu does", () => {
-  assert.deepEqual([0, 5, 10, 30, 60, 120, 300].map(slowLabel), [
+  assert.deepEqual(SLOW_MODES.map(slowLabel), [
     "Off",
     "5 s",
     "10 s",
@@ -20,6 +22,11 @@ test("slow mode lengths read as Twitch's menu does", () => {
     "5 min",
   ]);
   assert.equal(slowLabel(90), "90 s");
+});
+
+test("a length set elsewhere is listed in its place", () => {
+  assert.equal(slowChoices(30), SLOW_MODES);
+  assert.deepEqual(slowChoices(45), [0, 5, 10, 30, 45, 60, 120, 300]);
 });
 
 test("follow ages read in the largest whole unit", () => {
@@ -37,7 +44,7 @@ test("follow ages read in the largest whole unit", () => {
   assert.equal(followerLabel(1_209_600), "2 weeks");
 });
 
-test("a follow age set elsewhere is listed in its place, and off lists the offered ones", () => {
+test("a follow age set elsewhere is listed in its place, and off lists the menu's", () => {
   assert.equal(followerChoices(-1), FOLLOWER_MODES);
   assert.equal(followerChoices(3600), FOLLOWER_MODES);
   assert.deepEqual(followerChoices(7200).slice(3, 6), [3600, 7200, 86_400]);

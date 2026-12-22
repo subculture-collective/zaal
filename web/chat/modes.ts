@@ -1,4 +1,4 @@
-// The channel modes a moderator sets: their choices and how they read. No DOM, so it runs under
+// The channel modes a moderator sets from the chat settings menu. No DOM, so it runs under
 // `node --test`.
 
 /** The chat delays the chat service takes, in seconds; 0 is off. */
@@ -6,6 +6,18 @@ export const DELAY_MODES = [0, 2, 4, 6];
 
 /** Where moderators read a channel's messages that are still waiting out the chat delay. */
 export const modsChannel = (channel: string) => channel.replace(/^chat:/, "mods:");
+
+/** The slow mode lengths the menu offers, in seconds; 0 is off. */
+export const SLOW_MODES = [0, 5, 10, 30, 60, 120, 300];
+
+/**
+ * The lengths to list when slow mode is now `current`: the menu's, and `current` in its place
+ * if the moderation page set another.
+ */
+export function slowChoices(current: number): number[] {
+  if (SLOW_MODES.includes(current)) return SLOW_MODES;
+  return [...SLOW_MODES, current].sort((a, b) => a - b);
+}
 
 /** "Off", "30 s", "2 min" or "90 s". */
 export function slowLabel(seconds: number): string {
@@ -15,7 +27,7 @@ export function slowLabel(seconds: number): string {
 }
 
 /**
- * How long followers-only chat can ask viewers to have followed, in seconds, as the settings offer
+ * How long followers-only chat can ask viewers to have followed, in seconds, as the menu offers
  * them; 0 is any follower. The chat service takes up to 90 days.
  */
 export const FOLLOWER_MODES = [0, 600, 1800, 3600, 86_400, 604_800, 2_592_000, 7_776_000];
