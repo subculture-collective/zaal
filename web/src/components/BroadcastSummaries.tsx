@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { api, type User } from "../account-api.ts";
 import { broadcastOf } from "../channel.ts";
 import { pastBroadcasts, type Recording } from "../past.ts";
+import { noData, type StreamTotals } from "../stream-summary.ts";
 import { watchViewer } from "../viewer.ts";
+import { StreamSummary } from "./StreamSummary.tsx";
 
 function summaryURL(broadcast: string, id: string) {
   return `/desk?${new URLSearchParams({ broadcast, recording: id })}#summary`;
@@ -35,24 +37,81 @@ export function BroadcastSummaries({ broadcast }: { broadcast: string }) {
   return (
     <section id="summary">
       <h2>Broadcast summaries</h2>
-      {id ? <Report broadcast={stream} id={id} /> : <Recordings broadcast={broadcast} />}
+      <Summaries broadcast={stream} recording={id} />
     </section>
   );
 }
 
-function Recordings({ broadcast }: { broadcast: string }) {
-  const [rows, setRows] = useState<Recording[] | null>();
+// The streams on record, with one of them open. A link to a recording opens its stream; a
+// recording from before streams were recorded opens the older estimates from playback events.
+function Summaries({ broadcast, recording }: { broadcast: string; recording: string | null }) {
+  const [streams, setStreams] = useState<StreamTotals[] | null>();
+  const [recordings, setRecordings] = useState<Recording[] | null>();
+  const [chosen, setChosen] = useState<number>();
   useEffect(() => {
     let active = true;
-    void pastBroadcasts(broadcast)
+    const query = new URLSearchParams({ broadcast });
+    void api<{ streams: StreamTotals[] }>("GET", `/api/channel/streams?${query}`)
+      .catch(() => null)
+      .then((value) => {
+        if (active) setStreams(value?.streams ?? null);
+      });
+    void pastBroadcasts(broadcast, { hidden: true })
       .catch(() => undefined)
       .then((list) => {
-        if (active) setRows(list ?? null);
+        if (active) setRecordings(list ?? null);
       });
     return () => {
       active = false;
     };
   }, [broadcast]);
+  if (streams === undefined) return <p>Loading streams…</p>;
+  const linked = streams?.find((stream) => stream.recording === recording);
+  if (recording && !linked) return <Report broadcast={broadcast} id={recording} />;
+  if (!streams?.length)
+    return (
+      <>
+        <p>
+          {streams
+            ? `${noData}. A stream’s figures appear here once it ends.`
+            : "Stream figures unavailable."}
+        </p>
+        <Recordings broadcast={broadcast} rows={recordings} />
+      </>
+    );
+  const selected = streams.find((stream) => stream.id === chosen) ?? linked ?? streams[0];
+  const recorded = recordings?.find((row) => row.id === selected.recording);
+  const others = recordings?.filter((row) => !streams.some((s) => s.recording === row.id));
+  return (
+    <>
+      <label>
+        Stream
+        <select value={selected.id} onChange={(event) => setChosen(Number(event.target.value))}>
+          {streams.map((stream) => (
+            <option key={stream.id} value={stream.id}>
+              {stream.title || "Past broadcast"} · {new Date(stream.started_at).toLocaleString()}
+            </option>
+          ))}
+        </select>
+      </label>
+      <StreamSummary
+        key={selected.id}
+        broadcast={broadcast}
+        id={selected.id}
+        recordings={recordings}
+      />
+      {recorded && <PlaybackQuality key={recorded.id} broadcast={broadcast} id={recorded.id} />}
+      {others && others.length > 0 && (
+        <>
+          <h3>Recordings without stream figures</h3>
+          <Recordings broadcast={broadcast} rows={others} />
+        </>
+      )}
+    </>
+  );
+}
+
+function Recordings({ broadcast, rows }: { broadcast: string; rows?: Recording[] | null }) {
   if (rows === undefined) return <p>Loading recordings…</p>;
   if (!rows) return <p>Recordings unavailable.</p>;
   if (!rows.length) return <p>No finished broadcasts yet.</p>;
@@ -70,7 +129,8 @@ function Recordings({ broadcast }: { broadcast: string }) {
   );
 }
 
-function Report({ broadcast, id }: { broadcast: string; id: string }) {
+// What the server derives from a recording: undefined while loading, null if it cannot.
+function useRecordingSummary(broadcast: string, id: string) {
   const [data, setData] = useState<Summary | null>();
   useEffect(() => {
     let active = true;
@@ -86,6 +146,29 @@ function Report({ broadcast, id }: { broadcast: string; id: string }) {
       active = false;
     };
   }, [broadcast, id]);
+  return data;
+}
+
+function Quality({ report }: { report: string | undefined }) {
+  return (
+    <>
+      <h3>Playback quality</h3>
+      {report ? (
+        <pre style={{ overflowX: "auto" }}>{report}</pre>
+      ) : (
+        <p>Playback quality unavailable.</p>
+      )}
+    </>
+  );
+}
+
+function PlaybackQuality({ broadcast, id }: { broadcast: string; id: string }) {
+  const data = useRecordingSummary(broadcast, id);
+  return data === undefined ? <p>Loading playback quality…</p> : <Quality report={data?.qoe} />;
+}
+
+function Report({ broadcast, id }: { broadcast: string; id: string }) {
+  const data = useRecordingSummary(broadcast, id);
   return (
     <>
       <p>
@@ -112,12 +195,7 @@ function Report({ broadcast, id }: { broadcast: string; id: string }) {
           <p className="quiet">
             Viewer estimates use five-second player samples. Missing samples can lower the counts.
           </p>
-          <h3>Playback quality</h3>
-          {data.qoe ? (
-            <pre style={{ overflowX: "auto" }}>{data.qoe}</pre>
-          ) : (
-            <p>Playback quality unavailable.</p>
-          )}
+          <Quality report={data.qoe} />
         </>
       )}
       <a href="/desk#summary">All broadcasts</a>

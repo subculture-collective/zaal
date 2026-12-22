@@ -83,6 +83,21 @@ func (m *memStore) Folders(_ context.Context, prefix string) ([]string, error) {
 	return names, nil
 }
 
+func (m *memStore) List(_ context.Context, prefix string) ([]string, error) {
+	var keys []string
+	for key := range m.objects {
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return keys, nil
+}
+
+func (m *memStore) Delete(ctx context.Context, key string) error {
+	return m.objects.Delete(ctx, key)
+}
+
 func box(kind string, parts ...[]byte) []byte {
 	body := bytes.Join(parts, nil)
 	out := binary.BigEndian.AppendUint32(nil, uint32(8+len(body)))

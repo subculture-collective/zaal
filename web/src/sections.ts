@@ -52,12 +52,14 @@ export type DeskSection =
   | "raids"
   | "deck"
   | "clips"
+  | "review"
   | "moderation"
   | "roles"
   | "channel"
   | "chat"
   | "overlays"
-  | "summary";
+  | "summary"
+  | "recordings";
 
 /** The desk sections that link to a page of their own instead of opening a panel. */
 export type DeskLink = "moderation";
@@ -101,6 +103,12 @@ export const deskSections: Section<DeskSection>[] = [
     about: "Review the clips viewers send, then play them on stream.",
   },
   {
+    id: "review",
+    label: "Review and appeals",
+    group: "Moderation",
+    about: "Messages held for review, what moderators did and ban appeals.",
+  },
+  {
     id: "moderation",
     label: "Moderation console",
     group: "Moderation",
@@ -136,6 +144,12 @@ export const deskSections: Section<DeskSection>[] = [
     label: "Past broadcasts",
     group: "Output",
     about: "Viewers, chat and playback quality for finished broadcasts.",
+  },
+  {
+    id: "recordings",
+    label: "Recordings",
+    group: "Output",
+    about: "Rename, hide or delete the recordings of your streams.",
   },
 ];
 

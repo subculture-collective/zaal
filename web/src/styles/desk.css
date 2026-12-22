@@ -151,6 +151,13 @@
 .producer li + li {
   border-top: 1px solid var(--rule);
 }
+.producer .copy-row .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.producer li > * + * {
+  margin-top: 8px;
+}
 .clip-room {
   grid-column: 1 / -1;
   min-width: 0;

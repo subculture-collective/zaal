@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { alertLimit, alertQueue } from "./alert-queue.ts";
+import { defaultAlerts } from "./alert-settings.ts";
 
 test("bounded FIFO discards oldest waiting alerts and remembers recent IDs", () => {
   const shown: string[] = [];
@@ -32,4 +33,39 @@ test("show incoming raids only", () => {
   receive({ type: "raid.out", id: "out", at: 1 });
   receive({ type: "raid.in", id: "in", at: 2, value: "Raid from Alice with 42 viewers" });
   assert.deepEqual(shown, ["Raid from Alice with 42 viewers"]);
+});
+
+test("settings switch a type off, set its duration and fill its message", () => {
+  const shown: [string, number][] = [];
+  const settings = structuredClone(defaultAlerts);
+  settings.follow.enabled = false;
+  settings.raid = { enabled: true, seconds: 9, message: "{name} brings {amount}!" };
+  settings.redemption.message = "Thanks {name}";
+  settings.poll = { enabled: true, seconds: 3, message: "" };
+  settings.goal = { enabled: true, seconds: 99, message: "{amount} and counting" };
+  const receive = alertQueue(
+    5,
+    (text, _, seconds) => shown.push([text, seconds]),
+    () => settings,
+  );
+  receive({ type: "follow", id: "a", at: 1, value: "River" });
+  receive({ type: "raid.in", id: "b", at: 2, name: "{amount}", amount: "7" });
+  receive({ type: "redemption", id: "c", at: 3, value: "Sol redeemed Hydrate" });
+  receive({ type: "poll.result", id: "d", at: 4, name: "Jazz", amount: "1" });
+  receive({ type: "goal.reached", id: "e", at: 5, value: "100" });
+  assert.deepEqual(shown, [
+    ["{amount} brings 7!", 9],
+    ["Thanks Sol", 6],
+    ["Jazz won the poll with 1 vote", 3],
+    ["100 and counting", 99],
+  ]);
+});
+
+test("poll results and goals stay off until the streamer switches them on", () => {
+  const shown: string[] = [];
+  const receive = alertQueue(2, (text) => shown.push(text));
+  receive({ type: "poll.result", id: "p", at: 1, name: "Jazz", amount: "3" });
+  receive({ type: "goal.reached", id: "g", at: 2, value: "10" });
+  receive({ type: "redemption", id: "r", at: 3, value: "Sol redeemed Hydrate" });
+  assert.deepEqual(shown, ["Sol redeemed Hydrate"]);
 });
