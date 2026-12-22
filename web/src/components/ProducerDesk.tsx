@@ -18,6 +18,7 @@ import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
+import { FeaturedSettings } from "./FeaturedSettings.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
 import { Markers } from "./Markers.tsx";
@@ -29,6 +30,7 @@ import { PointSettings } from "./PointSettings.tsx";
 import { PollDesk } from "./Polls.tsx";
 import { Predictions } from "./Predictions.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
+import { QuickActions } from "./QuickActions.tsx";
 import { QuickAddSettings } from "./QuickAdd.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
@@ -37,6 +39,8 @@ import { SafetyGroups } from "./SafetyGroups.tsx";
 import { SectionLayout } from "./SectionLayout.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
+import { StreamPlayback } from "./StreamPlayback.tsx";
+import { StreamSources } from "./StreamSources.tsx";
 import { TestAlerts } from "./TestAlerts.tsx";
 // The settings forms are the account page's panels (.panel), so they bring its styles.
 import "../styles/account.css";
@@ -123,18 +127,21 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
       links={[{ label: "Account settings", href: "/account" }]}
       panels={{
         live: (
-          <div className="producer">
-            <div>
-              <Metadata channel={channel} />
-              <Markers channel={channel} />
-              <StreamCommands channel={channel} />
+          <>
+            <QuickActions key={channel} channel={channel} />
+            <div className="producer">
+              <div>
+                <Metadata channel={channel} />
+                <Markers channel={channel} />
+                <StreamCommands channel={channel} />
+              </div>
+              <div>
+                <MixLayers />
+                <ObsControls />
+                <Activity events={activity.events} status={activity.status} />
+              </div>
             </div>
-            <div>
-              <MixLayers />
-              <ObsControls />
-              <Activity events={activity.events} status={activity.status} />
-            </div>
-          </div>
+          </>
         ),
         deck: (
           <>
@@ -186,6 +193,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
           <div className="desk-settings">
             <StreamKeySection onUser={onUser} />
             <ChannelInfoSection channel={channel} />
+            <FeaturedSettings key={channel} channel={channel} />
           </div>
         ),
         chat: (
@@ -215,6 +223,8 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         summary: (
           <div className="producer">
             <BroadcastSummaries broadcast={broadcast} />
+            <StreamPlayback />
+            <StreamSources />
           </div>
         ),
       }}
