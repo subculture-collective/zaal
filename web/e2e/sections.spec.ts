@@ -156,6 +156,7 @@ test("a streamer runs the channel from the desk, and the account page keeps the 
   ]);
   await expect(sectionNav(page).getByRole("link")).toHaveText([
     "Live controls",
+    "Stage",
     "Polls and giveaways",
     "Channel points",
     "Raids and screening",
@@ -167,6 +168,7 @@ test("a streamer runs the channel from the desk, and the account page keeps the 
     "Channel",
     "Chat",
     "Overlays and goals",
+    "Trends",
     "Past broadcasts",
     "Recordings",
     "Account settings",

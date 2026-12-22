@@ -102,7 +102,8 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   `#points`, `#deck`) moved there from the account page, and a streamer's old
   `/account#channel` link opens `/desk#channel`. The moderation console keeps its own
   route, `/moderate`, linked from the Moderation group, beside the desk's own
-  [Review and appeals](../deploy/chat/README.md#moderator-console) section. Helpers use
+  [Review and appeals](../deploy/chat/README.md#moderator-console) section, and Stage keeps
+  its own page, `/stage.html`, linked from the Stream group. Helpers use
   `/desk?channel=<name>`, which shows only what they may run, with no sidebar.
 - **Quick actions** sit at the top of the desk's Live controls. The streamer picks them
   from a catalogue and orders them: add a marker (with or without a description), clip
@@ -2023,7 +2024,7 @@ uncached. Both take `?broadcast=` and default to the caller's own channel.
 
 | Method and path | Result |
 |---|---|
-| `GET /api/channel/streams` | `streams`: the newest 100 finished broadcasts, newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
+| `GET /api/channel/streams[?from=TIME&to=TIME]` | `streams`: the newest 100 finished broadcasts, or with both `from` and `to` (RFC 3339, at most 367 days apart, else 400) every one that started in [from, to), newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
 | `GET /api/channel/streams/{id}` | `stream` as above, `previous` (the channel's finished broadcast before it, or null) and `minutes`: `at`, `viewers`, `chat_messages`, `follows`, `clips` |
 
 A broadcast that is still live is not listed. A figure nothing is known about is null,
@@ -2037,6 +2038,13 @@ follows and clips. A mark opens the recording at that time. The time is measured
 recording's first frame, so a gap inside a recording puts later marks that much late. A
 long broadcast puts several minutes under one mark. Playback quality under it comes from
 the summary below, and a recording with no stored broadcast still opens that summary.
+
+The desk's **Trends** section charts a range of 7, 30 or 90 days, or a custom one of up to
+366 days, by day, week (from Monday) or month, in the browser's time zone. A broadcast
+counts on the day it started. Average viewers weighs each broadcast by its sampled minutes,
+peak viewers is the highest minute, and time streamed, follows and chat messages are added
+up. The figures are explained to streamers in the
+[site's docs](../site/docs/index.html).
 
 ## Private broadcast summaries
 

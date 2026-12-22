@@ -14,6 +14,7 @@ import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators } from "./ChannelModerators.tsx";
 import { ChannelSwitcher, useHelped } from "./ChannelSwitcher.tsx";
+import { ChannelTrends } from "./ChannelTrends.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
@@ -256,6 +257,11 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
               <Goals channel={channel} />
             </div>
             <PresentationSettings />
+          </div>
+        ),
+        trends: (
+          <div className="producer">
+            <ChannelTrends broadcast={broadcast} />
           </div>
         ),
         summary: (
