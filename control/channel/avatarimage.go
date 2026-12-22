@@ -51,28 +51,9 @@ type avatarImage struct {
 // animated PNG, only the first frame is read. An animated WebP, which Go cannot read, is refused.
 // Metadata such as EXIF is dropped with the rest of the file.
 func makeAvatar(data []byte) (avatarImage, error) {
-	if len(data) == 0 {
-		return avatarImage{}, &httpError{http.StatusBadRequest, "image: choose an image file"}
-	}
-	if len(data) > MaxAvatarBytes {
-		return avatarImage{}, tooLarge()
-	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || !avatarFormats[format] {
-		return avatarImage{}, &httpError{http.StatusUnsupportedMediaType, "image: need a JPEG, PNG or WebP image"}
-	}
-	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > maxSourceSide || cfg.Height > maxSourceSide {
-		return avatarImage{}, badRequest("image: at most %d by %d pixels; this is %d by %d", maxSourceSide, maxSourceSide, cfg.Width, cfg.Height)
-	}
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, err := readPicture(data, 1)
 	if err != nil {
-		return avatarImage{}, badRequest("image: this file could not be read as an image (an animated WebP cannot be; use a still one)")
-	}
-
-	if format == "jpeg" {
-		if o := jpegOrientation(data); o > 1 {
-			src = orientedJPEG{src, o}
-		}
+		return avatarImage{}, err
 	}
 
 	b := src.Bounds()
@@ -98,12 +79,51 @@ func makeAvatar(data []byte) (avatarImage, error) {
 	if err != nil {
 		return avatarImage{}, fmt.Errorf("encode avatar: %w", err)
 	}
-	sum := sha256.Sum256(buf.Bytes())
-	return avatarImage{
-		data:        buf.Bytes(),
-		file:        hex.EncodeToString(sum[:8]) + "." + ext,
-		contentType: avatarTypes[ext],
-	}, nil
+	return named(buf.Bytes(), ext), nil
+}
+
+// named gives a finished image the file name its contents decide.
+func named(data []byte, ext string) avatarImage {
+	sum := sha256.Sum256(data)
+	return avatarImage{data: data, file: hex.EncodeToString(sum[:8]) + "." + ext, contentType: avatarTypes[ext]}
+}
+
+// readPicture decodes an uploaded JPEG, PNG or WebP, turned upright, refusing one that is too
+// large a file, too many pixels, or narrower than minWidth.
+func readPicture(data []byte, minWidth int) (image.Image, error) {
+	if len(data) == 0 {
+		return nil, &httpError{http.StatusBadRequest, "image: choose an image file"}
+	}
+	if len(data) > MaxAvatarBytes {
+		return nil, tooLarge()
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || !avatarFormats[format] {
+		return nil, &httpError{http.StatusUnsupportedMediaType, "image: need a JPEG, PNG or WebP image"}
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > maxSourceSide || cfg.Height > maxSourceSide {
+		return nil, badRequest("image: at most %d by %d pixels; this is %d by %d", maxSourceSide, maxSourceSide, cfg.Width, cfg.Height)
+	}
+	var orientation uint16 = 1
+	if format == "jpeg" {
+		orientation = jpegOrientation(data)
+	}
+	// The width a viewer sees: orientations 5 to 8 lie on their side.
+	width := cfg.Width
+	if orientation >= 5 {
+		width = cfg.Height
+	}
+	if width < minWidth {
+		return nil, badRequest("image: at least %d pixels wide; this is %d", minWidth, width)
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, badRequest("image: this file could not be read as an image (an animated WebP cannot be; use a still one)")
+	}
+	if orientation > 1 {
+		src = orientedJPEG{src, orientation}
+	}
+	return src, nil
 }
 
 func tooLarge() error {

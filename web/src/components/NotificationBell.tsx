@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import type { User } from "../account-api.ts";
 import { watchPage } from "../channel.ts";
+import { markEntry } from "../entry.ts";
 import "../styles/follow.css";
 import { notificationsOf, unreadOf } from "../notifications.ts";
 import { ownsChannel } from "../sections.ts";
@@ -104,6 +105,7 @@ export function NotificationBell() {
                   data-unread={!seen.has(key) || undefined}
                   href={watchPage(channel.broadcast)}
                   onClick={() => {
+                    markEntry("reminder", channel.broadcast);
                     store.markRead([key]);
                     menu.setOpen(false);
                   }}
