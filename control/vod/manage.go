@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
@@ -234,22 +235,65 @@ func (h *Handler) finishedForManaging(ctx context.Context, broadcast, recording 
 	return nil
 }
 
+// lockRecording holds, until tx ends, whatever else would delete, highlight or clip the
+// recording, so that none of those acts on what another has just changed.
+func lockRecording(ctx context.Context, tx pgx.Tx, broadcast, recording string) error {
+	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", broadcast+"/"+recording)
+	return err
+}
+
+// whileKept runs fn, which adds something cut from a recording, unless the recording has been
+// deleted, and holds off a deletion until fn's work is committed.
+func whileKept(ctx context.Context, db *pgxpool.Pool, broadcast, recording string, fn func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if err := lockRecording(ctx, tx, broadcast, recording); err != nil {
+			return err
+		}
+		var deleted bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM recording_stats
+			WHERE broadcast = $1 AND recording = $2 AND deleted_at IS NOT NULL)`, broadcast, recording).Scan(&deleted); err != nil {
+			return err
+		}
+		if deleted {
+			return errNoRecording
+		}
+		return fn(tx)
+	})
+}
+
+// markDeleted takes a recording off every list at once and removes its highlights, which would
+// have nothing left to play. With keepHighlighted, one that has highlights is left as it is, and
+// it reports false.
+func (h *Handler) markDeleted(ctx context.Context, broadcast, recording string, keepHighlighted bool) (bool, error) {
+	marked := false
+	err := pgx.BeginFunc(ctx, h.stats.db, func(tx pgx.Tx) error {
+		if err := lockRecording(ctx, tx, broadcast, recording); err != nil {
+			return err
+		}
+		if keepHighlighted {
+			var highlighted bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM highlights WHERE broadcast = $1 AND recording = $2)",
+				broadcast, recording).Scan(&highlighted); err != nil || highlighted {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO recording_stats (broadcast, recording, deleted_at) VALUES ($1, $2, $3)
+			ON CONFLICT (broadcast, recording) DO UPDATE SET deleted_at = $3, title = NULL`, broadcast, recording, h.now()); err != nil {
+			return err
+		}
+		marked = true
+		_, err := tx.Exec(ctx, "DELETE FROM highlights WHERE broadcast = $1 AND recording = $2", broadcast, recording)
+		return err
+	})
+	return marked && err == nil, err
+}
+
 // delete takes a recording off every list at once, then removes its objects from the bucket.
 func (h *Handler) delete(ctx context.Context, broadcast, recording string) error {
-	_, err := h.stats.db.Exec(ctx, `INSERT INTO recording_stats (broadcast, recording, deleted_at) VALUES ($1, $2, $3)
-		ON CONFLICT (broadcast, recording) DO UPDATE SET deleted_at = $3, title = NULL`, broadcast, recording, h.now())
-	if err != nil {
+	if _, err := h.markDeleted(ctx, broadcast, recording, false); err != nil {
 		return err
 	}
-	if err := h.dropHighlights(ctx, broadcast, recording); err != nil {
-		return err
-	}
-	h.forget(broadcast, recording)
-	if h.posters.dir != "" {
-		if err := os.Remove(filepath.Join(h.posters.dir, "recordings", broadcast, recording+".jpg")); err != nil && !errors.Is(err, os.ErrNotExist) {
-			log.Printf("vod: remove the poster of %s/%s: %v", broadcast, recording, err)
-		}
-	}
+	h.uncache(broadcast, recording)
 	// A long recording is thousands of objects: the streamer need not wait for them.
 	ctx = context.WithoutCancel(ctx)
 	h.spawn(func() {
@@ -260,6 +304,17 @@ func (h *Handler) delete(ctx context.Context, broadcast, recording string) error
 		}
 	})
 	return nil
+}
+
+// uncache drops what is kept of a deleted recording: what was read of it, and its poster.
+func (h *Handler) uncache(broadcast, recording string) {
+	h.forget(broadcast, recording)
+	if h.posters.dir == "" {
+		return
+	}
+	if err := os.Remove(filepath.Join(h.posters.dir, "recordings", broadcast, recording+".jpg")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("vod: remove the poster of %s/%s: %v", broadcast, recording, err)
+	}
 }
 
 // forget drops what is remembered of a recording.

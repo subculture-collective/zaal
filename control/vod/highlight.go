@@ -5,7 +5,6 @@ package vod
 // two positions in its playlist, so it goes when the recording does.
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -174,8 +173,11 @@ func (h *Handler) createHighlight(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		req.ID, req.CreatedAt, req.Poster, req.Hidden = rand.Text(), h.now(), recordingPosterURL(req.Broadcast, req.Recording), false
-		_, err = h.stats.db.Exec(r.Context(), `INSERT INTO highlights (id, broadcast, recording, title, start_ms, end_ms, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`, req.ID, req.Broadcast, req.Recording, req.Title, req.StartMS, req.EndMS, req.CreatedAt)
+		err = whileKept(r.Context(), h.stats.db, req.Broadcast, req.Recording, func(tx pgx.Tx) error {
+			_, err := tx.Exec(r.Context(), `INSERT INTO highlights (id, broadcast, recording, title, start_ms, end_ms, created_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7)`, req.ID, req.Broadcast, req.Recording, req.Title, req.StartMS, req.EndMS, req.CreatedAt)
+			return err
+		})
 	}
 	if err != nil {
 		h.fail(w, r, err)
@@ -228,10 +230,4 @@ func (h *Handler) streamerOf(r *http.Request, broadcast string) (string, error) 
 		return "", &httpError{http.StatusForbidden, "only the channel's streamer can manage its recordings"}
 	}
 	return u.ID, nil
-}
-
-// dropHighlights removes a deleted recording's highlights: they have nothing left to play.
-func (h *Handler) dropHighlights(ctx context.Context, broadcast, recording string) error {
-	_, err := h.stats.db.Exec(ctx, "DELETE FROM highlights WHERE broadcast = $1 AND recording = $2", broadcast, recording)
-	return err
 }

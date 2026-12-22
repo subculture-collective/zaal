@@ -107,3 +107,43 @@ test("a streamer saves a highlight from a recording, and it shows on the videos 
     `/watch/alice/recordings/${recording.id}?t=2&end=9`,
   );
 });
+
+test("a streamer chooses how long recordings are kept, and sees when each goes", async ({
+  page,
+}) => {
+  let days = 0;
+  const saved: unknown[] = [];
+  await chatSocket(page, { "chat:catches": [], "chat:moderators": [] });
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/me") return route.fulfill({ json: { name: "Alice", role: "streamer" } });
+    if (path === "/api/directory") return route.fulfill({ json: { channels: [] } });
+    if (path === "/api/vods") return route.fulfill({ json: { recordings: [recording] } });
+    if (path === "/api/channel/recording-retention") {
+      if (request.method() === "PUT") {
+        saved.push(request.postDataJSON());
+        days = request.postDataJSON().days;
+      }
+      const at = days ? "2099-01-07T12:00:00Z" : "2099-01-30T12:00:00Z";
+      const recordings = { [recording.id]: { at } };
+      return route.fulfill({ json: { days, platform_days: 30, recordings } });
+    }
+    if (path.endsWith("/poster.jpg")) return route.fulfill({ status: 404 });
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.goto("/desk#recordings");
+  const panel = page.getByRole("region", { name: "Recordings" });
+  const limit = panel.getByLabel("Keep past broadcasts");
+  await expect(limit).toHaveValue("0");
+  await expect(panel.getByText(/every recording after 30 days/)).toBeVisible();
+  const row = panel.getByRole("list", { name: "Your recordings" }).getByRole("listitem");
+  await expect(row).toContainText(/Removed after .*30/);
+
+  await limit.selectOption({ label: "7 days" });
+  await panel.getByRole("button", { name: "Save limit" }).click();
+  await expect(panel.getByText("Limit saved.")).toBeVisible();
+  await expect(limit).toHaveValue("7");
+  await expect(row).toContainText(/Removed after .*\b0?7\b/);
+  expect(saved).toEqual([{ days: 7 }]);
+});

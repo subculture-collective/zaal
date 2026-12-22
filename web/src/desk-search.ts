@@ -185,6 +185,12 @@ export const settings: readonly Setting[] = [
   },
   {
     section: "recordings",
+    label: "How long past broadcasts are kept",
+    keywords: "retention auto delete expire",
+    control: "Keep past broadcasts",
+  },
+  {
+    section: "recordings",
     label: "Highlights",
     keywords: "vod moments remove past broadcast",
     control: "Highlights",

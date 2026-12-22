@@ -956,6 +956,35 @@ channel's newest 50 recordings, so an older one's highlight does not play.
 
 The dashboard's **Recordings** section lists them too, and removes them.
 
+### How long recordings are kept
+
+The streamer chooses in the dashboard's **Recordings** section how long the channel keeps past
+broadcasts: 7, 14 or 60 days, or until they delete them, which is what a channel that chose
+nothing gets. The bucket's lifecycle rule (#127) removes every recording after 30 days
+whatever the channel chose, so 60 days changes nothing while that rule stands. controld does
+not set the rule: `platformDays` in `control/vod/retention.go` states it, and the two change
+together.
+
+controld runs the job once a day, first an hour after it starts. It deletes each recording of a
+channel with a limit whose `source/index.json` the recorder last wrote longer ago than that,
+going by the bucket's clock, so a publisher's wrong clock cannot age a recording. It deletes
+every such recording, not only the newest 50 the lists show, hidden ones too, in the same way
+as [the streamer deleting it](#managing-recordings): clips keep playing, and stretches in
+playlists or a featured recording do not.
+
+- **A recording with highlights** is never deleted by the job. The bucket's rule still removes it.
+- **A recording still being made** is not old enough: its index is rewritten every minute.
+- **One with no index** yet, or ever, is left to the bucket's rule.
+- **A new limit** deletes nothing for 24 hours, so a wrong choice can be taken back.
+
+Each deletion is logged as `vod: retention: delete <broadcast>/<recording>`, and each run ends
+with how many there were.
+
+| Endpoint | Body | Answers |
+|---|---|---|
+| `GET /api/channel/recording-retention` | | For the signed-in streamer's channel: `days` (0 is until deleted), `platform_days`, and `recordings`, an object by recording ID, for the newest 50, of `at` (when it goes) and `highlighted` (set when highlights keep it past the limit); 401, 403 |
+| `PUT /api/channel/recording-retention` | `days`: 0, 7, 14 or 60 | The same, after saving; 400, 401, 403, 415 |
+
 ### Player keyboard shortcuts
 
 The watch page's player takes single keys, so a viewer need not reach for the mouse. Pressing `?`

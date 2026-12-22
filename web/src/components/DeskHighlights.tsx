@@ -7,8 +7,19 @@ import { channelHighlights, type Highlight, highlightPage } from "../highlights.
 import { formatDuration } from "../past.ts";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 
-/** `after` is what the list of recordings last read: deleting one takes its highlights. */
-export function DeskHighlights({ broadcast, after }: { broadcast: string; after: unknown }) {
+/**
+ * `after` is what the list of recordings last read: deleting one takes its highlights. `onRemove`
+ * follows a removal, which can change when the recording goes.
+ */
+export function DeskHighlights({
+  broadcast,
+  after,
+  onRemove,
+}: {
+  broadcast: string;
+  after: unknown;
+  onRemove: () => void;
+}) {
   const [highlights, setHighlights] = useState<Highlight[]>();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,6 +44,7 @@ export function DeskHighlights({ broadcast, after }: { broadcast: string; after:
       await api("DELETE", `/api/highlights/${encodeURIComponent(highlight.id)}`);
       setStatus("Highlight removed.");
       await load();
+      onRemove();
     });
     setBusy(false);
   }
