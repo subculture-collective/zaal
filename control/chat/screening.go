@@ -88,6 +88,11 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 			return screeningRules{}, &refusal{codeBadRequest, "each term needs a letter or digit"}
 		}
 	}
+	old, err := s.rules(ctx, stream)
+	if err != nil {
+		return screeningRules{}, err
+	}
+	added := termsAdded(old.Terms, rules.Terms) + termsAdded(old.Permitted, rules.Permitted)
 	data, err := json.Marshal(rules)
 	if err != nil {
 		return screeningRules{}, err
@@ -95,7 +100,7 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 	if _, err = s.state.Put(ctx, "screening."+stream, data); err != nil {
 		return screeningRules{}, err
 	}
-	return *rules, s.record(ctx, Action{Event: Event{Type: "screening", Channel: channel, AtMS: at.UnixMilli()}, ModeratorID: from.id, Moderator: from.name})
+	return *rules, s.record(ctx, Action{Event: Event{Type: "screening", Channel: channel, AtMS: at.UnixMilli()}, ModeratorID: from.id, Moderator: from.name, TermsAdded: &added})
 }
 
 type screenTest struct {

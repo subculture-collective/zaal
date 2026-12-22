@@ -12,6 +12,7 @@ export interface Entry {
   phrase?: string;
   affected?: number;
   users?: number;
+  terms_added?: number;
   until_ms?: number;
   slow_seconds?: number;
   delay_seconds?: number;
@@ -104,7 +105,9 @@ function deed(e: Entry): string {
     case "raidmode":
       return turned(!!e.until_ms, "raid mode");
     case "screening":
-      return "changed the screening rules";
+      return e.terms_added
+        ? `changed the screening rules and added ${e.terms_added} term${e.terms_added === 1 ? "" : "s"}`
+        : "changed the screening rules";
     case "grant":
       return `made ${user} a moderator`;
     case "remove":
