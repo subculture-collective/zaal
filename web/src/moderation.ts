@@ -72,6 +72,7 @@ export interface Action {
     | "deck_remove"
     | "followers"
     | "emoteonly"
+    | "delay"
     | "clear";
   channel: string;
   note?: string;
@@ -85,6 +86,9 @@ export interface Action {
   followers_only?: boolean;
   followers_seconds?: number;
   emote_only?: boolean;
+  delay_seconds?: number;
+  /** Who cleared chat, on the event the channel publishes. */
+  by?: string;
   at_ms: number;
   moderator: string;
   seq: number;
@@ -169,6 +173,9 @@ export function describeAction(action: Action): string {
         ? `set followers-only chat to ${followerLabel(action.followers_seconds)}`
         : "set followers-only chat to any follower",
     emoteonly: action.emote_only ? "turned emote-only chat on" : "turned emote-only chat off",
+    delay: action.delay_seconds
+      ? `set the chat delay to ${action.delay_seconds} s`
+      : "turned the chat delay off",
     clear: "cleared chat",
   }[action.type];
   return `${time(action.at_ms)} ${action.moderator} ${what} in ${action.channel}`;

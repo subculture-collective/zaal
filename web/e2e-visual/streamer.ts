@@ -101,5 +101,7 @@ export async function signInAsStreamer(page: Page) {
     "chat:catches": [],
     "chat:commands": { prefix: "!", lines: "" },
     "chat:moderators": ["bruno"],
+    "chat:history": { messages: [] },
+    "chat:pending": { messages: [], hold_links: false },
   });
 }

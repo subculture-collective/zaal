@@ -7,22 +7,25 @@ for (const role of ["guest", "viewer", "moderator", "streamer", "admin"]) {
     let grants = 0;
     await page.routeWebSocket("**/connection/websocket", (socket) => {
       socket.onMessage((message) => {
-        const command = JSON.parse(String(message));
-        if (!command.connect) return;
-        socket.send(
-          JSON.stringify({
-            id: command.id,
-            connect: { client: "desk", subs: { "events:alice": {} } },
-          }),
-        );
-        socket.send(
-          JSON.stringify({
-            push: {
-              channel: "events:alice",
-              pub: { data: { id: "sample", at: 1000000, type: "title", value: "Opening set" } },
-            },
-          }),
-        );
+        // One frame can hold several commands, one to a line.
+        for (const line of String(message).split("\n").filter(Boolean)) {
+          const command = JSON.parse(line);
+          if (!command.connect) continue;
+          socket.send(
+            JSON.stringify({
+              id: command.id,
+              connect: { client: "desk", subs: { "events:alice": {} } },
+            }),
+          );
+          socket.send(
+            JSON.stringify({
+              push: {
+                channel: "events:alice",
+                pub: { data: { id: "sample", at: 1000000, type: "title", value: "Opening set" } },
+              },
+            }),
+          );
+        }
       });
     });
     await page.route("**/api/**", (route) => {
@@ -116,17 +119,20 @@ test("the owner deck refetches on reconnect and shows risk without a summary", a
   let connections = 0;
   await page.routeWebSocket("**/connection/websocket", (socket) => {
     socket.onMessage((message) => {
-      const command = JSON.parse(String(message));
-      if (command.connect?.token !== "test") return;
-      connections++;
-      if (disconnect) reconnected = true;
-      socket.send(
-        JSON.stringify({
-          id: command.id,
-          connect: { client: "desk", subs: { "events:alice": {} } },
-        }),
-      );
-      disconnect = () => socket.close({ code: 1001 });
+      // One frame can hold several commands, one to a line.
+      for (const line of String(message).split("\n").filter(Boolean)) {
+        const command = JSON.parse(line);
+        if (command.connect?.token !== "test") continue;
+        connections++;
+        if (disconnect) reconnected = true;
+        socket.send(
+          JSON.stringify({
+            id: command.id,
+            connect: { client: "desk", subs: { "events:alice": {} } },
+          }),
+        );
+        disconnect = () => socket.close({ code: 1001 });
+      }
     });
   });
   await page.route("**/api/**", (route) => {
