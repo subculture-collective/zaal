@@ -101,7 +101,8 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   one panel in `ProducerDesk.tsx`. The channel's settings (`#channel`, `#chat`,
   `#points`, `#deck`) moved there from the account page, and a streamer's old
   `/account#channel` link opens `/desk#channel`. The moderation console keeps its own
-  route, `/moderate`, linked from the Moderation group. Helpers use
+  route, `/moderate`, linked from the Moderation group, beside the desk's own
+  [Review and appeals](../deploy/chat/README.md#moderator-console) section. Helpers use
   `/desk?channel=<name>`, which shows only what they may run, with no sidebar.
 - **Quick actions** sit at the top of the desk's Live controls. The streamer picks them
   from a catalogue and orders them: add a marker (with or without a description), clip
@@ -505,6 +506,35 @@ send heartbeats, so one client address adds at most 200 viewers (set
 `TRUST_PROXY` behind a proxy, or all viewers share its address). They are kept in
 memory: each instance counts on its own, and a restart starts from zero.
 
+## Live stats
+
+The strip across the top of the producer desk shows how the streamer's own stream is going.
+`GET /api/channel/stats`, for a signed-in streamer or admin, answers for the caller's channel
+and no other: `{"live": false}`, or while live
+
+```json
+{"live": true, "seconds": 4327, "viewers": 12, "follows": 3,
+ "ingest": {"state": "healthy", "kbps": 4500}}
+```
+
+`seconds` counts from the start of the stored broadcast (`broadcast_sessions`, which survives a
+restart of controld), `viewers` is the directory's count and `follows` is how many follows of
+the channel made since that start still stand. They are counts only, and nothing new about a
+viewer is recorded. The page asks every 5 s. A streamer can hide tiles; the choice is kept in
+the browser, apart for each account, because the server has no store for desk settings.
+
+The bitrate is measured from `ingestd`'s own byte counters, which controld reads every 5 s from
+`INGEST_METRICS_URL`, such as `http://127.0.0.1:9103/metrics`: the ingest unit's
+`INGEST_METRICS_ADDR`, on loopback. Without the variable every state is `unknown`.
+
+| `ingest.state` | Meaning |
+|---|---|
+| `healthy` | 1,000 kbps or more over SRT or RTMP |
+| `low` | 10 to 999 kbps |
+| `none` | less than 10 kbps: nothing is arriving from the encoder |
+| `unmeasured` | the streamer publishes over WHIP, whose media goes to the `moq import` listener and never passes through `ingestd` |
+| `unknown` | the counters could not be read, or there are not two readings yet |
+
 ## Player QoE
 
 `POST /api/qoe` takes the batches of quality-of-experience events that players
@@ -805,8 +835,8 @@ MoQ or LL-HLS. `auth/frontrow.go` hands out the seats:
 `control/vod` plays back what the [recorder](../services/recorder/README.md)
 stored. A channel page's videos tab lists a stream's finished broadcasts (sorted recent or popular, the sort in `&sort=popular`), and
 each opens `/vod.html`, which plays it in hls.js (or Safari's own player) and
-[replays its chat](../web/chat/README.md#beside-a-recording). None of these
-endpoints needs a session.
+[replays its chat](../web/chat/README.md#beside-a-recording). None of the
+endpoints that play or list needs a session, except to see a hidden recording.
 
 **The offline card.** The watch page of a channel that exists (`GET /api/channels/{channel}/info`
 answers) and that `/api/directory` does not list shows a card in the player's 16:9 frame, where it
@@ -827,6 +857,8 @@ a clip keep the player. The chat column stays as it was.
 | `GET /api/vods/{broadcast}/{recording}/index.m3u8` | Multivariant playlist: every video rendition, the source first, with the sound as their audio group |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/index.m3u8` | Media playlist: `EXT-X-PLAYLIST-TYPE:VOD` and `ENDLIST` when finished, `EVENT` and no `ENDLIST` while the recording is in progress |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/{init or segment}` | The object from the bucket, `Range` passed through |
+| `PATCH /api/vods/{broadcast}/{recording}` | The channel's streamer renames (`title`, 1 to 140 characters) or hides and shows (`hidden`) a finished recording; 204, 401 signed out, 403 for anyone else, 409 while it is being recorded |
+| `DELETE /api/vods/{broadcast}/{recording}` | The channel's streamer deletes a finished recording; 204, with the same refusals |
 
 - **Finished** means the source rendition's `index.json` says `ended`, or was
   last written more than 5 minutes ago (the recorder rewrites it every minute
@@ -876,6 +908,26 @@ a clip keep the player. The chat column stays as it was.
   recording's index for 2 s, and 5 minutes to carry on from), up to 4,096
   entries. The list endpoint takes 30 requests from a client address at once,
   then one a second.
+
+### Managing recordings
+
+The dashboard's **Recordings** section (`/desk#recordings`) lists the streamer's finished
+recordings, the newest 50, and renames, hides and deletes them.
+
+- **A hidden recording** is off the channel page, the lists, link previews and followers'
+  videos, and its playlists and poster answer 404, except to its streamer and admins. Their
+  list carries it with `"hidden": true`, and those answers are `Cache-Control: private,
+  no-store`. The web app leaves it out of the channel page for them too; its link still plays.
+  A browser or cache that already holds a file may keep serving it: playlists for 5 minutes,
+  posters for an hour, segments for as long as it keeps them.
+- **A deleted recording** is gone for everyone at once. controld then removes its objects
+  from the bucket in the background, so the bucket key it reads with must also be allowed to
+  delete. If that is interrupted or refused, the hourly sweep tries again.
+- **Clips keep playing** in both cases. A clip copies no media, so the segments and
+  initialization segments that a clip plays stay readable, and stay in the bucket after a
+  deletion until the clips that play them are deleted too. A segment is kept whole, so up to
+  a few seconds on either side of a clip stay fetchable by someone who has its address.
+  Playlist entries that are a stretch of the recording, not a clip, stop playing.
 
 ### Player keyboard shortcuts
 
@@ -1936,9 +1988,33 @@ that still exist then. Chat is read from the retained replay, as summaries read 
 chat does not answer for an hour, or runs without `CHAT_TOKEN_SECRET`, `chat_messages`
 stays null.
 
+### Reading it
+
+Only the channel's streamer or an administrator can read these. Responses are private and
+uncached. Both take `?broadcast=` and default to the caller's own channel.
+
+| Method and path | Result |
+|---|---|
+| `GET /api/channel/streams` | `streams`: the newest 100 finished broadcasts, newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
+| `GET /api/channel/streams/{id}` | `stream` as above, `previous` (the channel's finished broadcast before it, or null) and `minutes`: `at`, `viewers`, `chat_messages`, `follows`, `clips` |
+
+A broadcast that is still live is not listed. A figure nothing is known about is null,
+never zero. While any minute waits to be counted, `counting` is true and the totals of
+chat messages, follows and clips are null. If the chat could not be read for some minutes,
+`chat_messages` adds up the others.
+
+The desk's **Past broadcasts** section shows one of these broadcasts at a time: tiles with
+the change from the one before, and a timeline that marks the minutes with chat messages,
+follows and clips. A mark opens the recording at that time. The time is measured from the
+recording's first frame, so a gap inside a recording puts later marks that much late. A
+long broadcast puts several minutes under one mark. Playback quality under it comes from
+the summary below, and a recording with no stored broadcast still opens that summary.
+
 ## Private broadcast summaries
 
-The producer desk and the link under a finished recording open the same summary.
+The link under a finished recording opens the desk. A recording that has a stored
+[broadcast](#broadcast-history) shows its figures; the estimates below stand in for one that
+has none, and supply the playback quality for one that has.
 Only the channel's streamer or an administrator can read
 `GET /api/vods/{broadcast}/{recording}/summary`. Responses are private and uncached.
 The source index supplies the first frame's capture time and the playable duration.

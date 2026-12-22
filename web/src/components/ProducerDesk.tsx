@@ -17,10 +17,12 @@ import { ClipRoom } from "./ClipRoom.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
+import { DeskModeration } from "./DeskModeration.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { FeaturedSettings } from "./FeaturedSettings.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
+import { LiveStats } from "./LiveStats.tsx";
 import { Markers } from "./Markers.tsx";
 import { Metadata } from "./Metadata.tsx";
 import { MixLayers } from "./MixLayers.tsx";
@@ -35,6 +37,7 @@ import { QuickActions } from "./QuickActions.tsx";
 import { QuickAddSettings } from "./QuickAdd.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
+import { Recordings } from "./Recordings.tsx";
 import { RewardDesk } from "./Rewards.tsx";
 import { RolesDesk } from "./RolesDesk.tsx";
 import { SafetyGroups } from "./SafetyGroups.tsx";
@@ -126,6 +129,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         </>
       }
       sections={deskSections}
+      notice={<LiveStats channel={channel} />}
       links={[{ label: "Account settings", href: "/account" }]}
       panels={{
         live: (
@@ -191,6 +195,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
             <RolesDesk channel={channel} />
           </div>
         ),
+        review: <DeskModeration broadcast={broadcast} />,
         channel: (
           <div className="desk-settings">
             <StreamKeySection onUser={onUser} />
@@ -228,6 +233,11 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
             <BroadcastSummaries broadcast={broadcast} />
             <StreamPlayback />
             <StreamSources />
+          </div>
+        ),
+        recordings: (
+          <div className="producer">
+            <Recordings broadcast={broadcast} />
           </div>
         ),
       }}

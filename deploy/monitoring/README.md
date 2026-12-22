@@ -44,7 +44,7 @@ tailnet's access policy decides which devices reach the probe.
 |---|---|---|---|
 | Relay | `[internal] listen` in `relay.toml`; `RELAY_METRICS_ADDR` for `scripts/dev.sh` | `127.0.0.1:9101` | moq-relay's own: refused sessions, accept failures, cache |
 | Control plane | `METRICS_ADDR` | `127.0.0.1:9102` | Player QoE: `switchtv_qoe_*` ([control](../../control/README.md#player-qoe)) |
-| Ingest gateway | `INGEST_METRICS_ADDR` (`ingestd -metrics`) | `127.0.0.1:9103` | `switchtv_ingest_*`: admissions by stream key outcome, SRT callers, bytes and drops |
+| Ingest gateway | `INGEST_METRICS_ADDR` (`ingestd -metrics`) | `127.0.0.1:9103` | `switchtv_ingest_*`: admissions by stream key outcome, SRT callers, SRT and RTMP bytes and drops. controld reads the bytes for the producer desk |
 | Packager | `MEDIAMTX_METRICS_ADDR` | `127.0.0.1:9104` | MediaMTX's own: HLS muxers and sessions, paths, SRT |
 | Chat gateway | `CHAT_GATEWAY_METRICS_ADDR` (Centrifugo's internal port) | `127.0.0.1:9105` | Centrifugo's own: clients, subscriptions, proxy calls |
 | Chat service | `CHAT_METRICS_ADDR` | `127.0.0.1:9106` | `switchtv_chat_calls_total` by method and result |

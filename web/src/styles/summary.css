@@ -1,0 +1,83 @@
+/* The producer desk's figures for past broadcasts: tiles and the timeline of a recording. */
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.stat-tiles > div {
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--felt);
+}
+.stat-tiles dt,
+.stat-tiles dd + dd {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.stat-tiles dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+.stat-tiles dd + dd {
+  font-weight: 400;
+}
+.timeline-row {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+  margin-top: 8px;
+}
+.timeline-track {
+  position: relative;
+  height: 32px;
+  margin-inline: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.timeline-track > * {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  width: 8px;
+  height: 100%;
+  margin-left: -4px;
+}
+.timeline-track span {
+  width: 4px;
+  height: max(4px, calc(var(--share) * 100%));
+  border-radius: 4px 4px 0 0;
+  background: var(--mint-text);
+}
+.timeline-track > :hover span {
+  background: var(--ink);
+}
+.timeline-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 0 calc(8rem + 12px);
+  font-size: 14px;
+}
+@container (max-width: 480px) {
+  .timeline-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .timeline-axis {
+    margin-left: 0;
+  }
+}
+.moments {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.moments :is(th, td) {
+  padding: 6px 8px 6px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: start;
+}

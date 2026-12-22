@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
 	"github.com/subculture-collective/zaal/control/internal/s3"
@@ -31,6 +32,8 @@ type Store interface {
 	Head(ctx context.Context, key string) (http.Header, error)
 	ReadAll(ctx context.Context, key string, limit int64) ([]byte, http.Header, error)
 	Folders(ctx context.Context, prefix string) ([]string, error)
+	List(ctx context.Context, prefix string) ([]string, error)
+	Delete(ctx context.Context, key string) error
 }
 
 const (
@@ -117,6 +120,8 @@ type Recording struct {
 	Category string `json:"category,omitempty"`
 	// Broadcast names the stream; only a list by category (no broadcast in the request) sets it.
 	Broadcast string `json:"broadcast,omitempty"`
+	// Hidden is set on a recording its streamer hid, which only they and admins are listed.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // categorySlug is the key a category goes by, so that case and spacing do not split one.
@@ -132,6 +137,9 @@ type Handler struct {
 	now         func() time.Time
 	stats       *recordingStats
 	ReplayCount func(context.Context, string, time.Time, time.Time) (int, error)
+	user        func(*http.Request) (*auth.User, error)
+	// spawn runs what outlasts a request.
+	spawn func(func())
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -153,6 +161,7 @@ func New(store Store, prefix string, clientIP func(*http.Request) string) *Handl
 		limit: ratelimit.New(time.Second, 30),
 		now:   time.Now,
 		cache: map[string]cached{},
+		spawn: func(f func()) { go f() },
 	}
 }
 
@@ -171,6 +180,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/poster.jpg", h.poster)
 	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/index.m3u8", h.multivariant)
 	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/{rendition}/{file}", h.file)
+	manage := http.NewCrossOriginProtection().Handler(http.HandlerFunc(h.manage))
+	mux.Handle("PATCH /api/vods/{broadcast}/{recording}", manage)
+	mux.Handle("DELETE /api/vods/{broadcast}/{recording}", manage)
 }
 
 type httpError struct {
@@ -217,7 +229,26 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, &httpError{http.StatusTooManyRequests, "too many requests"})
 		return
 	}
-	names, err := h.recordings(r.Context(), broadcast)
+	marks, err := h.marks(r.Context(), broadcast)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var hidden bool
+	for _, mark := range marks {
+		hidden = hidden || (mark.hidden && !mark.deleted)
+	}
+	// The session is read only when there is something to hide.
+	var showHidden bool
+	if hidden {
+		if showHidden, err = h.seesHidden(r, broadcast); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
+	names, err := h.recordings(r.Context(), broadcast, func(id string) bool {
+		return marks[id].deleted || (marks[id].hidden && !showHidden)
+	})
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -260,6 +291,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			DurationMS: playable(index.Segments).Milliseconds(),
 			Playlist:   fmt.Sprintf("/api/vods/%s/%s/index.m3u8", broadcast, id),
 			Live:       live,
+			Hidden:     marks[id].hidden,
 		})
 	}
 	if h.stats != nil && len(found) > 0 {
@@ -321,7 +353,8 @@ func (h *Handler) listCategory(w http.ResponseWriter, r *http.Request) {
 	// Twice the page, so recordings that are live or gone do not leave it short.
 	rows, err := h.stats.db.Query(r.Context(), `SELECT broadcast, recording, views, coalesce(title, ''), coalesce(category, '')
 		FROM recording_stats
-		WHERE $1 = '' OR regexp_replace(lower(btrim(category)), '[[:space:]-]+', '-', 'g') = $1
+		WHERE hidden_at IS NULL AND deleted_at IS NULL
+		AND ($1 = '' OR regexp_replace(lower(btrim(category)), '[[:space:]-]+', '-', 'g') = $1)
 		ORDER BY recording DESC, broadcast LIMIT $2`, categorySlug(category), 2*categoryListed)
 	if err != nil {
 		h.fail(w, r, err)
@@ -362,15 +395,15 @@ func (h *Handler) listCategory(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"recordings": found})
 }
 
-// recordings names a stream's newest recordings, newest first.
-func (h *Handler) recordings(ctx context.Context, broadcast string) ([]string, error) {
+// recordings names a stream's newest recordings, newest first, without those skip reports.
+func (h *Handler) recordings(ctx context.Context, broadcast string, skip ...func(string) bool) ([]string, error) {
 	folders, err := h.folders(ctx, h.prefix+broadcast+"/")
 	if err != nil {
 		return nil, err
 	}
 	var names []string
 	for _, name := range slices.Backward(folders) {
-		if recordingName.MatchString(name) {
+		if recordingName.MatchString(name) && (len(skip) == 0 || !skip[0](name)) {
 			names = append(names, name)
 		}
 		if len(names) == MaxListed {
@@ -428,6 +461,9 @@ func (h *Handler) index(ctx context.Context, broadcast, recording, rendition str
 // Duration reads only a finished recording's source index for the clip room.
 func (h *Handler) Duration(ctx context.Context, broadcast, recording string) time.Duration {
 	if h.store == nil || !session.ValidBroadcast(broadcast) || !recordingName.MatchString(recording) {
+		return 0
+	}
+	if mark, err := h.mark(ctx, broadcast, recording); err != nil || mark != (recordingMark{}) {
 		return 0
 	}
 	index, err := h.finishedIndex(ctx, broadcast, recording, sourceRendition)
@@ -690,6 +726,10 @@ func (h *Handler) multivariant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if err := h.access(w.Header(), r, broadcast, recording); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	source, err := h.playback(ctx, broadcast, recording, sourceRendition)
 	if err != nil {
 		h.fail(w, r, err)
@@ -811,6 +851,20 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	if err := h.access(w.Header(), r, broadcast, recording); err != nil {
+		// What clips play of a recording stays theirs to play.
+		if errors.Is(err, errNoRecording) && file != "index.m3u8" {
+			if found, clipErr := h.clipped(r.Context(), broadcast, recording, rendition, file); clipErr != nil {
+				err = clipErr
+			} else if found {
+				err = nil
+			}
+		}
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
 	if file == "index.m3u8" {
 		p, err := h.playback(r.Context(), broadcast, recording, rendition)
 		if err != nil {
@@ -851,7 +905,7 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request, key string) {
 	w.Header().Set("Accept-Ranges", "bytes")
 	// A segment's bytes never change: the recorder numbers segments onwards and
 	// names initialization segments by their content.
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	cacheFor(w, "public, max-age=31536000, immutable")
 	w.WriteHeader(resp.StatusCode)
 	if _, err := io.Copy(w, resp.Body); err != nil && r.Context().Err() == nil {
 		log.Printf("vod: copy %s: %v", key, err)
@@ -863,10 +917,10 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request, key string) {
 func playlist(w http.ResponseWriter, body string, live bool) {
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	if live {
-		w.Header().Set("Cache-Control", "public, max-age=1")
+		cacheFor(w, "public, max-age=1")
 	} else {
 		// A finished recording's playlists do not change.
-		w.Header().Set("Cache-Control", "public, max-age=300")
+		cacheFor(w, "public, max-age=300")
 	}
 	_, _ = io.WriteString(w, body)
 }

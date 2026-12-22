@@ -161,12 +161,14 @@ test("a streamer runs the channel from the desk, and the account page keeps the 
     "Raids and screening",
     "Link deck",
     "Clip room",
+    "Review and appeals",
     "Moderation console",
     "Roles",
     "Channel",
     "Chat",
     "Overlays and goals",
     "Past broadcasts",
+    "Recordings",
     "Account settings",
   ]);
   // The moderation console keeps its own page.
@@ -250,6 +252,7 @@ test("a streamer runs the channel from the desk, and the account page keeps the 
       "desk#chat",
       "desk#overlays",
       "desk#summary",
+      "desk#recordings",
       "browse",
       "search?q=x",
     ]) {

@@ -58,8 +58,16 @@ const answers: Record<string, unknown> = {
       },
     ],
   },
+  "GET /api/channel/streams": { streams: [] },
   "GET /api/channel/playback": { streams: [] },
   "GET /api/channel/sources": { total: [], streams: [] },
+  "GET /api/channel/stats": {
+    live: true,
+    seconds: 4327,
+    viewers: 12,
+    follows: 3,
+    ingest: { state: "healthy", kbps: 4500 },
+  },
   "GET /api/channel/markers": {
     live: true,
     markers: [{ at: "2026-01-15T19:42:10Z", description: "First patch that works" }],
@@ -130,5 +138,6 @@ export async function signInAsStreamer(page: Page) {
     "chat:raidmode": {},
     "chat:commands": { prefix: "!", lines: "" },
     "chat:moderators": ["bruno"],
+    "chat:pending": { messages: [], hold_links: false },
   });
 }
