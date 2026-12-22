@@ -120,6 +120,8 @@ async function mature(page: Page) {
         about: "",
         rules: "",
         rules_version: 0,
+        accent: "",
+        banner_url: "",
         links: [],
         panels: [],
       },

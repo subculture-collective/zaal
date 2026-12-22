@@ -42,8 +42,13 @@ async function serve(page: Page, origin: string, problems: string[]) {
   await chatSocket(page.context(), { "chat:replay": { messages: replay } });
 }
 
+/** Chat methods whose real answer is a list. The desk loads every section at once, so a stub
+ *  that answered these with an object would make a panel throw and take the page down. */
+const lists = ["chat:catches", "chat:moderators", "chat:appeals"];
+
 /** Centrifugo's JSON protocol as far as the pages need it: connecting, subscribing to a silent
- *  channel, and `replies` by RPC method; a function is given the call's data. */
+ *  channel, and `replies` by RPC method; a function is given the call's data. Methods not in
+ *  `replies` get an empty list or an empty object, as their real answer would be. */
 export async function chatSocket(target: Page | BrowserContext, replies: Record<string, unknown>) {
   await target.routeWebSocket(/\/connection\/websocket/, (socket) => {
     socket.onMessage((message) => {
@@ -54,7 +59,8 @@ export async function chatSocket(target: Page | BrowserContext, replies: Record<
         } else if (command.subscribe) {
           socket.send(JSON.stringify({ id: command.id, subscribe: {} }));
         } else if (command.rpc) {
-          const found = replies[command.rpc.method] ?? {};
+          const found =
+            replies[command.rpc.method] ?? (lists.includes(command.rpc.method) ? [] : {});
           const data = typeof found === "function" ? found(command.rpc.data) : found;
           socket.send(JSON.stringify({ id: command.id, rpc: { data } }));
         }
@@ -117,10 +123,15 @@ async function answer(route: Route, url: URL): Promise<boolean> {
       about: `${live.name} is a made-up streamer.`,
       rules: "",
       rules_version: 0,
+      accent: "",
+      banner_url: "",
       links: [],
       panels: [],
     });
   }
+  if (/^\/api\/channels\/\w+\/featured$/.test(pathname))
+    return json({ featured: null, suggested: [] });
+  if (pathname === "/api/playlists") return json({ playlists: [], signed_in: false });
   // The parts of a channel that these channels have nothing in.
   const part = /^\/api\/(?:channels\/\w+\/(\w+)|(giveaways|polls)\/\w+)$/.exec(pathname);
   switch (part?.[1] ?? part?.[2]) {
