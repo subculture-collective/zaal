@@ -22,7 +22,8 @@
   gap: 8px;
   align-items: center;
 }
-.console button {
+/* The buttons also sit in the desk's moderation cards, which are not a .console grid. */
+:is(.console, .mod-panel) button {
   font: 600 14px var(--mono);
   color: var(--ink);
   background: var(--board);
@@ -32,7 +33,7 @@
   margin-left: 4px;
   cursor: pointer;
 }
-.console button[type="submit"] {
+:is(.console, .mod-panel) button[type="submit"] {
   background: var(--mint);
   border-color: var(--mint);
   color: var(--on-mint);

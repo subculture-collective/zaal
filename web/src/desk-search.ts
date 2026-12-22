@@ -20,6 +20,7 @@ export interface Setting {
 }
 
 export const settings: readonly Setting[] = [
+  { section: "live", label: "Quick actions", keywords: "shortcuts buttons edit" },
   { section: "live", label: "Stream title", keywords: "name rename" },
   { section: "live", label: "Category", keywords: "game" },
   { section: "live", label: "Tags" },
@@ -33,6 +34,7 @@ export const settings: readonly Setting[] = [
   { section: "live", label: "Automatic mix rules", keywords: "when then trigger" },
   { section: "live", label: "Stage mix", keywords: "layers alerts ticker nameplates scenes" },
   { section: "live", label: "Local OBS", keywords: "studio launcher" },
+  { section: "live", label: "Recent events", keywords: "activity alerts log" },
   { section: "polls", label: "Poll", keywords: "vote question", control: "Poll question" },
   {
     section: "polls",
@@ -59,19 +61,34 @@ export const settings: readonly Setting[] = [
     keywords: "send host",
     control: "Raid target",
   },
+  { section: "raids", label: "Raid history filter", keywords: "previous raids" },
+  { section: "raids", label: "Raid log" },
   { section: "raids", label: "Log-only matches", keywords: "screening caught automod" },
   { section: "deck", label: "Approved links" },
+  { section: "deck", label: "Viewer questions", keywords: "ask answer" },
+  { section: "deck", label: "Link shelves", keywords: "collections", control: "New shelf name" },
   { section: "deck", label: "Team availability", keywords: "who is here" },
   { section: "deck", label: "Submission command", keywords: "!link deck settings" },
   { section: "deck", label: "Deck helpers", keywords: "permissions team" },
+  { section: "deck", label: "AI summaries", keywords: "summarise links" },
   { section: "deck", label: "Quick add", keywords: "bookmarklet token" },
   { section: "clips", label: "Clip approval", keywords: "automatic manual open room" },
   { section: "channel", label: "Stream key", keywords: "srt rtmp obs replace secret" },
   { section: "channel", label: "Streaming software", keywords: "ingest server address obs" },
+  {
+    section: "channel",
+    label: "Stream and channel",
+    keywords: "title category tags language mature",
+  },
+  { section: "channel", label: "Avatar", keywords: "picture photo image" },
+  { section: "channel", label: "Banner", keywords: "picture header image" },
+  { section: "channel", label: "Accent colour", keywords: "color theme" },
   { section: "channel", label: "About", keywords: "bio description" },
   { section: "channel", label: "Chat rules", keywords: "welcome" },
   { section: "channel", label: "Links", keywords: "social website" },
   { section: "channel", label: "Panels", keywords: "image text below player" },
+  { section: "channel", label: "Featured", keywords: "channel home playlist clip recording" },
+  { section: "channel", label: "Suggested channels", keywords: "channel home recommend" },
   { section: "chat", label: "Chat moderators", keywords: "mods add", control: "Moderator name" },
   { section: "chat", label: "VIPs", keywords: "vip trusted viewers", control: "VIP name" },
   { section: "chat", label: "Command prefix" },
@@ -79,6 +96,10 @@ export const settings: readonly Setting[] = [
   { section: "chat", label: "Clip room command" },
   { section: "chat", label: "Emotes", keywords: "emoji upload", control: "Emotes" },
   { section: "chat", label: "Private channel groups", keywords: "bans share safety" },
+  { section: "review", label: "Held for review", keywords: "queue approve messages" },
+  { section: "review", label: "Time-out length", keywords: "timeout duration" },
+  { section: "review", label: "Moderator actions", keywords: "history bans", control: "Show" },
+  { section: "review", label: "Appeal inbox", keywords: "unban ban appeals" },
   // The console is a page of its own; these are its chat settings.
   {
     section: "moderation",
@@ -92,13 +113,43 @@ export const settings: readonly Setting[] = [
     keywords: "url spam",
     control: "Hold messages with links",
   },
-  { section: "moderation", label: "Time-out length", keywords: "timeout duration" },
   { section: "overlays", label: "OBS sources", keywords: "browser source url pairing code" },
   {
     section: "overlays",
     label: "Chat overlay",
     keywords: "obs browser source",
     control: "Chat address",
+  },
+  {
+    section: "overlays",
+    label: "Alerts source",
+    keywords: "obs browser",
+    control: "Alerts address",
+  },
+  {
+    section: "overlays",
+    label: "Goals overlay",
+    keywords: "obs browser",
+    control: "Goals address",
+  },
+  { section: "overlays", label: "Poll overlay", keywords: "obs browser", control: "Poll address" },
+  {
+    section: "overlays",
+    label: "Prediction overlay",
+    keywords: "obs browser",
+    control: "Prediction address",
+  },
+  {
+    section: "overlays",
+    label: "Presentation source",
+    keywords: "obs browser",
+    control: "Presentation address",
+  },
+  {
+    section: "overlays",
+    label: "Clip room overlay",
+    keywords: "obs browser",
+    control: "Clip room address",
   },
   { section: "overlays", label: "Test alert", keywords: "alerts follow", control: "Alert type" },
   {
@@ -111,6 +162,15 @@ export const settings: readonly Setting[] = [
   { section: "overlays", label: "Goal", keywords: "follower target", control: "Goal type" },
   { section: "overlays", label: "Ticker items", keywords: "scrolling text" },
   { section: "overlays", label: "Presentation", keywords: "screen countdown starting soon" },
+  { section: "summary", label: "Broadcast summaries", keywords: "stats history" },
+  { section: "summary", label: "Playback for your viewers", keywords: "quality buffering latency" },
+  { section: "summary", label: "Where viewers came from", keywords: "sources referrers traffic" },
+  {
+    section: "recordings",
+    label: "Manage recordings",
+    keywords: "vod delete rename publish",
+    control: "Recordings",
+  },
 ];
 
 export interface Result {

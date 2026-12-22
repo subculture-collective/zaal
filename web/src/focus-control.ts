@@ -8,7 +8,11 @@ function find(root: ParentNode, words: string): HTMLElement | null {
     if (!element.textContent?.trim().startsWith(words)) continue;
     if (element instanceof HTMLLabelElement) return element.control;
     if (element instanceof HTMLLegendElement)
-      return element.parentElement?.querySelector("input, select, textarea, button") ?? null;
+      // An upload's file input is hidden, and a button stands in for it.
+      return (
+        element.parentElement?.querySelector("input:not([hidden]), select, textarea, button") ??
+        null
+      );
     // A heading is not in the tab order; this lets it take the focus once.
     if (element.tagName !== "SUMMARY") element.tabIndex = -1;
     return element;
