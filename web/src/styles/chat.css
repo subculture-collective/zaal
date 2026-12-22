@@ -123,6 +123,9 @@ button.chat-video-time:hover {
 .chat-badge.admin {
   color: var(--ink);
 }
+.chat-badge.vip {
+  color: var(--name-pink);
+}
 .chat-badge svg {
   display: block;
 }

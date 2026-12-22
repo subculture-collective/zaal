@@ -142,15 +142,15 @@ func (s *Service) setFollowers(ctx context.Context, stream string, args moderati
 }
 
 // followed reads followers-only chat for the caller: whether it is on and for how long a follow,
-// whether the caller may count as following, and since when. The streamer, moderators and admins
-// count as following with no time; a guest does not follow.
+// whether the caller may count as following, and since when. The streamer, moderators, admins
+// and VIPs count as following with no time; a guest does not follow.
 func (s *Service) followed(ctx context.Context, stream string, from caller) (on bool, seconds int, following bool, at time.Time, err error) {
 	value, on, err := s.mode(ctx, stream, false)
 	if err != nil || !on {
 		return false, 0, true, time.Time{}, err
 	}
 	seconds = int(value)
-	if exempt(stream, from) {
+	if exempt(stream, from) || from.vip {
 		return true, seconds, true, time.Time{}, nil
 	}
 	if s.follows == nil || from.id == "" {

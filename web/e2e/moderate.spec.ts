@@ -772,6 +772,35 @@ test("a streamer can grant and revoke moderation in just their room", async ({ b
   await viewer.context().close();
 });
 
+test("a streamer's VIP is badged and skips slow mode, without moderating", async ({ browser }) => {
+  const run = unique();
+  const ownerName = `owner_${run}`,
+    name = `vip_${run}`;
+  const broadcast = `${ownerName.toLowerCase()}.hang`;
+  const channel = `chat:${broadcast}`;
+  const owner = await account(browser, ownerName, "streamer");
+  const viewer = await account(browser, name);
+  await owner.goto(`${control.webUrl}/account`);
+  await openSection(owner, "Chat");
+  await owner.getByLabel("VIP name").fill(name);
+  await owner.getByRole("button", { name: "Add VIP" }).click();
+  const remove = owner.getByRole("button", { name: `Remove VIP ${name}` });
+  await expect(remove).toBeVisible();
+  expect(await callAs(owner, "chat:slow", { channel, seconds: 30 })).toBeUndefined();
+  await join(viewer, broadcast, name);
+  await expect(viewer.locator(".chat-rule")).toHaveText(["Slow mode is on (30s); VIPs skip it."]);
+  await send(viewer, "one");
+  await send(viewer, "two");
+  const lines = viewer.locator(".chat-log").getByRole("listitem");
+  await expect(lines).toHaveText([/: one$/, /: two$/]);
+  await expect(viewer.locator(".chat-log .chat-badge.vip")).toHaveCount(2);
+  expect(await callAs(viewer, "chat:slow", { channel, seconds: 0 })).toBe(403);
+  await remove.click();
+  await expect(remove).toBeHidden();
+  await owner.context().close();
+  await viewer.context().close();
+});
+
 test("a private warning blocks chat until acknowledged", async ({ browser }) => {
   const run = unique(),
     broadcast = `warn-${run}.hang`,

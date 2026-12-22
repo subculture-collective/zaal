@@ -44,6 +44,8 @@ export interface Action {
     | "ack"
     | "grant"
     | "remove"
+    | "vip"
+    | "unvip"
     | "clip_reject"
     | "clip_skip"
     | "removeSuggestion"
@@ -133,6 +135,8 @@ export function describeAction(action: Action): string {
     ack: "acknowledged a warning",
     grant: `appointed ${who} as moderator`,
     remove: `removed ${who} as moderator`,
+    vip: `made ${who} a VIP`,
+    unvip: `removed ${who} as VIP`,
     clip_reject: `rejected clip room item #${action.id} from ${who} (${action.note})`,
     clip_skip: `skipped clip room item #${action.id} from ${who} (${action.note})`,
     removeSuggestion: `removed suggestion ${action.id} from ${who}`,

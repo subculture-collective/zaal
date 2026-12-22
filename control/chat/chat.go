@@ -147,6 +147,8 @@ type Room struct {
 	UserID string `json:"user_id"`
 	// Moderator callers skip slow mode and review.
 	Moderator bool `json:"moderator"`
+	// VIP callers skip slow mode, link holding and followers-only chat.
+	VIP bool `json:"vip"`
 	// Banned is whether the caller is banned from the channel.
 	Banned bool `json:"banned"`
 	// TimeoutMS is how long the caller's time-out has left; 0 is none.
@@ -432,7 +434,7 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 			return Message{}, err
 		}
 	}
-	if !from.moderator() {
+	if !from.moderator() && !from.vip {
 		if err := s.checkSlowMode(ctx, stream, from.id, receivedAt); err != nil {
 			return Message{}, err
 		}
@@ -447,6 +449,9 @@ func (s *Service) send(ctx context.Context, channel string, from caller, text, r
 		Badges:       badgesFor(from.role),
 		Reply:        reply,
 		ReceivedAtMS: receivedAt.UnixMilli(),
+	}
+	if from.vip {
+		msg.Badges = append(msg.Badges, badgeVIP)
 	}
 	if from.ruleID != "" {
 		msg.RuleID = from.ruleID
