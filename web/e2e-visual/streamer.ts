@@ -66,6 +66,16 @@ const answers: Record<string, unknown> = {
       { id: "e4", at: Date.parse("2026-01-15T19:00:00Z") * 1000, type: "live" },
     ],
   },
+  "GET /api/channel/alerts": {
+    alerts: {
+      follow: { enabled: true, seconds: 6, message: "" },
+      raid: { enabled: true, seconds: 6, message: "" },
+      redemption: { enabled: true, seconds: 6, message: "" },
+      clip: { enabled: true, seconds: 6, message: "" },
+      poll: { enabled: false, seconds: 6, message: "" },
+      goal: { enabled: false, seconds: 6, message: "" },
+    },
+  },
   "GET /api/channel/mix": { scenes: true, alerts: true, ticker: false, names: true },
   "GET /api/channel/presentation": { screen: "" },
   "GET /api/channel/raid": { accept: "everyone", pending: null },

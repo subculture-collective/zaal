@@ -213,7 +213,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	recordings.WithStats(db)
+	recordings.WithStats(db).WithUsers(service.SessionUser)
 	go recordings.RunChapters(ctx)
 	clips := vod.NewClips(recordings, db, func(r *http.Request) (string, error) {
 		u, err := service.SessionUser(r)
@@ -446,6 +446,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 	info.Audit = audit
 	info.Lookup = clips.Featured
 	info.Routes(public)
+	public.HandleFunc("GET /api/channel/alerts/source", service.SourceHandler(info.AlertsSource))
 	reports.Routes(public)
 	safety.Routes(public, db, service.SessionUser)
 	follows := follow.New(db, service.SessionUser, live.Live)

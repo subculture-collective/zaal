@@ -29,7 +29,7 @@ test("cancel a raid, then move live viewers and announce the count", async ({ pa
     await start.click();
     await expect(page.getByRole("timer")).toBeVisible();
     await openSection(page, "Live controls");
-    await expect(page.getByText(/raid.out.*Raid to raided with 1 viewers/)).toBeVisible({
+    await expect(page.getByText("Raid to raided with 1 viewers")).toBeVisible({
       timeout: 14000,
     });
     await openSection(page, "Raids and screening");

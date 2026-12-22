@@ -45,24 +45,28 @@ func Events(secret []byte, owner string, expires time.Time) (string, error) {
 }
 
 // Source is an opaque renewal credential for one events-only browser source.
-func Source(secret []byte, owner string, expires time.Time) (string, error) {
+// generation is the owner's pairing count when it was made, so that replacing
+// the pairing can end it.
+func Source(secret []byte, owner string, generation int, expires time.Time) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"sub": owner, "exp": expires.Unix(), "aud": []string{"events-source"},
+		"sub": owner, "gen": generation, "exp": expires.Unix(), "aud": []string{"events-source"},
 	}).SignedString(sourceKey(secret))
 }
 
-// SourceOwner verifies a source credential and returns its channel owner.
-func SourceOwner(secret []byte, token string) (string, error) {
+// SourceOwner verifies a source credential and returns its channel owner and
+// pairing generation. A credential made before generations is in the first.
+func SourceOwner(secret []byte, token string) (string, int, error) {
 	claims := jwt.MapClaims{}
 	parsed, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (any, error) { return sourceKey(secret), nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(), jwt.WithAudience("events-source"))
 	if err != nil || !parsed.Valid {
-		return "", jwt.ErrTokenInvalidClaims
+		return "", 0, jwt.ErrTokenInvalidClaims
 	}
 	owner, err := claims.GetSubject()
 	if err != nil || owner == "" {
-		return "", jwt.ErrTokenInvalidSubject
+		return "", 0, jwt.ErrTokenInvalidSubject
 	}
-	return owner, nil
+	generation, _ := claims["gen"].(float64)
+	return owner, int(generation), nil
 }
 
 // sourceKey keeps source credentials out of the key space accepted by
