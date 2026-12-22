@@ -69,3 +69,13 @@ test("pastBroadcasts asks for the live recording too only when told to", async (
     "/api/vods?broadcast=alice.hang&live=1",
   ]);
 });
+
+test("a hidden recording is left out unless asked for", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ recordings: [{ id: "shown" }, { id: "kept", hidden: true }] }),
+  );
+  const ids = async (options?: { hidden: boolean }) =>
+    (await pastBroadcasts("alice.hang", options))?.map((recording) => recording.id);
+  assert.deepEqual(await ids(), ["shown"]);
+  assert.deepEqual(await ids({ hidden: true }), ["shown", "kept"]);
+});

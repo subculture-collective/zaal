@@ -56,7 +56,7 @@ function Summaries({ broadcast, recording }: { broadcast: string; recording: str
       .then((value) => {
         if (active) setStreams(value?.streams ?? null);
       });
-    void pastBroadcasts(broadcast)
+    void pastBroadcasts(broadcast, { hidden: true })
       .catch(() => undefined)
       .then((list) => {
         if (active) setRecordings(list ?? null);

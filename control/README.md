@@ -805,8 +805,8 @@ MoQ or LL-HLS. `auth/frontrow.go` hands out the seats:
 `control/vod` plays back what the [recorder](../services/recorder/README.md)
 stored. A channel page's videos tab lists a stream's finished broadcasts (sorted recent or popular, the sort in `&sort=popular`), and
 each opens `/vod.html`, which plays it in hls.js (or Safari's own player) and
-[replays its chat](../web/chat/README.md#beside-a-recording). None of these
-endpoints needs a session.
+[replays its chat](../web/chat/README.md#beside-a-recording). None of the
+endpoints that play or list needs a session, except to see a hidden recording.
 
 **The offline card.** The watch page of a channel that exists (`GET /api/channels/{channel}/info`
 answers) and that `/api/directory` does not list shows a card in the player's 16:9 frame, where it
@@ -827,6 +827,8 @@ a clip keep the player. The chat column stays as it was.
 | `GET /api/vods/{broadcast}/{recording}/index.m3u8` | Multivariant playlist: every video rendition, the source first, with the sound as their audio group |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/index.m3u8` | Media playlist: `EXT-X-PLAYLIST-TYPE:VOD` and `ENDLIST` when finished, `EVENT` and no `ENDLIST` while the recording is in progress |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/{init or segment}` | The object from the bucket, `Range` passed through |
+| `PATCH /api/vods/{broadcast}/{recording}` | The channel's streamer renames (`title`, 1 to 140 characters) or hides and shows (`hidden`) a finished recording; 204, 401 signed out, 403 for anyone else, 409 while it is being recorded |
+| `DELETE /api/vods/{broadcast}/{recording}` | The channel's streamer deletes a finished recording; 204, with the same refusals |
 
 - **Finished** means the source rendition's `index.json` says `ended`, or was
   last written more than 5 minutes ago (the recorder rewrites it every minute
@@ -876,6 +878,26 @@ a clip keep the player. The chat column stays as it was.
   recording's index for 2 s, and 5 minutes to carry on from), up to 4,096
   entries. The list endpoint takes 30 requests from a client address at once,
   then one a second.
+
+### Managing recordings
+
+The dashboard's **Recordings** section (`/desk#recordings`) lists the streamer's finished
+recordings, the newest 50, and renames, hides and deletes them.
+
+- **A hidden recording** is off the channel page, the lists, link previews and followers'
+  videos, and its playlists and poster answer 404, except to its streamer and admins. Their
+  list carries it with `"hidden": true`, and those answers are `Cache-Control: private,
+  no-store`. The web app leaves it out of the channel page for them too; its link still plays.
+  A browser or cache that already holds a file may keep serving it: playlists for 5 minutes,
+  posters for an hour, segments for as long as it keeps them.
+- **A deleted recording** is gone for everyone at once. controld then removes its objects
+  from the bucket in the background, so the bucket key it reads with must also be allowed to
+  delete. If that is interrupted or refused, the hourly sweep tries again.
+- **Clips keep playing** in both cases. A clip copies no media, so the segments and
+  initialization segments that a clip plays stay readable, and stay in the bucket after a
+  deletion until the clips that play them are deleted too. A segment is kept whole, so up to
+  a few seconds on either side of a clip stay fetchable by someone who has its address.
+  Playlist entries that are a stretch of the recording, not a clip, stop playing.
 
 ### Player keyboard shortcuts
 
@@ -1835,7 +1857,7 @@ air. Add `/alerts.html` on the same site as a browser source in OBS. Choose
 Interact and paste the single-use code within five minutes. Never put the
 code or credentials in the source URL.
 
-The source shows two alerts at a time for six seconds each. Set `?max=1`
+The source shows two alerts at a time. Set `?max=1`
 through `?max=5` to change the visible count. It remembers the last 256
 alert IDs and keeps up to 32 waiting alerts, dropping the oldest waiting
 alert when full. Demo alerts stay visible.
@@ -1850,14 +1872,47 @@ a real one, as does the Stage mix while its alerts layer is on, so viewers see
 it if the source is on air. The history, the desk's recent events, automatic mix
 rules and chat's raid announcement ignore it.
 
+**Alert settings** in the desk's overlay section switch each type on or off and
+set its seconds on screen (1 to 99) and message (up to 160 characters). A blank
+message gives the standard wording. A channel that never saved them shows
+follows, raids, redemptions and clips for six seconds each, and no poll results
+or reached goals. In a message:
+
+| Type (`key`) | `{name}` | `{amount}` |
+| --- | --- | --- |
+| New follower (`follow`) | follower, or "Someone" if hidden | empty |
+| Incoming raid (`raid`) | raiding channel | its viewers |
+| Reward redemption (`redemption`) | viewer | empty |
+| New clip (`clip`) | empty | empty |
+| Poll result (`poll`) | winning choice, or choices tied | its votes |
+| Goal reached (`goal`) | empty | the goal's target |
+
+The source announces a poll that closes while it is connected, and only if
+somebody voted. `GET /api/channel/alerts` answers
+`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":""},…}}` to a signed-in
+streamer or admin, and `PUT` takes the same shape with all six types. A save
+publishes `alerts.changed`, and the source reads
+`GET /api/channel/alerts/source` with its credential then, when it starts and when
+it reconnects. These settings are for `alerts.html`; the Stage mix's alerts layer
+keeps the defaults.
+
 The desk calls `POST /api/channel/events/pair`. Codes are held in memory
 and expire on server restart. The source sends the code as a bearer to
 `POST /api/channel/events/source` without cookies. It keeps the five-minute
 gateway token in memory and the events-only renewal credential in local
 storage. Sources sharing that origin and browser profile share the pairing.
 Renewal checks the owner's current role and extends access for 30 days.
-Signing out of the desk does not sign out OBS. Clear source storage to
-pair a different account. Treat the browser profile as private.
+Signing out of the desk does not sign out OBS. **Replace pairing** in the desk's
+**OBS sources** list sends `DELETE /api/channel/events/pair`, which ends every
+paired source and any unused code. Renewal and source state requests are refused
+at once; an event connection already open lasts until its token runs out, at most
+five minutes. Then pair one source with a new code and refresh the others. Clear
+source storage to pair a different account. Treat the browser profile as private.
+
+The **OBS sources** list in the desk's overlay section has the address and a
+sample preview (`?demo=1`) of each page: alerts, chat, goals, poll, prediction,
+presentation, link deck and clip room. Chat and prediction pages are public and
+need no pairing.
 
 A signed-in viewer can read or update the account-wide choice with
 `GET` or `PUT /api/me/follow-alerts`. Send `{"show_name":false}` as JSON
@@ -2252,7 +2307,7 @@ long, Zaal keeps the full link and uses as much of the title as fits.
 
 ### Show the deck in OBS
 
-On your producer desk, choose **Pair deck browser source**. Add the
+On your producer desk, choose **Get pairing code** under **OBS sources**. Add the
 displayed URL ending in `/deck-overlay.html` as an OBS browser source.
 To show the next approved title in desk order, append `?next=1` to that
 URL. While off air, choose **Interact**, enter the single-use code within
