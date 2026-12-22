@@ -1177,7 +1177,8 @@ or with Alt+X. Live, the preview starts with the last 30 seconds selected. On a 
 it starts at the playhead. Use the Start and End sliders to trim up to 60 seconds of available
 video. Arrow keys move either handle by one second. Enter a title and choose **Save** to get a
 link under the video. **Cancel** and Escape ask before discarding the draft.
-Signed-out viewers see **Sign in to clip**. Older `/vod.html` links open the same watch page.
+Signed-out viewers see **Sign in to clip**. A viewer the streamer does not let clip has no
+**Clip** button (see **Who can clip** below). Older `/vod.html` links open the same watch page.
 Each clip gets its own page,
 `/clips/…`, which anyone with the link can open. It plays in hls.js, or
 in Safari's own player.
@@ -1186,7 +1187,10 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
 
 | Method and path | Body | Result |
 |---|---|---|
-| `POST /api/clips` | `broadcast`, `duration_ms` (1,000 to 60,000), and `recording` and `start_ms` (position in its playlist); or, for a live stream, no `recording`, `duration_ms` up to 60,000 and optionally `at_ms`; and optionally `title` (as for a rename: trimmed, at most 100 characters, no control characters; blank is no title) | 201 clip; 400 for a bad length or title, which makes no clip; 401 signed out; 409 when a live stream is not being recorded; 429 after 5 clips, then one every 20 s per user |
+| `POST /api/clips` | `broadcast`, `duration_ms` (1,000 to 60,000), and `recording` and `start_ms` (position in its playlist); or, for a live stream, no `recording`, `duration_ms` up to 60,000 and optionally `at_ms`; and optionally `title` (as for a rename: trimmed, at most 100 characters, no control characters; blank is no title) | 201 clip; 400 for a bad length or title, which makes no clip; 401 signed out; 403 when the streamer does not let this viewer clip, with the reason; 409 when a live stream is not being recorded; 429 after 5 clips, then one every 20 s per user |
+| `GET /api/channels/{channel}/clip-access` | | `{"allowed": bool}` for the request's viewer, with `reason` when false. Signed out it is false only when clips are off |
+| `GET /api/channel/clip-settings` | | the signed-in streamer's `enabled`, `who` (`everyone`, `followers` or `moderators`) and `follow_days`; 401 signed out; 403 without a channel |
+| `PUT /api/channel/clip-settings` | the same three | the stored settings; 400 for another `who`, or `follow_days` outside 0 to 3650 |
 | `GET /api/clips?channel=&category=&tag=&window=&sort=&limit=&cursor=` | | `{"clips": [...]}`, each as below; see **Clip lists** |
 | `GET /api/clips/{id}` | | `id`, `broadcast`, `recording`, `by` (the viewer's display name), `started_at`, `duration_ms`, `created_at`, `playlist`, `page`, `views`, `category` (when known), `title` (once renamed), `can_rename` (true for the creator within 24 hours), `can_delete` (true for the creator and the channel's streamer); 410 when its recording was deleted, or when it was deleted (`this clip was deleted`). Counts one view |
 | `PATCH /api/clips/{id}` | `title` (trimmed; 1 to 100 characters, no control characters) | the clip; 401 signed out; 403 for anyone but the creator, and for the creator more than 24 hours after making the clip; 400 for a bad title |
@@ -1194,6 +1198,12 @@ The page shows the channel, who clipped it, the date, the views and the clip's l
 | `GET /api/clips/{id}/index.m3u8` | | Multivariant playlist, as for a recording |
 | `GET /api/clips/{id}/{rendition}/index.m3u8` | | Media playlist of byte ranges of the recording's segments |
 
+- **Who can clip.** The streamer chooses on the dashboard (`/desk#channel`):
+  clips off, or on for everyone signed in (the default), for followers, for
+  followers of at least a number of days, or for moderators only. Off stops
+  everyone, the streamer too. Otherwise the streamer and the channel's
+  moderators can always clip. Turning clips off leaves clips already made as
+  they are (migration `00014`).
 - **Deleting a clip** sets its `deleted_at` and its `gone_at` (migration
   `00006`). Setting `gone_at` is what leaves it out of every clip list, of
   search and of new reports, because each of those already skips gone clips;

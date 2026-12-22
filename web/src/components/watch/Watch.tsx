@@ -407,12 +407,16 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
             changed={changed}
             theater={theater}
             onTheater={toggleTheater}
-            clip={{
-              signedIn: clip.signedIn,
-              label: recording ? "Clip from here" : "Clip the last 30 s",
-              busy: clip.result.state === "clipping",
-              onClip: clip.clip,
-            }}
+            clip={
+              clip.allowed
+                ? {
+                    signedIn: clip.signedIn,
+                    label: recording ? "Clip from here" : "Clip the last 30 s",
+                    busy: clip.result.state === "clipping",
+                    onClip: clip.clip,
+                  }
+                : undefined
+            }
             recording={recording ?? undefined}
             liveRecording={liveRecording ?? undefined}
             rewindPosition={rewindPosition}

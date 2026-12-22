@@ -89,6 +89,7 @@ export const settings: readonly Setting[] = [
   { section: "channel", label: "Panels", keywords: "image text below player" },
   { section: "channel", label: "Featured", keywords: "channel home playlist clip recording" },
   { section: "channel", label: "Suggested channels", keywords: "channel home recommend" },
+  { section: "channel", label: "Who can clip", keywords: "clips followers allow turn off" },
   { section: "chat", label: "Command prefix" },
   { section: "chat", label: "Command replies", keywords: "bot custom commands" },
   { section: "chat", label: "Clip room command" },

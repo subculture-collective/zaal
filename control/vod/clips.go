@@ -133,6 +133,9 @@ func (c *Clips) Routes(mux *http.ServeMux) {
 		mux.Handle("DELETE /api/clips/{id}/"+kind, handler)
 	}
 	mux.HandleFunc("GET /api/clips", c.list)
+	mux.HandleFunc("GET /api/channels/{channel}/clip-access", c.access)
+	mux.HandleFunc("GET /api/channel/clip-settings", c.settings)
+	mux.Handle("PUT /api/channel/clip-settings", http.NewCrossOriginProtection().Handler(http.HandlerFunc(c.settings)))
 	mux.HandleFunc("GET /api/following/videos", c.followingVideos)
 	mux.HandleFunc("GET /api/clips/{id}", c.get)
 	c.tagRoutes(mux)
@@ -252,6 +255,12 @@ func (c *Clips) create(w http.ResponseWriter, r *http.Request) {
 		err = &httpError{http.StatusBadRequest, "start_ms: need 0 or more"}
 	case title != "":
 		err = checkTitle(title)
+	}
+	if err == nil {
+		var reason string
+		if reason, err = c.refusal(r.Context(), req.Broadcast, userID); err == nil && reason != "" {
+			err = &httpError{http.StatusForbidden, reason}
+		}
 	}
 	if err != nil {
 		h.fail(w, r, err)

@@ -17,6 +17,7 @@ import { ChannelSwitcher, useHelped } from "./ChannelSwitcher.tsx";
 import { ChannelTrends } from "./ChannelTrends.tsx";
 import { ChatCommands } from "./ChatCommands.tsx";
 import { ClipRoom } from "./ClipRoom.tsx";
+import { ClipSettings } from "./ClipSettings.tsx";
 import { ClipTable } from "./ClipTable.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
@@ -240,6 +241,7 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
             <StreamKeySection onUser={onUser} />
             <ChannelInfoSection channel={channel} />
             <FeaturedSettings key={channel} channel={channel} />
+            <ClipSettings />
           </div>
         ),
         chat: (
