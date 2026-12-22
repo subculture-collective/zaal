@@ -94,6 +94,11 @@ test("the desk shows a stream's figures, changes and timeline", async ({ page, b
     expect(found.violations).toEqual([]);
   }
 
+  await expect(panel.getByRole("link", { name: "Download CSV" })).toHaveAttribute(
+    "href",
+    "/api/channel/streams/2/minutes.csv?broadcast=alice.hang",
+  );
+
   await panel.getByLabel("Stream").selectOption({ value: "1" });
   await expect(tile("Duration")).toHaveText("DurationNot enough data");
   await expect(tile("Follows")).toHaveText("FollowsNot enough data");

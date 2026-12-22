@@ -66,6 +66,14 @@ test("the desk charts a channel's trends over a range", async ({ page, browserNa
     expect(found.violations).toEqual([]);
   }
 
+  const download = panel.getByRole("link", { name: "Download CSV" });
+  const file = new URL((await download.getAttribute("href")) ?? "", page.url());
+  expect(file.pathname).toBe("/api/channel/trends.csv");
+  expect(file.searchParams.get("broadcast")).toBe("alice.hang");
+  expect(file.searchParams.get("group")).toBe("month");
+  expect(file.searchParams.get("from")?.slice(0, 10)).toBe("2025-12-17");
+  expect(file.searchParams.get("tz")).toBeTruthy();
+
   await panel.getByLabel("Range").selectOption("7");
   await expect(tile("Follows")).toHaveText("Follows4");
   await panel.getByRole("button", { name: "Previous" }).click();
