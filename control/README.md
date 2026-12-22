@@ -1207,6 +1207,24 @@ them uses the native player and `getStartDate()`. The recordings carry H.264 as
 `avc3` (parameter sets in the stream), and whether Safari accepts that in
 fragmented MP4 HLS is unknown. No request has gone to R2: the tests use Garage.
 
+### Markers
+
+While live, the streamer and the channel's moderators (and site moderators)
+mark moments from the desk. A marker is a chapter of the recording, beside those
+made when a deck item opens (`vod_chapters`, with `marker` set): controld finds
+its place from the recording's capture clock, and drops it if that moment was
+never recorded.
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/channel/markers?channel=alice` | | `live`, and `markers` (`at`, `description`) of the stream under way, oldest first; 401, 403 or 404 |
+| `POST /api/channel/markers` | `channel` and `description`, both optional | 201 the marker; 400, 401, 403, 404, 409 when not live, or 429 past 100 markers in one stream |
+
+Without `channel` it is the caller's own. A description is one line of up to 140
+characters; an empty one is stored as `Marker`. "This stream" starts when the
+directory first saw it, so restarting controld during a stream empties the
+desk's list; the recording keeps the chapters.
+
 ## Emotes
 
 A channel's emotes are images its streamer uploads, each with a code; chat
