@@ -101,9 +101,13 @@ export async function signInAsStreamer(page: Page) {
   });
   await chatSocket(page, {
     "chat:catches": [],
+    "chat:history": {
+      messages: [],
+      room: { slow_seconds: 0, followers_only: false, followers_seconds: 0, emote_only: false },
+    },
+    "chat:raidmode": {},
     "chat:commands": { prefix: "!", lines: "" },
     "chat:moderators": ["bruno"],
-    "chat:history": { messages: [] },
     "chat:pending": { messages: [], hold_links: false },
   });
 }
