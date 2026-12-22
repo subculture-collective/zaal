@@ -47,6 +47,7 @@ export function ownsChannel(role: string): boolean {
 
 export type DeskSection =
   | "live"
+  | "followers"
   | "polls"
   | "points"
   | "raids"
@@ -67,6 +68,12 @@ export const deskSections: Section<DeskSection>[] = [
     label: "Live controls",
     group: "Stream",
     about: "Change the stream details and the mix while you are on air.",
+  },
+  {
+    id: "followers",
+    label: "Followers",
+    group: "Audience",
+    about: "Who follows your channel, and since when.",
   },
   {
     id: "polls",

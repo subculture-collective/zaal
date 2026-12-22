@@ -18,6 +18,7 @@ import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { FeaturedSettings } from "./FeaturedSettings.tsx";
+import { FollowersDesk } from "./FollowersDesk.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
 import { Markers } from "./Markers.tsx";
@@ -161,6 +162,11 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         clips: (
           <div className="producer">
             <ClipRoom />
+          </div>
+        ),
+        followers: (
+          <div className="producer">
+            <FollowersDesk />
           </div>
         ),
         polls: (

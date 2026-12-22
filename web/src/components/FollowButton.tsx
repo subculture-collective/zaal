@@ -116,7 +116,7 @@ export function FollowButton({ channel, live = false }: { channel: Seed; live?: 
                     setError("");
                   }}
                 />
-                Show my name in stream alerts
+                Show my name in stream alerts and follower lists
               </label>
             </div>
           )}

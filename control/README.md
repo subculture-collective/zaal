@@ -1861,7 +1861,20 @@ pair a different account. Treat the browser profile as private.
 
 A signed-in viewer can read or update the account-wide choice with
 `GET` or `PUT /api/me/follow-alerts`. Send `{"show_name":false}` as JSON
-to hide the name on future follows. This cannot recall earlier alerts.
+to hide the name on future follows and in follower lists. This cannot recall
+earlier alerts.
+
+### Follower list
+
+`GET /api/channel/followers` returns who follows the caller's own channel, for
+the producer desk's **Followers** section (`/desk#followers`). It needs a
+streamer or admin session; other accounts get 403. `q` searches names, `sort`
+is `newest` (the default) or `oldest`, and `page` counts from 1, 50 a page.
+The reply is `{"total", "hidden", "matches", "page_size", "followers":
+[{"name", "followed_at"}]}`. A follower who hid their name from alerts is in
+`total` and `hidden` and nowhere else, so no search or follow date points at
+them. The choice is read on each request, so hiding or showing a name changes
+the list at once.
 
 ## Broadcast history
 
