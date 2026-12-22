@@ -25,7 +25,7 @@ var historyDB = pgtest.NewTemplate(auth.Migrate, events.Migrate, events.Migrate)
 
 func TestMain(m *testing.M) { historyDB.Run(m) }
 
-func broker(t *testing.T) *nats.Conn {
+func broker(t *testing.T, args ...string) *nats.Conn {
 	t.Helper()
 	bin := os.Getenv("NATS_SERVER_BIN")
 	if bin == "" {
@@ -37,7 +37,7 @@ func broker(t *testing.T) *nats.Conn {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	cmd := exec.Command(bin, "-a", "127.0.0.1", "-p", strings.TrimPrefix(addr, "127.0.0.1:"))
+	cmd := exec.Command(bin, append([]string{"-a", "127.0.0.1", "-p", strings.TrimPrefix(addr, "127.0.0.1:")}, args...)...)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
