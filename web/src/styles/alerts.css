@@ -1,3 +1,15 @@
+/* The fonts an alert can choose (alert-card.ts), at the weight the text has. A source downloads
+   only what one of its alerts uses. */
+@font-face {
+  font-family: "Gabarito";
+  src: url("./fonts/gabarito-800.woff2") format("woff2");
+  font-weight: 800;
+}
+@font-face {
+  font-family: "Sometype Mono";
+  src: url("./fonts/sometype-mono-600.woff2") format("woff2");
+  font-weight: 600;
+}
 #overlay {
   display: flex;
   flex-direction: column;
@@ -19,4 +31,10 @@
 #overlay form,
 #overlay p {
   font-size: 16px;
+}
+#overlay img {
+  display: block;
+  max-width: 100%;
+  max-height: 40vh;
+  margin: 0 auto 0.3em;
 }

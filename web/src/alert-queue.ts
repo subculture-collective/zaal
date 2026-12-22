@@ -1,4 +1,11 @@
-import { type AlertKind, type AlertSettings, defaultAlerts, fillAlert } from "./alert-settings.ts";
+import {
+  type AlertKind,
+  type AlertLook,
+  type AlertSettings,
+  defaultAlerts,
+  fillAlert,
+  pickAlert,
+} from "./alert-settings.ts";
 import type { ChannelEvent } from "./channel-events.ts";
 
 export function alertLimit(value: string | null) {
@@ -36,13 +43,21 @@ function alertOf(event: ChannelEvent) {
   }
 }
 
+/** The words an event's alert shows with this message, or with none the built-in wording. */
+export function alertText(event: ChannelEvent, message: string) {
+  const alert = alertOf(event);
+  if (!alert) return "";
+  return message ? fillAlert(message, alert.name, alert.amount) : alert.label;
+}
+
 export function alertQueue(
   limit: number,
-  show: (label: string, done: () => void, seconds: number) => void,
+  show: (label: string, done: () => void, seconds: number, look: AlertLook) => void,
   settings: () => AlertSettings = () => defaultAlerts,
+  random = Math.random,
 ) {
   const seen = new Set<string>();
-  const waiting: { label: string; seconds: number }[] = [];
+  const waiting: { label: string; look: AlertLook }[] = [];
   let active = 0;
   function drain() {
     while (active < limit && waiting.length) {
@@ -55,23 +70,24 @@ export function alertQueue(
           active--;
           drain();
         },
-        next.seconds,
+        next.look.seconds,
+        next.look,
       );
     }
   }
   return (event: ChannelEvent) => {
     const alert = alertOf(event);
     if (!alert) return;
-    const { enabled, seconds, message } = settings()[alert.kind];
-    if (!enabled || seen.has(event.id)) return;
+    const setting = settings()[alert.kind];
+    if (!setting.enabled || seen.has(event.id)) return;
     seen.add(event.id);
     if (seen.size > 256) {
       const oldest = seen.values().next().value;
       if (oldest !== undefined) seen.delete(oldest);
     }
     if (waiting.length === 32) waiting.shift();
-    const label = message ? fillAlert(message, alert.name, alert.amount) : alert.label;
-    waiting.push({ label, seconds });
+    const look = pickAlert(setting, alert.amount, random);
+    waiting.push({ label: alertText(event, look.message), look });
     drain();
   };
 }

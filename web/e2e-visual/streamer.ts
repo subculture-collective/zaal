@@ -1,9 +1,11 @@
 // A signed-in streamer, alice, who is live, for the account page and the producer desk. These
 // answers come before the light suite's signed-out ones; anything not here falls through to
 // those, so a request with no answer in either still fails the test.
+
 import type { Page } from "@playwright/test";
 import { chatSocket } from "../e2e-light/api.ts";
 import { recording } from "../e2e-light/data.ts";
+import { defaultStyle } from "../src/alert-settings.ts";
 
 const answers: Record<string, unknown> = {
   "GET /api/me": { email: "alice@example.test", name: "alice", role: "streamer" },
@@ -93,12 +95,72 @@ const answers: Record<string, unknown> = {
   "GET /api/channel/events/away": { events: [], seen: 0, unread: 0 },
   "GET /api/channel/alerts": {
     alerts: {
-      follow: { enabled: true, seconds: 6, message: "" },
-      raid: { enabled: true, seconds: 6, message: "" },
-      redemption: { enabled: true, seconds: 6, message: "" },
-      clip: { enabled: true, seconds: 6, message: "" },
-      poll: { enabled: false, seconds: 6, message: "" },
-      goal: { enabled: false, seconds: 6, message: "" },
+      follow: {
+        enabled: true,
+        seconds: 6,
+        message: "",
+        image: "",
+        sound: "",
+        volume: 100,
+        style: defaultStyle,
+        randomize: false,
+        variants: [],
+      },
+      raid: {
+        enabled: true,
+        seconds: 6,
+        message: "",
+        image: "",
+        sound: "",
+        volume: 100,
+        style: defaultStyle,
+        randomize: false,
+        variants: [],
+      },
+      redemption: {
+        enabled: true,
+        seconds: 6,
+        message: "",
+        image: "",
+        sound: "",
+        volume: 100,
+        style: defaultStyle,
+        randomize: false,
+        variants: [],
+      },
+      clip: {
+        enabled: true,
+        seconds: 6,
+        message: "",
+        image: "",
+        sound: "",
+        volume: 100,
+        style: defaultStyle,
+        randomize: false,
+        variants: [],
+      },
+      poll: {
+        enabled: false,
+        seconds: 6,
+        message: "",
+        image: "",
+        sound: "",
+        volume: 100,
+        style: defaultStyle,
+        randomize: false,
+        variants: [],
+      },
+      goal: {
+        enabled: false,
+        seconds: 6,
+        message: "",
+        image: "",
+        sound: "",
+        volume: 100,
+        style: defaultStyle,
+        randomize: false,
+        variants: [],
+      },
     },
   },
   "GET /api/channel/mix": { scenes: true, alerts: true, ticker: false, names: true },

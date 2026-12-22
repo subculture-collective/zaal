@@ -1,3 +1,4 @@
+import { alertCard, playAlert } from "./alert-card.ts";
 import { alertLimit, alertQueue } from "./alert-queue.ts";
 import { type AlertSettings, defaultAlerts } from "./alert-settings.ts";
 import { startEventSource } from "./event-source.ts";
@@ -6,23 +7,30 @@ import { pollResults } from "./poll-results.ts";
 import "./styles/alerts.css";
 
 const { root, demo, fail } = overlayShell();
-const limit = alertLimit(new URLSearchParams(location.search).get("max"));
+const params = new URLSearchParams(location.search);
+const limit = alertLimit(params.get("max"));
+const preview = params.get("preview") === "1";
 let settings: AlertSettings = defaultAlerts;
 const receive = alertQueue(
   limit,
-  (label, done, seconds) => {
-    const row = document.createElement("div");
-    row.textContent = label;
-    root.append(row);
-    if (!demo)
-      setTimeout(() => {
-        row.remove();
-        done();
-      }, seconds * 1000);
+  (label, done, _seconds, look) => {
+    // The demo page keeps its alerts, silent.
+    if (demo) root.append(alertCard(label, look));
+    else playAlert(root, label, look, done);
   },
   () => settings,
 );
-if (demo) {
+if (preview) {
+  // The desk's editor calls this on its own page, framed (components/AlertPreview.tsx).
+  let stop = () => {};
+  window.zaalAlertPreview = (label, look, play) => {
+    stop();
+    const still = () => root.replaceChildren(alertCard(label, look));
+    if (!play) return still();
+    root.replaceChildren();
+    stop = playAlert(root, label, look, still);
+  };
+} else if (demo) {
   receive({ id: "one", at: 1, type: "follow", value: "River" });
   receive({ id: "two", at: 2, type: "clip" });
   receive({ id: "three", at: 3, type: "follow" });

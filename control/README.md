@@ -115,8 +115,21 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   emote-only, followers-only, slow or raid mode on and off. Each uses the same API or
   chat call as its own section. The toggles show the channel's current modes. Slow mode
   turns on at 30 seconds and followers-only for any follower; chat settings offer other
-  lengths. The server keeps no desk preferences, so the set is saved in the browser's
+  lengths. The set is not part of the desk layouts below: it is saved in the browser's
   local storage under the channel's name (`web/src/quick-actions.ts`).
+- **Desk layouts** arrange the panels of Live controls: quick actions, stream details,
+  markers, mix commands, Stage mix, local OBS and activity. The Layout menu opens a
+  saved layout or a preset: Standard (every panel, and the default), Essentials,
+  Moderation or Wide. Edit layout adds, removes and reorders panels and sets each one's
+  width in quarters of the desk, with the arrow keys on its width handle or by dragging
+  it; the layout's name is edited there too, and nothing is kept until Save. Editing a
+  preset saves a new layout; New layout starts one from what is open. A saved layout can
+  be reset to the preset it started from, or deleted. Phones show every panel full
+  width. Layouts are stored per account (`control/layout`, table `desk_layouts`), so
+  they load on any device; the server checks their shape and limits (20 layouts, 40
+  panels each, names up to 40 characters) but not the panel names, and the desk drops
+  names it no longer has. Another section's panel joins Live controls by adding itself
+  to the catalogue in `web/src/desk-layout.ts`.
 
 ## Viewer registration
 
@@ -387,6 +400,8 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `POST /api/stage/front-row` | `broadcast` | 201 as `/api/stage/room` plus `seat` and `renew_in` (seconds); 404 when the room is not live, 409 when the front row is full or the address already holds 2 of its seats; needs no session |
 | `POST /api/stage/front-row/{seat}` | | 204, renews the seat; 404 when it has lapsed |
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
+| `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
+| `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
 | `GET /api/session?broadcast=NAME` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds) and `hls_url` if configured; see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
@@ -1874,7 +1889,7 @@ cannot silently drop email.
 ## Storage
 
 Postgres, as section 4.8 of the [architecture plan](../docs/architecture-plan.md)
-chooses for chat. The schema is in `auth/migrations`, `qoe/migrations`, `vod/migrations`, `emote/migrations`, `channel/migrations`, `follow/migrations` and `history/migrations`, each
+chooses for chat. The schema is in `auth/migrations`, `qoe/migrations`, `vod/migrations`, `emote/migrations`, `channel/migrations`, `follow/migrations`, `history/migrations` and `layout/migrations`, each
 with its own goose version table, applied under a Postgres advisory lock. Tests and `make control` run Postgres 18 through
 `github.com/fergusstrange/embedded-postgres` (`internal/pgtest`), which downloads
 the binaries from Maven Central on first use, checks their SHA-256 and caches
@@ -2002,9 +2017,11 @@ a real one, as does the Stage mix while its alerts layer is on, so viewers see
 it if the source is on air. The history, the desk's activity feed, automatic mix
 rules and chat's raid announcement ignore it.
 
-**Alert settings** in the desk's overlay section switch each type on or off and
-set its seconds on screen (1 to 99) and message (up to 160 characters). A blank
-message gives the standard wording. A channel that never saved them shows
+**Alert settings** in the desk's overlay section is an editor: an event's alerts
+on the left, a preview in the middle and the chosen alert's words, files and style
+on the right. It switches each type on or off and sets an alert's seconds on
+screen (1 to 99) and message (up to 160 characters). A blank message gives the
+standard wording. A channel that never saved them shows
 follows, raids, redemptions and clips for six seconds each, and no poll results
 or reached goals. In a message:
 
@@ -2012,15 +2029,62 @@ or reached goals. In a message:
 | --- | --- | --- |
 | New follower (`follow`) | follower, or "Someone" if hidden | empty |
 | Incoming raid (`raid`) | raiding channel | its viewers |
-| Reward redemption (`redemption`) | viewer | empty |
+| Reward redemption (`redemption`) | viewer | the reward's cost |
 | New clip (`clip`) | empty | empty |
 | Poll result (`poll`) | winning choice, or choices tied | its votes |
 | Goal reached (`goal`) | empty | the goal's target |
 
 The source announces a poll that closes while it is connected, and only if
-somebody voted. `GET /api/channel/alerts` answers
-`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":""},…}}` to a signed-in
-streamer or admin, and `PUT` takes the same shape with all six types. A save
+somebody voted.
+
+Each type can carry an image (PNG, GIF or WebP, up to 2 MB and 4096 pixels a
+side) and a sound (MP3, or Ogg Vorbis or Opus, up to 1 MB and 15 seconds) with a
+volume of 0 to 100. `PUT /api/channel/alerts/image` and `.../sound` take the file
+itself as the body and answer `{"file":"…","url":"…"}`; the file is used once a
+save names it in `image` or `sound`, and replies then carry `image_url` and
+`sound_url`. The server decides the type from the bytes and measures a sound's
+length from its frames or pages. The files are in the emote bucket under
+`alerts/`, served to anyone at `/api/alert-media/{channel}/{file}`, since the
+source cannot send its credential for an image or a sound. A save deletes the
+files the earlier one named and it does not; an upload never saved is deleted by
+a later upload after a day. A channel keeps at most 150 files. Without
+`EMOTE_S3_*`, uploads answer 503.
+
+The source plays a sound when its alert appears and stops it when the alert
+leaves, so give an alert at least as many seconds as its sound. OBS plays it
+without a click; to hear it in the mix, turn on **Control audio via OBS** in the
+source's properties. An ordinary browser tab may stay silent until clicked.
+
+A type can hold up to 10 variants, each with its own message, image, sound,
+volume and seconds, and a switch. A variant can require a minimum amount: a
+raid's viewers, a reward's cost, a poll winner's votes or a goal's target; follows
+and clips have none. The first variant that is on and matches is shown. With
+`randomize`, one of the matching variants is picked by their `weight` (1 to 100).
+When none matches, the type's own message and media are shown. Redemption events
+carry the cost as `amount` for this.
+
+Every alert, standard or variant, has a `style`: `font` (`""` for the system's,
+`gabarito`, `mono` or `serif`), `size` in pixels (8 to 96, or 0 to fit the
+source's width), `color` (the text), `accent` (the bar) and `background` as
+`#rrggbb` or empty, `opacity` of the background (0 to 100), `padding` in pixels
+(0 to 64, or `null` to grow with the text), `radius` (0 to 48), and `in` and `out`
+animations (`""`, `fade`, `slide-up`, `slide-down` or `pop`). The out animation is
+the last 0.4 s of the alert's seconds. With `opacity` 93, `radius` 8 and the rest
+empty the source looks as it did before alerts had styles. A browser that asks for
+reduced motion gets a fade instead of a slide or pop. There is no custom HTML or
+CSS.
+
+The editor's preview is `/alerts.html?preview=1` in a frame, drawn as an 800 by
+450 source. It connects to nothing: the desk hands it the alert to show. Changes
+are kept until **Save** or **Discard**, and leaving the desk with unsaved changes
+asks first.
+
+`GET /api/channel/alerts` answers
+`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":"","image":"","sound":"","volume":100,"style":{"font":"","size":0,"color":"","accent":"","background":"","opacity":93,"padding":null,"radius":8,"in":"","out":""},"randomize":false,"variants":[]},…}}`
+to a signed-in streamer or admin, and `PUT` takes the same shape with all six
+types; a field left out gets its default. A variant also has `id` (lower-case
+letters and digits, unique within its type), `enabled`, `min_amount` and
+`weight`. A save
 publishes `alerts.changed`, and the source reads
 `GET /api/channel/alerts/source` with its credential then, when it starts and when
 it reconnects. These settings are for `alerts.html`; the Stage mix's alerts layer
@@ -2097,6 +2161,8 @@ uncached. Both take `?broadcast=` and default to the caller's own channel.
 |---|---|
 | `GET /api/channel/streams[?from=TIME&to=TIME]` | `streams`: the newest 100 finished broadcasts, or with both `from` and `to` (RFC 3339, at most 367 days apart, else 400) every one that started in [from, to), newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
 | `GET /api/channel/streams/{id}` | `stream` as above, `previous` (the channel's finished broadcast before it, or null) and `minutes`: `at`, `viewers`, `chat_messages`, `follows`, `clips` |
+| `GET /api/channel/streams/{id}/minutes.csv` | that broadcast's minutes as a CSV file |
+| `GET /api/channel/trends.csv?from=TIME&to=TIME&group=day\|week\|month[&tz=NAME]` | a CSV file with one row for each period of [from, to): `Streams`, `Average viewers`, `Peak viewers`, `Follows`, `Time streamed (seconds)` and `Chat messages`. Periods are cut at the midnights of the time zone `tz` (such as `Europe/Paris`; UTC if left out) |
 
 A broadcast that is still live is not listed. A figure nothing is known about is null,
 never zero. While any minute waits to be counted, `counting` is true and the totals of
@@ -2114,7 +2180,9 @@ The desk's **Trends** section charts a range of 7, 30 or 90 days, or a custom on
 366 days, by day, week (from Monday) or month, in the browser's time zone. A broadcast
 counts on the day it started. Average viewers weighs each broadcast by its sampled minutes,
 peak viewers is the highest minute, and time streamed, follows and chat messages are added
-up. The figures are explained to streamers in the
+up. **Download CSV** there saves the chosen range by the chosen period, and the one under a
+broadcast in **Past broadcasts** saves its minutes. Both files have UTC times and counts
+only, and leave a cell empty where a figure is unknown. The figures are explained to streamers in the
 [site's docs](../site/docs/index.html).
 
 ## Private broadcast summaries

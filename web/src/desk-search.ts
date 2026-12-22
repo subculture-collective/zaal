@@ -20,6 +20,11 @@ export interface Setting {
 }
 
 export const settings: readonly Setting[] = [
+  {
+    section: "live",
+    label: "Layout",
+    keywords: "arrange panels presets essentials moderation wide resize reorder",
+  },
   { section: "live", label: "Quick actions", keywords: "shortcuts buttons edit" },
   { section: "live", label: "Stream title", keywords: "name rename" },
   { section: "live", label: "Category", keywords: "game" },
@@ -170,11 +175,25 @@ export const settings: readonly Setting[] = [
     keywords: "obs browser source",
     control: "Link deck address",
   },
-  { section: "overlays", label: "Alert settings", keywords: "message template duration" },
+  {
+    section: "overlays",
+    label: "Alert settings",
+    keywords: "message template duration image sound volume variants random",
+  },
   { section: "overlays", label: "Goal", keywords: "follower target", control: "Goal type" },
   { section: "overlays", label: "Ticker items", keywords: "scrolling text" },
   { section: "overlays", label: "Presentation", keywords: "screen countdown starting soon" },
-  { section: "summary", label: "Broadcast summaries", keywords: "stats history" },
+  {
+    section: "trends",
+    label: "Trends range and download",
+    keywords: "export csv spreadsheet stats",
+    control: "Range",
+  },
+  {
+    section: "summary",
+    label: "Broadcast summaries",
+    keywords: "stats history export csv download",
+  },
   { section: "summary", label: "Playback for your viewers", keywords: "quality buffering latency" },
   { section: "summary", label: "Where viewers came from", keywords: "sources referrers traffic" },
   {
