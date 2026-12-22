@@ -108,6 +108,14 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   settings. It asks no server: `web/src/desk-search.ts` lists each setting with its
   other words, so a new setting goes there too. Choosing a chat setting such as slow
   mode opens the moderation console on your channel and focuses it.
+- **Quick actions** sit at the top of the desk's Live controls. The streamer picks them
+  from a catalogue and orders them: add a marker (with or without a description), clip
+  the last 30 seconds, edit stream details, raid, start a poll, clear chat, and turn
+  emote-only, followers-only, slow or raid mode on and off. Each uses the same API or
+  chat call as its own section. The toggles show the channel's current modes. Slow mode
+  turns on at 30 seconds and followers-only for any follower; chat settings offer other
+  lengths. The server keeps no desk preferences, so the set is saved in the browser's
+  local storage under the channel's name (`web/src/quick-actions.ts`).
 
 ## Viewer registration
 
