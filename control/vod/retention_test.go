@@ -144,6 +144,13 @@ func TestTheBucketsRuleCapsAChannelsLimit(t *testing.T) {
 	if at := got.Recordings[rec].At; !at.Equal(written.Add(30 * day)) {
 		t.Errorf("60 days: removed %v, want %v", at, written.Add(30*day))
 	}
+	// The bucket's rule does that, not the daily job, which would otherwise cut 60 days to 30.
+	if !ct.expireAt(t, written.Add(60*day-time.Second)) {
+		t.Error("the job deleted it before the channel's limit")
+	}
+	if ct.expireAt(t, written.Add(60*day)) {
+		t.Error("not deleted at the channel's limit")
+	}
 }
 
 func TestExpiresEveryRecordingByWhenItWasWritten(t *testing.T) {

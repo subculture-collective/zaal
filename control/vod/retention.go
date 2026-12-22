@@ -40,24 +40,26 @@ type retention struct {
 	since time.Time
 }
 
-// removal is when a recording the recorder last wrote at written goes, and whether its
-// highlights are what keep it past the channel's limit.
-func (p retention) removal(written time.Time, highlighted bool) (at time.Time, kept bool) {
-	at = written.Add(platformDays * 24 * time.Hour)
-	if p.days == 0 {
-		return at, false
-	}
+// due is when the channel's own limit deletes a recording the recorder last wrote at written.
+func (p retention) due(written time.Time) time.Time {
 	limit := written.Add(time.Duration(p.days) * 24 * time.Hour)
 	if first := p.since.Add(retentionGrace); limit.Before(first) {
-		limit = first
+		return first
 	}
-	if !limit.Before(at) {
+	return limit
+}
+
+// removal is when a recording the recorder last wrote at written goes, by the channel's limit or
+// the bucket's rule, and whether its highlights are what keep it past the channel's limit.
+func (p retention) removal(written time.Time, highlighted bool) (at time.Time, kept bool) {
+	at = written.Add(platformDays * 24 * time.Hour)
+	if p.days == 0 || !p.due(written).Before(at) {
 		return at, false
 	}
 	if highlighted {
 		return at, true
 	}
-	return limit, false
+	return p.due(written), false
 }
 
 // written is when the recorder last wrote a recording's source index. It is the bucket's clock,
@@ -154,7 +156,8 @@ func (h *Handler) expire(ctx context.Context, broadcast string, limit retention)
 		if written.IsZero() {
 			continue
 		}
-		if at, _ := limit.removal(written, false); h.now().Before(at) {
+		// The channel's own limit, not removal's: what the bucket's rule deletes is left to it.
+		if h.now().Before(limit.due(written)) {
 			continue
 		}
 		// Highlights are looked for as the recording is marked, so one saved just now counts.
