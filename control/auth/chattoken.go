@@ -81,6 +81,24 @@ func (s *Service) eventPair(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"code": code, "expires_at": now.Add(pairTTL).UTC()})
 }
 
+// endPairings ends every browser source the streamer paired, and any code not
+// used yet. A source keeps its event token until that runs out.
+func (s *Service) endPairings(w http.ResponseWriter, r *http.Request) {
+	owner := UserFrom(r.Context()).ID
+	if _, err := s.db.Exec(r.Context(), "UPDATE users SET source_generation = source_generation + 1 WHERE id = $1", owner); err != nil {
+		s.internal(w, "end source pairings", err)
+		return
+	}
+	s.pairMu.Lock()
+	for key, pair := range s.pairs {
+		if pair.owner == owner {
+			delete(s.pairs, key)
+		}
+	}
+	s.pairMu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // eventSource exchanges a one-use pairing code, then renews the resulting
 // source credential. Both bearers can subscribe only to the owner's events.
 func (s *Service) eventSource(w http.ResponseWriter, r *http.Request) {
@@ -93,17 +111,19 @@ func (s *Service) eventSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "source authorization required")
 		return
 	}
-	owner, ok := s.takeEventPair(credential)
-	if !ok {
+	owner, paired := s.takeEventPair(credential)
+	var generation int
+	if !paired {
 		var err error
-		owner, err = chattoken.SourceOwner(s.cfg.ChatTokenSecret, credential)
+		owner, generation, err = chattoken.SourceOwner(s.cfg.ChatTokenSecret, credential)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "source authorization expired")
 			return
 		}
 	}
 	var role Role
-	err := s.db.QueryRow(r.Context(), "SELECT role FROM users WHERE id = $1", owner).Scan(&role)
+	var current int
+	err := s.db.QueryRow(r.Context(), "SELECT role, source_generation FROM users WHERE id = $1", owner).Scan(&role, &current)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusForbidden, "channel access ended")
 		return
@@ -116,13 +136,17 @@ func (s *Service) eventSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "channel access ended")
 		return
 	}
+	if !paired && generation != current {
+		writeError(w, http.StatusUnauthorized, "source pairing replaced")
+		return
+	}
 	expires := time.Now().Add(chattoken.TTL).UTC().Truncate(time.Second)
 	token, err := chattoken.Events(s.cfg.ChatTokenSecret, owner, expires)
 	if err != nil {
 		s.internal(w, "sign event token", err)
 		return
 	}
-	source, err := chattoken.Source(s.cfg.ChatTokenSecret, owner, time.Now().Add(sourceTTL))
+	source, err := chattoken.Source(s.cfg.ChatTokenSecret, owner, current, time.Now().Add(sourceTTL))
 	if err != nil {
 		s.internal(w, "sign source credential", err)
 		return
@@ -140,7 +164,8 @@ func (s *Service) takeEventPair(code string) (string, bool) {
 	return pair.owner, ok && pair.expires.After(time.Now())
 }
 
-// SourceHandler authenticates a paired browser source. The reader must check
+// SourceHandler authenticates a paired browser source whose pairing has not
+// been replaced. The reader must check
 // the owner's current role when loading the channel state.
 func (s *Service) SourceHandler(read func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -149,9 +174,23 @@ func (s *Service) SourceHandler(read func(http.ResponseWriter, *http.Request, st
 			writeError(w, 401, "source authorization required")
 			return
 		}
-		owner, err := chattoken.SourceOwner(s.cfg.ChatTokenSecret, token)
+		owner, generation, err := chattoken.SourceOwner(s.cfg.ChatTokenSecret, token)
 		if err != nil {
 			writeError(w, 401, "source authorization expired")
+			return
+		}
+		var current int
+		err = s.db.QueryRow(r.Context(), "SELECT source_generation FROM users WHERE id = $1", owner).Scan(&current)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, 403, "channel access ended")
+			return
+		}
+		if err != nil {
+			s.internal(w, "read source pairing", err)
+			return
+		}
+		if generation != current {
+			writeError(w, 401, "source pairing replaced")
 			return
 		}
 		read(w, r, owner)

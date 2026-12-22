@@ -1800,8 +1800,17 @@ and expire on server restart. The source sends the code as a bearer to
 gateway token in memory and the events-only renewal credential in local
 storage. Sources sharing that origin and browser profile share the pairing.
 Renewal checks the owner's current role and extends access for 30 days.
-Signing out of the desk does not sign out OBS. Clear source storage to
-pair a different account. Treat the browser profile as private.
+Signing out of the desk does not sign out OBS. **Replace pairing** in the desk's
+**OBS sources** list sends `DELETE /api/channel/events/pair`, which ends every
+paired source and any unused code. Renewal and source state requests are refused
+at once; an event connection already open lasts until its token runs out, at most
+five minutes. Then pair one source with a new code and refresh the others. Clear
+source storage to pair a different account. Treat the browser profile as private.
+
+The **OBS sources** list in the desk's overlay section has the address and a
+sample preview (`?demo=1`) of each page: alerts, chat, goals, poll, prediction,
+presentation, link deck and clip room. Chat and prediction pages are public and
+need no pairing.
 
 A signed-in viewer can read or update the account-wide choice with
 `GET` or `PUT /api/me/follow-alerts`. Send `{"show_name":false}` as JSON
@@ -2155,7 +2164,7 @@ long, Zaal keeps the full link and uses as much of the title as fits.
 
 ### Show the deck in OBS
 
-On your producer desk, choose **Pair deck browser source**. Add the
+On your producer desk, choose **Get pairing code** under **OBS sources**. Add the
 displayed URL ending in `/deck-overlay.html` as an OBS browser source.
 To show the next approved title in desk order, append `?next=1` to that
 URL. While off air, choose **Interact**, enter the single-use code within
