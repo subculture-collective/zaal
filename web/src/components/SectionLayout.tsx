@@ -6,6 +6,7 @@
 
 import { type ReactNode, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
+import { appPath } from "../routes.ts";
 import { type Section, sectionFromHash } from "../sections.ts";
 import "../styles/sections.css";
 
@@ -61,6 +62,8 @@ export function SectionLayout<Id extends string, Page extends Id = Id>({
                     <Link
                       data-id={id}
                       to={href ?? { search, hash: id }}
+                      // Stage is a document of its own, which the router would not find.
+                      reloadDocument={href !== undefined && !appPath(href)}
                       aria-current={id === selected ? "page" : undefined}
                     >
                       {label}

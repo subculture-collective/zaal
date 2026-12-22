@@ -47,6 +47,7 @@ export function ownsChannel(role: string): boolean {
 
 export type DeskSection =
   | "live"
+  | "stage"
   | "polls"
   | "points"
   | "raids"
@@ -59,7 +60,7 @@ export type DeskSection =
   | "summary";
 
 /** The desk sections that link to a page of their own instead of opening a panel. */
-export type DeskLink = "moderation";
+export type DeskLink = "stage" | "moderation";
 
 export const deskSections: Section<DeskSection>[] = [
   {
@@ -67,6 +68,13 @@ export const deskSections: Section<DeskSection>[] = [
     label: "Live controls",
     group: "Stream",
     about: "Change the stream details and the mix while you are on air.",
+  },
+  {
+    id: "stage",
+    label: "Stage",
+    group: "Stream",
+    about: "Join your own Stage room and make invite links for guests.",
+    href: "/stage.html",
   },
   {
     id: "polls",
