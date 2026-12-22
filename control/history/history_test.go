@@ -13,10 +13,11 @@ import (
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/internal/pgtest"
+	"github.com/subculture-collective/zaal/control/qoe"
 	"github.com/subculture-collective/zaal/control/vod"
 )
 
-var historyDB = pgtest.NewTemplate(auth.Migrate, vod.Migrate, follow.Migrate, Migrate)
+var historyDB = pgtest.NewTemplate(auth.Migrate, vod.Migrate, follow.Migrate, qoe.Migrate, Migrate)
 
 func TestMain(m *testing.M) { historyDB.Run(m) }
 

@@ -12,6 +12,7 @@ import type { Player, PlayerOptions } from "../../../player/index.ts";
 import { channelOf, channelPage } from "../../channel.ts";
 import { viewerName } from "../../chat-session.ts";
 import { type ChatConfig, chatConfig, watchConfig } from "../../config.ts";
+import { entryTo } from "../../entry.ts";
 import { frontRowSeats } from "../../frontrow.ts";
 import { startHeartbeat } from "../../heartbeat.ts";
 import {
@@ -217,14 +218,17 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
     if (clip.signedIn && broadcast && startLive && player) return watchPoints(broadcast, player);
   }, [clip.signedIn, broadcast, startLive, player]);
 
+  // Read once: later pages shown around the minimized player are not how the viewer got here.
+  const [entry] = useState(() => entryTo(config.broadcast));
   useEffect(
     () =>
       startHeartbeat({
         broadcast: config.broadcast,
+        entry,
         // The player starts playing, so it counts before it is made.
         watching: () => heartbeat && !(playerRef.current?.paused ?? false),
       }),
-    [config.broadcast, heartbeat],
+    [config.broadcast, heartbeat, entry],
   );
 
   // Keep following the same recording through the last upload, even when a
