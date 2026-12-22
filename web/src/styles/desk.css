@@ -192,3 +192,22 @@
 .producer + .desk-settings {
   margin-top: 24px;
 }
+/* The switcher between the channels someone helps run (ChannelSwitcher.tsx). */
+.desk-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+.desk-switcher select {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--quiet);
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: inherit;
+  font: 400 16px var(--display);
+}
