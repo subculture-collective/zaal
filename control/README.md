@@ -443,7 +443,7 @@ is hidden.
 |---|---|---|
 | `GET /api/directory` | | `channels`: `name`, `broadcast`, `viewers`, `started_at` (when the directory first saw the stream announced, so a control-plane restart resets it) and the stream's `title`, `category`, `tags`, `language`, `mature` and `avatar_url` from [Channel info](#channel-info) (empty when unset; see [Channel avatar](#channel-avatar)), most watched first; 503 if the relay or database cannot be asked |
 | `GET /api/categories` | | `categories`: the categories with a live channel, most watched first: `name`, `slug` (lower case, spaces and hyphens as one hyphen), `channels` live, `viewers`; 503 if the relay cannot be asked |
-| `POST /api/directory/heartbeat` | `viewer` (a random ID of 16 to 64 characters), `broadcast` | 200 `interval_ms`, how long to wait before the next one |
+| `POST /api/directory/heartbeat` | `viewer` (a random ID of 16 to 64 characters), `broadcast`; for a new viewer also `source` and, when `outside`, `referrer` (a host name), see [Broadcast history](#broadcast-history) | 200 `interval_ms`, how long to wait before the next one, and `counted: true` once the source is counted |
 | `GET /api/search?q=&limit=` | | Search; see below. 200 with every list empty for an empty `q`; 429 with `Retry-After` past 20 searches then 4 a second from one client; 503 if the database cannot be asked |
 
 **Search** (`GET /api/search`) answers `{query, suggestions, channels, live, categories, clips}`,
@@ -1817,6 +1817,16 @@ and the recording it made, if any. `broadcast_minutes` holds each minute of it: 
 viewers counted at once, and the chat messages, follows and clips made in that minute.
 Both hold counts only, nothing about who watched or wrote. They are never pruned, like
 `recording_stats`, so they outlive `QOE_RETENTION` and a recording the bucket has deleted.
+
+`broadcast_sources` counts where viewers came from, by minute: `home`, `browse` (with
+category, tag and search pages), `following`, `reminder` (the notification bell), `raid`,
+`link` (the address opened with no referrer: a shared link, a bookmark or typed), `zaal`
+(another page of Zaal) and `outside`, with the site's registrable domain (`example.co.uk` for
+`old.forum.example.co.uk`). The player sends it with its heartbeat
+([web/src/entry.ts](../web/src/entry.ts)); a viewer counts once per broadcast, and only once
+it is live. No address, subdomain or viewer is stored. A signed-in streamer or admin reads
+their latest 10 streams' counts and the total with `GET /api/channel/sources`, at most 20
+rows a list.
 
 A signed-in streamer or admin reads how playback went on their own channel's latest 10
 streams with `GET /api/channel/playback`, which the producer desk shows. Each stream's
