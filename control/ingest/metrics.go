@@ -19,6 +19,14 @@ var (
 		Name: "switchtv_ingest_srt_received_bytes_total",
 		Help: "SRT bytes forwarded from streamers to the moq import listener.",
 	}, []string{"broadcast"})
+	rtmpBytes = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "switchtv_ingest_rtmp_received_bytes_total",
+		Help: "RTMP bytes forwarded from streamers to the moq import listener, once published.",
+	}, []string{"broadcast"})
+	lastAdmitted = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "switchtv_ingest_last_admitted_timestamp_seconds",
+		Help: "When a stream key was last accepted for a broadcast, by protocol.",
+	}, []string{"broadcast", "protocol"})
 	srtDropped = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "switchtv_ingest_srt_dropped_packets_total",
 		Help: "SRT packets dropped because a caller's queue was full.",
@@ -37,6 +45,15 @@ func (d decision) label() string {
 	return "unavailable"
 }
 
+// countCheck counts one stream key check, and notes which protocol a broadcast was last let in
+// over: WHIP media does not pass through the gateway, so Meter must know not to expect bytes.
+func countCheck(broadcast, protocol string, outcome decision) {
+	keyChecks.WithLabelValues(broadcast, protocol, outcome.label()).Inc()
+	if outcome == allowed {
+		lastAdmitted.WithLabelValues(broadcast, protocol).SetToCurrentTime()
+	}
+}
+
 // zeroMetrics starts a broadcast's series at zero, so its first admission shows
 // in increase() and rate().
 func zeroMetrics(broadcast string) {
@@ -47,5 +64,6 @@ func zeroMetrics(broadcast string) {
 	}
 	srtCallers.WithLabelValues(broadcast)
 	srtBytes.WithLabelValues(broadcast)
+	rtmpBytes.WithLabelValues(broadcast)
 	srtDropped.WithLabelValues(broadcast)
 }

@@ -13,6 +13,8 @@ import (
 	"slices"
 	"sync/atomic"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // RTMP message types (Adobe's RTMP specification 1.0, sections 5.4 and 7.1).
@@ -119,8 +121,9 @@ func (p *RTMPProxy) handle(ctx context.Context, client net.Conn) {
 		}
 	}()
 
+	received := rtmpBytes.WithLabelValues(p.Broadcast)
 	if p.Auth == nil {
-		_, _ = io.Copy(backend, client)
+		_, _ = io.Copy(countedWriter{backend, received}, client)
 		return
 	}
 
@@ -165,7 +168,7 @@ func (p *RTMPProxy) handle(ctx context.Context, client net.Conn) {
 					key, _, _ = amfReadString(args[1:])
 				}
 				outcome := check(ctx, p.Auth, p.Broadcast, key)
-				keyChecks.WithLabelValues(p.Broadcast, "rtmp", outcome.label()).Inc()
+				countCheck(p.Broadcast, "rtmp", outcome)
 				if outcome != allowed {
 					logf("%s: refused an RTMP publisher from %s: %s", p.Broadcast, client.RemoteAddr(), outcome)
 					refusing.Store(true)
@@ -189,14 +192,30 @@ func (p *RTMPProxy) handle(ctx context.Context, client net.Conn) {
 				continue
 			}
 		}
-		if _, err := backend.Write(appendMessage(nil, m, size)); err != nil {
+		n, err := backend.Write(appendMessage(nil, m, size))
+		if err != nil {
 			return
+		}
+		if published {
+			received.Add(float64(n))
 		}
 		// The new size applies to the chunks after the message that sets it.
 		if m.kind == rtmpSetChunkSize {
 			size = chunks.size
 		}
 	}
+}
+
+// countedWriter adds what is written to a counter.
+type countedWriter struct {
+	io.Writer
+	count prometheus.Counter
+}
+
+func (w countedWriter) Write(b []byte) (int, error) {
+	n, err := w.Writer.Write(b)
+	w.count.Add(float64(n))
+	return n, err
 }
 
 // refuse answers a `publish` with an error status, which ffmpeg and OBS report
