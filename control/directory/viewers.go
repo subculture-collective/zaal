@@ -19,6 +19,8 @@ type viewerKey struct{ addr, id string }
 type heartbeat struct {
 	broadcast string
 	seen      time.Time
+	// counted says this viewer's arrival at broadcast is in arrivals.
+	counted bool
 }
 
 // viewers remembers who sent a heartbeat in the last ttl.
@@ -29,10 +31,12 @@ type viewers struct {
 	beats   map[viewerKey]heartbeat
 	perAddr map[string]int
 	swept   time.Time
+	// Viewers by where they came from, until TakeArrivals.
+	arrivals map[Arrival]int
 }
 
 func newViewers(ttl time.Duration) *viewers {
-	return &viewers{ttl: ttl, beats: map[viewerKey]heartbeat{}, perAddr: map[string]int{}}
+	return &viewers{ttl: ttl, beats: map[viewerKey]heartbeat{}, perAddr: map[string]int{}, arrivals: map[Arrival]int{}}
 }
 
 func (v *viewers) beat(addr, id, broadcast string, now time.Time) {
@@ -43,13 +47,34 @@ func (v *viewers) beat(addr, id, broadcast string, now time.Time) {
 		v.sweep(now)
 	}
 	key := viewerKey{addr, id}
-	if _, known := v.beats[key]; !known {
+	old, known := v.beats[key]
+	if !known {
 		if v.perAddr[addr] >= maxViewersPerAddr || len(v.beats) >= maxViewers {
 			return
 		}
 		v.perAddr[addr]++
 	}
-	v.beats[key] = heartbeat{broadcast, now}
+	v.beats[key] = heartbeat{broadcast, now, old.counted && old.broadcast == broadcast}
+}
+
+// arrive adds the viewer to arrivals unless they are there already, and reports
+// whether they are counted. A viewer whose heartbeat the caps refused is not.
+func (v *viewers) arrive(key viewerKey, a Arrival) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	beat, known := v.beats[key]
+	if !known || beat.broadcast != a.Broadcast {
+		return false
+	}
+	if !beat.counted {
+		if _, ok := v.arrivals[a]; !ok && len(v.arrivals) >= maxArrivals {
+			return false
+		}
+		v.arrivals[a]++
+		beat.counted = true
+		v.beats[key] = beat
+	}
+	return true
 }
 
 // counts returns the viewers of each broadcast.

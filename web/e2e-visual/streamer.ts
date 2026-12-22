@@ -47,6 +47,8 @@ const answers: Record<string, unknown> = {
 
   // The producer desk.
   "GET /api/channel/streams": { streams: [] },
+  "GET /api/channel/playback": { streams: [] },
+  "GET /api/channel/sources": { total: [], streams: [] },
   "GET /api/channel/markers": {
     live: true,
     markers: [{ at: "2026-01-15T19:42:10Z", description: "First patch that works" }],
@@ -100,6 +102,11 @@ export async function signInAsStreamer(page: Page) {
   });
   await chatSocket(page, {
     "chat:catches": [],
+    "chat:history": {
+      messages: [],
+      room: { slow_seconds: 0, followers_only: false, followers_seconds: 0, emote_only: false },
+    },
+    "chat:raidmode": {},
     "chat:commands": { prefix: "!", lines: "" },
     "chat:moderators": ["bruno"],
   });

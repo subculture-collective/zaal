@@ -31,3 +31,37 @@ export function recentCategories(recordings: Recording[], limit = homeCategories
   }
   return names.slice(0, limit);
 }
+
+/** What a streamer may put first on the home tab (#790). */
+export type FeatureType = "playlist" | "clip" | "recording";
+
+export interface Feature {
+  type: FeatureType;
+  id: string;
+}
+
+/** GET and PUT /api/channels/{channel}/featured; see control/README.md. */
+export interface ChannelHome {
+  featured: (Feature & { item?: unknown }) | null;
+  suggested: { name: string; broadcast: string; avatar_url: string }[];
+}
+
+export const featuredPath = (channel: string) =>
+  `/api/channels/${encodeURIComponent(channel)}/featured`;
+
+/** A choice as one value for a select, and back; the empty value is no choice. */
+export const featureValue = (feature: Feature | null): string =>
+  feature ? `${feature.type}:${feature.id}` : "";
+
+export function parseFeature(value: string): Feature | null {
+  const match = /^(playlist|clip|recording):(.+)$/.exec(value);
+  return match ? { type: match[1] as FeatureType, id: match[2] } : null;
+}
+
+/** The channel names typed in one field, separated by commas or spaces, an optional leading @. */
+export function parseChannelNames(typed: string): string[] {
+  return typed
+    .split(/[\s,]+/)
+    .map((name) => name.replace(/^@/, ""))
+    .filter((name) => name !== "");
+}
