@@ -395,6 +395,7 @@
   width: 800px;
   height: 450px;
   border: 0;
+  background: transparent;
   transform-origin: 0 0;
   color-scheme: normal;
 }

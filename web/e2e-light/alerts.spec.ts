@@ -55,6 +55,8 @@ test("a streamer changes an alert on the desk, and sees it in the preview", asyn
   const card = await previewed(page);
   await expect(card).toHaveText("River followed");
   await expect(save).toBeDisabled();
+  // Through the frame shows the chosen background.
+  await expect(page.getByTitle("Alert preview")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await panel.getByLabel("Seconds on screen").fill("12");
   await panel.getByLabel("Message").fill("Welcome, {name}");
   await expect(card).toHaveText("Welcome, River");
