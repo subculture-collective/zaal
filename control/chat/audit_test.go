@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -245,5 +246,84 @@ func TestModeratorGrantsAreAudited(t *testing.T) {
 		if a.UserID != target || a.User != "carl" || a.ModeratorID != owner.id || a.Moderator != "alice" {
 			t.Fatalf("action %+v", a)
 		}
+	}
+}
+
+// A streamer reads their own channel's entries, filtered by kind, and nobody else's.
+func TestChannelActivity(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	// controld lists moderators only for the channel's owner.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var asked struct{ Channel, Actor, Action string }
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		if asked.Action == "list" && asked.Actor != "user-"+asked.Channel {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":"channel owner required"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"allowed":false,"names":[]}`))
+	}))
+	defer server.Close()
+	cfg := unlimited
+	cfg.Control = chat.NewFollowClient(server.URL)
+	s := startStack(ctx, t, cfg)
+	js, err := jetstream.New(s.nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const room = "chat:alice.hang"
+	write := func(kind, channel string) {
+		t.Helper()
+		err := chat.AuditWriter(js)(ctx, chat.Action{
+			Event:     chat.Event{Type: kind, Channel: channel, AtMS: time.Now().UnixMilli()},
+			Moderator: "mona", ModeratorID: "user-mona",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ban", room)
+	write("poll", room)
+	for _, hidden := range []string{"report", "log", "automation", "something_new"} {
+		write(hidden, room)
+	}
+	write("ban", "chat:bob.hang")
+
+	alice := join(ctx, t, s.gateways[0], account{"alice", "streamer"}, room)
+	read := func(m *member, fields map[string]any) (chat.AuditLog, []string) {
+		t.Helper()
+		var log chat.AuditLog
+		m.rpc(ctx, t, "chat:activity", fields, &log)
+		var types []string
+		for _, a := range log.Actions {
+			types = append(types, a.Type+" "+a.Channel)
+		}
+		return log, types
+	}
+	if _, got := read(alice, map[string]any{"channel": room}); !slices.Equal(got, []string{"poll " + room, "ban " + room}) {
+		t.Fatalf("activity = %v", got)
+	}
+	if _, got := read(alice, map[string]any{"channel": room, "kind": "moderation"}); !slices.Equal(got, []string{"ban " + room}) {
+		t.Fatalf("moderation = %v", got)
+	}
+	alice.refused(ctx, t, "chat:activity", map[string]any{"channel": room, "kind": "reports"}, 400, "unknown filter")
+	alice.refused(ctx, t, "chat:activity", map[string]any{"channel": "chat:bob.hang"}, 403, "channel owner required")
+	// The whole log stays with admins.
+	alice.refused(ctx, t, "chat:audit", nil, 403, "only admins")
+	for _, other := range []account{viewer("carol"), moderator("mona")} {
+		join(ctx, t, s.gateways[0], other, room).refused(ctx, t, "chat:activity", map[string]any{"channel": room}, 403, "channel owner required")
+	}
+
+	// A channel's older entries are found past a stretch of other channels'.
+	for range chat.AuditPage*10 + 1 {
+		write("ban", "chat:bob.hang")
+	}
+	page, got := read(alice, map[string]any{"channel": room})
+	if len(got) != 0 || page.Before == 0 {
+		t.Fatalf("first page = %v, before %d", got, page.Before)
+	}
+	if page, got = read(alice, map[string]any{"channel": room, "before": page.Before}); len(got) != 2 || page.Before != 0 {
+		t.Fatalf("older page = %v, before %d", got, page.Before)
 	}
 }

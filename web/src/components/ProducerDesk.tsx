@@ -8,6 +8,7 @@ import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { type DeskLink, type DeskSection, deskSections, ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
+import { ActivityLog } from "./ActivityLog.tsx";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators, ChannelVIPs } from "./ChannelModerators.tsx";
@@ -175,6 +176,11 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
               <PointSettings key={channel} />
             </div>
           </>
+        ),
+        activity: (
+          <div className="producer">
+            <ActivityLog channel={channel} />
+          </div>
         ),
         channel: (
           <div className="desk-settings">

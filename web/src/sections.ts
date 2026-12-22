@@ -53,6 +53,7 @@ export type DeskSection =
   | "deck"
   | "clips"
   | "moderation"
+  | "activity"
   | "channel"
   | "chat"
   | "overlays"
@@ -105,6 +106,12 @@ export const deskSections: Section<DeskSection>[] = [
     group: "Moderation",
     about: "Screening rules, bans and reports for your chat.",
     href: "/moderate",
+  },
+  {
+    id: "activity",
+    label: "Activity",
+    group: "Moderation",
+    about: "What you, your moderators and your helpers changed.",
   },
   {
     id: "channel",

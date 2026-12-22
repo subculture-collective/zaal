@@ -469,6 +469,7 @@ grants no chat or watch log access.
 | `chat:pending` | none | moderators and admins | `messages`: the channel's held messages, oldest first, each with `reason` (`blocked term`, `link`, `capitals` or `classifier`) and `score` if the classifier held it; `hold_links`: whether the link rule is on |
 | `chat:user` | `user_id` | moderators and admins | `user_id`; `messages`: the user's last 50 in any channel from the past 24 hours, newest first; `actions`: the last 50 actions against them, newest first |
 | `chat:audit` | `before`, optional | admins | `actions`: 100 entries of the audit log, newest first, all older than `before` if given; `before`: the value for the next older page, missing on the last |
+| `chat:activity` | `channel`; `kind` and `before`, optional | the channel's owner and admins | the same shape as `chat:audit`, holding only that channel's entries; see [Channel activity](#channel-activity) |
 
 ### Audit log
 
@@ -483,6 +484,21 @@ action.
 Each user's messages are copied to the stream `CHAT_USERS` (50 per user, 24
 hours), which `chat:user` reads, and to `CHAT_CARDS` (40 per user and channel,
 24 hours), which `chat:card` reads. A message is published even if a copy fails.
+
+### Channel activity
+
+A streamer reads their own channel's entries in the producer desk's **Activity**
+section (`/desk#activity`), filtered by `kind`: `channel` (title, category, tags
+and mature flag), `moderation`, `roles`, `points` (polls and points) or
+`giveaways`. Actions by moderators, deck helpers, platform moderators, admins and
+the channel's screening rules are included, with their names, the target's name
+and the text of a moderator's note. Viewers' reports, rules that only logged a
+match and automation posts are left out, as is any kind of entry not listed in
+`activityKinds` (`control/chat/audit.go`).
+
+Chatd asks controld on each call whether the caller owns the channel. It reads
+the shared log backwards, at most 1,000 entries a call, so a page can be short or
+empty and still have a `before` for older ones.
 
 ## Load test
 
@@ -578,8 +594,9 @@ moderators. They can delete, warn, time out, ban and unban, change the slow,
 link, followers-only and emote-only modes, clear chat, turn on raid mode, review
 held messages and appeals, and read a chatter's record in that room, and the
 audit log names them as the actor. Their role gives them nothing in another
-streamer's room. The audit log (`chat:audit`) stays admin only, and moderation
-in every room stays with platform moderators and admins.
+streamer's room. The whole audit log (`chat:audit`) stays admin only; the owner
+reads [their channel's part of it](#channel-activity). Moderation in every room
+stays with platform moderators and admins.
 
 `chat:moderators` accepts a channel, an action (`list`, `grant` or `remove`)
 and a name for changes. Only the owner can use it. Chatd asks controld on its
