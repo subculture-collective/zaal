@@ -1229,6 +1229,11 @@
 .save-highlight form {
   gap: 8px 20px;
 }
+.save-highlight label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .highlight-time input {
   width: 7rem;
 }
