@@ -192,3 +192,59 @@
 .producer + .desk-settings {
   margin-top: 24px;
 }
+/* The desk's search (DeskSearch.tsx), above the page's status; its list floats over the panels. */
+.desk-search {
+  position: relative;
+  display: block;
+  width: min(20rem, 100%);
+  margin: 0 0 8px auto;
+  text-align: left;
+}
+.desk-search input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--quiet);
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: inherit;
+  font: 400 16px var(--display);
+}
+.desk-search-list,
+.desk-search-none {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  max-height: min(24rem, 60dvh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  background: var(--board);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.desk-search-none {
+  padding: 8px 12px;
+}
+.desk-search [role="option"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.desk-search [role="option"][aria-selected="true"] {
+  background: var(--felt);
+}
+.desk-search [role="option"] span {
+  font-size: 14px;
+  text-align: right;
+}
+@container (max-width: 719px) {
+  .desk-search {
+    margin-inline: 0;
+  }
+}

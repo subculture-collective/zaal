@@ -16,6 +16,7 @@ import { ClipRoom } from "./ClipRoom.tsx";
 import { DeckAvailability } from "./DeckAvailability.tsx";
 import { DeckPanel } from "./DeckPanel.tsx";
 import { DeckSettings } from "./DeckSettings.tsx";
+import { DeskSearch } from "./DeskSearch.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
@@ -112,6 +113,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
       label="Desk sections"
       status={
         <>
+          <DeskSearch broadcast={broadcast} />
           <p className="desk-air" data-air={air === "On air" || undefined}>
             {channel} · {air}
           </p>

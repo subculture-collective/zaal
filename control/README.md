@@ -104,6 +104,10 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   route, `/moderate`, linked from the Moderation group, and Stage keeps its own page,
   `/stage.html`, linked from the Stream group. Helpers use
   `/desk?channel=<name>`, which shows only what they may run, with no sidebar.
+  The desk's header has a search (Ctrl+/, Cmd+/ on a Mac) over its sections and
+  settings. It asks no server: `web/src/desk-search.ts` lists each setting with its
+  other words, so a new setting goes there too. Choosing a chat setting such as slow
+  mode opens the moderation console on your channel and focuses it.
 
 ## Viewer registration
 
