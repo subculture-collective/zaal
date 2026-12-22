@@ -11,6 +11,8 @@ export interface Recording {
   playlist: string;
   live?: boolean;
   chapters?: { title: string; offset_ms: number }[];
+  /** Set on a recording its streamer hid; only they and admins are sent one. */
+  hidden?: boolean;
   /** How many times the finished recording was played; absent from an older server. */
   views?: number;
   /** The channel's title and category when the server first listed or played the recording. */
@@ -51,17 +53,20 @@ export function vodPage(broadcast: string, recording: string, startSeconds = 0):
 
 /**
  * The stream's finished recordings, newest first; undefined if the server keeps none. With
- * `live`, the recording of a broadcast still in progress comes first, marked `live`.
+ * `live`, the recording of a broadcast still in progress comes first, marked `live`. Hidden
+ * recordings, which only the streamer and admins are sent, are left out unless `hidden` asks
+ * for them, so that they are off the channel page for those two as well.
  */
 export async function pastBroadcasts(
   broadcast: string,
-  { live = false }: { live?: boolean } = {},
+  { live = false, hidden = false }: { live?: boolean; hidden?: boolean } = {},
 ): Promise<Recording[] | undefined> {
   const query = new URLSearchParams({ broadcast, ...(live && { live: "1" }) });
   const response = await fetch(`/api/vods?${query}`);
   if (response.status === 503 || response.status === 404) return undefined;
   if (!response.ok) throw new Error(`past broadcasts: ${response.status}`);
-  return (await response.json()).recordings;
+  const { recordings } = (await response.json()) as { recordings: Recording[] };
+  return hidden ? recordings : recordings.filter((recording) => !recording.hidden);
 }
 
 /** The growing recording of a broadcast that is still live. */

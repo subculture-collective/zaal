@@ -87,24 +87,19 @@ func readFailed(w http.ResponseWriter, err error) {
 	readError(w, http.StatusInternalServerError, "Stream figures are unavailable.")
 }
 
-// reader returns the broadcast the request asks about, the caller's own if it
-// names none, if the caller may read its history.
+// reader returns the broadcast the request asks about, the owner's own if it
+// names none. Only an admin may name another's.
 func reader(w http.ResponseWriter, req *http.Request, user func(*http.Request) (*auth.User, error)) (string, bool) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	u, err := user(req)
-	if err != nil {
-		readFailed(w, err)
-		return "", false
-	}
+	u := owner(w, req, user)
 	if u == nil {
-		readError(w, http.StatusUnauthorized, "Sign in first.")
 		return "", false
 	}
+	own := auth.Broadcast(u.Name)
 	broadcast := req.URL.Query().Get("broadcast")
 	if broadcast == "" {
-		broadcast = auth.Broadcast(u.Name)
+		return own, true
 	}
-	if u.Role != auth.Admin && (u.Role != auth.Streamer || auth.Broadcast(u.Name) != broadcast) {
+	if broadcast != own && u.Role != auth.Admin {
 		readError(w, http.StatusForbidden, "Only the streamer can read these figures.")
 		return "", false
 	}

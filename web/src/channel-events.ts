@@ -24,8 +24,14 @@ export interface ChannelEvent {
     | "raid.out"
     | "deck.changed"
     | "deck.now_playing"
-    | "mix.changed";
+    | "mix.changed"
+    | "alerts.changed"
+    /** Made by the alerts source itself when a poll closes; never published. */
+    | "poll.result";
   value?: string;
+  /** Who and how many, for alert templates: set for raids and poll results. */
+  name?: string;
+  amount?: string;
   /** Sent by the streamer to try their alerts; not something that happened. */
   test?: boolean;
 }
@@ -77,6 +83,7 @@ export async function channelEvents(
         "deck.changed",
         "deck.now_playing",
         "mix.changed",
+        "alerts.changed",
       ].includes(data.type) ||
       (data.value !== undefined && typeof data.value !== "string")
     )
@@ -86,7 +93,12 @@ export async function channelEvents(
       try {
         const raid = JSON.parse(data.value);
         const direction = data.type === "raid.in" ? `from ${raid.from}` : `to ${raid.to}`;
-        receive({ ...data, value: `Raid ${direction} with ${raid.viewers} viewers` });
+        receive({
+          ...data,
+          value: `Raid ${direction} with ${raid.viewers} viewers`,
+          name: String(data.type === "raid.in" ? raid.from : raid.to),
+          amount: String(raid.viewers),
+        });
       } catch {
         /* Ignore malformed announcements. */
       }

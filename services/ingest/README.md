@@ -110,7 +110,10 @@ To try ingest without accounts, run `INGEST_AUTH=off make ingest` and stream to
 With `INGEST_METRICS_ADDR` set, such as `127.0.0.1:9103`, the gateway serves
 Prometheus metrics at `/metrics` on that address, per broadcast: admissions by
 protocol and stream key outcome (`switchtv_ingest_admissions_total`), SRT callers
-it is forwarding, bytes forwarded, and packets dropped on a full queue. The
+it is forwarding, SRT and RTMP bytes forwarded, when a key was last accepted, and
+packets dropped on a full queue. controld reads the byte counters for the producer
+desk's ingest bitrate ([control](../../control/README.md#live-stats)). WHIP media
+is not counted: it goes straight to the listener. The
 `moq import` listeners have none of their own. See [deploy/monitoring](../../deploy/monitoring/README.md).
 
 ## Streamer settings
