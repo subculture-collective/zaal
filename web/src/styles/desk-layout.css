@@ -5,7 +5,7 @@
   flex-wrap: wrap;
   align-items: end;
   gap: 8px 12px;
-  margin-bottom: 8px;
+  margin-bottom: 16px;
 }
 .desk-layout-bar label {
   font-weight: 600;

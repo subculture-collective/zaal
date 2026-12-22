@@ -119,7 +119,7 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   local storage under the channel's name (`web/src/quick-actions.ts`).
 - **Desk layouts** arrange the panels of Live controls: quick actions, stream details,
   markers, mix commands, Stage mix, local OBS and activity. The Layout menu opens a
-  saved layout or a preset: Standard (the desk as it was, and the default), Essentials,
+  saved layout or a preset: Standard (every panel, and the default), Essentials,
   Moderation or Wide. Edit layout adds, removes and reorders panels and sets each one's
   width in quarters of the desk, with the arrow keys on its width handle or by dragging
   it; the layout's name is edited there too, and nothing is kept until Save. Editing a

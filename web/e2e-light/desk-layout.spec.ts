@@ -40,11 +40,11 @@ test("Cancel drops every change, and Save keeps the layout under its name", asyn
   await expect(headings(page)).toHaveText([
     "Quick actions",
     "Stream details",
-    "Stage mix",
-    "Markers",
-    "Local OBS",
     "Mix commands",
+    "Markers",
     "Activity",
+    "Stage mix",
+    "Local OBS",
   ]);
 
   await page.getByRole("button", { name: "Edit layout" }).click();
@@ -84,10 +84,10 @@ test("Cancel drops every change, and Save keeps the layout under its name", asyn
       panels: [
         { id: "quick-actions", width: 4 },
         { id: "stream-details", width: 3 },
-        { id: "stage-mix", width: 2 },
-        { id: "markers", width: 2 },
-        { id: "activity", width: 2 },
         { id: "mix-commands", width: 2 },
+        { id: "activity", width: 2 },
+        { id: "markers", width: 2 },
+        { id: "stage-mix", width: 2 },
         { id: "local-obs", width: 2 },
       ],
     },

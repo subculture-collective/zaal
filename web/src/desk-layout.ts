@@ -47,18 +47,19 @@ export type PresetId = "standard" | "essentials" | "moderation" | "wide";
 
 const place = (id: PanelId, width: number): Place => ({ id, width });
 
-/** The layouts everyone has. Standard is the desk as it was before layouts, and the default. */
+/** The layouts everyone has. Standard has every panel the desk had before layouts, and is the default. */
 export const PRESETS: Record<PresetId, { name: string; panels: Place[] }> = {
   standard: {
     name: "Standard",
     panels: [
       place("quick-actions", 4),
+      // Panels of about the same height share a row, so neither leaves a hole beside the other.
       place("stream-details", 2),
-      place("stage-mix", 2),
-      place("markers", 2),
-      place("local-obs", 2),
       place("mix-commands", 2),
+      place("markers", 2),
       place("activity", 2),
+      place("stage-mix", 2),
+      place("local-obs", 2),
     ],
   },
   essentials: {
