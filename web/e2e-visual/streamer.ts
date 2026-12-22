@@ -46,6 +46,7 @@ const answers: Record<string, unknown> = {
   "GET /api/me/deck/quick-add": { active: false, ready: true, channel: "alice" },
 
   // The producer desk.
+  "GET /api/channel/playback": { streams: [] },
   "GET /api/channel/stats": {
     live: true,
     seconds: 4327,

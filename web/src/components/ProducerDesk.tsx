@@ -37,6 +37,7 @@ import { SafetyGroups } from "./SafetyGroups.tsx";
 import { SectionLayout } from "./SectionLayout.tsx";
 import { StreamCommands } from "./StreamCommands.tsx";
 import { StreamKeySection } from "./StreamKey.tsx";
+import { StreamPlayback } from "./StreamPlayback.tsx";
 import { TestAlerts } from "./TestAlerts.tsx";
 // The settings forms are the account page's panels (.panel), so they bring its styles.
 import "../styles/account.css";
@@ -211,6 +212,7 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         summary: (
           <div className="producer">
             <BroadcastSummaries broadcast={broadcast} />
+            <StreamPlayback />
           </div>
         ),
       }}
