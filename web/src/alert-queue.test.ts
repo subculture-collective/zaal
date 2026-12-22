@@ -39,10 +39,15 @@ test("settings switch a type off, set its duration and fill its message", () => 
   const shown: [string, number][] = [];
   const settings = structuredClone(defaultAlerts);
   settings.follow.enabled = false;
-  settings.raid = { enabled: true, seconds: 9, message: "{name} brings {amount}!" };
+  settings.raid = { ...settings.raid, seconds: 9, message: "{name} brings {amount}!" };
   settings.redemption.message = "Thanks {name}";
-  settings.poll = { enabled: true, seconds: 3, message: "" };
-  settings.goal = { enabled: true, seconds: 99, message: "{amount} and counting" };
+  settings.poll = { ...settings.poll, enabled: true, seconds: 3 };
+  settings.goal = {
+    ...settings.goal,
+    enabled: true,
+    seconds: 99,
+    message: "{amount} and counting",
+  };
   const receive = alertQueue(
     5,
     (text, _, seconds) => shown.push([text, seconds]),
@@ -68,4 +73,18 @@ test("poll results and goals stay off until the streamer switches them on", () =
   receive({ type: "goal.reached", id: "g", at: 2, value: "10" });
   receive({ type: "redemption", id: "r", at: 3, value: "Sol redeemed Hydrate" });
   assert.deepEqual(shown, ["Sol redeemed Hydrate"]);
+});
+
+test("an alert carries its type's image and sound", () => {
+  const shown: string[] = [];
+  const settings = structuredClone(defaultAlerts);
+  settings.clip = { ...settings.clip, image_url: "/i.png", sound_url: "/s.mp3", volume: 30 };
+  const receive = alertQueue(
+    2,
+    (_, __, ___, s) => shown.push(`${s.image_url} ${s.sound_url} ${s.volume}`),
+    () => settings,
+  );
+  receive({ type: "clip", id: "a", at: 1 });
+  receive({ type: "follow", id: "b", at: 2 });
+  assert.deepEqual(shown, ["/i.png /s.mp3 30", "undefined undefined 100"]);
 });

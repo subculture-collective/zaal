@@ -175,7 +175,11 @@ export const settings: readonly Setting[] = [
     keywords: "obs browser source",
     control: "Link deck address",
   },
-  { section: "overlays", label: "Alert settings", keywords: "message template duration" },
+  {
+    section: "overlays",
+    label: "Alert settings",
+    keywords: "message template duration image sound volume",
+  },
   { section: "overlays", label: "Goal", keywords: "follower target", control: "Goal type" },
   { section: "overlays", label: "Ticker items", keywords: "scrolling text" },
   { section: "overlays", label: "Presentation", keywords: "screen countdown starting soon" },

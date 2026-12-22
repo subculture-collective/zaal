@@ -1,7 +1,7 @@
 // Alert settings: the desk's form, and the paired alerts source that reads them.
 import { expect, test } from "./api.ts";
 
-const setting = { enabled: true, seconds: 6, message: "" };
+const setting = { enabled: true, seconds: 6, message: "", image: "", sound: "", volume: 100 };
 const alerts = {
   follow: setting,
   raid: setting,
@@ -32,10 +32,103 @@ test("a streamer changes an alert on the desk", async ({ page }) => {
   expect(sent).toEqual({
     alerts: {
       ...alerts,
-      follow: { enabled: true, seconds: 12, message: "Welcome, {name}" },
+      follow: { ...setting, seconds: 12, message: "Welcome, {name}" },
       poll: { ...setting, enabled: true },
     },
   });
+});
+
+// A 1x1 transparent PNG.
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("a streamer gives an alert an image and a sound", async ({ page }) => {
+  let sent: unknown;
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/me") return route.fulfill({ json: { name: "alice", role: "streamer" } });
+    if (path === "/api/channel/alerts/image")
+      return route.fulfill({ json: { file: "a.png", url: "/api/alert-media/alice/a.png" } });
+    if (path === "/api/channel/alerts/sound")
+      return route.fulfill({ status: 400, json: { error: "sound: at most 15 seconds" } });
+    if (path === "/api/alert-media/alice/a.png")
+      return route.fulfill({ contentType: "image/png", body: png });
+    if (path !== "/api/channel/alerts") return route.fulfill({ status: 404 });
+    if (route.request().method() === "PUT") sent = route.request().postDataJSON();
+    return route.fulfill({ json: sent ?? { alerts } });
+  });
+  await page.routeWebSocket("**/connection/websocket", () => {});
+  await page.goto("/desk#overlays");
+  const panel = page.getByRole("region", { name: "Alert settings" });
+  const follow = panel.getByRole("group", { name: "New follower" });
+  await follow
+    .getByLabel("New follower image file")
+    .setInputFiles({ name: "a.png", mimeType: "image/png", buffer: png });
+  await expect(follow.getByRole("img", { name: "New follower alert" })).toBeVisible();
+  // The button stands in for the picker.
+  await expect(follow.getByLabel("New follower image file")).toBeHidden();
+  await follow
+    .getByLabel("New follower sound file")
+    .setInputFiles({ name: "a.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("long") });
+  await expect(follow.getByText("sound: at most 15 seconds")).toBeVisible();
+  await panel.getByRole("button", { name: "Save alert settings" }).click();
+  await expect(panel.getByText("Alert settings saved.")).toBeVisible();
+  expect(sent).toMatchObject({ alerts: { follow: { image: "a.png", sound: "" } } });
+});
+
+test("the alerts source shows an alert's image and plays its sound", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("zaal.event-source", "saved");
+    // Debian's WebKit crashes on a media element it cannot decode, so record what is asked to play.
+    window.Audio = class {
+      volume = 1;
+      src: string;
+      constructor(src: string) {
+        this.src = src;
+      }
+      play() {
+        document.body.dataset.played = `${this.src} ${this.volume}`;
+        return Promise.resolve();
+      }
+      pause() {}
+    } as unknown as typeof Audio;
+  });
+  const media = {
+    image_url: "/api/alert-media/alice/a.png",
+    sound_url: "/api/alert-media/alice/a.mp3",
+    volume: 40,
+  };
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/channel/events/source")
+      return route.fulfill({
+        json: { token: "source", channel: "events:alice", credential: "saved" },
+      });
+    if (path === "/api/channel/alerts/source")
+      return route.fulfill({ json: { alerts: { ...alerts, follow: { ...setting, ...media } } } });
+    if (path === media.image_url) return route.fulfill({ contentType: "image/png", body: png });
+    return route.fulfill({ status: 404 });
+  });
+  await page.routeWebSocket("**/connection/websocket", (socket) => {
+    socket.onMessage((raw) => {
+      const command = JSON.parse(String(raw));
+      if (!command.connect) return;
+      socket.send(
+        JSON.stringify({
+          id: command.id,
+          connect: { client: "source", subs: { "events:alice": {} } },
+        }),
+      );
+      const data = { at: 1, id: "a", type: "follow", value: "River" };
+      socket.send(JSON.stringify({ push: { channel: "events:alice", pub: { data } } }));
+    });
+  });
+  await page.goto("/alerts.html");
+  await expect(page.getByText("River followed")).toBeVisible();
+  await expect(page.locator("#overlay img")).toHaveAttribute("src", media.image_url);
+  await expect(page.locator("body")).toHaveAttribute("data-played", `${media.sound_url} 0.4`);
 });
 
 test("the alerts source reads its settings at start and on a change", async ({ page }) => {
