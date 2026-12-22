@@ -538,7 +538,8 @@ so they are in Postgres only.
 
 `controld qoe-report` prints what players measured, from `qoe_events`, as plain
 text: the tier each viewer ended on and why viewers fell back to LL-HLS, then
-startup, latency and rebuffering per broadcast and tier. It reads the same
+startup, latency, rebuffering and stalls (rebuffers) per viewer-hour per broadcast
+and tier. It reads the same
 `DATABASE_URL` as the server and, like the other commands, runs the migrations first.
 
 | Flag | Meaning | Default |
@@ -549,7 +550,8 @@ startup, latency and rebuffering per broadcast and tier. It reads the same
 | `-every` | Add a table over time, a row per tier for each interval this long, such as `10m` | none |
 
 A viewer is a player session. A latency reading stands for 5 s of playing, so the
-rebuffer ratio is the time spent rebuffering over that time plus the rebuffering.
+rebuffer ratio is the time spent rebuffering over that time plus the rebuffering,
+and a viewer-hour is an hour of that same total.
 On Kvant, for the last two hours in 10-minute steps:
 
 ```sh
@@ -1815,7 +1817,14 @@ and the recording it made, if any. `broadcast_minutes` holds each minute of it: 
 viewers counted at once, and the chat messages, follows and clips made in that minute.
 Both hold counts only, nothing about who watched or wrote. They are never pruned, like
 `recording_stats`, so they outlive `QOE_RETENTION` and a recording the bucket has deleted.
-No endpoint reads them yet.
+
+A signed-in streamer or admin reads how playback went on their own channel's latest 10
+streams with `GET /api/channel/playback`, which the producer desk shows. Each stream's
+`playback` is what `controld qoe-report -broadcast <name> -from <started_at> -to <ended_at>`
+prints for that window (`to` is now while on air): viewers, how many ended on MoQ and on
+LL-HLS, and per tier the median and 95th percentile delay and the stalls per viewer-hour.
+A stream that started before `QOE_RETENTION` ago has `expired` set and no figures, since
+some or all of its events are gone.
 
 It looks at the directory every 10 s. A broadcast that goes unseen for up to 2 minutes
 carries on; after longer it has ended, at the time it was last seen. A new recording
