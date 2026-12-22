@@ -120,6 +120,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	// Following changes state, so it refuses requests from other sites.
 	protect := http.NewCrossOriginProtection()
 	mux.HandleFunc("GET /api/follows", h.list)
+	mux.HandleFunc("GET /api/channel/followers", h.followers)
 	mux.HandleFunc("GET /api/me/follow-alerts", h.alertPreference)
 	mux.Handle("PUT /api/me/follow-alerts", protect.Handler(http.HandlerFunc(h.setAlertPreference)))
 	mux.Handle("PUT /api/channels/{channel}/follow", protect.Handler(http.HandlerFunc(h.follow)))

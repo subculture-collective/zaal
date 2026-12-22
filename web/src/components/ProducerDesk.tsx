@@ -28,6 +28,7 @@ import { DeskModeration } from "./DeskModeration.tsx";
 import { DeskSearch } from "./DeskSearch.tsx";
 import { EmotesSection } from "./Emotes.tsx";
 import { FeaturedSettings } from "./FeaturedSettings.tsx";
+import { FollowersDesk } from "./FollowersDesk.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
 import { LiveStats } from "./LiveStats.tsx";
@@ -208,6 +209,11 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
         "clip-table": (
           <div className="producer">
             <ClipTable broadcast={broadcast} />
+          </div>
+        ),
+        followers: (
+          <div className="producer">
+            <FollowersDesk />
           </div>
         ),
         polls: (

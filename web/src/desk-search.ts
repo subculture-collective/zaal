@@ -41,6 +41,12 @@ export const settings: readonly Setting[] = [
   { section: "live", label: "Local OBS", keywords: "studio launcher" },
   { section: "live", label: "Activity", keywords: "recent events alerts log filter pop out" },
   { section: "live", label: "Filter events", keywords: "activity kinds show hide" },
+  {
+    section: "followers",
+    label: "Find a follower",
+    keywords: "follow list search who follows",
+    control: "Name",
+  },
   { section: "polls", label: "Poll", keywords: "vote question", control: "Poll question" },
   {
     section: "polls",

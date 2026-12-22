@@ -134,7 +134,10 @@ export function Preferences() {
       {showName !== undefined && (
         <>
           <h3>Account privacy</h3>
-          <p>This choice applies to future follows on all devices.</p>
+          <p>
+            In alerts this applies to follows you make from now on. In a streamer’s follower list it
+            applies at once.
+          </p>
           <label className="check">
             <input
               type="checkbox"
@@ -153,7 +156,7 @@ export function Preferences() {
                   .finally(() => setSaving(false));
               }}
             />
-            Show my name in stream alerts when I follow a channel
+            Show my name in stream alerts and follower lists when I follow a channel
           </label>
           {alertError && <p role="alert">{alertError}</p>}
         </>
