@@ -8,6 +8,7 @@ import { subscribeDirectory } from "../directory-poll.ts";
 import { channelOf } from "../emotes.ts";
 import { type DeskLink, type DeskSection, deskSections, ownsChannel } from "../sections.ts";
 import { watchViewer } from "../viewer.ts";
+import { AlertSettings } from "./AlertSettings.tsx";
 import { BroadcastSummaries } from "./BroadcastSummaries.tsx";
 import { ChannelInfoSection } from "./ChannelInfo.tsx";
 import { ChannelModerators } from "./ChannelModerators.tsx";
@@ -24,6 +25,7 @@ import { Markers } from "./Markers.tsx";
 import { Metadata } from "./Metadata.tsx";
 import { MixLayers } from "./MixLayers.tsx";
 import { ObsControls } from "./ObsControls.tsx";
+import { ObsSources } from "./ObsSources.tsx";
 import { PointDesk } from "./PointDesk.tsx";
 import { PointSettings } from "./PointSettings.tsx";
 import { PollDesk } from "./Polls.tsx";
@@ -213,7 +215,9 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         overlays: (
           <div className="producer">
             <div>
-              <Overlays broadcast={broadcast} />
+              <ObsSources channel={channel} />
+              <TestAlerts />
+              <AlertSettings />
               <Goals channel={channel} />
             </div>
             <PresentationSettings />
@@ -228,43 +232,6 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
         ),
       }}
     />
-  );
-}
-
-function Overlays({ broadcast }: { broadcast: string }) {
-  const chat = new URL("/overlay.html", location.origin);
-  chat.searchParams.set("broadcast", broadcast);
-  const [test, setTest] = useState(0);
-  return (
-    <>
-      <section>
-        <h2>Chat overlay</h2>
-        <label>
-          Browser source URL
-          <input readOnly value={chat.href} onFocus={(e) => e.target.select()} />
-        </label>
-        <p className="quiet">Test events play here only. Viewers won’t see them.</p>
-        {test > 0 && <iframe key={test} title="Test events" src="/overlay.html?demo=1" />}
-        <div className="desk-foot">
-          <button type="button" className="btn" onClick={() => setTest((n) => n + 1)}>
-            Send test event
-          </button>
-          <a href={chat.href} target="_blank" rel="noreferrer">
-            Preview chat
-          </a>
-        </div>
-      </section>
-      <TestAlerts />
-      <section>
-        <h2>Deck overlay</h2>
-        <p>Add ?next=1 to the OBS URL to show the next approved title.</p>
-        <div className="desk-foot">
-          <a href="/deck-overlay.html?setup=1" target="_blank" rel="noreferrer">
-            Pair deck browser source
-          </a>
-        </div>
-      </section>
-    </>
   );
 }
 
