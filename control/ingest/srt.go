@@ -167,7 +167,7 @@ func (s *SRTProxy) run(ctx context.Context, p *srtPeer) {
 					if ok {
 						outcome = check(ctx, s.Auth, s.Broadcast, id)
 					}
-					keyChecks.WithLabelValues(s.Broadcast, "srt", outcome.label()).Inc()
+					countCheck(s.Broadcast, "srt", outcome)
 					if outcome != allowed {
 						logf("%s: refused an SRT caller from %s: %s", s.Broadcast, p.addr, outcome)
 					}
