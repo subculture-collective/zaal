@@ -288,7 +288,7 @@ test("moderators approve and reject held messages from the chat column", async (
   for (const page of [alice, mod, other]) await page.context().close();
 });
 
-test("moderators set slow mode and link holding from the chat settings menu", async ({
+test("the chat settings menu shows the modes and leads to where they are set", async ({
   browser,
 }) => {
   const run = unique();
@@ -306,38 +306,44 @@ test("moderators set slow mode and link holding from the chat settings menu", as
   await expect(theirs.getByRole("button", { name: /^Channel modes/ })).toHaveCount(0);
   await expect(theirs.getByLabel("Show channel modes")).toHaveCount(0);
 
-  // Each change reaches everyone at once; the boxes show the channel's value.
+  // The menu says what is on; the link opens the console, where a change reaches everyone.
   const menu = await openSettings(mod);
   await expect(menu.getByRole("button", { name: "Channel modes All off" })).toBeVisible();
   await openGroup(menu, "Channel modes");
-  const slow = menu.getByLabel("Slow mode");
-  const links = menu.getByLabel("Hold links for review");
-  await expect(slow).toHaveValue("0");
-  await expect(links).not.toBeChecked();
+  await expect(menu.getByRole("combobox")).toHaveCount(0);
+  const [console_] = await Promise.all([
+    mod.waitForEvent("popup"),
+    menu.getByRole("link", { name: "moderation settings" }).click(),
+  ]);
+  await expect(console_).toHaveURL(`${control.webUrl}/moderate?broadcast=${broadcast}`);
   const rules = bob.locator(".chat-rule");
-  await slow.selectOption({ label: "10 s" });
-  await expect(slow).toHaveValue("10");
+  const slow = (seconds: string) =>
+    saveMode(console_, "Who can chat", (card) => card.getByLabel(/^Slow mode/).fill(seconds));
+  const links = (hold: boolean) =>
+    saveMode(console_, "Message filtering", (card) =>
+      card.getByLabel("Hold links for review").setChecked(hold),
+    );
+  await slow("10");
   await expect(rules).toHaveText(["Slow mode: one message every 10s."]);
-  await links.click();
-  await expect(links).toBeChecked();
+  await links(true);
   await expect(rules).toHaveText([
     "Slow mode: one message every 10s.",
     "Messages with links wait for a moderator.",
   ]);
-  await slow.selectOption({ label: "Off" });
-  await expect(slow).toHaveValue("0");
-  await links.click();
-  await expect(links).not.toBeChecked();
+  await closeGroup(menu, "Channel modes");
+  await expect(
+    menu.getByRole("button", { name: "Channel modes slow 10 s, links held" }),
+  ).toBeVisible();
+  await slow("0");
+  await links(false);
   await expect(rules).toHaveCount(0);
 
   // The toggle at the bottom takes the section away for this moderator, and brings it back.
-  await closeGroup(menu, "Channel modes");
   const show = menu.getByLabel("Show channel modes");
   await show.uncheck();
   await expect(menu.getByRole("button", { name: /^Channel modes/ })).toHaveCount(0);
   await show.check();
-  await openGroup(menu, "Channel modes");
-  await expect(slow).toHaveValue("0");
+  await expect(menu.getByRole("button", { name: "Channel modes All off" })).toBeVisible();
 
   // The changes are in the audit log, newest first.
   const boss = await account(browser, bossName, "admin");
@@ -375,11 +381,11 @@ test("with a chat delay moderators see messages at once, and a deleted one never
     .getByRole("list", { name: "Messages", exact: true })
     .getByRole("listitem");
 
-  const menu = await openSettings(mod);
-  await openGroup(menu, "Channel modes");
-  await menu.getByLabel("Chat delay").selectOption({ label: "6 s" });
+  await saveMode(console_, "Channel protection", (card) =>
+    card.getByLabel("Chat delay").selectOption({ label: "6 s" }),
+  );
   await expect(bob.locator(".chat-rule")).toHaveText(["Chat delay: others see messages after 6s."]);
-  await closeGroup(menu, "Channel modes");
+  const menu = await openSettings(mod);
   await expect(menu.getByRole("button", { name: "Channel modes delay 6 s" })).toBeVisible();
   await mod.keyboard.press("Escape");
 
@@ -568,12 +574,7 @@ test("followers-only chat lets followers in, and Follow in the chat lets a viewe
   const rules = bob.locator(".chat-rule");
   const blocked = bob.locator("#blocked");
 
-  const modes = await openSettings(mod);
-  await openGroup(modes, "Channel modes");
-  const followers = modes.getByLabel("Followers-only");
-  await expect(followers).toHaveValue("-1");
-  await followers.selectOption({ label: "Any follower" });
-  await expect(followers).toHaveValue("0");
+  await send(mod, "/followers");
   await expect(rules).toHaveText(["Only followers can chat."]);
 
   // Bob was here before it came on, so his next send tells him; following in the chat lets him in.
@@ -595,7 +596,6 @@ test("followers-only chat lets followers in, and Follow in the chat lets a viewe
   await expect(mod.locator(".chat-command-note")).toHaveText(
     "Followers-only chat is on: only those who have followed for 10 minutes can chat.",
   );
-  await expect(followers).toHaveValue("600");
   await expect(rules).toHaveText(["Only those who have followed for 10 minutes can chat."]);
   const wait = /^Followers-only chat: you can chat in (10m|9m \d+s)\.$/;
   await expect(blocked).toHaveText(wait);
@@ -630,7 +630,7 @@ test("followers-only chat lets followers in, and Follow in the chat lets a viewe
   for (const page of [alice, bob, mod, boss]) await page.context().close();
 });
 
-test("emote-only chat lets only emotes and emoji through, set from the menu or a command", async ({
+test("emote-only chat lets only emotes and emoji through, set from the console or a command", async ({
   browser,
 }) => {
   const run = unique();
@@ -643,17 +643,15 @@ test("emote-only chat lets only emotes and emoji through, set from the menu or a
   await join(mod, broadcast, modName);
   const rules = bob.locator(".chat-rule");
 
-  const menu = await openSettings(mod);
-  await openGroup(menu, "Channel modes");
-  // The box shows the channel's value, so it turns on when the change comes back.
-  const emoteOnly = menu.getByLabel("Emote-only chat");
-  await emoteOnly.click();
-  await expect(emoteOnly).toBeChecked();
+  const console_ = await mod.context().newPage();
+  await console_.goto(`${control.webUrl}/moderate?broadcast=${broadcast}`);
+  await saveMode(console_, "Message filtering", (card) =>
+    card.getByLabel("Emote-only chat").check(),
+  );
   await expect(rules).toHaveText(["Emote-only chat: send only emotes and emoji."]);
   await expect(mod.locator(".chat-rule")).toHaveText([
     "Emote-only chat is on; moderators skip it.",
   ]);
-  await mod.keyboard.press("Escape");
 
   // Words are refused and stay in the box; emoji and shortcodes go through.
   await send(bob, "hello");

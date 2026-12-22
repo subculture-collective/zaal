@@ -4,18 +4,12 @@
 // pauses, mentions (the sound and highlight words), hidden users and the keyboard shortcuts. A
 // group opens in place of the list, with a back arrow. The settings are stored in
 // web/chat/settings.ts, which every chat on the page reads. Moderators also get a Channel modes
-// group, set for everyone through the room, with a way to clear chat.
+// group: what is on, a link to where it is set, and a way to clear chat.
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { playChime } from "../../chat/chime.ts";
 import { clockHours } from "../../chat/clock.ts";
 import { logClasses } from "../../chat/log-classes.ts";
-import {
-  DELAY_MODES,
-  followerChoices,
-  followerLabel,
-  slowChoices,
-  slowLabel,
-} from "../../chat/modes.ts";
+import { slowLabel } from "../../chat/modes.ts";
 import { type ChatRoom, initialChat, type RoomRules } from "../../chat/room.ts";
 import {
   CLOCKS,
@@ -246,7 +240,7 @@ function SettingsPanel({
           {group === "tools" && room && owner && (
             <ChannelTools key={room.config.channel} room={room} />
           )}
-          {group === "modes" && room && <ChannelModes room={room} rules={rules} />}
+          {group === "modes" && room && <ChannelModes room={room} owner={!!owner} />}
         </GroupView>
       ) : (
         <>
@@ -458,9 +452,6 @@ function Mentions({ settings }: { settings: Settings }) {
 
 const noUpdates = () => () => {};
 
-// The followers-only select's value for off; its other values are follow ages in seconds.
-const FOLLOWERS_OFF = -1;
-
 /** The chat's keyboard shortcuts, from web/chat/shortcuts.ts. */
 function Shortcuts() {
   return (
@@ -485,78 +476,24 @@ function Shortcuts() {
 }
 
 /**
- * Slow mode, followers-only chat, link holding, emote-only chat and the chat delay, for everyone
- * in the channel. Each shows the room's value and changes it at once; the room hears of the change from the channel like everyone else, and a
- * refusal shows in the chat's status line.
+ * Where the channel's modes are set: the streamer's desk, or the console for a moderator. Clearing
+ * chat stays here, as it acts on the messages in front of you.
  */
-function ChannelModes({ room, rules }: { room: ChatRoom; rules: RoomRules }) {
-  const act = (...args: Parameters<ChatRoom["moderate"]>) => {
-    room.moderate(...args).catch(() => {});
-  };
+function ChannelModes({ room, owner }: { room: ChatRoom; owner: boolean }) {
+  const broadcast = room.config.channel.replace(/^chat:/, "");
+  const href = owner
+    ? "/desk#mod-settings"
+    : `/moderate?broadcast=${encodeURIComponent(broadcast)}`;
   return (
     <>
-      <label>
-        Slow mode
-        <select
-          value={rules.slowSeconds}
-          onChange={(event) => act("slow", { seconds: Number(event.target.value) })}
-        >
-          {slowChoices(rules.slowSeconds).map((seconds) => (
-            <option key={seconds} value={seconds}>
-              {slowLabel(seconds)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Followers-only
-        <select
-          value={rules.followersOnly ? rules.followersSeconds : FOLLOWERS_OFF}
-          onChange={(event) => {
-            const seconds = Number(event.target.value);
-            act("followers", { on: seconds !== FOLLOWERS_OFF, seconds: Math.max(0, seconds) });
-          }}
-        >
-          <option value={FOLLOWERS_OFF}>Off</option>
-          {followerChoices(rules.followersOnly ? rules.followersSeconds : FOLLOWERS_OFF).map(
-            (seconds) => (
-              <option key={seconds} value={seconds}>
-                {followerLabel(seconds)}
-              </option>
-            ),
-          )}
-        </select>
-      </label>
-      <label>
-        Chat delay
-        <select
-          value={rules.delaySeconds}
-          onChange={(event) => act("delay", { seconds: Number(event.target.value) })}
-        >
-          {DELAY_MODES.map((seconds) => (
-            <option key={seconds} value={seconds}>
-              {slowLabel(seconds)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="chat-settings-flag">
-        <input
-          type="checkbox"
-          checked={rules.holdLinks}
-          onChange={(event) => act("links", { hold: event.target.checked })}
-        />
-        Hold links for review
-      </label>
-      <label className="chat-settings-flag">
-        <input
-          type="checkbox"
-          checked={rules.emoteOnly}
-          onChange={(event) => act("emoteonly", { on: event.target.checked })}
-        />
-        Emote-only chat
-      </label>
-      <ClearChat onClear={() => act("clear", {})} />
+      <p className="chat-settings-hint">
+        Slow mode, followers-only chat, emote-only chat, link holding and chat delay are set in{" "}
+        <a href={href} target="_blank" rel="noopener">
+          moderation settings
+        </a>
+        .
+      </p>
+      <ClearChat onClear={() => void room.moderate("clear", {}).catch(() => {})} />
     </>
   );
 }

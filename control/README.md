@@ -120,7 +120,7 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   the last 30 seconds, edit stream details, raid, start a poll, clear chat, and turn
   emote-only, followers-only, slow or raid mode on and off. Each uses the same API or
   chat call as its own section. The toggles show the channel's current modes. Slow mode
-  turns on at 30 seconds and followers-only for any follower; chat settings offer other
+  turns on at 30 seconds and followers-only for any follower; the moderation settings offer other
   lengths. The set is not part of the desk layouts below: it is saved in the browser's
   local storage under the channel's name (`web/src/quick-actions.ts`).
 - **Desk layouts** arrange the panels of Live controls: quick actions, stream details,
