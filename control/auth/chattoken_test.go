@@ -97,7 +97,7 @@ func TestEventSourcePairing(t *testing.T) {
 	if credential == "" || grant.body["channel"] != "events:"+user["id"].(string) {
 		t.Fatal("source grant was incomplete")
 	}
-	if _, err := chattoken.SourceOwner(secret, credential); err != nil {
+	if _, generation, err := chattoken.SourceOwner(secret, credential); err != nil || generation != 0 {
 		t.Fatalf("source credential: %v", err)
 	}
 	if _, err := jwt.Parse(credential, func(*jwt.Token) (any, error) { return secret, nil }); err == nil {
@@ -109,6 +109,18 @@ func TestEventSourcePairing(t *testing.T) {
 	if next, _ := renewed.body["credential"].(string); next == "" {
 		t.Fatal("renewal did not include a credential")
 	}
+	// Replacing the pairing ends what was paired and any code not used yet.
+	unused, _ := owner.do("POST", "/api/channel/events/pair", nil).body["code"].(string)
+	expect(t, "signed-out replace", e.client(t).do("DELETE", "/api/channel/events/pair", nil), 401)
+	expect(t, "replace", owner.do("DELETE", "/api/channel/events/pair", nil), 204)
+	expect(t, "replaced source", request(credential), 401)
+	expect(t, "replaced code", request(unused), 401)
+	expect(t, "replaced source state", e.client(t).do("GET", "/api/channel/presentation/source", nil, "Authorization", "Bearer "+credential), 401)
+	code, _ = owner.do("POST", "/api/channel/events/pair", nil).body["code"].(string)
+	grant = request(code)
+	expect(t, "pair again", grant, 200)
+	credential, _ = grant.body["credential"].(string)
+	expect(t, "new source state", e.client(t).do("GET", "/api/channel/presentation/source", nil, "Authorization", "Bearer "+credential), 200)
 	if _, err := e.db.Exec(t.Context(), "UPDATE users SET role = 'viewer' WHERE id = $1", user["id"]); err != nil {
 		t.Fatal(err)
 	}

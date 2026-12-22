@@ -1,0 +1,164 @@
+/* The producer desk's figures: tiles for a past broadcast and the timeline of its recording,
+   and channel trends with their chart. */
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.stat-tiles > div {
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--felt);
+}
+.stat-tiles dt,
+.stat-tiles dd + dd {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.stat-tiles dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+.stat-tiles dd + dd {
+  font-weight: 400;
+}
+.timeline-row {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+  margin-top: 8px;
+}
+.timeline-track {
+  position: relative;
+  height: 32px;
+  margin-inline: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.timeline-track > * {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  width: 8px;
+  height: 100%;
+  margin-left: -4px;
+}
+.timeline-track span {
+  width: 4px;
+  height: max(4px, calc(var(--share) * 100%));
+  border-radius: 4px 4px 0 0;
+  background: var(--mint-text);
+}
+.timeline-track > :hover span {
+  background: var(--ink);
+}
+.timeline-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 0 calc(8rem + 12px);
+  font-size: 14px;
+}
+@container (max-width: 480px) {
+  .timeline-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .timeline-axis {
+    margin-left: 0;
+  }
+}
+.moments {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.moments :is(th, td) {
+  padding: 6px 8px 6px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: start;
+}
+
+/* Channel trends: the tiles are the chart's choice. */
+/* The desk spaces what is in a fieldset; here the grid's gap does. */
+.producer fieldset.stat-tiles > button:not(:empty) {
+  margin: 0;
+}
+.stat-tiles > button {
+  display: grid;
+  align-content: start;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.stat-tiles > button[aria-pressed="true"] {
+  border-color: var(--mint-text);
+  box-shadow: inset 0 0 0 2px var(--mint-text);
+}
+.stat-tiles > button span {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.stat-tiles > button strong {
+  font-size: 22px;
+}
+.trends > * {
+  margin-block: 0;
+}
+.trends > * + * {
+  margin-top: 16px;
+}
+.trends[aria-busy="true"] {
+  opacity: 0.6;
+}
+.range-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* The dates give way, so both buttons stay on one row on a phone. */
+.range-step p {
+  flex: 1 1 0;
+  margin: 0;
+  text-align: center;
+}
+.trend-chart {
+  margin-inline: 0;
+}
+.trend-chart figcaption {
+  font-weight: 800;
+}
+.trend-chart p {
+  margin: 0;
+  font-size: 14px;
+}
+.trend-chart svg {
+  display: block;
+}
+.trend-chart line {
+  stroke: var(--rule);
+}
+.trend-chart text {
+  fill: var(--quiet);
+  font-size: 12px;
+}
+.trend-chart path {
+  fill: var(--mint-text);
+}
+.trend-chart path[data-over] {
+  fill: var(--ink);
+}
+.trend-chart rect {
+  fill: transparent;
+}

@@ -47,6 +47,13 @@ func (h *Handler) Summary(user func(*http.Request) (*auth.User, error)) http.Han
 			return
 		}
 		ctx := r.Context()
+		if mark, err := h.mark(ctx, b, id); err != nil || mark.deleted {
+			if err == nil {
+				err = errNoRecording
+			}
+			h.fail(w, r, err)
+			return
+		}
 		index, err := h.finishedIndex(ctx, b, id, sourceRendition)
 		if err != nil {
 			h.fail(w, r, err)

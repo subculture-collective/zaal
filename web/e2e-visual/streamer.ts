@@ -46,11 +46,57 @@ const answers: Record<string, unknown> = {
   "GET /api/me/deck/quick-add": { active: false, ready: true, channel: "alice" },
 
   // The producer desk.
+  "GET /api/me/roles": {
+    roles: [
+      {
+        name: "bruno",
+        role: "moderator",
+        changed_at: "2026-01-12T18:00:00Z",
+        can_triage: false,
+        can_set_now_playing: false,
+        can_curate: false,
+      },
+    ],
+  },
+  "GET /api/channel/streams": { streams: [] },
   "GET /api/channel/playback": { streams: [] },
   "GET /api/channel/sources": { total: [], streams: [] },
+  "GET /api/channel/stats": {
+    live: true,
+    seconds: 4327,
+    viewers: 12,
+    follows: 3,
+    ingest: { state: "healthy", kbps: 4500 },
+  },
   "GET /api/channel/markers": {
     live: true,
     markers: [{ at: "2026-01-15T19:42:10Z", description: "First patch that works" }],
+  },
+  "GET /api/channel/events": {
+    events: [
+      // Times in microseconds, shortly before the fixed clock.
+      { id: "e1", at: Date.parse("2026-01-15T19:58:00Z") * 1000, type: "follow", value: "River" },
+      { id: "e2", at: Date.parse("2026-01-15T19:51:00Z") * 1000, type: "follow" },
+      {
+        id: "e3",
+        at: Date.parse("2026-01-15T19:30:00Z") * 1000,
+        type: "redemption",
+        value: "bruno redeemed Hydrate",
+      },
+      { id: "e4", at: Date.parse("2026-01-15T19:00:00Z") * 1000, type: "live" },
+    ],
+  },
+  // Nothing unread, so the bell carries no count in the pictures.
+  "GET /api/channel/events/away": { events: [], seen: 0, unread: 0 },
+  "GET /api/channel/alerts": {
+    alerts: {
+      follow: { enabled: true, seconds: 6, message: "" },
+      raid: { enabled: true, seconds: 6, message: "" },
+      redemption: { enabled: true, seconds: 6, message: "" },
+      clip: { enabled: true, seconds: 6, message: "" },
+      poll: { enabled: false, seconds: 6, message: "" },
+      goal: { enabled: false, seconds: 6, message: "" },
+    },
   },
   "GET /api/channel/mix": { scenes: true, alerts: true, ticker: false, names: true },
   "GET /api/channel/presentation": { screen: "" },
@@ -108,5 +154,6 @@ export async function signInAsStreamer(page: Page) {
     "chat:raidmode": {},
     "chat:commands": { prefix: "!", lines: "" },
     "chat:moderators": ["bruno"],
+    "chat:pending": { messages: [], hold_links: false },
   });
 }

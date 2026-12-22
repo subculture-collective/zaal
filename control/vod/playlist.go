@@ -343,6 +343,10 @@ func (c *Clips) addItem(r *http.Request, tx pgx.Tx, id string, item playlistItem
 	if c.vod.store == nil {
 		return &httpError{503, "recordings are not configured"}
 	}
+	// Its answer is only the playlist's ID, so the header access sets is dropped.
+	if err := c.vod.access(http.Header{}, r, item.Broadcast, item.Recording); err != nil {
+		return err
+	}
 	index, err := c.vod.finishedIndex(ctx, item.Broadcast, item.Recording, sourceRendition)
 	if err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -97,5 +98,32 @@ func TestPutsAndDeletes(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("requests = %+v, want %+v", got, want)
+	}
+}
+
+func TestListsEveryPage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch {
+		case q.Get("delimiter") == "/":
+			fmt.Fprint(w, `<ListBucketResult><CommonPrefixes><Prefix>p/b/</Prefix></CommonPrefixes><CommonPrefixes><Prefix>p/a/</Prefix></CommonPrefixes></ListBucketResult>`)
+		case q.Get("continuation-token") == "":
+			fmt.Fprint(w, `<ListBucketResult><Contents><Key>p/a/1</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>more</NextContinuationToken></ListBucketResult>`)
+		default:
+			fmt.Fprint(w, `<ListBucketResult><Contents><Key>p/b/2</Key></Contents></ListBucketResult>`)
+		}
+	}))
+	defer server.Close()
+	store, err := New(server.URL, "bucket", "auto", "id", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := store.List(context.Background(), "p/")
+	if err != nil || !slices.Equal(keys, []string{"p/a/1", "p/b/2"}) {
+		t.Errorf("List = %v, %v", keys, err)
+	}
+	folders, err := store.Folders(context.Background(), "p/")
+	if err != nil || !slices.Equal(folders, []string{"a", "b"}) {
+		t.Errorf("Folders = %v, %v", folders, err)
 	}
 }

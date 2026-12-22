@@ -24,7 +24,7 @@ func (h *Handler) Public(ctx context.Context, broadcast, id string) (*Recording,
 	}
 	recording := Recording{ID: id, Broadcast: broadcast, Poster: recordingPosterURL(broadcast, id)}
 	err := h.stats.db.QueryRow(ctx, `SELECT coalesce(title, ''), coalesce(category, '') FROM recording_stats
-		WHERE broadcast = $1 AND recording = $2`, broadcast, id).Scan(&recording.Title, &recording.Category)
+		WHERE broadcast = $1 AND recording = $2 AND hidden_at IS NULL AND deleted_at IS NULL`, broadcast, id).Scan(&recording.Title, &recording.Category)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

@@ -101,8 +101,14 @@ channels are listed on <http://localhost:5180/browse?tab=live>.
   one panel in `ProducerDesk.tsx`. The channel's settings (`#channel`, `#chat`,
   `#points`, `#deck`) moved there from the account page, and a streamer's old
   `/account#channel` link opens `/desk#channel`. The moderation console keeps its own
-  route, `/moderate`, linked from the Moderation group. Helpers use
+  route, `/moderate`, linked from the Moderation group, beside the desk's own
+  [Review and appeals](../deploy/chat/README.md#moderator-console) section, and Stage keeps
+  its own page, `/stage.html`, linked from the Stream group. Helpers use
   `/desk?channel=<name>`, which shows only what they may run, with no sidebar.
+  The desk's header has a search (Ctrl+/, Cmd+/ on a Mac) over its sections and
+  settings. It asks no server: `web/src/desk-search.ts` lists each setting with its
+  other words, so a new setting goes there too. Choosing a chat setting such as slow
+  mode opens the moderation console on your channel and focuses it.
 - **Quick actions** sit at the top of the desk's Live controls. The streamer picks them
   from a catalogue and orders them: add a marker (with or without a description), clip
   the last 30 seconds, edit stream details, raid, start a poll, clear chat, and turn
@@ -505,6 +511,35 @@ send heartbeats, so one client address adds at most 200 viewers (set
 `TRUST_PROXY` behind a proxy, or all viewers share its address). They are kept in
 memory: each instance counts on its own, and a restart starts from zero.
 
+## Live stats
+
+The strip across the top of the producer desk shows how the streamer's own stream is going.
+`GET /api/channel/stats`, for a signed-in streamer or admin, answers for the caller's channel
+and no other: `{"live": false}`, or while live
+
+```json
+{"live": true, "seconds": 4327, "viewers": 12, "follows": 3,
+ "ingest": {"state": "healthy", "kbps": 4500}}
+```
+
+`seconds` counts from the start of the stored broadcast (`broadcast_sessions`, which survives a
+restart of controld), `viewers` is the directory's count and `follows` is how many follows of
+the channel made since that start still stand. They are counts only, and nothing new about a
+viewer is recorded. The page asks every 5 s. A streamer can hide tiles; the choice is kept in
+the browser, apart for each account, because the server has no store for desk settings.
+
+The bitrate is measured from `ingestd`'s own byte counters, which controld reads every 5 s from
+`INGEST_METRICS_URL`, such as `http://127.0.0.1:9103/metrics`: the ingest unit's
+`INGEST_METRICS_ADDR`, on loopback. Without the variable every state is `unknown`.
+
+| `ingest.state` | Meaning |
+|---|---|
+| `healthy` | 1,000 kbps or more over SRT or RTMP |
+| `low` | 10 to 999 kbps |
+| `none` | less than 10 kbps: nothing is arriving from the encoder |
+| `unmeasured` | the streamer publishes over WHIP, whose media goes to the `moq import` listener and never passes through `ingestd` |
+| `unknown` | the counters could not be read, or there are not two readings yet |
+
 ## Player QoE
 
 `POST /api/qoe` takes the batches of quality-of-experience events that players
@@ -805,8 +840,8 @@ MoQ or LL-HLS. `auth/frontrow.go` hands out the seats:
 `control/vod` plays back what the [recorder](../services/recorder/README.md)
 stored. A channel page's videos tab lists a stream's finished broadcasts (sorted recent or popular, the sort in `&sort=popular`), and
 each opens `/vod.html`, which plays it in hls.js (or Safari's own player) and
-[replays its chat](../web/chat/README.md#beside-a-recording). None of these
-endpoints needs a session.
+[replays its chat](../web/chat/README.md#beside-a-recording). None of the
+endpoints that play or list needs a session, except to see a hidden recording.
 
 **The offline card.** The watch page of a channel that exists (`GET /api/channels/{channel}/info`
 answers) and that `/api/directory` does not list shows a card in the player's 16:9 frame, where it
@@ -827,6 +862,8 @@ a clip keep the player. The chat column stays as it was.
 | `GET /api/vods/{broadcast}/{recording}/index.m3u8` | Multivariant playlist: every video rendition, the source first, with the sound as their audio group |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/index.m3u8` | Media playlist: `EXT-X-PLAYLIST-TYPE:VOD` and `ENDLIST` when finished, `EVENT` and no `ENDLIST` while the recording is in progress |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/{init or segment}` | The object from the bucket, `Range` passed through |
+| `PATCH /api/vods/{broadcast}/{recording}` | The channel's streamer renames (`title`, 1 to 140 characters) or hides and shows (`hidden`) a finished recording; 204, 401 signed out, 403 for anyone else, 409 while it is being recorded |
+| `DELETE /api/vods/{broadcast}/{recording}` | The channel's streamer deletes a finished recording; 204, with the same refusals |
 
 - **Finished** means the source rendition's `index.json` says `ended`, or was
   last written more than 5 minutes ago (the recorder rewrites it every minute
@@ -876,6 +913,26 @@ a clip keep the player. The chat column stays as it was.
   recording's index for 2 s, and 5 minutes to carry on from), up to 4,096
   entries. The list endpoint takes 30 requests from a client address at once,
   then one a second.
+
+### Managing recordings
+
+The dashboard's **Recordings** section (`/desk#recordings`) lists the streamer's finished
+recordings, the newest 50, and renames, hides and deletes them.
+
+- **A hidden recording** is off the channel page, the lists, link previews and followers'
+  videos, and its playlists and poster answer 404, except to its streamer and admins. Their
+  list carries it with `"hidden": true`, and those answers are `Cache-Control: private,
+  no-store`. The web app leaves it out of the channel page for them too; its link still plays.
+  A browser or cache that already holds a file may keep serving it: playlists for 5 minutes,
+  posters for an hour, segments for as long as it keeps them.
+- **A deleted recording** is gone for everyone at once. controld then removes its objects
+  from the bucket in the background, so the bucket key it reads with must also be allowed to
+  delete. If that is interrupted or refused, the hourly sweep tries again.
+- **Clips keep playing** in both cases. A clip copies no media, so the segments and
+  initialization segments that a clip plays stay readable, and stay in the bucket after a
+  deletion until the clips that play them are deleted too. A segment is kept whole, so up to
+  a few seconds on either side of a clip stay fetchable by someone who has its address.
+  Playlist entries that are a stretch of the recording, not a clip, stop playing.
 
 ### Player keyboard shortcuts
 
@@ -1507,7 +1564,9 @@ notification for each channel and `started_at`, and counts those the viewer has 
 opened. The server stores no notifications: the web app derives them from this list
 and keeps which are read in the browser (`web/src/notifications.ts`), so read marks
 do not follow the viewer to another device, and a session that ended before the page
-was opened is not listed.
+was opened is not listed. A streamer's bell also has a **My channel** tab, whose
+entries and read mark the server keeps (see
+[channel events](#channel-events-for-the-desk-and-browser-sources)).
 
 | Method and path | Result |
 |---|---|
@@ -1827,11 +1886,37 @@ not rewrite stored events. A restart announces the streams that are live again,
 so the history can hold a second `live` event for one stream. A failed write is
 logged and does not delay the live event.
 
+A poll that starts publishes `poll` with its question as the value. A vote
+publishes `poll` without one, for overlays to reread the tally, and is not
+stored.
+
 A signed-in streamer or admin reads their own channel's history with
 `GET /api/channel/events`. The reply is `{"events":[…]}`, newest first, 50 a
 page. For the next page send `before=<at of the last event>`; `type=follow`
-narrows the list to one type. A page with fewer than 50 events is the last.
-Signed-out requests get 401 and other accounts 403.
+narrows the list to one type, and `type` may repeat. A page with fewer than 50
+events is the last. Signed-out requests get 401 and other accounts 403.
+
+**Activity** in the desk's live controls shows that history with live events
+added on top: follows, raids, redemptions, polls, clips, goals and stream
+changes. Older events load at the end of the list. **Filter events** hides
+kinds of event; the choice is kept in the browser for each account. **Pop out**
+opens the feed in its own window (`/desk?popout=activity`). A `live` that
+follows another within a day with no `offline` between them is the same stream,
+listed once.
+
+The bell in the top bar has a **My channel** tab for streamers: follows,
+incoming raids, redemptions and chat ban appeals, newest first, each linking to
+the dashboard section that deals with it. `GET /api/channel/events/away`
+returns the newest 50 as `events`, when the streamer last looked as `seen`
+(0 if never) and how many are newer as `unread`, counted up to 100. Showing the
+tab sends `PUT /api/channel/events/seen` with `{"at":<at of the newest>}` (204),
+so the count carries across devices; the mark never moves back or past now.
+Both answer as the history does to other accounts.
+
+Ban appeals reach the history from chatd's `CHAT_APPEALS` stream, which
+controld reads through its own consumer when chat is configured, so appeals
+sent while it was down are recorded too. They are not published live. A
+decided appeal that controld had not read is not recorded.
 
 ### Follower and clip alerts in OBS
 
@@ -1841,7 +1926,7 @@ air. Add `/alerts.html` on the same site as a browser source in OBS. Choose
 Interact and paste the single-use code within five minutes. Never put the
 code or credentials in the source URL.
 
-The source shows two alerts at a time for six seconds each. Set `?max=1`
+The source shows two alerts at a time. Set `?max=1`
 through `?max=5` to change the visible count. It remembers the last 256
 alert IDs and keeps up to 32 waiting alerts, dropping the oldest waiting
 alert when full. Demo alerts stay visible.
@@ -1853,8 +1938,32 @@ To try the real source, a signed-in streamer or admin chooses a type under
 send one a second; sooner gets 429. The event goes to the sender's own channel
 with `"test":true` and made-up names. Every paired alerts source shows it like
 a real one, as does the Stage mix while its alerts layer is on, so viewers see
-it if the source is on air. The history, the desk's recent events, automatic mix
+it if the source is on air. The history, the desk's activity feed, automatic mix
 rules and chat's raid announcement ignore it.
+
+**Alert settings** in the desk's overlay section switch each type on or off and
+set its seconds on screen (1 to 99) and message (up to 160 characters). A blank
+message gives the standard wording. A channel that never saved them shows
+follows, raids, redemptions and clips for six seconds each, and no poll results
+or reached goals. In a message:
+
+| Type (`key`) | `{name}` | `{amount}` |
+| --- | --- | --- |
+| New follower (`follow`) | follower, or "Someone" if hidden | empty |
+| Incoming raid (`raid`) | raiding channel | its viewers |
+| Reward redemption (`redemption`) | viewer | empty |
+| New clip (`clip`) | empty | empty |
+| Poll result (`poll`) | winning choice, or choices tied | its votes |
+| Goal reached (`goal`) | empty | the goal's target |
+
+The source announces a poll that closes while it is connected, and only if
+somebody voted. `GET /api/channel/alerts` answers
+`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":""},…}}` to a signed-in
+streamer or admin, and `PUT` takes the same shape with all six types. A save
+publishes `alerts.changed`, and the source reads
+`GET /api/channel/alerts/source` with its credential then, when it starts and when
+it reconnects. These settings are for `alerts.html`; the Stage mix's alerts layer
+keeps the defaults.
 
 The desk calls `POST /api/channel/events/pair`. Codes are held in memory
 and expire on server restart. The source sends the code as a bearer to
@@ -1862,8 +1971,17 @@ and expire on server restart. The source sends the code as a bearer to
 gateway token in memory and the events-only renewal credential in local
 storage. Sources sharing that origin and browser profile share the pairing.
 Renewal checks the owner's current role and extends access for 30 days.
-Signing out of the desk does not sign out OBS. Clear source storage to
-pair a different account. Treat the browser profile as private.
+Signing out of the desk does not sign out OBS. **Replace pairing** in the desk's
+**OBS sources** list sends `DELETE /api/channel/events/pair`, which ends every
+paired source and any unused code. Renewal and source state requests are refused
+at once; an event connection already open lasts until its token runs out, at most
+five minutes. Then pair one source with a new code and refresh the others. Clear
+source storage to pair a different account. Treat the browser profile as private.
+
+The **OBS sources** list in the desk's overlay section has the address and a
+sample preview (`?demo=1`) of each page: alerts, chat, goals, poll, prediction,
+presentation, link deck and clip room. Chat and prediction pages are public and
+need no pairing.
 
 A signed-in viewer can read or update the account-wide choice with
 `GET` or `PUT /api/me/follow-alerts`. Send `{"show_name":false}` as JSON
@@ -1909,9 +2027,40 @@ that still exist then. Chat is read from the retained replay, as summaries read 
 chat does not answer for an hour, or runs without `CHAT_TOKEN_SECRET`, `chat_messages`
 stays null.
 
+### Reading it
+
+Only the channel's streamer or an administrator can read these. Responses are private and
+uncached. Both take `?broadcast=` and default to the caller's own channel.
+
+| Method and path | Result |
+|---|---|
+| `GET /api/channel/streams[?from=TIME&to=TIME]` | `streams`: the newest 100 finished broadcasts, or with both `from` and `to` (RFC 3339, at most 367 days apart, else 400) every one that started in [from, to), newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
+| `GET /api/channel/streams/{id}` | `stream` as above, `previous` (the channel's finished broadcast before it, or null) and `minutes`: `at`, `viewers`, `chat_messages`, `follows`, `clips` |
+
+A broadcast that is still live is not listed. A figure nothing is known about is null,
+never zero. While any minute waits to be counted, `counting` is true and the totals of
+chat messages, follows and clips are null. If the chat could not be read for some minutes,
+`chat_messages` adds up the others.
+
+The desk's **Past broadcasts** section shows one of these broadcasts at a time: tiles with
+the change from the one before, and a timeline that marks the minutes with chat messages,
+follows and clips. A mark opens the recording at that time. The time is measured from the
+recording's first frame, so a gap inside a recording puts later marks that much late. A
+long broadcast puts several minutes under one mark. Playback quality under it comes from
+the summary below, and a recording with no stored broadcast still opens that summary.
+
+The desk's **Trends** section charts a range of 7, 30 or 90 days, or a custom one of up to
+366 days, by day, week (from Monday) or month, in the browser's time zone. A broadcast
+counts on the day it started. Average viewers weighs each broadcast by its sampled minutes,
+peak viewers is the highest minute, and time streamed, follows and chat messages are added
+up. The figures are explained to streamers in the
+[site's docs](../site/docs/index.html).
+
 ## Private broadcast summaries
 
-The producer desk and the link under a finished recording open the same summary.
+The link under a finished recording opens the desk. A recording that has a stored
+[broadcast](#broadcast-history) shows its figures; the estimates below stand in for one that
+has none, and supply the playback quality for one that has.
 Only the channel's streamer or an administrator can read
 `GET /api/vods/{broadcast}/{recording}/summary`. Responses are private and uncached.
 The source index supplies the first frame's capture time and the playable duration.
@@ -1932,6 +2081,30 @@ Chat counts retained replay messages, excluding deletions. Storage limits can
 shorten replay history. Chat is unavailable outside the replay retention period,
 when the broker is unavailable or when the read exceeds three seconds.
 Unavailable counts are JSON null. An empty QoE string means unavailable.
+
+### The roles table
+
+The producer desk's **Roles** section (`/desk#roles`) lists the channel's chat
+moderators, VIPs and deck helpers together, one row per account, and can show one
+role alone. It adds and removes them with the calls below and in
+[deploy/chat/README.md](../deploy/chat/README.md#channel-moderators); removing
+asks first. The Chat and Link deck sections link to it.
+
+`GET /api/me/roles` needs a session (401 without one) and returns two lists:
+
+- `roles`: who holds a role in the caller's own channel, each with `name`, `role`
+  (`moderator`, `vip` or `helper`), `changed_at` and the three helper permissions.
+  It is empty for anyone but a streamer or admin.
+- `channels`: the channels the caller helps run, each with `channel` and its `roles`,
+  shaped the same without `name`.
+
+`changed_at` is when the role was given (for a helper, when the permissions were
+last set), and null for a role given before the column existed.
+
+The producer desk shows a **Channel** switcher when `channels` is not empty. Choosing a channel you moderate or help with opens
+`/desk?channel=<name>`; a deck helper who does not moderate gets the link deck only.
+A channel where you are only a VIP has nothing to run, so the switcher opens its
+channel page.
 
 ### Link deck settings
 
@@ -2234,7 +2407,7 @@ long, Zaal keeps the full link and uses as much of the title as fits.
 
 ### Show the deck in OBS
 
-On your producer desk, choose **Pair deck browser source**. Add the
+On your producer desk, choose **Get pairing code** under **OBS sources**. Add the
 displayed URL ending in `/deck-overlay.html` as an OBS browser source.
 To show the next approved title in desk order, append `?next=1` to that
 URL. While off air, choose **Interact**, enter the single-use code within
