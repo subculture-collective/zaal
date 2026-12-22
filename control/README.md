@@ -433,6 +433,7 @@ default, left out of the address), `videos`, `clips` or `about`. Channel names i
 directory and on the watch page link to it. It uses `/api/directory`, `/api/vods` and
 `/api/clips`; follower counts are not served yet, so it shows a dash. The videos tab sorts `&sort=popular`;
 the clips tab sorts `&sort=top` and takes `&window=24h`, `7d` or `30d` (recent and all time are the defaults, left out).
+The page shows the streamer's [banner and accent colour](#banner-and-accent-colour) when set.
 The home tab shows the offline banner, the four newest recordings, a Top clips row and a Recently
 streamed categories row. Top clips asks `/api/clips?sort=top&limit=4` for the channel and links to the
 clips tab sorted top. The categories come from the channel's recordings, newest first, each once, at most
@@ -1314,6 +1315,8 @@ minute; the directory lists the stream's part while the channel is live.
 | `PUT /api/channels/{channel}/avatar` | the image file itself, as the raw body | 200 `{"avatar_url": …}`; 400, 401, 403, 404, 413, 415, 429 or 503 |
 | `DELETE /api/channels/{channel}/avatar` | | 204, also when there is no avatar; 401, 403, 404 or 429 |
 | `GET /api/avatars/{channel}/{file}` | | The avatar's image; needs no session. This is the `avatar_url` |
+| `PUT` and `DELETE /api/channels/{channel}/banner` | as for the avatar | 200 `{"banner_url": …}`, or 204; see [Banner and accent colour](#banner-and-accent-colour) |
+| `GET /api/banners/{channel}/{file}` | | The banner's image; needs no session. This is the `banner_url` |
 
 `{channel}` is as for [emotes](#emotes). A save that changes the title,
 category, tags or mature flag writes one `channel_info` entry to the chat audit
@@ -1335,6 +1338,8 @@ every 3 s per user. The server trims spaces and checks:
 | `avatar_url` | not saved: a value sent is ignored; see [Channel avatar](#channel-avatar) |
 | `about` | up to 1,000 characters, line breaks allowed |
 | `rules` | the chat rules: up to 500 characters, line breaks allowed |
+| `accent` | the channel page's highlight colour, `#rrggbb` (stored in lower case), or empty for Zaal's own |
+| `banner_url` | not saved: a value sent is ignored; see [Banner and accent colour](#banner-and-accent-colour) |
 | `links` | up to 5 of `label` (up to 40 characters; the URL when empty) and `url` (`https://` or `http://`) |
 | `panels` | up to 10 of `title` (up to 40), `text` (up to 1,000, line breaks allowed), `image_url` (`https://`) and `link_url` (`https://` or `http://`); a panel needs a title, text or an image |
 
@@ -1353,6 +1358,26 @@ HTTP images on it. controld does not fetch or proxy them: the browser loads
 them from the streamer's host, without a referrer. Text is shown as plain text,
 never as HTML, and links open in a new tab with `rel="noopener noreferrer
 nofollow ugc"`.
+
+### Banner and accent colour
+
+A banner is uploaded and removed like the [avatar](#channel-avatar): the same
+people, limit, file types, 2 MB and 4,096-pixel ceiling, storage and serving
+rules, at `banners/<channel>/<hash>.jpg` with its name in
+`channel_info.banner_file`. It must be at least 1,200 pixels wide. controld keeps
+the whole image, turned upright, scales it down to at most 1,920 pixels wide,
+fills any transparency with a dark surround and saves it as JPEG. The channel
+page crops it from the middle to a 140-pixel-high strip. Without one the page
+shows its gradient.
+
+`accent` is saved with the rest of the info (migration 00006). The server keeps
+the colour as chosen and checks only its form. Contrast is the web app's job,
+because each theme has its own background (`web/src/accent.ts`): for light, dark
+and violet it mixes the colour toward black (light) or white (the others) until
+it is at least 4.5:1 against both of the theme's surfaces, WCAG 2 AA for text. So
+any colour may be picked and every theme stays readable. The shade replaces
+Zaal's mint on the channel page (banner gradient, tab underline, sort chips,
+filled buttons and links); the focus ring and every other page keep Zaal's.
 
 ### Channel avatar
 

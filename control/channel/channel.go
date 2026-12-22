@@ -1,6 +1,6 @@
 // Package channel keeps what a streamer says about their stream and channel:
 // the stream's title, category, tags, language and mature flag, and the
-// channel's avatar, about text, links and panels. The watch page shows them and
+// channel's avatar, banner, accent colour, about text, links and panels. The watch page shows them and
 // the directory lists the stream's part. See control/README.md.
 package channel
 
@@ -60,6 +60,7 @@ var (
 	tagPattern = regexp.MustCompile(`^[\p{L}\p{N}]+$`)
 	// An ISO 639-1 or 639-3 code.
 	languagePattern = regexp.MustCompile(`^[a-z]{2,3}$`)
+	accentPattern   = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
 
 //go:embed migrations/*.sql
@@ -141,6 +142,13 @@ type Info struct {
 	// RulesVersion counts the saves that changed Rules, so a viewer who agreed to an earlier
 	// text is asked again. The server sets it; a value sent in a save is ignored.
 	RulesVersion int `json:"rules_version"`
+	// Accent is the channel page's highlight colour as #rrggbb, or empty for Zaal's own. Any
+	// colour is kept as chosen; the page darkens or lightens it for each theme until it reads
+	// (web/src/accent.ts).
+	Accent string `json:"accent"`
+	// BannerURL is the uploaded banner's address, or empty. Like AvatarURL the server sets it, and
+	// a banner is changed with PUT and DELETE on /api/channels/{channel}/banner.
+	BannerURL string `json:"banner_url"`
 }
 
 // Handler serves the channel info endpoints.
@@ -156,7 +164,7 @@ type Handler struct {
 	user        func(*http.Request) (*auth.User, error)
 	limit       *ratelimit.Limiter
 	avatarLimit *ratelimit.Limiter
-	// decoding holds a slot for each avatar being decoded.
+	// decoding holds a slot for each avatar or banner being decoded.
 	decoding chan struct{}
 	now      func() time.Time
 }
@@ -169,7 +177,7 @@ func New(db *pgxpool.Pool, store Store, user func(*http.Request) (*auth.User, er
 		user:  user,
 		// Ten saves at once, then one every 3 s, per user.
 		limit: ratelimit.New(3*time.Second, 10),
-		// Ten avatar uploads or removals at once, then one every 6 s, per user, as for emotes.
+		// Ten avatar or banner uploads or removals at once, then one every 6 s, per user, as for emotes.
 		avatarLimit: ratelimit.New(6*time.Second, 10),
 		decoding:    make(chan struct{}, 4),
 		now:         time.Now,
@@ -188,6 +196,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/channels/{channel}/avatar", protect.Handler(http.HandlerFunc(h.putAvatar)))
 	mux.Handle("DELETE /api/channels/{channel}/avatar", protect.Handler(http.HandlerFunc(h.deleteAvatar)))
 	mux.HandleFunc("GET /api/avatars/{channel}/{file}", h.avatar)
+	mux.Handle("PUT /api/channels/{channel}/banner", protect.Handler(http.HandlerFunc(h.putBanner)))
+	mux.Handle("DELETE /api/channels/{channel}/banner", protect.Handler(http.HandlerFunc(h.deleteBanner)))
+	mux.HandleFunc("GET /api/banners/{channel}/{file}", h.banner)
 }
 
 type httpError struct {
@@ -232,15 +243,16 @@ func (h *Handler) channel(ctx context.Context, name string) (string, error) {
 	return id, err
 }
 
-const infoColumns = "title, category, tags, language, mature, avatar_url, avatar_file, about, links, panels, rules, rules_version"
+const infoColumns = "title, category, tags, language, mature, avatar_url, avatar_file, about, links, panels, rules, rules_version, accent, banner_file"
 
 func scanInfo(row pgx.Row, channel string) (Info, error) {
 	var info Info
-	var pasted, file string
+	var pasted, file, banner string
 	var links, panels []byte
 	err := row.Scan(&info.Title, &info.Category, &info.Tags, &info.Language, &info.Mature,
-		&pasted, &file, &info.About, &links, &panels, &info.Rules, &info.RulesVersion)
+		&pasted, &file, &info.About, &links, &panels, &info.Rules, &info.RulesVersion, &info.Accent, &banner)
 	info.AvatarURL = AvatarURL(channel, file, pasted)
+	info.BannerURL = bannerURL(channel, banner)
 	if err == nil {
 		err = json.Unmarshal(links, &info.Links)
 	}
@@ -340,8 +352,9 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 	panels, _ := json.Marshal(info.Panels)
 	// The rules' version goes up when the text changes: a new row starts at 1 for text, and an
 	// update compares with the saved text (every SET expression reads the old row). The avatar
-	// is not in the save: it has its own routes, and the answer carries the one the channel has.
-	var pasted, avatarFile string
+	// and banner are not in the save: they have their own routes, and the answer carries the ones
+	// the channel has.
+	var pasted, avatarFile, bannerFile string
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -363,19 +376,19 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 	}
 	err = tx.QueryRow(ctx, `
   INSERT INTO channel_info (user_id, title, category, tags, language, mature, about,
-			links, panels, rules, rules_version, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text, CASE WHEN $10::text <> '' THEN 1 ELSE 0 END, now())
+			links, panels, rules, rules_version, accent, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text, CASE WHEN $10::text <> '' THEN 1 ELSE 0 END, $11, now())
 		ON CONFLICT (user_id) DO UPDATE SET
 			title = EXCLUDED.title, category = EXCLUDED.category, tags = EXCLUDED.tags,
 			language = EXCLUDED.language, mature = EXCLUDED.mature,
 			about = EXCLUDED.about, links = EXCLUDED.links, panels = EXCLUDED.panels,
-			rules = EXCLUDED.rules,
+			rules = EXCLUDED.rules, accent = EXCLUDED.accent,
 			rules_version = CASE WHEN channel_info.rules <> EXCLUDED.rules
 				THEN channel_info.rules_version + 1 ELSE channel_info.rules_version END,
 			updated_at = now()
-		RETURNING rules_version, avatar_url, avatar_file`,
+		RETURNING rules_version, avatar_url, avatar_file, banner_file`,
 		id, info.Title, info.Category, info.Tags, info.Language, info.Mature, info.About,
-		links, panels, info.Rules).Scan(&info.RulesVersion, &pasted, &avatarFile)
+		links, panels, info.Rules, info.Accent).Scan(&info.RulesVersion, &pasted, &avatarFile, &bannerFile)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -406,6 +419,7 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	info.AvatarURL = AvatarURL(channel, avatarFile, pasted)
+	info.BannerURL = bannerURL(channel, bannerFile)
 	log.Printf("channel: user %s changed the info of channel %s", u.ID, channel)
 	writeJSON(w, http.StatusOK, info)
 }
@@ -442,9 +456,14 @@ func Check(info Info) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	// The version is the server's, not the sender's, and so is the avatar: it is set by an upload.
+	// The version is the server's, not the sender's, and so are the pictures: an upload sets them.
 	info.RulesVersion = 0
 	info.AvatarURL = ""
+	info.BannerURL = ""
+	info.Accent = strings.ToLower(strings.TrimSpace(info.Accent))
+	if info.Accent != "" && !accentPattern.MatchString(info.Accent) {
+		return Info{}, badRequest("accent: a colour as #rrggbb")
+	}
 	if info.Language != "" && !languagePattern.MatchString(info.Language) {
 		return Info{}, badRequest("language: a two- or three-letter ISO 639 code in lower case")
 	}

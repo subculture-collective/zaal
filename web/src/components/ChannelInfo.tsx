@@ -17,7 +17,9 @@ import {
   type Panel,
   parseTags,
 } from "../channel-info.ts";
+import { AccentField } from "./AccentField.tsx";
 import { AvatarUpload } from "./AvatarUpload.tsx";
+import { BannerUpload } from "./BannerUpload.tsx";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 
 // Each row of the form keeps a key of its own, so removing one leaves the others' inputs alone.
@@ -227,6 +229,12 @@ export function ChannelInfoSection({ channel }: { channel: string }) {
           url={info.avatar_url}
           onChange={(avatar_url) => setInfo((current) => current && { ...current, avatar_url })}
         />
+        <BannerUpload
+          channel={channel}
+          url={info.banner_url}
+          onChange={(banner_url) => setInfo((current) => current && { ...current, banner_url })}
+        />
+        <AccentField value={info.accent} onChange={(accent) => change({ accent })} />
         <label>
           About
           <textarea
