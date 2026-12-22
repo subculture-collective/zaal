@@ -60,9 +60,9 @@ export interface Feed {
 /** Takes the newest history page, loaded on open and again after a reconnect. */
 export function withNewest(feed: Feed, page: ChannelEvent[]): Feed {
   const full = page.length === pageSize;
-  const known = new Set(feed.rows.map((event) => event.id));
-  // A full page that meets nothing we hold leaves a hole behind it: drop what is older.
-  const gap = full && !page.some((event) => known.has(event.id));
+  // A full page whose oldest row we lack may leave a hole below it: drop what is older. The
+  // oldest, because a live event can reach the list before the page that also holds it.
+  const gap = full && !feed.rows.some((event) => event.id === page.at(-1)?.id);
   const kept = gap ? feed.rows.filter((event) => event.at > page[0].at) : feed.rows;
   return {
     rows: merge(kept, fromHistory(page)),

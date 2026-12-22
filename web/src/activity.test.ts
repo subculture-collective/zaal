@@ -53,8 +53,9 @@ test("the newest page keeps history already loaded when they meet, and drops it 
   assert.equal(met.rows.length, 70);
   assert.equal(met.more, false);
 
-  // After more than a page, what was held no longer joins on.
-  const gap = withNewest(met, page(300));
+  // After more than a page, what was held no longer joins on, even though one of the missed
+  // events has already arrived live.
+  const gap = withNewest({ ...met, rows: merge(met.rows, [event(300)]) }, page(300));
   assert.deepEqual([gap.rows.length, gap.more], [pageSize, true]);
 });
 
