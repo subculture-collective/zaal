@@ -183,6 +183,12 @@ export const settings: readonly Setting[] = [
     keywords: "vod delete rename publish",
     control: "Recordings",
   },
+  {
+    section: "recordings",
+    label: "Highlights",
+    keywords: "vod moments remove past broadcast",
+    control: "Highlights",
+  },
 ];
 
 export interface Result {

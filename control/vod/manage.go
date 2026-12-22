@@ -160,14 +160,7 @@ func (h *Handler) manage(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	u, err := h.viewer(r)
-	switch {
-	case err != nil:
-	case u == nil:
-		err = &httpError{http.StatusUnauthorized, "sign in first"}
-	case !ownsStream(u, broadcast):
-		err = &httpError{http.StatusForbidden, "only the channel's streamer can manage its recordings"}
-	}
+	user, err := h.streamerOf(r, broadcast)
 	var change struct {
 		Title  *string `json:"title"`
 		Hidden *bool   `json:"hidden"`
@@ -204,7 +197,7 @@ func (h *Handler) manage(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	log.Printf("vod: user %s: %s %s/%s", u.ID, r.Method, broadcast, recording)
+	log.Printf("vod: user %s: %s %s/%s", user, r.Method, broadcast, recording)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -246,6 +239,9 @@ func (h *Handler) delete(ctx context.Context, broadcast, recording string) error
 	_, err := h.stats.db.Exec(ctx, `INSERT INTO recording_stats (broadcast, recording, deleted_at) VALUES ($1, $2, $3)
 		ON CONFLICT (broadcast, recording) DO UPDATE SET deleted_at = $3, title = NULL`, broadcast, recording, h.now())
 	if err != nil {
+		return err
+	}
+	if err := h.dropHighlights(ctx, broadcast, recording); err != nil {
 		return err
 	}
 	h.forget(broadcast, recording)

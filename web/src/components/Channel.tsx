@@ -19,6 +19,7 @@ import {
   parseClipView,
   type Tab,
   tabs,
+  type VideoFilter,
   type VideoSort,
   watchPage,
 } from "../channel.ts";
@@ -40,6 +41,7 @@ import { MyAppeals } from "./Appeals.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { FeaturedItem, SuggestedChannels, useChannelHome } from "./Featured.tsx";
 import { FollowButton } from "./FollowButton.tsx";
+import { HighlightCards } from "./HighlightCards.tsx";
 import { ChannelLevels } from "./Levels.tsx";
 import { ClipCard, PastCard } from "./PastCard.tsx";
 import { Schedule } from "./Schedule.tsx";
@@ -310,22 +312,26 @@ export function List<T>({
   return <>{children(state.items)}</>;
 }
 
-const sortLabels: Record<VideoSort, string> = { recent: "Recent", popular: "Popular" };
+const filterLabels: Record<VideoFilter, string> = {
+  recent: "Recent",
+  popular: "Popular",
+  highlights: "Highlights",
+};
 
-/** The videos tab: past broadcasts, sorted recent or popular, the sort kept in the address. */
+/** The videos tab: past broadcasts, recent or popular, or highlights, as the address says. */
 function VideosTab({
   broadcast,
   sort,
   onSort,
 }: {
   broadcast: string;
-  sort: VideoSort;
-  onSort: (sort: VideoSort) => void;
+  sort: VideoFilter;
+  onSort: (sort: VideoFilter) => void;
 }) {
   return (
     <>
       <nav className="channel-sort" aria-label="Sort videos">
-        {(Object.keys(sortLabels) as VideoSort[]).map((id) => (
+        {(Object.keys(filterLabels) as VideoFilter[]).map((id) => (
           <a
             key={id}
             href={channelPage(broadcast, "videos", id)}
@@ -336,11 +342,15 @@ function VideosTab({
               onSort(id);
             }}
           >
-            {sortLabels[id]}
+            {filterLabels[id]}
           </a>
         ))}
       </nav>
-      <Videos broadcast={broadcast} sort={sort} />
+      {sort === "highlights" ? (
+        <HighlightCards broadcast={broadcast} />
+      ) : (
+        <Videos broadcast={broadcast} sort={sort} />
+      )}
     </>
   );
 }

@@ -4,6 +4,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../account-api.ts";
 import { formatDuration, formatViews, pastBroadcasts, type Recording, vodPage } from "../past.ts";
+import { DeskHighlights } from "./DeskHighlights.tsx";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 import "../styles/recordings.css";
 
@@ -117,6 +118,7 @@ export function Recordings({ broadcast }: { broadcast: string }) {
       )}
       <p role="status">{status}</p>
       <FormError message={error ?? loadError} />
+      <DeskHighlights broadcast={broadcast} after={rows} />
       {deleting && (
         <ConfirmDelete
           row={deleting}
@@ -195,8 +197,8 @@ function ConfirmDelete({
     >
       <h2 id="recording-delete-heading">Delete this recording?</h2>
       <p>
-        {nameOf(row)}, {dateOf(row)}. It leaves your channel and its link stops working. Clips made
-        from it keep working. This cannot be undone.
+        {nameOf(row)}, {dateOf(row)}. It leaves your channel and its link stops working. Its
+        highlights are removed. Clips made from it keep working. This cannot be undone.
       </p>
       <div className="clip-actions">
         <button type="button" className="btn" onClick={onClose}>

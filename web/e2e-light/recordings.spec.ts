@@ -55,3 +55,55 @@ test("a streamer renames, hides and deletes a recording", async ({ page }) => {
     ["DELETE", null],
   ]);
 });
+
+test("a streamer saves a highlight from a recording, and it shows on the videos tab", async ({
+  page,
+}) => {
+  let highlights: Record<string, unknown>[] = [];
+  const saved: unknown[] = [];
+  await page.route("**/api/me", (route) =>
+    route.fulfill({ json: { name: "Alice", role: "streamer" } }),
+  );
+  await page.route("**/api/channels/alice/points", (route) =>
+    route.fulfill({ status: 404, json: { error: "not set up" } }),
+  );
+  await page.route("**/api/highlights**", (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.fulfill({ json: { highlights } });
+    const body = request.postDataJSON();
+    saved.push(body);
+    highlights = [{ ...body, id: "h1", created_at: "2026-01-11T10:00:00Z" }];
+    return route.fulfill({ status: 201, json: highlights[0] });
+  });
+  await page.goto(`/watch/alice/recordings/${recording.id}`);
+  const panel = page.locator(".save-highlight");
+  await panel.getByText("Save a highlight", { exact: true }).click();
+  const form = panel.getByRole("form", { name: "Save a highlight" });
+  await form.getByLabel("Title").fill("The first note");
+  await form.getByLabel("Start", { exact: true }).fill("0:02");
+  await form.getByLabel("End", { exact: true }).fill("0:02");
+  await form.getByRole("button", { name: "Save highlight" }).click();
+  await expect(panel.getByRole("alert")).toHaveText("The end must be after the start.");
+  await form.getByLabel("End", { exact: true }).fill("0:09");
+  await form.getByRole("button", { name: "Save highlight" }).click();
+  await expect(panel.getByRole("status")).toHaveText("Highlight saved to your videos.");
+  expect(saved).toEqual([
+    {
+      broadcast: "alice.hang",
+      recording: recording.id,
+      title: "The first note",
+      start_ms: 2000,
+      end_ms: 9000,
+    },
+  ]);
+
+  // The videos tab has them under their own filter, each playing its range.
+  await page.locator(".channel-bar").getByRole("link", { name: "alice", exact: true }).click();
+  await page.getByRole("link", { name: "Videos", exact: true }).click();
+  await page.getByRole("link", { name: "Highlights", exact: true }).click();
+  await expect(page).toHaveURL(/filter=highlights/);
+  await expect(page.getByRole("link", { name: /The first note/ })).toHaveAttribute(
+    "href",
+    `/watch/alice/recordings/${recording.id}?t=2&end=9`,
+  );
+});
