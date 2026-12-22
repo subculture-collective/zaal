@@ -7,6 +7,7 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,16 +18,22 @@ import (
 	"github.com/subculture-collective/zaal/control/auth"
 )
 
-// Limits on one alert setting.
+// Limits on the alert settings.
 const (
-	maxAlertSeconds = 99
-	maxAlertMessage = 160
+	maxAlertSeconds  = 99
+	maxAlertMessage  = 160
+	maxAlertVariants = 10
+	maxAlertWeight   = 100
+	maxAlertAmount   = 1_000_000_000
+	// Six types of eleven alerts each, with long messages, fit well within this.
+	maxAlertBody = 256 << 10
 )
 
-// alertSetting is how the alerts source shows one type of event.
-type alertSetting struct {
-	Enabled bool `json:"enabled"`
-	Seconds int  `json:"seconds"`
+var variantIDPattern = regexp.MustCompile(`^[a-z0-9]{1,16}$`)
+
+// alertLook is what one alert is: its words, how long it stays and what it carries.
+type alertLook struct {
+	Seconds int `json:"seconds"`
 	// Message is the alert's text, with {name} and {amount}. Empty means the
 	// source's own wording, which web/src/alert-settings.ts holds.
 	Message string `json:"message"`
@@ -39,15 +46,50 @@ type alertSetting struct {
 	SoundURL string `json:"sound_url,omitempty"`
 }
 
+// alertSetting is how the alerts source shows one type of event. Its own look is the standard
+// alert, shown when no variant matches.
+type alertSetting struct {
+	Enabled bool `json:"enabled"`
+	alertLook
+	// Randomize picks among the matching variants by their weights; without it the first that
+	// matches is shown.
+	Randomize bool           `json:"randomize"`
+	Variants  []alertVariant `json:"variants"`
+}
+
+// alertVariant is another look for a type, used for events of at least MinAmount (raid viewers,
+// a reward's cost, a poll winner's votes or a goal's target).
+type alertVariant struct {
+	// ID is the desk's, to tell variants apart when they move.
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+	alertLook
+	MinAmount int `json:"min_amount"`
+	Weight    int `json:"weight"`
+}
+
+func defaultLook() alertLook { return alertLook{Seconds: 6, Volume: 100} }
+
+// UnmarshalJSON gives the fields a variant leaves out their defaults.
+func (v *alertVariant) UnmarshalJSON(data []byte) error {
+	type plain alertVariant
+	d := plain{Enabled: true, alertLook: defaultLook(), Weight: 1}
+	err := json.Unmarshal(data, &d)
+	*v = alertVariant(d)
+	return err
+}
+
 // defaultAlerts is what a channel that never saved gets: what alerts.html did
 // before it had settings, and the two types it did not show switched off.
 func defaultAlerts() map[string]alertSetting {
-	on := alertSetting{Enabled: true, Seconds: 6, Volume: 100}
-	off := alertSetting{Seconds: 6, Volume: 100}
-	return map[string]alertSetting{
-		"follow": on, "raid": on, "redemption": on, "clip": on,
-		"poll": off, "goal": off,
+	alerts := map[string]alertSetting{}
+	for kind, on := range map[string]bool{
+		"follow": true, "raid": true, "redemption": true, "clip": true,
+		"poll": false, "goal": false,
+	} {
+		alerts[kind] = alertSetting{Enabled: on, alertLook: defaultLook(), Variants: []alertVariant{}}
 	}
+	return alerts
 }
 
 type alertBody struct {
@@ -77,8 +119,14 @@ func (h *Handler) readAlerts(ctx context.Context, w http.ResponseWriter, owner s
 
 // withAlertURLs gives each named file its address.
 func withAlertURLs(channel string, alerts map[string]alertSetting) map[string]alertSetting {
+	address := func(l *alertLook) {
+		l.ImageURL, l.SoundURL = alertMediaURL(channel, l.Image), alertMediaURL(channel, l.Sound)
+	}
 	for kind, s := range alerts {
-		s.ImageURL, s.SoundURL = alertMediaURL(channel, s.Image), alertMediaURL(channel, s.Sound)
+		address(&s.alertLook)
+		for i := range s.Variants {
+			address(&s.Variants[i].alertLook)
+		}
 		alerts[kind] = s
 	}
 	return alerts
@@ -134,7 +182,7 @@ func (h *Handler) putAlerts(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Alerts map[string]json.RawMessage `json:"alerts"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&in) != nil {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAlertBody)).Decode(&in) != nil {
 		h.fail(w, badRequest("invalid JSON body"))
 		return
 	}
@@ -208,7 +256,7 @@ func checkAlerts(in map[string]json.RawMessage) (map[string]alertSetting, error)
 		if json.Unmarshal(raw, &s) != nil {
 			return nil, badRequest("invalid JSON body")
 		}
-		if err := checkAlert(&s); err != nil {
+		if err := checkAlert(kind, &s); err != nil {
 			return nil, err
 		}
 		want[kind] = s
@@ -216,8 +264,42 @@ func checkAlerts(in map[string]json.RawMessage) (map[string]alertSetting, error)
 	return want, nil
 }
 
-// checkAlert checks one alert and tidies it for saving.
-func checkAlert(s *alertSetting) error {
+// checkAlert checks one type's setting and tidies it for saving.
+func checkAlert(kind string, s *alertSetting) error {
+	if err := checkLook(&s.alertLook); err != nil {
+		return err
+	}
+	if len(s.Variants) > maxAlertVariants {
+		return badRequest("at most %d variants for each type", maxAlertVariants)
+	}
+	if s.Variants == nil {
+		s.Variants = []alertVariant{}
+	}
+	ids := map[string]bool{}
+	for i := range s.Variants {
+		v := &s.Variants[i]
+		if err := checkLook(&v.alertLook); err != nil {
+			return err
+		}
+		if !variantIDPattern.MatchString(v.ID) || ids[v.ID] {
+			return badRequest("each variant needs its own id of lower-case letters and digits")
+		}
+		ids[v.ID] = true
+		if v.MinAmount < 0 || v.MinAmount > maxAlertAmount {
+			return badRequest("a minimum amount is 0 to %d", maxAlertAmount)
+		}
+		if v.MinAmount > 0 && (kind == "follow" || kind == "clip") {
+			return badRequest("a %s has no amount to require", kind)
+		}
+		if v.Weight < 1 || v.Weight > maxAlertWeight {
+			return badRequest("a weight is 1 to %d", maxAlertWeight)
+		}
+	}
+	return nil
+}
+
+// checkLook checks what a standard alert and a variant share.
+func checkLook(s *alertLook) error {
 	if s.Seconds < 1 || s.Seconds > maxAlertSeconds {
 		return badRequest("seconds must be 1 to %d", maxAlertSeconds)
 	}

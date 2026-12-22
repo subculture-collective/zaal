@@ -97,8 +97,9 @@ func RewardRoutes(mux *http.ServeMux, db *pgxpool.Pool, session func(*http.Reque
 func redeem(ctx context.Context, db *pgxpool.Pool, u *auth.User, id, request, note string, publish events.Publish) error {
 	var channel, title string
 	var alert bool
+	var cost int32
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		var cost, cooldown, stock int32
+		var cooldown, stock int32
 		var allowText bool
 		// Lock before counting. The next statement sees any concurrent order that
 		// just committed, even if both callers arrived when one item remained.
@@ -135,7 +136,7 @@ func redeem(ctx context.Context, db *pgxpool.Pool, u *auth.User, id, request, no
 		return Apply(ctx, tx, channel, u.ID, "redeem:"+order, "redeem", -int64(cost))
 	})
 	if err == nil && alert && publish != nil {
-		publish(channel, "redemption", u.Name+" redeemed "+title)
+		publish.Amount(channel, "redemption", u.Name+" redeemed "+title, int(cost))
 	}
 	return err
 }

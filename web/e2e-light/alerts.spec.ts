@@ -1,7 +1,16 @@
 // Alert settings: the desk's form, and the paired alerts source that reads them.
 import { expect, test } from "./api.ts";
 
-const setting = { enabled: true, seconds: 6, message: "", image: "", sound: "", volume: 100 };
+const setting = {
+  enabled: true,
+  seconds: 6,
+  message: "",
+  image: "",
+  sound: "",
+  volume: 100,
+  randomize: false,
+  variants: [],
+};
 const alerts = {
   follow: setting,
   raid: setting,
@@ -74,6 +83,43 @@ test("a streamer gives an alert an image and a sound", async ({ page }) => {
   await panel.getByRole("button", { name: "Save alert settings" }).click();
   await expect(panel.getByText("Alert settings saved.")).toBeVisible();
   expect(sent).toMatchObject({ alerts: { follow: { image: "a.png", sound: "" } } });
+});
+
+test("a streamer adds, orders and saves variants", async ({ page }) => {
+  let sent: { alerts: { raid: { randomize: boolean; variants: object[] } } } | undefined;
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/me") return route.fulfill({ json: { name: "alice", role: "streamer" } });
+    if (path !== "/api/channel/alerts") return route.fulfill({ status: 404 });
+    if (route.request().method() === "PUT") sent = route.request().postDataJSON();
+    return route.fulfill({ json: sent ?? { alerts } });
+  });
+  await page.routeWebSocket("**/connection/websocket", () => {});
+  await page.goto("/desk#overlays");
+  const panel = page.getByRole("region", { name: "Alert settings" });
+  const raid = panel.getByRole("group", { name: "Incoming raid" });
+  await raid.getByRole("button", { name: "Add variant" }).click();
+  await raid.getByRole("button", { name: "Add variant" }).click();
+  const second = raid.getByRole("group", { name: "Variant 2" });
+  await second.getByLabel("Minimum viewers").fill("50");
+  await second.getByLabel("Message").fill("A crowd from {name}");
+  await second.getByRole("button", { name: "Move up" }).click();
+  await raid.getByLabel("Randomize").check();
+  await raid.getByRole("group", { name: "Variant 2" }).getByLabel("Weight").fill("3");
+  await raid.getByRole("group", { name: "Variant 2" }).getByLabel("On", { exact: true }).uncheck();
+  await panel.getByRole("button", { name: "Save alert settings" }).click();
+  await expect(panel.getByText("Alert settings saved.")).toBeVisible();
+  expect(sent?.alerts.raid).toMatchObject({
+    randomize: true,
+    variants: [
+      { enabled: true, min_amount: 50, message: "A crowd from {name}", weight: 1 },
+      { enabled: false, min_amount: 0, message: "", weight: 3 },
+    ],
+  });
+  // A follow has no amount to ask for.
+  const follow = panel.getByRole("group", { name: "New follower" });
+  await follow.getByRole("button", { name: "Add variant" }).click();
+  await expect(follow.getByLabel(/^Minimum/)).toHaveCount(0);
 });
 
 test("the alerts source shows an alert's image and plays its sound", async ({ page }) => {

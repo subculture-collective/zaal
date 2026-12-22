@@ -264,11 +264,17 @@ func storedAlerts(saved []byte) (map[string]alertSetting, error) {
 // alertFilesIn lists the files the settings name.
 func alertFilesIn(alerts map[string]alertSetting) []string {
 	var files []string
-	for _, s := range alerts {
-		for _, file := range []string{s.Image, s.Sound} {
+	add := func(l alertLook) {
+		for _, file := range []string{l.Image, l.Sound} {
 			if file != "" {
 				files = append(files, file)
 			}
+		}
+	}
+	for _, s := range alerts {
+		add(s.alertLook)
+		for _, v := range s.Variants {
+			add(v.alertLook)
 		}
 	}
 	return files

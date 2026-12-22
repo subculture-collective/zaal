@@ -1,9 +1,10 @@
 import {
   type AlertKind,
-  type AlertSetting,
+  type AlertLook,
   type AlertSettings,
   defaultAlerts,
   fillAlert,
+  pickAlert,
 } from "./alert-settings.ts";
 import type { ChannelEvent } from "./channel-events.ts";
 
@@ -44,11 +45,12 @@ function alertOf(event: ChannelEvent) {
 
 export function alertQueue(
   limit: number,
-  show: (label: string, done: () => void, seconds: number, setting: AlertSetting) => void,
+  show: (label: string, done: () => void, seconds: number, look: AlertLook) => void,
   settings: () => AlertSettings = () => defaultAlerts,
+  random = Math.random,
 ) {
   const seen = new Set<string>();
-  const waiting: { label: string; setting: AlertSetting }[] = [];
+  const waiting: { label: string; look: AlertLook }[] = [];
   let active = 0;
   function drain() {
     while (active < limit && waiting.length) {
@@ -61,8 +63,8 @@ export function alertQueue(
           active--;
           drain();
         },
-        next.setting.seconds,
-        next.setting,
+        next.look.seconds,
+        next.look,
       );
     }
   }
@@ -77,10 +79,9 @@ export function alertQueue(
       if (oldest !== undefined) seen.delete(oldest);
     }
     if (waiting.length === 32) waiting.shift();
-    const label = setting.message
-      ? fillAlert(setting.message, alert.name, alert.amount)
-      : alert.label;
-    waiting.push({ label, setting });
+    const look = pickAlert(setting, alert.amount, random);
+    const label = look.message ? fillAlert(look.message, alert.name, alert.amount) : alert.label;
+    waiting.push({ label, look });
     drain();
   };
 }

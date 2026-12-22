@@ -322,3 +322,6 @@
   display: block;
   max-width: 100%;
 }
+.alert-variants > * {
+  margin-block: 0.5rem;
+}
