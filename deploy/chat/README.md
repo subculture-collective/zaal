@@ -496,7 +496,7 @@ hours), which `chat:user` reads, and to `CHAT_CARDS` (40 per user and channel,
 
 ### Channel activity
 
-A streamer reads their own channel's entries in the producer desk's **Activity**
+A streamer reads their own channel's entries in the producer desk's **Activity log**
 section (`/desk#activity-log`), filtered by `kind`: `channel` (title, category, tags
 and mature flag), `moderation`, `roles`, `points` (polls and points) or
 `giveaways`. Actions by moderators, deck helpers, platform moderators, admins and
