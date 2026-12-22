@@ -434,6 +434,8 @@ directory and on the watch page link to it. It uses `/api/directory`, `/api/vods
 `/api/clips`; follower counts are not served yet, so it shows a dash. The videos tab sorts `&sort=popular`;
 the clips tab sorts `&sort=top` and takes `&window=24h`, `7d` or `30d` (recent and all time are the defaults, left out).
 The page shows the streamer's [banner and accent colour](#banner-and-accent-colour) when set.
+The home tab starts with their [featured item and ends with their suggested
+channels](#featured-item-and-suggested-channels).
 The home tab shows the offline banner, the four newest recordings, a Top clips row and a Recently
 streamed categories row. Top clips asks `/api/clips?sort=top&limit=4` for the channel and links to the
 clips tab sorted top. The categories come from the channel's recordings, newest first, each once, at most
@@ -1315,6 +1317,8 @@ minute; the directory lists the stream's part while the channel is live.
 | `GET /api/avatars/{channel}/{file}` | | The avatar's image; needs no session. This is the `avatar_url` |
 | `PUT` and `DELETE /api/channels/{channel}/banner` | as for the avatar | 200 `{"banner_url": …}`, or 204; see [Banner and accent colour](#banner-and-accent-colour) |
 | `GET /api/banners/{channel}/{file}` | | The banner's image; needs no session. This is the `banner_url` |
+| `GET /api/channels/{channel}/featured` | | `featured` (`{"type", "id", "item"}` or null) and `suggested` (`name`, `broadcast`, `avatar_url`); needs no session. See [Featured item and suggested channels](#featured-item-and-suggested-channels) |
+| `PUT /api/channels/{channel}/featured` | `{"featured": {"type", "id"} or null, "suggested": [names]}` | 200 as for `GET`; 400, 401, 403, 404, 415, 429 or 503 |
 
 `{channel}` is as for [emotes](#emotes). A save that changes the title,
 category, tags or mature flag writes one `channel_info` entry to the chat audit
@@ -1376,6 +1380,23 @@ it is at least 4.5:1 against both of the theme's surfaces, WCAG 2 AA for text. S
 any colour may be picked and every theme stays readable. The shade replaces
 Zaal's mint on the channel page (banner gradient, tab underline, sort chips,
 filled buttons and links); the focus ring and every other page keep Zaal's.
+
+### Featured item and suggested channels
+
+The streamer (or an admin) picks one thing to show first on the channel page's
+home tab: a `playlist` the channel's account owns that is not private, a `clip`
+of the channel or one of its finished `recording`s. They may also list up to five
+other channels, shown at the foot of the tab. Both are saved from the Channel
+section of the desk, apart from the info form, and replace what was saved before.
+
+`GET` asks control/vod whether the chosen item can still be shown. When it was
+deleted, hidden, made private or removed by retention, the choice is cleared; if
+vod cannot tell (the bucket is unreachable), the answer has no `featured` but the
+choice is kept. `item` is the clip as `GET /api/clips` lists it, `{id, title,
+items}` for a playlist, or the recording's title and category. A suggested
+account that is deleted or stops streaming drops out. The columns are
+`featured_kind`, `featured_id` and `suggested` of `channel_info` (migration
+00007).
 
 ### Channel avatar
 

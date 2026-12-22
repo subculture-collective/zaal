@@ -157,7 +157,11 @@ type Handler struct {
 	// Audit records changes to what the directory lists. nil without a chat service, as when
 	// developing; then nothing is recorded.
 	Audit func(context.Context, chat.Action) error
-	db    *pgxpool.Pool
+	// Lookup returns what a channel page draws for a featured playlist, clip or recording, or nil
+	// when the channel may not feature it (gone, hidden, private or someone else's). nil turns
+	// featuring off.
+	Lookup func(ctx context.Context, owner, broadcast, kind, id string) (any, error)
+	db     *pgxpool.Pool
 	// store is nil when no bucket is configured: avatar uploads and images answer 503.
 	store Store
 	// user returns the user signed in on the request, or nil.
@@ -199,6 +203,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/channels/{channel}/banner", protect.Handler(http.HandlerFunc(h.putBanner)))
 	mux.Handle("DELETE /api/channels/{channel}/banner", protect.Handler(http.HandlerFunc(h.deleteBanner)))
 	mux.HandleFunc("GET /api/banners/{channel}/{file}", h.banner)
+	mux.HandleFunc("GET /api/channels/{channel}/featured", h.getFeatured)
+	mux.Handle("PUT /api/channels/{channel}/featured", protect.Handler(http.HandlerFunc(h.putFeatured)))
 }
 
 type httpError struct {

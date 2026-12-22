@@ -40,3 +40,26 @@ test("shows the banner and shades the accent for the theme", async ({ page }) =>
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(home).toHaveCSS("border-bottom-color", "rgb(255, 255, 255)");
 });
+
+test("the home tab shows the featured playlist first and the suggested channels", async ({
+  page,
+}) => {
+  await page.route("**/api/channels/alice/featured", (route) =>
+    route.fulfill({
+      json: {
+        featured: { type: "playlist", id: "PL1", item: { id: "PL1", title: "Best of", items: 3 } },
+        suggested: [{ name: "bob", broadcast: "bob.hang", avatar_url: "" }],
+      },
+    }),
+  );
+  await page.goto("/@alice");
+  const featured = page.getByTestId("featured");
+  await expect(featured.getByRole("link", { name: "Best of" })).toHaveAttribute(
+    "href",
+    "/playlists?id=PL1",
+  );
+  await expect(page.getByRole("region", { name: "Home" }).locator("h2").first()).toHaveText(
+    "Featured",
+  );
+  await expect(page.getByTestId("suggested").getByRole("link", { name: "bob" })).toBeVisible();
+});

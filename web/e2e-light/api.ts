@@ -123,6 +123,9 @@ async function answer(route: Route, url: URL): Promise<boolean> {
       panels: [],
     });
   }
+  if (/^\/api\/channels\/\w+\/featured$/.test(pathname))
+    return json({ featured: null, suggested: [] });
+  if (pathname === "/api/playlists") return json({ playlists: [], signed_in: false });
   // The parts of a channel that these channels have nothing in.
   const part = /^\/api\/(?:channels\/\w+\/(\w+)|(giveaways|polls)\/\w+)$/.exec(pathname);
   switch (part?.[1] ?? part?.[2]) {

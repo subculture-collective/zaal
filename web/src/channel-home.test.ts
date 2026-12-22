@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { homeCategories, homeClips, recentCategories, topClips } from "./channel-home.ts";
+import {
+  featureValue,
+  homeCategories,
+  homeClips,
+  parseChannelNames,
+  parseFeature,
+  recentCategories,
+  topClips,
+} from "./channel-home.ts";
 import type { Clip } from "./clips.ts";
 import type { Recording } from "./past.ts";
 
@@ -91,4 +99,18 @@ test("recentCategories stops at six", () => {
   assert.equal(names.length, homeCategories);
   assert.equal(names[0], "Game 8");
   assert.equal(names.at(-1), "Game 3");
+});
+
+test("a featured choice survives a trip through a select value", () => {
+  for (const feature of [
+    { type: "playlist", id: "ABC" },
+    { type: "recording", id: "20260110T180000Z" },
+  ] as const)
+    assert.deepEqual(parseFeature(featureValue(feature)), feature);
+  assert.equal(parseFeature(""), null);
+  assert.equal(parseFeature("panel:1"), null);
+});
+
+test("typed channel names lose their @ and separators", () => {
+  assert.deepEqual(parseChannelNames("@bob, carol  dave,"), ["bob", "carol", "dave"]);
 });
