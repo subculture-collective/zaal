@@ -20,6 +20,7 @@ import {
 // The DOM provider: without it a navigation cannot ask for flushSync.
 import { RouterProvider } from "react-router/dom";
 import { Shell } from "./components/Shell.tsx";
+import { noteLocation } from "./entry.ts";
 import { appPath, canonicalPath, legacyPages } from "./routes.ts";
 import { tabTitleOfPage } from "./tab-title.ts";
 import type { Section } from "./topbar.ts";
@@ -248,6 +249,8 @@ function resourceKey(pathname: string, params: URLSearchParams) {
 function Layout() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  // While rendering, so the player, which loads after this, finds the page before it.
+  noteLocation(pathname);
   const routeId = useMatches().at(-1)?.id;
   const page = pages.find((p) => p.path === routeId);
   const params = new URLSearchParams(search);

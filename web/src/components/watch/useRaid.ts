@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { broadcastOf, watchPage } from "../../channel.ts";
+import { markEntry } from "../../entry.ts";
 
 // Chat may be collapsed. Watch only for new handoffs, so following a link back
 // to a channel after a raid never sends the viewer around a loop.
@@ -18,8 +19,10 @@ export function useRaid(broadcast: string, watching: boolean) {
         if (response.ok) {
           const raid = await response.json();
           initial ??= raid?.at ?? "";
-          if (!controller.signal.aborted && raid && raid.at !== initial)
+          if (!controller.signal.aborted && raid && raid.at !== initial) {
+            markEntry("raid", broadcastOf(raid.target));
             location.assign(watchPage(broadcastOf(raid.target)));
+          }
         }
       } catch {
         /* Retry without interrupting playback. */
