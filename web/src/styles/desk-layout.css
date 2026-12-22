@@ -1,0 +1,82 @@
+/* The Live controls section in the streamer's layout (DeskLayout.tsx). Panels sit in rows of four
+   quarters, each as wide as its layout says; a phone shows them one under another. */
+.desk-layout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+.desk-layout-bar label {
+  font-weight: 600;
+}
+.desk-layout-bar :is(input, select) {
+  display: block;
+  min-height: 42px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--quiet);
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: inherit;
+  font: 400 16px var(--display);
+}
+.desk-layout-confirm,
+.desk-layout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.desk-layout-actions {
+  margin-left: auto;
+}
+.desk-layout-status:empty {
+  display: none;
+}
+.desk-grid .quick-actions.producer {
+  margin-bottom: 0;
+}
+@container (min-width: 720px) {
+  .producer.desk-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .desk-grid > .desk-panel {
+    grid-column: span var(--span, 2);
+  }
+}
+/* While editing, each panel has a bar of its controls above it. */
+.desk-grid[data-editing] > .desk-panel {
+  padding: 8px;
+  border: 2px dashed var(--quiet);
+  border-radius: var(--radius);
+}
+.desk-panel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.desk-panel-bar strong {
+  flex: 1 1 8rem;
+}
+.producer .desk-panel-bar .btn {
+  margin: 0;
+}
+.desk-panel-width {
+  padding: 6px 12px;
+  border: 1px solid var(--quiet);
+  border-radius: var(--radius);
+  background: var(--felt);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  white-space: nowrap;
+}
+.desk-panel-width::after {
+  content: " ↔";
+}
+.desk-panel-width:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 2px;
+}

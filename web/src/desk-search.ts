@@ -20,6 +20,11 @@ export interface Setting {
 }
 
 export const settings: readonly Setting[] = [
+  {
+    section: "live",
+    label: "Layout",
+    keywords: "arrange panels presets essentials moderation wide resize reorder",
+  },
   { section: "live", label: "Quick actions", keywords: "shortcuts buttons edit" },
   { section: "live", label: "Stream title", keywords: "name rename" },
   { section: "live", label: "Category", keywords: "game" },
