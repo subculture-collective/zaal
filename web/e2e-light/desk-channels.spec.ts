@@ -1,4 +1,5 @@
 // The desk's channel switcher: who sees it, and what each role opens.
+import { signInAsStreamer } from "../e2e-visual/streamer.ts";
 import { chatSocket, expect, test } from "./api.ts";
 
 const grant = (role: string) => ({ role, changed_at: "2026-01-10T18:00:00Z" });
@@ -46,4 +47,17 @@ test("a helper switches between channels, and each role opens what it allows", a
   await page.reload();
   await expect(page.getByRole("heading", { name: "Producer desk for carla" })).toBeVisible();
   await expect(switcher).toHaveCount(0);
+});
+
+test("a streamer's own desk offers the channels they help run", async ({ page }) => {
+  await signInAsStreamer(page);
+  await page.route("**/api/me/roles", (route) =>
+    route.fulfill({
+      json: { roles: [], channels: [{ channel: "carla", roles: [grant("moderator")] }] },
+    }),
+  );
+  await page.goto("/desk");
+  await expect(
+    page.getByRole("combobox", { name: "Channel", exact: true }).locator("option"),
+  ).toHaveText(["alice · Your channel", "carla · Moderator"]);
 });

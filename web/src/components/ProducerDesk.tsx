@@ -147,9 +147,13 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
           <RaidStatus channel={`chat:${broadcast}`} />
         </>
       }
-      notice={switcher}
       sections={deskSections}
-      notice={<LiveStats channel={channel} />}
+      notice={
+        <>
+          {switcher}
+          <LiveStats channel={channel} />
+        </>
+      }
       links={[{ label: "Account settings", href: "/account" }]}
       panels={{
         live: (
