@@ -23,8 +23,10 @@ test("only a selected, reviewed question reaches the paired source", async ({
       ).status(),
     ).toBe(204);
     await mod.goto(`${base}/moderate?broadcast=${owner}.hang`);
-    await mod.getByLabel("Hold messages with links for review").check();
-    await expect(mod.getByRole("status")).toHaveText("done: links");
+    const filtering = mod.getByRole("region", { name: "Message filtering" });
+    await filtering.getByLabel("Hold links for review").check();
+    await filtering.getByRole("button", { name: "Save changes" }).click();
+    await expect(filtering.locator(".mod-status")).toHaveText("Saved: Hold links for review.");
 
     const triage = `${base}/api/channels/${owner}/triage`;
     expect((await chat.request.get(triage)).status()).toBe(403);

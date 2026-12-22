@@ -1,5 +1,5 @@
 // Focuses the control that carries some words on screen, once it is there: a section's panel
-// loads after it opens, and the moderation console only after it has checked the account.
+// loads after it opens.
 
 const named = "label, legend, h2, h3, summary";
 

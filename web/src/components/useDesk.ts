@@ -51,7 +51,6 @@ export function useDesk(
   const names = useRef(new Map<string, string>());
   const [messages, setMessages] = useState<Message[]>([]);
   const [queue, setQueue] = useState<Held[]>([]);
-  const [holdLinks, setHoldLinks] = useState(false);
   const [user, setUser] = useState<OpenUser | null>(null);
   const [history, setHistory] = useState<UserHistory>({ messages: [], actions: [] });
   const [audit, setAudit] = useState<Audit>({ actions: [] });
@@ -74,14 +73,13 @@ export function useDesk(
     for (const m of messages) names.current.set(m.user_id, m.user);
   }, []);
 
-  /** Shows the messages held for review, oldest first, and the link rule. */
+  /** Shows the messages held for review, oldest first. */
   const readQueue = useCallback(async (): Promise<void> => {
     const client = clientRef.current;
     if (!client) return;
     try {
       const { data } = await client.rpc("chat:pending", { channel });
-      const review = data as { messages: Held[]; hold_links: boolean };
-      setHoldLinks(review.hold_links);
+      const review = data as { messages: Held[] };
       learn(review.messages ?? []);
       setQueue(review.messages ?? []);
     } catch (error) {
@@ -261,8 +259,6 @@ export function useDesk(
     },
     messages,
     queue,
-    holdLinks,
-    setHoldLinks,
     user,
     history,
     audit,

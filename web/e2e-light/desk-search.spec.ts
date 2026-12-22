@@ -3,7 +3,7 @@
 import { signInAsStreamer } from "../e2e-visual/streamer.ts";
 import { settings } from "../src/desk-search.ts";
 import { deskSections } from "../src/sections.ts";
-import { chatSocket, expect, test } from "./api.ts";
+import { expect, test } from "./api.ts";
 
 /** The words that name the focused element: its label, its group's legend, or its own. */
 const focusedWords = () => {
@@ -48,9 +48,7 @@ test("every setting on the desk is found and takes the focus", async ({ page }) 
   await signInAsStreamer(page);
   await page.goto("/desk");
   const search = page.getByRole("combobox", { name: "Search the desk" });
-  // The console's settings need its chat session, and slow mode below covers the way there.
   for (const { section, label, control = label } of settings) {
-    if (section === "moderation") continue;
     await search.fill(label);
     const where = deskSections.find((s) => s.id === section)?.label;
     await page.getByRole("option", { name: new RegExp(`^${label} ?${where}$`) }).click();
@@ -61,21 +59,13 @@ test("every setting on the desk is found and takes the focus", async ({ page }) 
   }
 });
 
-test("slow opens the moderation console at slow mode", async ({ page }) => {
+test("slow opens the moderation settings at slow mode", async ({ page }) => {
   await signInAsStreamer(page);
-  // What the desk and then the console ask chat for, once it lets the streamer in.
-  await chatSocket(page, {
-    "chat:catches": [],
-    "chat:commands": { prefix: "!", lines: "" },
-    "chat:moderators": [],
-    "chat:history": { messages: [] },
-    "chat:pending": { messages: [], hold_links: false },
-  });
-  await page.route("**/api/channels/alice/watch/warnings", (route) => route.fulfill({ json: [] }));
   await page.goto("/desk");
   const search = page.getByRole("combobox", { name: "Search the desk" });
   await search.fill("slow");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/moderate\?broadcast=alice\.hang$/);
+  await expect(page).toHaveURL(/\/desk#mod-settings$/);
+  // The card's advanced settings open for it.
   await expect(page.getByLabel(/^Slow mode, seconds/)).toBeFocused();
 });

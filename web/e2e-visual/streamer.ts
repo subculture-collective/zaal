@@ -175,7 +175,7 @@ const answers: Record<string, unknown> = {
   },
   "GET /api/channel/mix": { scenes: true, alerts: true, ticker: false, names: true },
   "GET /api/channel/presentation": { screen: "" },
-  "GET /api/channel/raid": { accept: "everyone", pending: null },
+  "GET /api/channel/raid": { accept: "all", pending: null },
   "GET /api/channel/raid-log": { channels: [], recent: [] },
   "POST /api/channel/events/token": {
     token: "visual",

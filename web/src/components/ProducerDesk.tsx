@@ -35,6 +35,7 @@ import { LiveStats } from "./LiveStats.tsx";
 import { Markers } from "./Markers.tsx";
 import { Metadata } from "./Metadata.tsx";
 import { MixLayers } from "./MixLayers.tsx";
+import { ModerationSettings } from "./ModerationSettings.tsx";
 import { ObsControls } from "./ObsControls.tsx";
 import { ObsSources } from "./ObsSources.tsx";
 import { PointDesk } from "./PointDesk.tsx";
@@ -246,6 +247,7 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
             <RolesDesk channel={channel} />
           </div>
         ),
+        "mod-settings": <ModerationSettings channel={`chat:${broadcast}`} owner />,
         review: <DeskModeration broadcast={broadcast} />,
         channel: (
           <div className="desk-settings">
@@ -340,7 +342,7 @@ function Catches({ channel }: { channel: string }) {
     <section>
       <h2>Log-only matches</h2>
       <p>
-        Last ten per rule in the past day. <a href="/moderate">Change screening rules</a>
+        Last ten per rule in the past day. <a href="/desk#mod-settings">Change screening rules</a>
       </p>
       <button className="btn" type="button" onClick={() => setRevision(revision + 1)}>
         Refresh matches

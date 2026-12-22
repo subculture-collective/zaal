@@ -376,9 +376,32 @@ the channel's codes and trusts the answer for a minute, so a new emote counts
 within a minute. If controld cannot be reached it uses the codes it last had,
 or none, so emoji still pass.
 
+### Moderation settings
+
+The producer desk's **Moderation settings** section (`/desk#mod-settings`,
+[ModerationSettings.tsx](../../web/src/components/ModerationSettings.tsx)) holds every setting of
+who can chat and what happens to messages, on three cards:
+
+| Card | Settings |
+| --- | --- |
+| Who can chat | Followers-only, confirmed email, slow mode |
+| Message filtering | Emote-only chat, hold links, blocked and permitted terms, the link and capitals rules, spam limits, the message test |
+| Channel protection | Automatic raid mode and its duration, chat delay, who may raid you |
+
+Each card says in one line what is on, and Default when it is as a new channel has it. The Relaxed,
+Default and Strict presets and each card's **Set to default** list what they would change before
+they change it. None of them touches the blocked or permitted terms, moderators, VIPs or bans, and
+none starts raid mode. The cards store nothing of their own: each value is read from and saved
+through the calls below, so the audit log records them as before. When one of several calls fails,
+the page names what was saved and what was not. The preset values are in
+[moderation-settings.ts](../../web/src/moderation-settings.ts).
+
+A moderator finds the chat modes (followers-only, slow mode, emote-only, hold links and chat delay)
+on the same cards in the [moderator console](#moderator-console).
+
 ### Channel screening
 
-Streamers open **Manage chat screening rules** under Stream and channel.
+Streamers set these rules on the [Moderation settings](#moderation-settings) cards.
 Only the streamer whose name owns the channel can read or replace its rules.
 Call `chat:screening` with `channel` to read them. Include `rules` to replace
 them in the channel's NATS state. The response is the saved rules object.
@@ -408,8 +431,8 @@ to a viewer's message: `action` (empty when it would pass), the `rule` that
 matched and any `logged` log-only matches. Only the owner can call it. It sends,
 records and counts nothing. It leaves out the rate and repeat limits, which
 depend on earlier messages, and everything outside these rules: chatd's
-blocklist, `chat:links` and the classifier. The screening form has a **Test**
-field for it.
+blocklist, `chat:links` and the classifier. The Message filtering card has a
+**Test a message** field for it.
 
 ### Confirmed email
 
@@ -479,8 +502,8 @@ the sender's screen drops it. Only one decision counts: a second moderator gets
 ([web/src/components/Moderate.tsx](../../web/src/components/Moderate.tsx)). It shows the channel's
 messages as they arrive, without holding them for the video. Each message has a
 Delete button, and its sender's name opens that user's recent messages and the
-actions against them, with Time out, Ban and Unban for this channel. A form sets
-slow mode, and a checkbox the link rule. Messages held for review are listed
+actions against them, with Time out, Ban and Unban for this channel. The
+[Moderation settings](#moderation-settings) cards set the chat modes. Messages held for review are listed
 with Approve and Reject; the list is read every 3 seconds, because viewers are
 not told that a message was held. Admins also see the audit log, newest first,
 with an Older button.
@@ -713,7 +736,7 @@ log records the rule and message ID under its usual retention policy.
 
 ### Spam limits
 
-Under Chat screening, set the maximum messages per viewer over ten seconds,
+Under Spam limits on the Message filtering card, set the maximum messages per viewer over ten seconds,
 identical messages over ten seconds, or mentions in one message. Each accepts
 1–100 and an action. Off disables that limit. The first exceeded enforcing limit wins
 in the order shown. Hold sends the message for review, delete blocks it,
@@ -724,7 +747,7 @@ Each chatd counts its own traffic. Restarting it clears the ten-second windows.
 ### Raid mode
 
 This protects chat from floods. It does not send viewers to another channel.
-On Chat screening, choose a threshold (0 disables automatic activation) and
+On the Channel protection card, choose a threshold (0 disables automatic activation) and
 a duration in seconds (default 600). When detection is enabled, controld
 counts distinct first attempts in the room over the last minute. Accounts
 less than 24 hours old also count on repeat attempts, once per account in
