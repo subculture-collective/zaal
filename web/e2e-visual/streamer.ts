@@ -126,5 +126,6 @@ export async function signInAsStreamer(page: Page) {
     "chat:raidmode": {},
     "chat:commands": { prefix: "!", lines: "" },
     "chat:moderators": ["bruno"],
+    "chat:pending": { messages: [], hold_links: false },
   });
 }
