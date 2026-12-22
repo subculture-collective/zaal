@@ -505,6 +505,35 @@ send heartbeats, so one client address adds at most 200 viewers (set
 `TRUST_PROXY` behind a proxy, or all viewers share its address). They are kept in
 memory: each instance counts on its own, and a restart starts from zero.
 
+## Live stats
+
+The strip across the top of the producer desk shows how the streamer's own stream is going.
+`GET /api/channel/stats`, for a signed-in streamer or admin, answers for the caller's channel
+and no other: `{"live": false}`, or while live
+
+```json
+{"live": true, "seconds": 4327, "viewers": 12, "follows": 3,
+ "ingest": {"state": "healthy", "kbps": 4500}}
+```
+
+`seconds` counts from the start of the stored broadcast (`broadcast_sessions`, which survives a
+restart of controld), `viewers` is the directory's count and `follows` is how many follows of
+the channel made since that start still stand. They are counts only, and nothing new about a
+viewer is recorded. The page asks every 5 s. A streamer can hide tiles; the choice is kept in
+the browser, apart for each account, because the server has no store for desk settings.
+
+The bitrate is measured from `ingestd`'s own byte counters, which controld reads every 5 s from
+`INGEST_METRICS_URL`, such as `http://127.0.0.1:9103/metrics`: the ingest unit's
+`INGEST_METRICS_ADDR`, on loopback. Without the variable every state is `unknown`.
+
+| `ingest.state` | Meaning |
+|---|---|
+| `healthy` | 1,000 kbps or more over SRT or RTMP |
+| `low` | 10 to 999 kbps |
+| `none` | less than 10 kbps: nothing is arriving from the encoder |
+| `unmeasured` | the streamer publishes over WHIP, whose media goes to the `moq import` listener and never passes through `ingestd` |
+| `unknown` | the counters could not be read, or there are not two readings yet |
+
 ## Player QoE
 
 `POST /api/qoe` takes the batches of quality-of-experience events that players
