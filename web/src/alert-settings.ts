@@ -3,8 +3,8 @@
 export const alertKinds = ["follow", "raid", "redemption", "clip", "poll", "goal"] as const;
 export type AlertKind = (typeof alertKinds)[number];
 
-export interface AlertSetting {
-  enabled: boolean;
+/** What one alert is: its words, how long it stays and what it carries. */
+export interface AlertLook {
   seconds: number;
   /** Text with {name} and {amount}. Empty means the built-in wording. */
   message: string;
@@ -17,18 +17,45 @@ export interface AlertSetting {
   image_url?: string;
   sound_url?: string;
 }
+
+/** Another look for a type, used for events of at least min_amount. */
+export interface AlertVariant extends AlertLook {
+  /** Tells variants apart when they move. */
+  id: string;
+  enabled: boolean;
+  min_amount: number;
+  /** How often Randomize picks it, against the other matching variants. */
+  weight: number;
+}
+
+/** A type's setting. Its own look is the standard alert, shown when no variant matches. */
+export interface AlertSetting extends AlertLook {
+  enabled: boolean;
+  /** Pick among the matching variants by weight, instead of the first that matches. */
+  randomize: boolean;
+  variants: AlertVariant[];
+}
 export type AlertSettings = Record<AlertKind, AlertSetting>;
 
+export const maxAlertVariants = 10;
+
+/** What a type's amount is, for the types that have one. */
+export const alertAmounts: Partial<Record<AlertKind, string>> = {
+  raid: "viewers",
+  redemption: "reward cost",
+  poll: "winning votes",
+  goal: "goal target",
+};
+
+const look = (): AlertLook => ({ seconds: 6, message: "", image: "", sound: "", volume: 100 });
+
 // The same as defaultAlerts in control/channel/alerts.go. The demo page and a source that could
-// not read its settings use these.
-// A new object for each type: a shared one would change together with its copies.
+// not read its settings use these. A new object for each type: a shared one would change together with its copies.
 const setting = (enabled: boolean): AlertSetting => ({
+  ...look(),
   enabled,
-  seconds: 6,
-  message: "",
-  image: "",
-  sound: "",
-  volume: 100,
+  randomize: false,
+  variants: [],
 });
 export const defaultAlerts: AlertSettings = {
   follow: setting(true),
@@ -38,6 +65,28 @@ export const defaultAlerts: AlertSettings = {
   poll: setting(false),
   goal: setting(false),
 };
+
+export const newVariant = (): AlertVariant => ({
+  ...look(),
+  id: Math.random().toString(36).slice(2, 10),
+  enabled: true,
+  min_amount: 0,
+  weight: 1,
+});
+
+/** The look an event of this amount gets: a matching variant, or else the standard alert. */
+export function pickAlert(setting: AlertSetting, amount: string, random = Math.random): AlertLook {
+  const size = Number(amount) || 0;
+  const matching = (setting.variants ?? []).filter((v) => v.enabled && size >= v.min_amount);
+  if (!matching.length) return setting;
+  if (!setting.randomize) return matching[0];
+  let roll = random() * matching.reduce((sum, v) => sum + v.weight, 0);
+  for (const variant of matching) {
+    roll -= variant.weight;
+    if (roll < 0) return variant;
+  }
+  return matching[matching.length - 1];
+}
 
 /** The largest files the server takes, to say so before an upload it would refuse. */
 export const alertFileLimits = { image: 2 << 20, sound: 1 << 20 } as const;

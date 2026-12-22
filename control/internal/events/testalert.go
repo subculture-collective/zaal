@@ -78,7 +78,12 @@ func TestAlertRoutes(mux *http.ServeMux, user func(*http.Request) (*auth.User, e
 			fail(http.StatusTooManyRequests, "one test alert a second")
 			return
 		}
-		publish.Test(u.ID, in.Type, value)
+		if in.Type == "redemption" {
+			// A made-up cost, as the raid has made-up viewers.
+			publish.Test(u.ID, in.Type+amountMark+"100", value)
+		} else {
+			publish.Test(u.ID, in.Type, value)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})))
 }

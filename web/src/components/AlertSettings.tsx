@@ -1,7 +1,14 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, messageOf } from "../account-api.ts";
-import { type AlertKind, alertKinds, type AlertSettings as Settings } from "../alert-settings.ts";
-import { AlertFile } from "./AlertFile.tsx";
+import {
+  type AlertKind,
+  type AlertSetting,
+  alertAmounts,
+  alertKinds,
+  type AlertSettings as Settings,
+} from "../alert-settings.ts";
+import { AlertFields } from "./AlertFields.tsx";
+import { AlertVariants } from "./AlertVariants.tsx";
 
 const path = "/api/channel/alerts";
 
@@ -16,7 +23,7 @@ const types: Record<AlertKind, { label: string; standard: string; hint: string }
   redemption: {
     label: "Reward redemption",
     standard: "{name} redeemed the reward’s title",
-    hint: "{name} is the viewer.",
+    hint: "{name} is the viewer, {amount} the reward’s cost.",
   },
   clip: { label: "New clip", standard: "New clip", hint: "" },
   poll: {
@@ -75,8 +82,8 @@ export function AlertSettings() {
               const { label, standard, hint } = types[kind];
               const setting = settings[kind];
               // An upload ends after later edits, so build on the settings of that moment.
-              const change = (part: Partial<typeof setting>) =>
-                setSettings((now) => now && { ...now, [kind]: { ...now[kind], ...part } });
+              const update = (change: (now: AlertSetting) => AlertSetting) =>
+                setSettings((now) => now && { ...now, [kind]: change(now[kind]) });
               return (
                 <fieldset key={kind}>
                   <legend>{label}</legend>
@@ -84,33 +91,28 @@ export function AlertSettings() {
                     <input
                       type="checkbox"
                       checked={setting.enabled}
-                      onChange={(e) => change({ enabled: e.target.checked })}
+                      onChange={(e) => {
+                        const enabled = e.target.checked;
+                        update((now) => ({ ...now, enabled }));
+                      }}
                     />{" "}
                     Show
                   </label>
-                  <label>
-                    Seconds on screen
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      max={99}
-                      value={setting.seconds || ""}
-                      onChange={(e) => change({ seconds: Number(e.target.value) })}
-                    />
-                  </label>
-                  <label>
-                    Message
-                    <input
-                      maxLength={160}
-                      placeholder={standard}
-                      value={setting.message}
-                      onChange={(e) => change({ message: e.target.value })}
-                    />
-                  </label>
-                  {hint && <p className="quiet">{hint}</p>}
-                  <AlertFile slot="image" name={label} setting={setting} onChange={change} />
-                  <AlertFile slot="sound" name={label} setting={setting} onChange={change} />
+                  <AlertFields
+                    name={label}
+                    look={setting}
+                    standard={standard}
+                    hint={hint}
+                    onChange={(part) => update((now) => ({ ...now, ...part }))}
+                  />
+                  <AlertVariants
+                    name={label}
+                    amount={alertAmounts[kind]}
+                    standard={standard}
+                    hint={hint}
+                    setting={setting}
+                    onChange={update}
+                  />
                 </fieldset>
               );
             })}

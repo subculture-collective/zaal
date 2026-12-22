@@ -1,8 +1,8 @@
-// An alert's image or sound on the desk: uploaded at once, used once the settings are saved.
+// An alert's image or sound on the desk: uploaded at once, used once the looks are saved.
 
 import { useRef, useState } from "react";
 import { messageOf, upload } from "../account-api.ts";
-import { type AlertSetting, alertFileProblem } from "../alert-settings.ts";
+import { type AlertLook, alertFileProblem } from "../alert-settings.ts";
 
 const kinds = {
   image: { label: "Image", accept: "image/png,image/gif,image/webp" },
@@ -12,20 +12,20 @@ const kinds = {
 export function AlertFile({
   slot,
   name,
-  setting,
+  look,
   onChange,
 }: {
   slot: "image" | "sound";
   /** Which alert this belongs to, for the controls' names. */
   name: string;
-  setting: AlertSetting;
-  onChange: (part: Partial<AlertSetting>) => void;
+  look: AlertLook;
+  onChange: (part: Partial<AlertLook>) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const { label, accept } = kinds[slot];
-  const url = setting[`${slot}_url`];
+  const url = look[`${slot}_url`];
 
   async function choose(input: HTMLInputElement) {
     const file = input.files?.[0];
@@ -86,13 +86,13 @@ export function AlertFile({
       </div>
       {slot === "sound" && url && (
         <label>
-          Volume {setting.volume}%
+          Volume {look.volume}%
           <input
             type="range"
             min={0}
             max={100}
             step={5}
-            value={setting.volume}
+            value={look.volume}
             onChange={(event) => onChange({ volume: Number(event.target.value) })}
           />
         </label>

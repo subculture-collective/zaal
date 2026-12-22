@@ -1998,7 +1998,7 @@ or reached goals. In a message:
 | --- | --- | --- |
 | New follower (`follow`) | follower, or "Someone" if hidden | empty |
 | Incoming raid (`raid`) | raiding channel | its viewers |
-| Reward redemption (`redemption`) | viewer | empty |
+| Reward redemption (`redemption`) | viewer | the reward's cost |
 | New clip (`clip`) | empty | empty |
 | Poll result (`poll`) | winning choice, or choices tied | its votes |
 | Goal reached (`goal`) | empty | the goal's target |
@@ -2024,10 +2024,20 @@ leaves, so give an alert at least as many seconds as its sound. OBS plays it
 without a click; to hear it in the mix, turn on **Control audio via OBS** in the
 source's properties. An ordinary browser tab may stay silent until clicked.
 
+A type can hold up to 10 variants, each with its own message, image, sound,
+volume and seconds, and a switch. A variant can require a minimum amount: a
+raid's viewers, a reward's cost, a poll winner's votes or a goal's target; follows
+and clips have none. The first variant that is on and matches is shown. With
+`randomize`, one of the matching variants is picked by their `weight` (1 to 100).
+When none matches, the type's own message and media are shown. Redemption events
+carry the cost as `amount` for this.
+
 `GET /api/channel/alerts` answers
-`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":"","image":"","sound":"","volume":100},…}}`
+`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":"","image":"","sound":"","volume":100,"randomize":false,"variants":[]},…}}`
 to a signed-in streamer or admin, and `PUT` takes the same shape with all six
-types; a field left out gets its default. A save
+types; a field left out gets its default. A variant also has `id` (lower-case
+letters and digits, unique within its type), `enabled`, `min_amount` and
+`weight`. A save
 publishes `alerts.changed`, and the source reads
 `GET /api/channel/alerts/source` with its credential then, when it starts and when
 it reconnects. These settings are for `alerts.html`; the Stage mix's alerts layer

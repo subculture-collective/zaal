@@ -178,7 +178,7 @@ export const settings: readonly Setting[] = [
   {
     section: "overlays",
     label: "Alert settings",
-    keywords: "message template duration image sound volume",
+    keywords: "message template duration image sound volume variants random",
   },
   { section: "overlays", label: "Goal", keywords: "follower target", control: "Goal type" },
   { section: "overlays", label: "Ticker items", keywords: "scrolling text" },

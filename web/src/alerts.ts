@@ -10,22 +10,22 @@ const limit = alertLimit(new URLSearchParams(location.search).get("max"));
 let settings: AlertSettings = defaultAlerts;
 const receive = alertQueue(
   limit,
-  (label, done, seconds, setting) => {
+  (label, done, seconds, look) => {
     const row = document.createElement("div");
-    if (setting.image_url) {
+    if (look.image_url) {
       const image = document.createElement("img");
       image.alt = "";
       // A file removed since the settings were read leaves the words.
       image.onerror = () => image.remove();
-      image.src = setting.image_url;
+      image.src = look.image_url;
       row.append(image);
     }
     row.append(label);
     root.append(row);
     if (demo) return;
-    const sound = setting.sound_url ? new Audio(setting.sound_url) : undefined;
+    const sound = look.sound_url ? new Audio(look.sound_url) : undefined;
     if (sound) {
-      sound.volume = (setting.volume ?? 100) / 100;
+      sound.volume = (look.volume ?? 100) / 100;
       // OBS plays without being asked. A browser tab may refuse until it has been clicked.
       sound.play().catch(() => {});
     }

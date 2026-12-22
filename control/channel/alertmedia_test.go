@@ -7,6 +7,7 @@ import (
 	"image"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -153,29 +154,29 @@ func TestAlertFiles(t *testing.T) {
 		}
 	}
 
-	save := func(user string, change func(*alertSetting)) *httptest.ResponseRecorder {
+	save := func(user string, change func(*alertLook)) *httptest.ResponseRecorder {
 		t.Helper()
 		alerts := defaultAlerts()
 		s := alerts["follow"]
-		change(&s)
+		change(&s.alertLook)
 		alerts["follow"] = s
 		return c.do("PUT", "/api/channel/alerts", user, alertBody{alerts})
 	}
 	// Only the channel's own files.
-	if w := save("bob_2", func(s *alertSetting) { s.Image = image }); w.Code != 400 {
+	if w := save("bob_2", func(s *alertLook) { s.Image = image }); w.Code != 400 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	for _, change := range []func(*alertSetting){
-		func(s *alertSetting) { s.Image = sound },
-		func(s *alertSetting) { s.Sound = "../x.mp3" },
-		func(s *alertSetting) { s.Volume = 101 },
-		func(s *alertSetting) { s.Volume = -1 },
+	for _, change := range []func(*alertLook){
+		func(s *alertLook) { s.Image = sound },
+		func(s *alertLook) { s.Sound = "../x.mp3" },
+		func(s *alertLook) { s.Volume = 101 },
+		func(s *alertLook) { s.Volume = -1 },
 	} {
 		if w := save("Alice_1", change); w.Code != 400 {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
-	w = save("Alice_1", func(s *alertSetting) {
+	w = save("Alice_1", func(s *alertLook) {
 		s.Image, s.Sound, s.Volume, s.ImageURL = image, sound, 40, "https://elsewhere.example/x"
 	})
 	var got alertBody
@@ -186,9 +187,21 @@ func TestAlertFiles(t *testing.T) {
 		t.Fatal(f)
 	}
 
+	// A variant's files are kept as the standard alert's are.
+	alerts := defaultAlerts()
+	raid := alerts["raid"]
+	raid.Variants = []alertVariant{{ID: "a", Enabled: true, alertLook: alertLook{Seconds: 6, Image: image, Sound: sound}, Weight: 1}}
+	alerts["raid"] = raid
+	if w := c.do("PUT", "/api/channel/alerts", "Alice_1", alertBody{alerts}); w.Code != 200 || !strings.Contains(w.Body.String(), "/api/alert-media/alice_1/"+image) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := c.do("GET", "/api/alert-media/alice_1/"+image, "", nil); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+
 	// A save that stops naming a file deletes it; one never saved stays until it is stale.
 	unused := upload("image", testImage(t, "png", 9, 9))
-	if w := save("Alice_1", func(s *alertSetting) { s.Sound = sound }); w.Code != 200 {
+	if w := save("Alice_1", func(s *alertLook) { s.Sound = sound }); w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
 	if w := c.do("GET", "/api/alert-media/alice_1/"+image, "", nil); w.Code != 404 {
@@ -212,10 +225,10 @@ func TestAlertsSavedBeforeFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := alerts["follow"]; got != (alertSetting{Seconds: 9, Message: "Hi", Volume: 100}) {
+	if got := alerts["follow"]; !reflect.DeepEqual(got, setting(false, 9, "Hi")) {
 		t.Fatalf("%+v", got)
 	}
-	if alerts["raid"] != defaultAlerts()["raid"] {
+	if !reflect.DeepEqual(alerts["raid"], defaultAlerts()["raid"]) {
 		t.Fatal(alerts["raid"])
 	}
 }
