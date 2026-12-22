@@ -36,7 +36,7 @@ test("the bell lists what happened on the channel and marks it read", async ({ p
   const menu = page.getByRole("menu", { name: "Notifications" });
   const items = menu.getByRole("menuitem");
   await expect(items).toHaveText([
-    /^River appealed a chat ban.*Moderation console$/,
+    /^River appealed a chat ban.*Review and appeals$/,
     /^A hidden follower followed.*Live controls$/,
     /^Cy redeemed Hydrate.*Channel points$/,
   ]);
@@ -44,7 +44,7 @@ test("the bell lists what happened on the channel and marks it read", async ({ p
   await expect(menu.locator("[data-unread]")).toHaveCount(2);
   await expect(bell).toHaveAccessibleName("Notifications");
   await expect.poll(() => seen).toBe(at + 2);
-  await expect(items.first()).toHaveAttribute("href", "/moderate");
+  await expect(items.first()).toHaveAttribute("href", "/desk#review");
 
   // The mark is the server's: another page load starts from it.
   await page.reload();

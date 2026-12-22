@@ -2,7 +2,6 @@
 // dashboard each thing is dealt with. No framework here, so node:test covers it.
 
 import { fromHistory, wording } from "./activity.ts";
-import { broadcastOf, channelOf } from "./channel.ts";
 import type { ChannelEvent } from "./channel-events.ts";
 
 /** GET /api/channel/events/away. `seen` and each `at` are in microseconds. */
@@ -23,16 +22,11 @@ export interface Entry {
   section: string;
 }
 
-export function entries(events: ChannelEvent[], user: { name: string; role: string }): Entry[] {
-  // An admin's moderation page is the platform's unless the address names a channel.
-  const moderation =
-    user.role === "admin"
-      ? `/moderate?broadcast=${broadcastOf(channelOf(user.name))}`
-      : "/moderate";
+export function entries(events: ChannelEvent[]): Entry[] {
   return fromHistory(events).map((event) => {
     const [href, section] =
       event.type === "appeal"
-        ? [moderation, "Moderation console"]
+        ? ["/desk#review", "Review and appeals"]
         : event.type === "raid.in"
           ? ["/desk#raids", "Raids and screening"]
           : event.type === "redemption"

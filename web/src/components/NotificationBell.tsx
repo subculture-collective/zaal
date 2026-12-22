@@ -93,7 +93,6 @@ export function NotificationBell() {
           {mine && streamer ? (
             <Suspense fallback={<p className="quiet bell-empty">Loading…</p>}>
               <ChannelNewsList
-                streamer={streamer}
                 news={news}
                 failed={failed}
                 since={since ?? news?.seen ?? 0}

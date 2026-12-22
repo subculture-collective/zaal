@@ -1,17 +1,14 @@
 // The list in the bell's My channel tab. NotificationBell.tsx loads it when the tab is shown.
 
-import type { User } from "../account-api.ts";
 import { when } from "../activity.ts";
 import { entries, type News } from "../channel-news.ts";
 
 export function ChannelNewsList({
-  streamer,
   news,
   failed,
   since,
   onOpen,
 }: {
-  streamer: User;
   news?: News;
   failed: boolean;
   /** Entries newer than this are marked unread. */
@@ -26,7 +23,7 @@ export function ChannelNewsList({
     );
   if (!news.events.length)
     return <p className="quiet bell-empty">Nothing has happened on your channel yet.</p>;
-  return entries(news.events, streamer).map((entry) => (
+  return entries(news.events).map((entry) => (
     <a
       key={entry.id}
       role="menuitem"
