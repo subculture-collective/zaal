@@ -29,6 +29,7 @@ import { PointSettings } from "./PointSettings.tsx";
 import { PollDesk } from "./Polls.tsx";
 import { Predictions } from "./Predictions.tsx";
 import { PresentationSettings } from "./PresentationSettings.tsx";
+import { QuickActions } from "./QuickActions.tsx";
 import { QuickAddSettings } from "./QuickAdd.tsx";
 import { RaidStatus } from "./RaidStatus.tsx";
 import { Raids } from "./Raids.tsx";
@@ -126,23 +127,26 @@ function Desk({ channel, streamer, onUser }: DeskProps) {
       links={[{ label: "Account settings", href: "/account" }]}
       panels={{
         live: (
-          <div className="producer">
-            <div>
-              <Metadata channel={channel} />
-              <Markers channel={channel} />
-              <StreamCommands channel={channel} />
+          <>
+            <QuickActions key={channel} channel={channel} />
+            <div className="producer">
+              <div>
+                <Metadata channel={channel} />
+                <Markers channel={channel} />
+                <StreamCommands channel={channel} />
+              </div>
+              <div>
+                <MixLayers />
+                <ObsControls />
+                <ActivityFeed
+                  channel={channel}
+                  live={activity.events}
+                  connected={activity.connected}
+                  status={activity.status}
+                />
+              </div>
             </div>
-            <div>
-              <MixLayers />
-              <ObsControls />
-              <ActivityFeed
-                channel={channel}
-                live={activity.events}
-                connected={activity.connected}
-                status={activity.status}
-              />
-            </div>
-          </div>
+          </>
         ),
         deck: (
           <>
