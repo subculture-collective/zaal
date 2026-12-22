@@ -234,7 +234,7 @@ func TestStreamerSavesAndAnyoneReadsInfo(t *testing.T) {
 	// Nothing saved yet: every field, empty.
 	w := ct.do("GET", "/api/channels/alice_1/info", "", nil)
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) !=
-		`{"title":"","category":"","tags":[],"language":"","mature":false,"avatar_url":"","about":"","links":[],"panels":[],"rules":"","rules_version":0,"followers":0}` {
+		`{"title":"","category":"","tags":[],"language":"","mature":false,"avatar_url":"","about":"","links":[],"panels":[],"rules":"","rules_version":0,"accent":"","banner_url":"","followers":0}` {
 		t.Fatalf("empty info: %d %s", w.Code, w.Body)
 	}
 
