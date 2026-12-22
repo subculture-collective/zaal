@@ -81,6 +81,7 @@ export function ChannelTrends({ broadcast }: { broadcast: string }) {
             <p>{noData}. No finished stream started in this period.</p>
           ) : (
             <Figures
+              broadcast={broadcast}
               range={loaded.range}
               streams={loaded.streams}
               group={group ?? defaultGroup(loaded.range.days)}
@@ -192,6 +193,7 @@ function RangePicker({
 }
 
 function Figures({
+  broadcast,
   range,
   streams,
   group,
@@ -199,6 +201,7 @@ function Figures({
   onGroup,
   onMetric,
 }: {
+  broadcast: string;
   range: Range;
   streams: StreamTotals[];
   group: Group;
@@ -215,6 +218,14 @@ function Figures({
     value: step(streams, bucket, metric),
   }));
   const text = (value: number | null) => (value === null ? noData : formatFigure(metric, value));
+  // The server cuts the file's days at this zone's midnights, so it matches the chart.
+  const download = new URLSearchParams({
+    broadcast,
+    from: range.first.toISOString(),
+    to: endOf(range).toISOString(),
+    group,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
   return (
     <>
       <fieldset className="stat-tiles">
@@ -272,6 +283,11 @@ function Figures({
           </tbody>
         </table>
       </details>
+      <p>
+        <a className="btn" href={`/api/channel/trends.csv?${download}`} download>
+          Download CSV
+        </a>
+      </p>
     </>
   );
 }

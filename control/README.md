@@ -2046,6 +2046,8 @@ uncached. Both take `?broadcast=` and default to the caller's own channel.
 |---|---|
 | `GET /api/channel/streams[?from=TIME&to=TIME]` | `streams`: the newest 100 finished broadcasts, or with both `from` and `to` (RFC 3339, at most 367 days apart, else 400) every one that started in [from, to), newest first, each with `id`, `started_at`, `ended_at`, `title`, `category`, `recording` (empty if not recorded), `minutes` (how many were sampled), `average_viewers`, `peak_viewers`, `chat_messages`, `follows`, `clips` and `counting` |
 | `GET /api/channel/streams/{id}` | `stream` as above, `previous` (the channel's finished broadcast before it, or null) and `minutes`: `at`, `viewers`, `chat_messages`, `follows`, `clips` |
+| `GET /api/channel/streams/{id}/minutes.csv` | that broadcast's minutes as a CSV file |
+| `GET /api/channel/trends.csv?from=TIME&to=TIME&group=day\|week\|month[&tz=NAME]` | a CSV file with one row for each period of [from, to): `Streams`, `Average viewers`, `Peak viewers`, `Follows`, `Time streamed (seconds)` and `Chat messages`. Periods are cut at the midnights of the time zone `tz` (such as `Europe/Paris`; UTC if left out) |
 
 A broadcast that is still live is not listed. A figure nothing is known about is null,
 never zero. While any minute waits to be counted, `counting` is true and the totals of
@@ -2063,7 +2065,9 @@ The desk's **Trends** section charts a range of 7, 30 or 90 days, or a custom on
 366 days, by day, week (from Monday) or month, in the browser's time zone. A broadcast
 counts on the day it started. Average viewers weighs each broadcast by its sampled minutes,
 peak viewers is the highest minute, and time streamed, follows and chat messages are added
-up. The figures are explained to streamers in the
+up. **Download CSV** there saves the chosen range by the chosen period, and the one under a
+broadcast in **Past broadcasts** saves its minutes. Both files have UTC times and counts
+only, and leave a cell empty where a figure is unknown. The figures are explained to streamers in the
 [site's docs](../site/docs/index.html).
 
 ## Private broadcast summaries

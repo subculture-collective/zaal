@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -76,6 +75,8 @@ func (r *Recorder) streams(ctx context.Context, where string, args ...any) ([]St
 func (r *Recorder) Routes(mux *http.ServeMux, user func(*http.Request) (*auth.User, error)) {
 	mux.HandleFunc("GET /api/channel/streams", r.list(user))
 	mux.HandleFunc("GET /api/channel/streams/{id}", r.detail(user))
+	mux.HandleFunc("GET /api/channel/streams/{id}/minutes.csv", r.minutesCSV(user))
+	mux.HandleFunc("GET /api/channel/trends.csv", r.trendsCSV(user))
 }
 
 func readError(w http.ResponseWriter, status int, reason string) {
@@ -158,27 +159,17 @@ func (r *Recorder) detail(user func(*http.Request) (*auth.User, error)) http.Han
 			return
 		}
 		ctx := req.Context()
-		id, err := strconv.ParseInt(req.PathValue("id"), 10, 64)
-		if err != nil {
-			readError(w, http.StatusNotFound, "No such stream.")
-			return
-		}
-		found, err := r.streams(ctx, " AND s.id = $2 GROUP BY s.id", broadcast, id)
-		if err != nil {
-			readFailed(w, err)
-			return
-		}
-		if len(found) == 0 {
-			readError(w, http.StatusNotFound, "No such stream.")
+		stream, ok := r.find(ctx, w, req, broadcast)
+		if !ok {
 			return
 		}
 		previous, err := r.streams(ctx, ` AND (s.started_at, s.id) < ($2, $3)
-			GROUP BY s.id ORDER BY s.started_at DESC, s.id DESC LIMIT 1`, broadcast, found[0].StartedAt, id)
+			GROUP BY s.id ORDER BY s.started_at DESC, s.id DESC LIMIT 1`, broadcast, stream.StartedAt, stream.ID)
 		if err != nil {
 			readFailed(w, err)
 			return
 		}
-		minutes, err := r.minutes(ctx, id)
+		minutes, err := r.minutes(ctx, stream.ID)
 		if err != nil {
 			readFailed(w, err)
 			return
@@ -187,7 +178,7 @@ func (r *Recorder) detail(user func(*http.Request) (*auth.User, error)) http.Han
 			Stream   Stream   `json:"stream"`
 			Previous *Stream  `json:"previous"`
 			Minutes  []Minute `json:"minutes"`
-		}{Stream: found[0], Minutes: minutes}
+		}{Stream: stream, Minutes: minutes}
 		if len(previous) > 0 {
 			body.Previous = &previous[0]
 		}

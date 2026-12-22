@@ -65,6 +65,17 @@ export function StreamSummary({ broadcast, id, recordings }: Props) {
       </p>
       <h3>Timeline</h3>
       <Timeline broadcast={broadcast} detail={detail} recordings={recordings} />
+      {detail.minutes.length > 0 && (
+        <p>
+          <a
+            className="btn"
+            href={`/api/channel/streams/${id}/minutes.csv?${new URLSearchParams({ broadcast })}`}
+            download
+          >
+            Download CSV
+          </a>
+        </p>
+      )}
     </>
   );
 }
