@@ -200,6 +200,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/channels/{channel}/avatar", protect.Handler(http.HandlerFunc(h.putAvatar)))
 	mux.Handle("DELETE /api/channels/{channel}/avatar", protect.Handler(http.HandlerFunc(h.deleteAvatar)))
 	mux.HandleFunc("GET /api/avatars/{channel}/{file}", h.avatar)
+	mux.HandleFunc("GET /api/channel/alerts", h.getAlerts)
+	mux.Handle("PUT /api/channel/alerts", protect.Handler(http.HandlerFunc(h.putAlerts)))
 	mux.Handle("PUT /api/channels/{channel}/banner", protect.Handler(http.HandlerFunc(h.putBanner)))
 	mux.Handle("DELETE /api/channels/{channel}/banner", protect.Handler(http.HandlerFunc(h.deleteBanner)))
 	mux.HandleFunc("GET /api/banners/{channel}/{file}", h.banner)

@@ -106,24 +106,6 @@ export function Goals({ channel }: { channel: string }) {
         </form>
       )}
       <p role="status">{message}</p>
-      <div className="desk-foot">
-        <label>
-          Goal and ticker source
-          <input
-            readOnly
-            value={`${location.origin}/goals.html`}
-            onFocus={(e) => e.target.select()}
-          />
-        </label>
-        <div className="desk-links">
-          <a href="/goals.html?setup=1" target="_blank" rel="noreferrer">
-            Pair OBS
-          </a>
-          <a href="/goals.html?demo=1" target="_blank" rel="noreferrer">
-            Preview sample
-          </a>
-        </div>
-      </div>
     </section>
   );
 }
