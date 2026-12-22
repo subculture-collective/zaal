@@ -183,6 +183,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	manage := http.NewCrossOriginProtection().Handler(http.HandlerFunc(h.manage))
 	mux.Handle("PATCH /api/vods/{broadcast}/{recording}", manage)
 	mux.Handle("DELETE /api/vods/{broadcast}/{recording}", manage)
+	h.highlightRoutes(mux)
 }
 
 type httpError struct {

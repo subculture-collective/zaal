@@ -55,6 +55,7 @@ import { ChannelRail } from "./ChannelRail.tsx";
 import { ChatColumn } from "./ChatColumn.tsx";
 import { ClipStatus } from "./ClipStatus.tsx";
 import { OfflineCard } from "./OfflineCard.tsx";
+import { SaveHighlight } from "./SaveHighlight.tsx";
 import { useStored } from "./stored.ts";
 import { useChannelInfoState } from "./useChannelInfo.ts";
 import { useClip } from "./useClip.ts";
@@ -467,6 +468,14 @@ export function Watch({ minimized, onClose, onRestore, search, onSearchChange }:
           actions={<FrontRowButton player={player} status={status} actions={actions} />}
         />
         <ClipStatus clip={clip} />
+        {!gated && isFinished(recording) && (
+          <SaveHighlight
+            key={recording.id}
+            broadcast={stream}
+            recording={recording.id}
+            video={getVideo}
+          />
+        )}
         <nav className="watch-phone-tabs" aria-label="Watch page sections">
           {[
             ["chat", "Chat"],

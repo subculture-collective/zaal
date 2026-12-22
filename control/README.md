@@ -947,7 +947,29 @@ recordings, the newest 50, and renames, hides and deletes them.
   initialization segments that a clip plays stay readable, and stay in the bucket after a
   deletion until the clips that play them are deleted too. A segment is kept whole, so up to
   a few seconds on either side of a clip stay fetchable by someone who has its address.
-  Playlist entries that are a stretch of the recording, not a clip, stop playing.
+  Playlist entries that are a stretch of the recording, not a clip, stop playing, and its
+  [highlights](#highlights) are removed.
+
+### Highlights
+
+A highlight is a stretch of a finished recording, up to 2 hours, that the channel's streamer
+keeps under a title. They save one from the recording's own page (**Save a highlight**, below
+the player), typing the times or taking them from where it is playing. It shows on the channel's
+videos tab under **Highlights** (`/@<channel>?tab=videos&filter=highlights`) and plays on the
+recording's page from `t` to `end`, pausing there.
+
+It copies no media, so it lasts as long as its recording: deleting the recording removes it, a
+hidden recording's highlights are listed only to the streamer and admins, and one whose
+recording the bucket's lifecycle rule removed is no longer listed. The watch page finds only a
+channel's newest 50 recordings, so an older one's highlight does not play.
+
+| Endpoint | Body | Answers |
+|---|---|---|
+| `GET /api/highlights?broadcast=NAME` | | `highlights`, newest first: `id`, `broadcast`, `recording`, `title`, `start_ms`, `end_ms`, `created_at`, `poster`, and `hidden` when the recording is |
+| `POST /api/highlights` | `broadcast`, `recording`, `start_ms`, `end_ms` (positions in its playlist), `title` | 201 the highlight; 400 for a range or title it cannot take, 401, 403 for all but the channel's streamer, 404, 409 while the broadcast is still being recorded |
+| `DELETE /api/highlights/{id}` | | 204; 401, 403, 404 |
+
+The dashboard's **Recordings** section lists them too, and removes them.
 
 ### Player keyboard shortcuts
 
