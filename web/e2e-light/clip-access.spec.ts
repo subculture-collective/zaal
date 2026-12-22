@@ -3,31 +3,30 @@
 import { chatSocket, expect, test } from "./api.ts";
 import { recording } from "./data.ts";
 
-test("a viewer who may not clip has no Clip button", async ({ page }) => {
-  let allowed = false;
-  await page.route("**/api/me", (route) => route.fulfill({ json: { name: "Bruno" } }));
-  await page.route("**/api/channels/alice/clip-access", (route) =>
-    route.fulfill({ json: { allowed } }),
-  );
-  await page.route("**/api/me/follow-alerts", (route) =>
-    route.fulfill({ json: { alerts: [], unread: 0 } }),
-  );
-  await page.route("**/api/follows", (route) => route.fulfill({ json: { channels: [] } }));
-  await page.route("**/api/chat/token", (route) =>
-    route.fulfill({ status: 401, json: { error: "not signed in" } }),
-  );
-  // Wait for the answer, not for Play: a recording may start on its own and show Pause.
-  const answered = page.waitForResponse("**/api/channels/alice/clip-access");
-  await page.goto(`/watch/alice/recordings/${recording.id}`);
-  const clip = page.getByRole("button", { name: "Clip from here" });
-  await answered;
-  await expect(page.getByRole("toolbar", { name: "Player controls" })).toBeVisible();
-  await expect(clip).toHaveCount(0);
-
-  allowed = true;
-  await page.reload();
-  await expect(clip).toBeVisible();
-});
+// Each case loads the page once: WebKit reports the video requests a reload cuts as page errors.
+for (const allowed of [false, true]) {
+  test(`a viewer who ${allowed ? "may" : "may not"} clip ${allowed ? "has" : "has no"} Clip button`, async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (route) => route.fulfill({ json: { name: "Bruno" } }));
+    await page.route("**/api/channels/alice/clip-access", (route) =>
+      route.fulfill({ json: { allowed } }),
+    );
+    await page.route("**/api/me/follow-alerts", (route) =>
+      route.fulfill({ json: { alerts: [], unread: 0 } }),
+    );
+    await page.route("**/api/follows", (route) => route.fulfill({ json: { channels: [] } }));
+    await page.route("**/api/chat/token", (route) =>
+      route.fulfill({ status: 401, json: { error: "not signed in" } }),
+    );
+    // Wait for the answer, not for Play: a recording may start on its own and show Pause.
+    const answered = page.waitForResponse("**/api/channels/alice/clip-access");
+    await page.goto(`/watch/alice/recordings/${recording.id}`);
+    await answered;
+    await expect(page.getByRole("toolbar", { name: "Player controls" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Clip from here" })).toHaveCount(allowed ? 1 : 0);
+  });
+}
 
 test("a streamer chooses who may clip", async ({ page }) => {
   const saved: unknown[] = [];
