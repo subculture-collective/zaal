@@ -49,6 +49,8 @@ export interface SendError {
   /** The chat service's refusal code, as in deploy/chat/README.md; 0 when it gave none. */
   code: number;
   text: string;
+  /** Somewhere the viewer can fix it, shown after the text. */
+  link?: { href: string; label: string };
 }
 
 export interface ChatState {
@@ -155,6 +157,12 @@ export function describeRefusal(code: number, message: string): SendError {
     case 428: // followed too recently
     case 429:
       return { code, text: `${sentence}.` };
+    case 432: // the channel asks for a confirmed email address
+      return {
+        code,
+        text: `${sentence}.`,
+        link: { href: "/account#confirm-email", label: "Confirm your email address" },
+      };
     default:
       return { code, text: `Not sent: ${message}` };
   }

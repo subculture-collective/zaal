@@ -14,6 +14,7 @@ type moderatorResult struct {
 	CreatedMS int64
 	Arrivals  int
 	Allowed   bool
+	Verified  bool
 	VIP       bool
 	Names     []string
 	ID, Name  string

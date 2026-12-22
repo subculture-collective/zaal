@@ -124,6 +124,17 @@ test("send refusals use the code even when the wording changes", () => {
   }
 });
 
+test("a channel asking for a confirmed email links to the account page", () => {
+  assert.deepEqual(
+    describeRefusal(432, "this channel asks chatters to confirm their email address first"),
+    {
+      code: 432,
+      text: "This channel asks chatters to confirm their email address first.",
+      link: { href: "/account#confirm-email", label: "Confirm your email address" },
+    },
+  );
+});
+
 test("legacy servers distinguish restrictions by message", () => {
   assert.equal(refusedSend(openRoom, 423, "you are banned").room.banned, true);
   assert.equal(refusedSend(openRoom, 423, "timed out").room, openRoom);

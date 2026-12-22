@@ -20,6 +20,7 @@ import { accountSections, deskAddress, ownsChannel } from "../sections.ts";
 import { readViewer, sessionChanged } from "../viewer.ts";
 import { ResetForm, SecondFactorForm, SignedOutForms } from "./AccountForms.tsx";
 import { BirthDatePrompt } from "./BirthDatePrompt.tsx";
+import { ConfirmEmailPrompt } from "./ConfirmEmailPrompt.tsx";
 import { IPBans } from "./IPBans.tsx";
 import { Passkeys } from "./Passkeys.tsx";
 import { Preferences } from "./Preferences.tsx";
@@ -201,7 +202,12 @@ function SignedIn({ status, user, onUser, onProfile, onStatus, onSignedOut }: Si
       title="Account"
       label="Account sections"
       status={status}
-      notice={user.needs_birth_date && <BirthDatePrompt onUser={onUser} />}
+      notice={
+        <>
+          {user.needs_birth_date && <BirthDatePrompt onUser={onUser} />}
+          {user.email_verified === false && <ConfirmEmailPrompt email={user.email} />}
+        </>
+      }
       sections={accountSections}
       links={ownsChannel(user.role) ? ownerLinks : []}
       panels={{

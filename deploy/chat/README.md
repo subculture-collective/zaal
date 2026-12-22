@@ -197,6 +197,7 @@ A refused call gets an error that only the caller sees, with a reason to show:
 | 428 | The caller followed too recently. The message gives the remaining wait |
 | 429 | Rate limit or slow mode; the reason says how long to wait |
 | 430 | Channel screening deleted the message or timed out its sender |
+| 432 | The channel asks for a confirmed email address; see [Confirmed email](#confirmed-email) |
 
 Use the Centrifugo RPC error `code` to update the composer. The `message` is for display.
 Roll out the web client first. It also recognizes older servers that used 423 for both
@@ -410,6 +411,35 @@ depend on earlier messages, and everything outside these rules: chatd's
 blocklist, `chat:links` and the classifier. The screening form has a **Test**
 field for it.
 
+### Confirmed email
+
+The screening rules' `verified` field asks some chatters to have confirmed
+their email address before they send: `{"who":""}` (off, the default),
+`{"who":"all"}`, `{"who":"new","days":7}` (accounts younger than 1 to 90
+days) or `{"who":"first"}` (anyone with no message admitted in this channel
+before). The channel's streamer, its moderators and [VIPs](#vips), and platform
+moderators and admins are never asked. A refused sender gets 432 with one of these reasons,
+and the chat panel adds a link to the account page, which sends a new link:
+
+- "this channel asks chatters to confirm their email address first"
+- "this channel asks accounts under 7 days old to confirm their email address first"
+- "this channel asks new chatters to confirm their email address before their first message"
+
+Chatd learns whether the address is confirmed, and the account's age, from
+the same controld check that grants channel moderators, on each send. If that
+check fails, the sender gets 429, "could not check your email address; try
+again in a moment". Without controld the rule does nothing.
+
+For `first`, chatd keeps a `chatted.<stream>.<user>` key in its state bucket
+for each account's first admitted message in each channel, whatever the rule.
+Keys start with this release, so everyone counts as new in every channel
+until they send once. A held message that a moderator approves does not
+count; the sender's next admitted message does.
+
+Every way to sign in requires a confirmed address today, and has since
+accounts began, so the rule refuses nobody yet. It matters if sign-up ever lets
+people in before they confirm.
+
 ### Held for review
 
 A message is held instead of sent when:
@@ -618,8 +648,8 @@ Go callers pass the viewer and channel owner's UUIDs to `auth.CanModerate`.
 ### VIPs
 
 A streamer names trusted viewers as VIPs in the desk's **Roles** section. A VIP's messages carry the `vip` badge, and in that channel they
-skip slow mode, link holding and followers-only chat. Everything else applies to
-them as to any viewer: blocked words, screening rules, the classifier,
+skip slow mode, link holding, followers-only chat and the
+[confirmed email](#confirmed-email) rule. Everything else applies to them as to any viewer: blocked words, screening rules, the classifier,
 emote-only chat, raid mode, the rate limit and the [chat delay](#chat-delay).
 A VIP has no moderation rights.
 

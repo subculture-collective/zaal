@@ -13,16 +13,17 @@ import (
 )
 
 type screeningRules struct {
-	RaidThreshold int       `json:"raid_threshold"`
-	RaidSeconds   int       `json:"raid_seconds"`
-	Rate          spamLimit `json:"rate"`
-	Mentions      spamLimit `json:"mentions"`
-	Repeats       spamLimit `json:"repeats"`
-	Terms         []string  `json:"terms"`
-	Permitted     []string  `json:"permitted"`
-	Blocked       string    `json:"blocked"`
-	Links         string    `json:"links"`
-	Capitals      string    `json:"capitals"`
+	RaidThreshold int          `json:"raid_threshold"`
+	RaidSeconds   int          `json:"raid_seconds"`
+	Rate          spamLimit    `json:"rate"`
+	Mentions      spamLimit    `json:"mentions"`
+	Repeats       spamLimit    `json:"repeats"`
+	Terms         []string     `json:"terms"`
+	Permitted     []string     `json:"permitted"`
+	Blocked       string       `json:"blocked"`
+	Links         string       `json:"links"`
+	Capitals      string       `json:"capitals"`
+	Verified      verifiedRule `json:"verified"`
 }
 
 func (s *Service) rules(ctx context.Context, stream string) (screeningRules, error) {
@@ -61,6 +62,9 @@ func (s *Service) screening(ctx context.Context, channel string, from caller, ru
 		default:
 			return screeningRules{}, &refusal{codeBadRequest, "invalid screening action"}
 		}
+	}
+	if !rules.Verified.valid() {
+		return screeningRules{}, &refusal{codeBadRequest, "choose who must confirm their email address, and an age of 1 to 90 days for new accounts"}
 	}
 	if len(rules.Terms) > 50 {
 		return screeningRules{}, &refusal{codeBadRequest, "use at most 50 terms"}

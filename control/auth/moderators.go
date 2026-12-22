@@ -46,10 +46,11 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Action == "arrival" || req.Action == "check" {
 		var created int64
-		var vip bool
+		var vip, verified bool
 		if err = s.db.QueryRow(ctx, `SELECT (extract(epoch from created_at)*1000)::bigint,
- EXISTS (SELECT FROM channel_vips WHERE channel_id=NULLIF($2,'')::uuid AND user_id=users.id)
- FROM users WHERE id=$1`, req.Actor, owner).Scan(&created, &vip); err != nil {
+ EXISTS (SELECT FROM channel_vips WHERE channel_id=NULLIF($2,'')::uuid AND user_id=users.id),
+ email_verified_at IS NOT NULL
+ FROM users WHERE id=$1`, req.Actor, owner).Scan(&created, &vip, &verified); err != nil {
 			s.internal(w, "read account", err)
 			return
 		}
@@ -61,7 +62,7 @@ func (s *Service) moderators(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, 200, map[string]any{"allowed": allowed, "vip": vip, "createdMS": created, "arrivals": count})
+		writeJSON(w, 200, map[string]any{"allowed": allowed, "vip": vip, "createdMS": created, "arrivals": count, "verified": verified})
 		return
 	}
 	if !allowed || req.Actor != owner {

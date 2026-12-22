@@ -132,8 +132,11 @@ type caller struct {
 	createdMS      int64
 	// vip marks a caller the channel's streamer trusts: some limits pass them by, and they
 	// moderate nothing.
-	vip    bool
-	ruleID string // Set only by SendAutomation, never from gateway metadata.
+	vip bool
+	// checked is whether controld answered for this call; verified, whether the
+	// account's email address is confirmed.
+	checked, verified bool
+	ruleID            string // Set only by SendAutomation, never from gateway metadata.
 }
 
 func (c caller) moderator() bool {
@@ -159,6 +162,7 @@ const (
 	codeTooFast        = 429 // rate limit or slow mode
 	codeScreened       = 430
 	codeWarned         = 431
+	codeUnverified     = 432 // the channel asks for a confirmed email address
 )
 
 // refusal is why the service will not carry out a call. The gateway passes it
@@ -300,6 +304,7 @@ func (s *Service) grantRoom(ctx context.Context, from *caller, channel string) {
 	result, err := s.control.moderators(ctx, owner, from.id, "check", "")
 	from.createdMS = result.CreatedMS
 	from.vip = err == nil && result.VIP
+	from.checked, from.verified = err == nil, result.Verified
 	if err == nil && result.Allowed {
 		from.roomGrant = channel
 	}
