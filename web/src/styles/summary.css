@@ -82,6 +82,14 @@
   border-bottom: 1px solid var(--rule);
   text-align: start;
 }
+/* The moderators' table scrolls sideways on a narrow screen. The cards around it break words
+   anywhere, which would squeeze a column to a letter wide instead. */
+.figures-table {
+  overflow-x: auto;
+}
+.figures-table table {
+  overflow-wrap: break-word;
+}
 
 /* Channel trends: the tiles are the chart's choice. */
 /* The desk spaces what is in a fieldset; here the grid's gap does. */

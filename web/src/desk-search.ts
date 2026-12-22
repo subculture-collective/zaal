@@ -124,6 +124,12 @@ export const settings: readonly Setting[] = [
     keywords: "audit history changes who changed title roles",
     control: "Show",
   },
+  {
+    section: "activity-log",
+    label: "Moderation figures",
+    keywords: "bans time-outs warnings deleted per moderator stream statistics",
+    control: "Figures for",
+  },
   { section: "review", label: "Held for review", keywords: "queue approve messages" },
   { section: "review", label: "Time-out length", keywords: "timeout duration" },
   { section: "review", label: "Moderator actions", keywords: "history bans", control: "Show" },

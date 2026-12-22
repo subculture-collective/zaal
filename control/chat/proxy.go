@@ -39,6 +39,7 @@ const (
 	methodInbox
 	methodScreenTest
 	methodActivity
+	methodFigures
 )
 
 var methods = map[string]chatMethod{
@@ -79,6 +80,7 @@ var methods = map[string]chatMethod{
 	"chat:pending":    methodPending,
 	"chat:audit":      methodAudit,
 	"chat:activity":   methodActivity,
+	"chat:figures":    methodFigures,
 	"chat:commands":   methodCommands,
 }
 
@@ -116,7 +118,8 @@ type rpcRequest struct {
 		Rules   *screeningRules `json:"rules"`
 		Phrase  string          `json:"phrase"`
 		Preview string          `json:"preview"`
-		// FromMS, ToMS and After ask chat:replay for a stretch of time.
+		// FromMS, ToMS and After ask chat:replay for a stretch of time; chat:figures takes
+		// the first two.
 		FromMS int64  `json:"from_ms"`
 		ToMS   int64  `json:"to_ms"`
 		After  uint64 `json:"after"`
@@ -273,6 +276,8 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		data, err = s.auditLog(r.Context(), from, req.Data.Before)
 	case methodActivity:
 		data, err = s.channelActivity(r.Context(), from, req.Data.Channel, req.Data.Kind, req.Data.Before)
+	case methodFigures:
+		data, err = s.channelFigures(r.Context(), from, req.Data.Channel, req.Data.FromMS, req.Data.ToMS)
 	default:
 		err = &refusal{codeBadRequest, "unknown method"}
 	}
