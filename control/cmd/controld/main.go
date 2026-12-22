@@ -327,6 +327,7 @@ func main() {
 		handlers["deck"] = decks.Submit
 		go handlers.Run(ctx, db, js)
 		go points.RunChat(ctx, db, nc, live.Live)
+		go events.RunAppeals(ctx, db, nc)
 		commands.Publish = live.Publish
 		if err := commands.Subscribe(ctx, nc); err != nil {
 			log.Fatal(err)

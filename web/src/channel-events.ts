@@ -24,7 +24,9 @@ export interface ChannelEvent {
     | "raid.out"
     | "deck.changed"
     | "deck.now_playing"
-    | "mix.changed";
+    | "mix.changed"
+    // Only in the stored history: a viewer appealed a chat ban.
+    | "appeal";
   value?: string;
   /** Sent by the streamer to try their alerts; not something that happened. */
   test?: boolean;

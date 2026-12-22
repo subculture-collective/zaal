@@ -1445,7 +1445,9 @@ notification for each channel and `started_at`, and counts those the viewer has 
 opened. The server stores no notifications: the web app derives them from this list
 and keeps which are read in the browser (`web/src/notifications.ts`), so read marks
 do not follow the viewer to another device, and a session that ended before the page
-was opened is not listed.
+was opened is not listed. A streamer's bell also has a **My channel** tab, whose
+entries and read mark the server keeps (see
+[channel events](#channel-events-for-the-desk-and-browser-sources)).
 
 | Method and path | Result |
 |---|---|
@@ -1782,6 +1784,20 @@ kinds of event; the choice is kept in the browser for each account. **Pop out**
 opens the feed in its own window (`/desk?popout=activity`). A `live` that
 follows another within a day with no `offline` between them is the same stream,
 listed once.
+
+The bell in the top bar has a **My channel** tab for streamers: follows,
+incoming raids, redemptions and chat ban appeals, newest first, each linking to
+the dashboard section that deals with it. `GET /api/channel/events/away`
+returns the newest 50 as `events`, when the streamer last looked as `seen`
+(0 if never) and how many are newer as `unread`, counted up to 100. Showing the
+tab sends `PUT /api/channel/events/seen` with `{"at":<at of the newest>}` (204),
+so the count carries across devices; the mark never moves back or past now.
+Both answer as the history does to other accounts.
+
+Ban appeals reach the history from chatd's `CHAT_APPEALS` stream, which
+controld reads through its own consumer when chat is configured, so appeals
+sent while it was down are recorded too. They are not published live. A
+decided appeal that controld had not read is not recorded.
 
 ### Follower and clip alerts in OBS
 

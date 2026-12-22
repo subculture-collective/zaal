@@ -176,6 +176,19 @@
   border-radius: 50%;
   background: var(--mint);
 }
+.bell-tabs {
+  display: flex;
+  gap: 4px;
+}
+.bell-menu .bell-tabs button {
+  flex: 1;
+  justify-content: center;
+  border-bottom: 3px solid transparent;
+}
+.bell-menu .bell-tabs [aria-checked="true"] {
+  font-weight: 800;
+  border-bottom-color: var(--mint);
+}
 .bell-empty {
   margin: 0;
   padding: 8px;

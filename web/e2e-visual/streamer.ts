@@ -64,6 +64,8 @@ const answers: Record<string, unknown> = {
       { id: "e4", at: Date.parse("2026-01-15T19:00:00Z") * 1000, type: "live" },
     ],
   },
+  // Nothing unread, so the bell carries no count in the pictures.
+  "GET /api/channel/events/away": { events: [], seen: 0, unread: 0 },
   "GET /api/channel/mix": { scenes: true, alerts: true, ticker: false, names: true },
   "GET /api/channel/presentation": { screen: "" },
   "GET /api/channel/raid": { accept: "everyone", pending: null },
