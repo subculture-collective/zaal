@@ -322,6 +322,79 @@
   display: block;
   max-width: 100%;
 }
-.alert-variants > * {
-  margin-block: 0.5rem;
+
+/* The alert editor (AlertSettings.tsx): its alerts, the preview and the chosen one's settings,
+   in one column until there is room for three. */
+.producer + .producer {
+  margin-top: 24px;
+}
+@container (min-width: 900px) {
+  .producer .alert-columns {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr) 17rem;
+    align-items: start;
+    gap: 24px;
+  }
+  .producer .alert-editor fieldset.alert-columns > * + * {
+    margin-top: 0;
+  }
+  .producer .alert-preview {
+    position: sticky;
+    top: calc(var(--bar-h) + 16px);
+  }
+}
+.producer .alert-list > *,
+.producer .alert-preview > * {
+  margin-block: 0 12px;
+}
+.producer .alert-list ul {
+  padding: 0;
+  list-style: none;
+}
+.producer .alert-list li button {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: 400 16px var(--display);
+  text-align: left;
+  cursor: pointer;
+}
+.producer .alert-list li button[aria-pressed="true"] {
+  border-color: var(--quiet);
+  background: var(--felt);
+  font-weight: 800;
+}
+.producer input[type="color"] {
+  padding: 4px;
+}
+.alert-stage {
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.alert-stage[data-backdrop="checkered"] {
+  background: repeating-conic-gradient(#8a8793 0 25%, #b4b1bc 0 50%) 0 0 / 24px 24px;
+}
+.alert-stage[data-backdrop="black"] {
+  background: #000;
+}
+.alert-stage[data-backdrop="white"] {
+  background: #fff;
+}
+/* The frame is the size of a source, scaled into its stage. Its page is transparent, which a
+   colour scheme unlike its own would paint over. */
+.producer .alert-stage iframe {
+  width: 800px;
+  height: 450px;
+  border: 0;
+  transform-origin: 0 0;
+  color-scheme: normal;
+}
+.producer .alert-editor legend {
+  padding: 0;
+  font-weight: 800;
 }

@@ -259,15 +259,20 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
           </div>
         ),
         overlays: (
-          <div className="producer">
-            <div>
-              <ObsSources channel={channel} />
-              <TestAlerts />
-              <AlertSettings />
-              <Goals channel={channel} />
+          <>
+            <div className="producer">
+              <div>
+                <ObsSources channel={channel} />
+                <TestAlerts />
+                <Goals channel={channel} />
+              </div>
+              <PresentationSettings />
             </div>
-            <PresentationSettings />
-          </div>
+            {/* The alert editor has three columns of its own, so it takes the whole row. */}
+            <div className="producer">
+              <AlertSettings />
+            </div>
+          </>
         ),
         trends: (
           <div className="producer">

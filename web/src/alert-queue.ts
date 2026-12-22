@@ -43,6 +43,13 @@ function alertOf(event: ChannelEvent) {
   }
 }
 
+/** The words an event's alert shows with this message, or with none the built-in wording. */
+export function alertText(event: ChannelEvent, message: string) {
+  const alert = alertOf(event);
+  if (!alert) return "";
+  return message ? fillAlert(message, alert.name, alert.amount) : alert.label;
+}
+
 export function alertQueue(
   limit: number,
   show: (label: string, done: () => void, seconds: number, look: AlertLook) => void,
@@ -80,8 +87,7 @@ export function alertQueue(
     }
     if (waiting.length === 32) waiting.shift();
     const look = pickAlert(setting, alert.amount, random);
-    const label = look.message ? fillAlert(look.message, alert.name, alert.amount) : alert.label;
-    waiting.push({ label, look });
+    waiting.push({ label: alertText(event, look.message), look });
     drain();
   };
 }
