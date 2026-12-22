@@ -188,3 +188,16 @@ img.channel-banner {
   gap: 8px;
   width: min(100%, 320px);
 }
+.channel-suggested {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+}
+.channel-suggested .badge {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
