@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, messageOf } from "../account-api.ts";
 import { type AlertKind, alertKinds, type AlertSettings as Settings } from "../alert-settings.ts";
+import { AlertFile } from "./AlertFile.tsx";
 
 const path = "/api/channel/alerts";
 
@@ -63,7 +64,9 @@ export function AlertSettings() {
     <section aria-labelledby="alert-settings">
       <h2 id="alert-settings">Alert settings</h2>
       <p className="quiet">
-        These change your paired alerts source. Leave a message blank for the standard wording.
+        These change your paired alerts source. Leave a message blank for the standard wording. An
+        image is a PNG, GIF or WebP up to 2 MB; a sound is an MP3 or Ogg up to 1 MB and 15 seconds,
+        and stops when its alert leaves.
       </p>
       {settings && (
         <form onSubmit={save}>
@@ -71,8 +74,9 @@ export function AlertSettings() {
             {alertKinds.map((kind) => {
               const { label, standard, hint } = types[kind];
               const setting = settings[kind];
+              // An upload ends after later edits, so build on the settings of that moment.
               const change = (part: Partial<typeof setting>) =>
-                setSettings({ ...settings, [kind]: { ...setting, ...part } });
+                setSettings((now) => now && { ...now, [kind]: { ...now[kind], ...part } });
               return (
                 <fieldset key={kind}>
                   <legend>{label}</legend>
@@ -105,6 +109,8 @@ export function AlertSettings() {
                     />
                   </label>
                   {hint && <p className="quiet">{hint}</p>}
+                  <AlertFile slot="image" name={label} setting={setting} onChange={change} />
+                  <AlertFile slot="sound" name={label} setting={setting} onChange={change} />
                 </fieldset>
               );
             })}

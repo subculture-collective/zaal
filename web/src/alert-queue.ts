@@ -1,4 +1,10 @@
-import { type AlertKind, type AlertSettings, defaultAlerts, fillAlert } from "./alert-settings.ts";
+import {
+  type AlertKind,
+  type AlertSetting,
+  type AlertSettings,
+  defaultAlerts,
+  fillAlert,
+} from "./alert-settings.ts";
 import type { ChannelEvent } from "./channel-events.ts";
 
 export function alertLimit(value: string | null) {
@@ -38,11 +44,11 @@ function alertOf(event: ChannelEvent) {
 
 export function alertQueue(
   limit: number,
-  show: (label: string, done: () => void, seconds: number) => void,
+  show: (label: string, done: () => void, seconds: number, setting: AlertSetting) => void,
   settings: () => AlertSettings = () => defaultAlerts,
 ) {
   const seen = new Set<string>();
-  const waiting: { label: string; seconds: number }[] = [];
+  const waiting: { label: string; setting: AlertSetting }[] = [];
   let active = 0;
   function drain() {
     while (active < limit && waiting.length) {
@@ -55,23 +61,26 @@ export function alertQueue(
           active--;
           drain();
         },
-        next.seconds,
+        next.setting.seconds,
+        next.setting,
       );
     }
   }
   return (event: ChannelEvent) => {
     const alert = alertOf(event);
     if (!alert) return;
-    const { enabled, seconds, message } = settings()[alert.kind];
-    if (!enabled || seen.has(event.id)) return;
+    const setting = settings()[alert.kind];
+    if (!setting.enabled || seen.has(event.id)) return;
     seen.add(event.id);
     if (seen.size > 256) {
       const oldest = seen.values().next().value;
       if (oldest !== undefined) seen.delete(oldest);
     }
     if (waiting.length === 32) waiting.shift();
-    const label = message ? fillAlert(message, alert.name, alert.amount) : alert.label;
-    waiting.push({ label, seconds });
+    const label = setting.message
+      ? fillAlert(setting.message, alert.name, alert.amount)
+      : alert.label;
+    waiting.push({ label, setting });
     drain();
   };
 }

@@ -35,7 +35,7 @@ func TestAlerts(t *testing.T) {
 	// A channel that never saved gets what alerts.html always did.
 	got := read(c.do("GET", path, "Alice_1", nil).Body.Bytes())
 	for kind, enabled := range map[string]bool{"follow": true, "raid": true, "redemption": true, "clip": true, "poll": false, "goal": false} {
-		if got[kind] != (alertSetting{Enabled: enabled, Seconds: 6}) {
+		if got[kind] != (alertSetting{Enabled: enabled, Seconds: 6, Volume: 100}) {
 			t.Fatalf("default %s = %+v", kind, got[kind])
 		}
 	}
@@ -61,12 +61,12 @@ func TestAlerts(t *testing.T) {
 	}
 
 	want := defaultAlerts()
-	want["follow"] = alertSetting{Enabled: false, Seconds: 99, Message: " Welcome, {name}! "}
+	want["follow"] = alertSetting{Enabled: false, Seconds: 99, Message: " Welcome, {name}! ", Volume: 100}
 	want["poll"] = alertSetting{Enabled: true, Seconds: 1}
 	if w := c.do("PUT", path, "Alice_1", alertBody{want}); w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
-	want["follow"] = alertSetting{Seconds: 99, Message: "Welcome, {name}!"}
+	want["follow"] = alertSetting{Seconds: 99, Message: "Welcome, {name}!", Volume: 100}
 	got = read(c.do("GET", path, "Alice_1", nil).Body.Bytes())
 	if got["follow"] != want["follow"] || got["poll"] != want["poll"] {
 		t.Fatal(got)

@@ -20,3 +20,9 @@
 #overlay p {
   font-size: 16px;
 }
+#overlay img {
+  display: block;
+  max-width: 100%;
+  max-height: 40vh;
+  margin: 0 auto 0.3em;
+}

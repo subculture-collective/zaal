@@ -162,12 +162,13 @@ type Handler struct {
 	// featuring off.
 	Lookup func(ctx context.Context, owner, broadcast, kind, id string) (any, error)
 	db     *pgxpool.Pool
-	// store is nil when no bucket is configured: avatar uploads and images answer 503.
+	// store is nil when no bucket is configured: uploads and images answer 503.
 	store Store
 	// user returns the user signed in on the request, or nil.
 	user        func(*http.Request) (*auth.User, error)
 	limit       *ratelimit.Limiter
 	avatarLimit *ratelimit.Limiter
+	alertLimit  *ratelimit.Limiter
 	// decoding holds a slot for each avatar or banner being decoded.
 	decoding chan struct{}
 	now      func() time.Time
@@ -183,8 +184,10 @@ func New(db *pgxpool.Pool, store Store, user func(*http.Request) (*auth.User, er
 		limit: ratelimit.New(3*time.Second, 10),
 		// Ten avatar or banner uploads or removals at once, then one every 6 s, per user, as for emotes.
 		avatarLimit: ratelimit.New(6*time.Second, 10),
-		decoding:    make(chan struct{}, 4),
-		now:         time.Now,
+		// A streamer setting up alerts uploads several files in a row: 20 at once, then one every 3 s.
+		alertLimit: ratelimit.New(3*time.Second, 20),
+		decoding:   make(chan struct{}, 4),
+		now:        time.Now,
 	}
 }
 
@@ -202,6 +205,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/avatars/{channel}/{file}", h.avatar)
 	mux.HandleFunc("GET /api/channel/alerts", h.getAlerts)
 	mux.Handle("PUT /api/channel/alerts", protect.Handler(http.HandlerFunc(h.putAlerts)))
+	mux.Handle("PUT /api/channel/alerts/image", protect.Handler(http.HandlerFunc(h.putAlertImage)))
+	mux.Handle("PUT /api/channel/alerts/sound", protect.Handler(http.HandlerFunc(h.putAlertSound)))
+	mux.HandleFunc("GET /api/alert-media/{channel}/{file}", h.alertMedia)
 	mux.Handle("PUT /api/channels/{channel}/banner", protect.Handler(http.HandlerFunc(h.putBanner)))
 	mux.Handle("DELETE /api/channels/{channel}/banner", protect.Handler(http.HandlerFunc(h.deleteBanner)))
 	mux.HandleFunc("GET /api/banners/{channel}/{file}", h.banner)

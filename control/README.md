@@ -1967,9 +1967,30 @@ or reached goals. In a message:
 | Goal reached (`goal`) | empty | the goal's target |
 
 The source announces a poll that closes while it is connected, and only if
-somebody voted. `GET /api/channel/alerts` answers
-`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":""},…}}` to a signed-in
-streamer or admin, and `PUT` takes the same shape with all six types. A save
+somebody voted.
+
+Each type can carry an image (PNG, GIF or WebP, up to 2 MB and 4096 pixels a
+side) and a sound (MP3, or Ogg Vorbis or Opus, up to 1 MB and 15 seconds) with a
+volume of 0 to 100. `PUT /api/channel/alerts/image` and `.../sound` take the file
+itself as the body and answer `{"file":"…","url":"…"}`; the file is used once a
+save names it in `image` or `sound`, and replies then carry `image_url` and
+`sound_url`. The server decides the type from the bytes and measures a sound's
+length from its frames or pages. The files are in the emote bucket under
+`alerts/`, served to anyone at `/api/alert-media/{channel}/{file}`, since the
+source cannot send its credential for an image or a sound. A save deletes the
+files the earlier one named and it does not; an upload never saved is deleted by
+a later upload after a day. A channel keeps at most 150 files. Without
+`EMOTE_S3_*`, uploads answer 503.
+
+The source plays a sound when its alert appears and stops it when the alert
+leaves, so give an alert at least as many seconds as its sound. OBS plays it
+without a click; to hear it in the mix, turn on **Control audio via OBS** in the
+source's properties. An ordinary browser tab may stay silent until clicked.
+
+`GET /api/channel/alerts` answers
+`{"alerts":{"follow":{"enabled":true,"seconds":6,"message":"","image":"","sound":"","volume":100},…}}`
+to a signed-in streamer or admin, and `PUT` takes the same shape with all six
+types; a field left out gets its default. A save
 publishes `alerts.changed`, and the source reads
 `GET /api/channel/alerts/source` with its credential then, when it starts and when
 it reconnects. These settings are for `alerts.html`; the Stage mix's alerts layer
