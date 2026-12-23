@@ -364,8 +364,8 @@ certificate, and no secret of the site.
   tokens issued before `on` keep working and a token from a rented server is worth nothing
   at home.
 
-Whoever takes over a server can read public chat, show false messages to the viewers
-connected to it, and act as those of them who are signed in, in the channel they are
+Whoever takes over a server can read public chat, see which account is warned in which
+channel ([without the reason](#private-warnings)), show false messages to the viewers connected to it, and act as those of them who are signed in, in the channel they are
 watching. They cannot moderate or read what waits for review. After `revoke` this lasts at
 most 6 minutes. The tunnel closes at once, but the viewers' tokens work on other rented
 gateways until they end, and pages the server keeps connected leave when they next ask

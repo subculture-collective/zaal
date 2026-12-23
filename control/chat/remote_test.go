@@ -162,6 +162,21 @@ func TestRemoteGateway(t *testing.T) {
 		}
 	}
 	carol.refused(ctx, t, "chat:send", map[string]any{"text": "still here"}, 426, "timed out")
+	// The push that tells one account of a warning gets there too, though nobody may ask for it.
+	pushes := make(chan string, 8)
+	carol.client.OnPublication(func(e centrifuge.ServerPublicationEvent) { offer(pushes, e.Channel+" "+string(e.Data)) })
+	mod.rpc(ctx, t, "chat:warn", map[string]any{"user_id": carol.id, "reason": "be kind"}, nil)
+	select {
+	case got := <-pushes:
+		if want := `personal:#user-carol {"channel":"chat:alice.hang","type":"warning"}`; got != want {
+			t.Errorf("carol was pushed %s, want %s", got, want)
+		}
+	case <-ctx.Done():
+		t.Error("carol was not told of her warning")
+	}
+	if err := subscribe(ctx, t, reader.client, "personal:#"+carol.id, nil); err == nil {
+		t.Error("a guest of the remote gateway subscribed to carol's own channel")
+	}
 	reader.refused(ctx, t, "chat:send", map[string]any{"text": "hi"}, 401, "sign in to send messages")
 
 	// Neither kind of gateway takes the other's tokens.
