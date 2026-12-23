@@ -93,6 +93,7 @@ async function answer(route: Route, url: URL): Promise<boolean> {
   if (["/api/me", "/api/me/follow-alerts", "/api/follows", "/api/chat/token"].includes(pathname)) {
     return json({ error: "not signed in" }, 401);
   }
+  if (pathname === "/api/chat/gateways") return json({ gateways: [] });
   if (pathname === "/api/auth/sign-up/status") return json({ open: true });
   // The desk's saved layouts, for the tests that sign in their own way: nothing saved, so the
   // Live controls section opens the Standard layout.
