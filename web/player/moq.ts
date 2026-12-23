@@ -2,6 +2,7 @@
 // of the wrapped player is made here. See README.md for what the engine does.
 import * as Watch from "@moq/watch";
 import { frameWallClock } from "./clock.ts";
+import { dialCause, permissionDenied, watchDials, watchPermission } from "./dial.ts";
 import type { EngineFactory, RelayGrant, Rung } from "./player.ts";
 import { renewDelay, retryDelay } from "./renew.ts";
 import { overdueDownswitch, shownRung } from "./rungs.ts";
@@ -17,6 +18,8 @@ const HANDOVER_TIMEOUT_MS = 5000;
 
 export const moqEngine: EngineFactory = (container, options, emit) => {
   const { Effect, Signal } = Watch.Signals;
+  watchDials();
+  watchPermission();
 
   const canvas = document.createElement("canvas");
   // 16:9 until the first picture sizes it. The engine caps the rung by the size
@@ -90,6 +93,8 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   let failures = 0;
   let renewTimer: ReturnType<typeof setTimeout> | undefined;
   let grant: RelayGrant | undefined;
+  /** The relay last dialed and when, to find the dials made to it. */
+  let dialing: { url: string; since: number } | undefined;
   const renewLater = (ms: number) => {
     clearTimeout(renewTimer);
     renewTimer = setTimeout(() => void renew(), ms);
@@ -134,6 +139,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       return;
     }
     if (closed) return;
+    dialing = { url: next.url, since: Date.now() };
     const connection = new Watch.Net.Connection({ url: new URL(next.url), enabled: true });
     const previous = active.peek();
     if (previous) await sees(connection, options.broadcast, HANDOVER_TIMEOUT_MS);
@@ -273,6 +279,11 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     keepDrawing: (keep) => {
       keepDrawing = keep;
       visible.set(visibility());
+    },
+    transportCause: () => {
+      if (!Watch.Net.Connection.isWebTransportSupported()) return "no-webtransport";
+      if (permissionDenied()) return "permission";
+      return dialing ? dialCause(dialing.url, dialing.since) : "timeout";
     },
     wallClock: () => {
       // A paused player drops its subscription, and a renewal's new one paints a fresh frame:

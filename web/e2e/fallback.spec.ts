@@ -7,7 +7,7 @@ import { once } from "node:events";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
-import type { Player, QoEBatch, TierChange } from "../player/index.ts";
+import type { Delivery, Player, QoEBatch, TierChange } from "../player/index.ts";
 import { HLS_HOLD } from "../player/latency.ts";
 import { barcodeArgs } from "./publish-barcode.ts";
 import {
@@ -24,6 +24,8 @@ import {
 interface FallbackProbe {
   player: Player;
   tiers: TierChange[];
+  deliveries: Delivery[];
+  startups: number[];
   latencies: number[];
   rebuffers: number[];
   /** The video's playback rate every 100 ms, on LL-HLS. */
@@ -70,6 +72,50 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(() => proxy.unblock());
+
+// What a viewer's network or browser lets through, and what the player then settles on (#14).
+// A picture on WebSocket needs WebTransport's 500 ms head start to pass and still beat the
+// 1.5 s limit; on a slow machine the viewer sees LL-HLS first and WebSocket at the retry.
+for (const { name, udp, without, delivery } of [
+  { name: "UDP open", udp: "open", delivery: { transport: "webtransport" } },
+  { name: "UDP dropped", udp: "drop", delivery: { transport: "websocket", cause: "timeout" } },
+  { name: "UDP rejected", udp: "reject", delivery: { transport: "websocket", cause: "refused" } },
+  {
+    name: "no WebTransport",
+    udp: "open",
+    without: "WebTransport",
+    delivery: { transport: "ll-hls", cause: "no-webtransport" },
+  },
+] as const) {
+  test(`reports the transport and its cause: ${name}`, async ({ page }) => {
+    if (without) {
+      await page.addInitScript((api) => {
+        delete (window as unknown as Record<string, unknown>)[api];
+      }, without);
+    }
+    await proxy.udp(udp);
+    const batches = qoeBatches(page);
+    await mount(page);
+    await expect
+      .poll(() => page.evaluate(() => window.fallbackProbe.deliveries.at(-1)), { timeout: 40_000 })
+      .toEqual(delivery);
+    await expect.poll(() => latencies(page), { timeout: 20_000 }).toBeGreaterThan(2);
+    const { startups, deliveries } = await page.evaluate(() => window.fallbackProbe);
+    const summary = `${name}: first picture after ${startups[0]} ms, ${JSON.stringify(deliveries)}`;
+    test.info().annotations.push({ type: "transport", description: summary });
+    console.log(`transport: ${summary}`);
+    // The control plane took the events, and later ones say what carried them.
+    await expect
+      .poll(() => batches.accepted.flatMap((b) => b.events), { timeout: 10_000 })
+      .toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: "transport", ...delivery }),
+          expect.objectContaining({ type: "latency", transport: delivery.transport }),
+        ]),
+      );
+    expect(batches.refused).toEqual([]);
+  });
+}
 
 test.afterAll(async () => {
   proxy.close();
@@ -208,8 +254,18 @@ async function mount(page: Page, { hls = true } = {}): Promise<void> {
       const container = document.getElementById("probe") as HTMLElement;
       const player = createPlayer(container, { relayUrl, hlsUrl, broadcast, muted: true });
       reportQoE(player, { url: "/api/qoe", broadcast, flushMs: 1_000, latencyMs: 1_000 });
-      const probe: FallbackProbe = { player, tiers: [], latencies: [], rebuffers: [], rates: [] };
+      const probe: FallbackProbe = {
+        player,
+        tiers: [],
+        deliveries: [],
+        startups: [],
+        latencies: [],
+        rebuffers: [],
+        rates: [],
+      };
       player.on("tier", (change) => probe.tiers.push(change));
+      player.on("delivery", (delivery) => probe.deliveries.push(delivery));
+      player.on("startup", ({ ms }) => probe.startups.push(ms));
       player.on("latency", ({ ms }) => probe.latencies.push(ms));
       player.on("rebuffer", ({ ms }) => probe.rebuffers.push(ms));
       setInterval(() => {
@@ -427,26 +483,34 @@ function publish(): void {
 /**
  * Forwards UDP (QUIC) and TCP (the certificate fetch and WebSocket) from `port` to the relay
  * on `target`. Blocked, it drops everything in both directions, as a network that loses the
- * relay would: nothing is refused, nothing arrives.
+ * relay would: nothing is refused, nothing arrives. `udp` closes only UDP: `drop` as a silent
+ * firewall does, and `reject` by closing the port, which the system answers with ICMP.
  */
 function relayProxy(port: number, target: number) {
   let blocked = false;
-  const udp = dgram.createSocket("udp4");
+  let dropUdp = false;
+  let udp: dgram.Socket | undefined;
   const upstreams = new Map<string, dgram.Socket>();
-  udp.on("message", (message, from) => {
-    if (blocked) return;
+  const forward = (message: Buffer, from: dgram.RemoteInfo) => {
+    if (blocked || dropUdp) return;
     const key = `${from.address}:${from.port}`;
     let upstream = upstreams.get(key);
     if (!upstream) {
       upstream = dgram.createSocket("udp4");
       upstream.on("message", (reply) => {
-        if (!blocked) udp.send(reply, from.port, from.address);
+        if (!blocked && !dropUdp) udp?.send(reply, from.port, from.address);
       });
       upstreams.set(key, upstream);
     }
     upstream.send(message, target, "127.0.0.1");
-  });
-  udp.bind(port, "127.0.0.1");
+  };
+  const openUdp = async () => {
+    if (udp) return;
+    udp = dgram.createSocket("udp4").on("message", forward);
+    udp.bind(port, "127.0.0.1");
+    await once(udp, "listening");
+  };
+  void openUdp();
 
   const sockets = new Set<net.Socket>();
   const tcp = net.createServer((client) => {
@@ -472,13 +536,21 @@ function relayProxy(port: number, target: number) {
     block() {
       blocked = true;
     },
+    async udp(state: "open" | "drop" | "reject") {
+      dropUdp = state === "drop";
+      if (state !== "reject") return openUdp();
+      const socket = udp;
+      udp = undefined;
+      if (socket) await new Promise<void>((resolve) => socket.close(() => resolve()));
+    },
     unblock() {
       blocked = false;
+      return this.udp("open");
     },
     close() {
       for (const socket of sockets) socket.destroy();
       for (const upstream of upstreams.values()) upstream.close();
-      udp.close();
+      udp?.close();
       tcp.close();
     },
   };

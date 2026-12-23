@@ -4,7 +4,9 @@ import { moqEngine } from "./moq.ts";
 import { Player, type PlayerOptions } from "./player.ts";
 import { stageEngine } from "./stage.ts";
 
+export type { TransportCause } from "./dial.ts";
 export type {
+  Delivery,
   Duration,
   FrontRow,
   FrontRowOffer,
@@ -30,7 +32,11 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
       live: moqEngine,
       fallback: hlsEngine,
       stage: stageEngine,
-      liveSupported: () => typeof WebTransport === "function" && typeof VideoDecoder === "function",
+      liveLacks: () => {
+        if (typeof WebTransport !== "function") return "no-webtransport";
+        if (typeof VideoDecoder !== "function") return "no-decoder";
+        return undefined;
+      },
     },
     container,
     options,
