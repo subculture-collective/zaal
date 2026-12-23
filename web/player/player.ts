@@ -702,7 +702,11 @@ export class Player {
     slot.relay = relay;
     if (this.#closed || slot !== this.#active) return;
     const move = this.#move;
-    if (move && relay && !this.#failed.has(relay)) move.to = relay;
+    if (move && relay && !this.#failed.has(relay)) {
+      move.to = relay;
+      // The answer can take a second: controld first makes sure that the relay answers.
+      if (move.asked && slot.played) this.#awaitPicture();
+    }
     // There is no other: the session names a lost relay again.
     else if (move?.asked) this.#noRelay();
     else if (!move && from && relay && from !== relay) {
@@ -739,9 +743,15 @@ export class Player {
     const move = this.#move;
     if (!move || slot !== this.#active) return;
     move.asked = true;
-    if (slot.played) this.#moveTimer = setTimeout(() => this.#noRelay(), MOVE_TIMEOUT_MS);
+    if (slot.played) this.#awaitPicture();
     // A renewal may have been granted another in the meantime.
     if (!move.to) slot.engine.changeRelay?.();
+  }
+
+  /** Gives the relay that was asked for, and then the one that was granted, the time to play. */
+  #awaitPicture(): void {
+    clearTimeout(this.#moveTimer);
+    this.#moveTimer = setTimeout(() => this.#noRelay(), MOVE_TIMEOUT_MS);
   }
 
   /**

@@ -550,10 +550,12 @@ async function named(
   const tick = clock(t);
   t.mock.method(Math, "random", () => 0.5);
   const asks: RelayAsk[] = [];
+  const answer = { afterMs: 0 };
   const game = play({
     relayUrl: undefined,
     session: async (ask) => {
       asks.push(ask);
+      if (answer.afterMs) await new Promise((resolve) => setTimeout(resolve, answer.afterMs));
       const kept = relays.find((id) => id === ask.relay);
       const relay = kept ?? relays.find((id) => !ask.failed?.includes(id)) ?? relays[0];
       return { url: `https://${relay}.example/`, ttlMs: 60_000, relay, ...fallback };
@@ -562,7 +564,7 @@ async function named(
   const switches: RelaySwitch[] = [];
   game.player.on("relay", (change) => switches.push(change));
   await game.engines[0].options.relay();
-  return { ...game, tick, asks, switches, moq: game.engines[0] };
+  return { ...game, tick, asks, switches, answer, moq: game.engines[0] };
 }
 
 const asked = (engine: Fake) => engine.calls.filter(([call]) => call === "changeRelay").length;
@@ -647,6 +649,22 @@ test("goes to LL-HLS when there is no other relay, or the next is lost too", asy
   assert.equal(silent.engines.length, 1);
   silent.tick(1);
   assert.equal(silent.last().tier, "fallback");
+  silent.player.close();
+  t.mock.reset();
+
+  // The control plane takes a second to answer, and the next relay has its 3 s all the same.
+  const slow = await named(t, ["a", "b"]);
+  slow.moq.options.playback("playing");
+  slow.moq.options.lost("closed");
+  slow.answer.afterMs = 1_000;
+  slow.tick(1_500);
+  await settle();
+  slow.tick(1_000);
+  await settle();
+  slow.tick(2_999);
+  assert.equal(slow.engines.length, 1);
+  slow.tick(1);
+  assert.equal(slow.last().tier, "fallback");
 });
 
 test("moves to another relay without an LL-HLS playlist too", async (t) => {
