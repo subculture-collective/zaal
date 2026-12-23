@@ -199,14 +199,14 @@ Transcoding is the biggest controllable cost. Source-only streams skip it.
 
 ## 6. Cost model
 
-Assumptions: average delivered bitrate 2.5 Mbps, so about 1.125 GB per viewer-hour. These are planning estimates, not quotes.
+Assumptions: average delivered bitrate 2.5 Mbps, so about 1.125 GB per viewer-hour. Sound and packet overhead bring that to about 3.0 Mbps and 1.35 GB on the wire ([S11](research/300k-sizing-2026-12.md)), so add a fifth to the CDN and Cloudflare rows. These are planning estimates, not quotes.
 
 | Item | Unit cost (estimate) | At 300k viewers for one hour |
 |---|---|---|
 | Delivery, CDN at large committed volume | $0.005–0.02 / GB | $1,700–6,800 |
 | Delivery, CDN at list price | $0.03–0.08 / GB | $10,000–27,000 |
 | Delivery, Cloudflare MoQ | free during beta; $0.05 / GB announced for general availability (2025-08) | about $16,900 at the announced price |
-| Delivery, own relays on bare metal | unmetered server: $1,386 a month at 10 Gbps, $2,165 at 25 Gbps (OVHcloud list, 2026-12-23) | 750 Gbps at peak plus 30% headroom is 39 servers at 25 Gbps, $84,435 a month, if each fills its port (unmeasured) |
+| Delivery, own relays on bare metal | unmetered 16-core server: $1,386 a month at 10 Gbps, $1,885 at 20 Gbps (OVHcloud list, 2026-12-23) | 900 Gbps on the wire plus 30% headroom is 65 servers, $122,525 a month, if each carries 18 Gbps before its processor is full (extrapolated, [S11](research/300k-sizing-2026-12.md#2-what-one-relay-carries)) |
 | Stage tier, managed WebRTC | about $0.05 / GB and up | apply only to the small front-row audience |
 | Transcode | about one GPU per 10–20 streams for a full H.264 ladder | scales with streams, not viewers |
 | Chat | a few gateway servers per 100k connections | small next to delivery |
@@ -214,7 +214,7 @@ Assumptions: average delivered bitrate 2.5 Mbps, so about 1.125 GB per viewer-ho
 What this means:
 
 - Delivery is 80–95% of the running cost at scale, whatever the protocol. Negotiated bandwidth decides profitability.
-- Own MoQ relays on flat-rate bandwidth are the main way to beat CDN prices. They are worth it once average traffic stays high; peaks can spill to Cloudflare or the CDN. Do not buy for the 300k peak: those 39 servers cost as much as 5 such peak hours a month on Cloudflare at $0.05/GB, or 50 at $0.005/GB ([S9](research/relay-hosting-2026-12.md#300000-viewers)).
+- Own MoQ relays on flat-rate bandwidth are the main way to beat CDN prices. They are worth it once average traffic stays high; peaks can spill to Cloudflare or the CDN. Do not buy for the 300k peak: those 65 servers cost as much as 6 such peak hours a month on Cloudflare at $0.05/GB, or 60 at $0.005/GB. S11 proposes six servers for 30k and a CDN for the rest of a larger event ([S11](research/300k-sizing-2026-12.md)).
 - AV1 rungs cut delivery cost by about 30% for viewers who can decode AV1. That GPU spend pays back quickly at scale.
 
 ## 7. Phased plan
@@ -258,7 +258,7 @@ Each phase ends with a gate: measured results checked against its exit criteria 
 
 ### Phase 4: scale to 300k (8–12 weeks)
 
-- Relay tree sized for about 1 Tbps; capacity contracts in place.
+- Capacity for about 1.2 Tbps, from our own relays, CDNs and a second relay vendor ([S11](research/300k-sizing-2026-12.md) proposes the split); contracts in place.
 - Chat sharding and sampling tested at 300k connections in one channel.
 - Chaos tests: kill relays, a CDN, a chat shard, a transcoder mid-stream.
 - Move to the IETF MoQ transport if S12's trigger has fired (section 9).
