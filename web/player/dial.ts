@@ -13,6 +13,7 @@
  *   the network drops UDP; or MoQ was connected and showed no picture in time.
  * - `stalls`: the MoQ picture kept stalling.
  * - `error`: the MoQ session failed for good.
+ * - `full`: every relay was full, so MoQ was not tried.
  */
 export type TransportCause =
   | "no-webtransport"
@@ -21,7 +22,8 @@ export type TransportCause =
   | "refused"
   | "timeout"
   | "stalls"
-  | "error";
+  | "error"
+  | "full";
 
 type DialState = "pending" | "open" | "refused" | "timeout";
 

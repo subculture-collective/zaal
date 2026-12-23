@@ -87,7 +87,7 @@ Built in [services/ingest](../services/ingest/README.md), one `moq` process per 
 - GPU encode (NVENC; Intel QSV as a cheaper option). FFmpeg or GStreamer pipelines, one worker per stream, scheduled across a pool.
 - Homelab MVP (decided in S3): `moq transcode` with VA-API on the production server's AMD iGPU (about 8 real-time 1080p ladders), x264 as overflow (about 13 more). The edge server's GTX 1080 manages only about 2 concurrent ladders because of the GeForce encoder-session limit, so it is not used.
 - Built in [services/transcode](../services/transcode/README.md). It added 0–33 ms on loopback. `moq transcode` has no x264: its software encoder is OpenH264, which skips frames, and capacity with `moq transcode` is still unmeasured.
-- Starting ladder: 1080p60 6 Mbps, 720p60 3.5 Mbps, 480p 1.5 Mbps, 360p 0.8 Mbps, audio-only. H.264 for every rung. Add AV1 rungs when GPU capacity allows; AV1 cuts bandwidth by about 30% for viewers who can decode it.
+- Starting ladder: 1080p60 6 Mbps, 720p60 3.5 Mbps, 480p 1.5 Mbps, 360p 0.8 Mbps, audio-only. H.264 for every rung. AV1 rungs beside them are optional (decided in S10, 2026-12-23): no GPU here encodes AV1, so SVT-AV1 does it in software for 1.2 to 2.4 cores a stream, which is off by default. They save about 40% on games and faces and little on small text, for the viewers whose devices decode AV1 in hardware. See [spikes/s10-av1](../spikes/s10-av1/README.md).
 - Low-latency settings: no B-frames, 1 s GOP, closed GOPs aligned across all rungs. MoQ groups and LL-HLS segments both start on these keyframes.
 - Partner streams may pass through untranscoded ("source only") to save GPU time; their viewers get no quality switching.
 
@@ -200,14 +200,14 @@ Transcoding is the biggest controllable cost. Source-only streams skip it.
 
 ## 6. Cost model
 
-Assumptions: average delivered bitrate 2.5 Mbps, so about 1.125 GB per viewer-hour. These are planning estimates, not quotes.
+Assumptions: average delivered bitrate 2.5 Mbps, so about 1.125 GB per viewer-hour. Sound and packet overhead bring that to about 3.0 Mbps and 1.35 GB on the wire ([S11](research/300k-sizing-2026-12.md)), so add a fifth to the CDN and Cloudflare rows. These are planning estimates, not quotes.
 
 | Item | Unit cost (estimate) | At 300k viewers for one hour |
 |---|---|---|
 | Delivery, CDN at large committed volume | $0.005–0.02 / GB | $1,700–6,800 |
 | Delivery, CDN at list price | $0.03–0.08 / GB | $10,000–27,000 |
 | Delivery, Cloudflare MoQ | free during beta; $0.05 / GB announced for general availability (2025-08) | about $16,900 at the announced price |
-| Delivery, own relays on bare metal | unmetered server: $1,386 a month at 10 Gbps, $2,165 at 25 Gbps (OVHcloud list, 2026-12-23) | 750 Gbps at peak plus 30% headroom is 39 servers at 25 Gbps, $84,435 a month, if each fills its port (unmeasured) |
+| Delivery, own relays on bare metal | unmetered 16-core server: $1,386 a month at 10 Gbps, $1,885 at 20 Gbps (OVHcloud list, 2026-12-23) | 900 Gbps on the wire plus 30% headroom is 65 servers, $122,525 a month, if each carries 18 Gbps before its processor is full (extrapolated, [S11](research/300k-sizing-2026-12.md#2-what-one-relay-carries)) |
 | Stage tier, managed WebRTC | about $0.05 / GB and up | apply only to the small front-row audience |
 | Transcode | about one GPU per 10–20 streams for a full H.264 ladder | scales with streams, not viewers |
 | Chat | measured: 1.0–1.2 hardware threads, 0.35 GB and 0.54 Gbit/s for each 10k connections to a channel at its delivery limit ([deploy/chat](../deploy/chat/README.md#measurements)) | about 16 Gbit/s and 30–36 threads, small next to delivery |
@@ -215,8 +215,8 @@ Assumptions: average delivered bitrate 2.5 Mbps, so about 1.125 GB per viewer-ho
 What this means:
 
 - Delivery is 80–95% of the running cost at scale, whatever the protocol. Negotiated bandwidth decides profitability.
-- Own MoQ relays on flat-rate bandwidth are the main way to beat CDN prices. They are worth it once average traffic stays high; peaks can spill to Cloudflare or the CDN. Do not buy for the 300k peak: those 39 servers cost as much as 5 such peak hours a month on Cloudflare at $0.05/GB, or 50 at $0.005/GB ([S9](research/relay-hosting-2026-12.md#300000-viewers)).
-- AV1 rungs cut delivery cost by about 30% for viewers who can decode AV1. That GPU spend pays back quickly at scale.
+- Own MoQ relays on flat-rate bandwidth are the main way to beat CDN prices. They are worth it once average traffic stays high; peaks can spill to Cloudflare or the CDN. Do not buy for the 300k peak: those 65 servers cost as much as 6 such peak hours a month on Cloudflare at $0.05/GB, or 60 at $0.005/GB. S11 proposes six servers for 30k and a CDN for the rest of a larger event ([S11](research/300k-sizing-2026-12.md)).
+- AV1 rungs cut delivery by about 40% for viewers with a hardware decoder, on games and faces (S10). The encoding cost is per stream and the saving per viewer, so it pays back on streams with an audience, not on every stream.
 
 ## 7. Phased plan
 
@@ -232,6 +232,7 @@ Each phase ends with a gate: measured results checked against its exit criteria 
 | S4 | How many test viewers fail MoQ and need LL-HLS? | Fallback rate measured from home, mobile and corporate networks |
 | S5 | Does chat as a MoQ track work? | Prototype with timing compared against WebSocket. **Done 2026-12-04:** it works, but chat stays on the WebSocket. See [spikes/s5-chat-moq](../spikes/s5-chat-moq/README.md) |
 | S6 | Does Cloudflare's provisioned relay support token auth and our draft version? | Written answer, plus pricing if published. **Done 2026-12-05:** draft-18 interop works for a single viewer; tokens are relay-wide only; free in beta; two failures block real viewers. A provisioned relay is still untested (needs the owner's account). See [spikes/s6-cloudflare](../spikes/s6-cloudflare/README.md) |
+| S10 | Which GPUs and browsers can carry AV1 rungs? | Encoders, capacity, quality and decoder share measured. **Done 2026-12-23:** yes, in software and off by default, for browsers that decode AV1 in hardware. See [spikes/s10-av1](../spikes/s10-av1/README.md) |
 
 ### Phase 1: single-region MVP (6–8 weeks)
 
@@ -259,7 +260,7 @@ Each phase ends with a gate: measured results checked against its exit criteria 
 
 ### Phase 4: scale to 300k (8–12 weeks)
 
-- Relay tree sized for about 1 Tbps; capacity contracts in place.
+- Capacity for about 1.2 Tbps, from our own relays, CDNs and a second relay vendor ([S11](research/300k-sizing-2026-12.md) proposes the split); contracts in place.
 - Chat sharding and sampling tested at 300k connections in one channel.
 - Chaos tests: kill relays, a CDN, a chat shard, a transcoder mid-stream.
 - Move to the IETF MoQ transport if S12's trigger has fired (section 9).
@@ -312,3 +313,4 @@ Open:
 - Object storage (S8, 2026-12-05): [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [Backblaze B2 pricing](https://www.backblaze.com/cloud-storage/pricing), [Hetzner Object Storage](https://www.hetzner.com/storage/object-storage/); the rest are listed in [spikes/s8-recording-storage](../spikes/s8-recording-storage/README.md#options)
 - IETF formats: [draft-ietf-moq-msf](https://www.ietf.org/archive/id/draft-ietf-moq-msf-01.html), [draft-ietf-moq-cmsf](https://datatracker.ietf.org/doc/html/draft-ietf-moq-cmsf/), [draft-einarsson-moq-locmaf](https://datatracker.ietf.org/doc/html/draft-einarsson-moq-locmaf)
 - Browser support: [Safari 26.4 (9to5Mac)](https://9to5mac.com/2026/03/24/apple-details-safari-26-4-with-44-new-features-191-bug-fixes-more/), [Can I use: WebTransport](https://caniuse.com/mdn-api_webtransport), [WebTransport Baseline (WebRTC.ventures)](https://webrtc.ventures/2026/04/webtransport-is-now-baseline-what-it-means-for-real-time-media/)
+- AV1 (S10, 2026-12-23): [NVIDIA encode and decode support](https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new), [Can I use: AV1](https://caniuse.com/av1), [WebCodecs support dataset](https://webcodecsfundamentals.org/codecs/av01.0.08M.08.html), [Steam hardware survey](https://store.steampowered.com/hwsurvey/videocard/)

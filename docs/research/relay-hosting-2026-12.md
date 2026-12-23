@@ -23,7 +23,7 @@ Installed capacity = viewers × bitrate × 1.3.
 | 30,000 | 75 Gbps | 97.5 Gbps | 90 Gbps | 117 Gbps |
 | 300,000 | 750 Gbps | 975 Gbps | 900 Gbps | 1,170 Gbps |
 
-This assumes a server can fill its port with QUIC. **That is not measured.** The [phase 1 test](../phase-1-exit.md) ran 500 MoQ viewers over loopback and did not measure the relay's CPU on its own. If a box tops out at 10 Gbps, a fleet of 25 Gbps ports costs about 2.5 times as much as shown here.
+This assumes a server can fill its port with QUIC. **That is not measured.** The [phase 1 test](../phase-1-exit.md) ran 500 MoQ viewers over loopback and did not measure the relay's CPU on its own. [S11](300k-sizing-2026-12.md#2-what-one-relay-carries) has since estimated about 18 Gbps for a SCALE-a1. If a box tops out at 10 Gbps, a fleet of 25 Gbps ports costs about 2.5 times as much as shown here.
 
 ## Providers
 

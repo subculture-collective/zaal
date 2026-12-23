@@ -167,6 +167,8 @@ type member struct {
 	inbox             chan delivery
 	batches           chan received
 	events            chan chat.Event
+	// pushes are what reaches the account itself rather than a channel it joined.
+	pushes chan centrifuge.ServerPublicationEvent
 }
 
 // join connects a WebSocket client to a gateway and subscribes it to a channel.
@@ -196,6 +198,7 @@ func connect(t *testing.T, gateway string, who account, channel string) *member 
 		inbox:   make(chan delivery, 4*chat.HistorySize),
 		batches: make(chan received, 256),
 		events:  make(chan chat.Event, 16),
+		pushes:  make(chan centrifuge.ServerPublicationEvent, 16),
 	}
 	var config centrifuge.Config
 	if who.role != "" {
@@ -209,6 +212,7 @@ func connect(t *testing.T, gateway string, who account, channel string) *member 
 	}
 	m.client = centrifuge.NewJsonClient(gateway, config)
 	t.Cleanup(m.client.Close)
+	m.client.OnPublication(func(e centrifuge.ServerPublicationEvent) { offer(m.pushes, e) })
 	if err := m.client.Connect(); err != nil {
 		t.Errorf("connect %s: %v", who.name, err)
 		return nil

@@ -96,8 +96,8 @@ func TestDashboardQueries(t *testing.T) {
 		"MoQ share of viewers":  {"on MoQ=0.4"},
 		"Why viewers fell back": {"reason=stalls viewers=1", "reason=timeout viewers=1", "reason=unsupported viewers=1"},
 		"Tier share and fallback reasons per stream": {
-			"broadcast=a.hang viewers=3 on MoQ=1 on LL-HLS=1 on Stage=1 MoQ share=0.3333333333333333 unsupported=0 timeout=1 error=0 stalls=0",
-			"broadcast=b.hang viewers=2 on MoQ=1 on LL-HLS=1 on Stage=0 MoQ share=0.5 unsupported=1 timeout=0 error=0 stalls=1",
+			"broadcast=a.hang viewers=3 on MoQ=1 on LL-HLS=1 on Stage=1 MoQ share=0.3333333333333333 unsupported=0 timeout=1 error=0 stalls=0 relays full=0",
+			"broadcast=b.hang viewers=2 on MoQ=1 on LL-HLS=1 on Stage=0 MoQ share=0.5 unsupported=1 timeout=0 error=0 stalls=1 relays full=0",
 		},
 		"Startup, latency and rebuffering per stream and tier": {
 			"broadcast=a.hang tier=stage viewers=1 startup p50=<nil> startup p95=<nil> latency p50=0.2 latency p95=0.2 latency p99=0.2 rebuffers=0 rebuffer ratio=0 fatal errors=0",

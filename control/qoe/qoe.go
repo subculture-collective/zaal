@@ -93,11 +93,11 @@ type Event struct {
 
 var (
 	tiers   = set("stage", "live", "fallback")
-	reasons = set("start", "unsupported", "timeout", "error", "stalls", "retry", "seat", "left")
+	reasons = set("start", "unsupported", "timeout", "error", "stalls", "full", "retry", "seat", "left")
 	codes   = set("unsupported", "connection")
 
 	transports  = set("webtransport", "websocket", "ll-hls")
-	causes      = set("no-webtransport", "no-decoder", "permission", "refused", "timeout", "stalls", "error")
+	causes      = set("no-webtransport", "no-decoder", "permission", "refused", "timeout", "stalls", "error", "full")
 	relayCauses = set("closed", "unreachable", "moved")
 )
 

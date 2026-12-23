@@ -418,7 +418,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
 | `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
 | `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
-| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, and `relay` with [several relays](#several-relays); see [Relay sessions](#relay-sessions) |
+| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…[&cdn=ID][&failed_cdn=ID]…[&hls_only=1]` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, `relay` with [several relays](#several-relays), `cdn` with [several CDNs](#several-cdns), and `moq_retry_in` (seconds) while [every relay is full](#a-full-relay); see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
 `email`, `name`, `role`, `email_verified` and `created_at`.
@@ -626,7 +626,8 @@ so they are in Postgres only.
 ### QoE report
 
 `controld qoe-report` prints what players measured, from `qoe_events`, as plain
-text: the tier each viewer ended on and why viewers fell back to LL-HLS, the
+text: the tier each viewer ended on and why viewers fell back to LL-HLS (`relays full` is
+those who were told that [no relay had room](#a-full-relay)), the
 transport they ended on (WebTransport, WebSocket or LL-HLS) and what kept them off
 a better one, the relays they left if any, then
 startup, latency, rebuffering and stalls (rebuffers) per viewer-hour per broadcast
@@ -777,15 +778,15 @@ Without it, every viewer gets `RELAY_URL` and the reply has no `relay`.
   [more settings](#another-vendors-relay). At least one relay must be `own`. IDs, regions and vendors are lower-case letters, digits and hyphens.
 - Relays that rank the same share new viewers by `weight`, a whole number, 1 if left out. At 0
   a relay keeps the viewers it has and gets new ones only when no other relay they may use is
-  healthy.
+  healthy and has [room](#a-full-relay).
 - `regions` lists each region's countries as ISO 3166-1 alpha-2 codes. Viewers from other
   countries, or from nowhere known, belong to `default_region`.
 - controld reads the file at start, and refuses to start on a mistake in it, an unknown field
   included. Restart controld after a change.
 
 **The choice.** Healthy relays of our own in the viewer's region come first, then our own in
-other regions, then another vendor's. Relays that are down come after those, and the relays the
-player names in `failed` last. There is always an answer: when every relay looks down, controld's
+other regions, then another vendor's. [Full](#a-full-relay) relays come after those, then
+relays that are down, and the relays the player names in `failed` last. There is always an answer: when every relay looks down, controld's
 own network may be the fault.
 
 **Renewals.** A player sends `relay=ID`, the relay it is on, when it renews its token, and
@@ -815,8 +816,64 @@ At `/metrics` (`METRICS_ADDR`), by relay ID:
 | Metric | Labels | Meaning |
 |---|---|---|
 | `switchtv_relay_healthy` | `relay` | 1 while the relay passes its checks |
-| `switchtv_relay_sessions_total` | `relay`, `kind` | Sessions handed out: `new` to the relay, or `renewal` on it |
+| `switchtv_relay_sessions_total` | `relay`, `kind` | Sessions handed out: `new` to the relay, `renewal` on it, or `full` when the viewer was told to start on LL-HLS |
+| `switchtv_relay_full` | `relay` | 1 while the relay is at its [capacity](#a-full-relay). Only for relays that have one |
+| `switchtv_relay_load_ratio` | `relay` | Share of its capacity in use. Absent while controld cannot read it |
 | `switchtv_relay_viewer_token_expires_timestamp_seconds` | `relay` | When the token that another vendor's viewers get runs out |
+
+#### A full relay
+
+A relay of our own may have a `capacity`, and then a `usage_url` where it says how much of that
+is in use. Without them nothing here applies: the relay is never full.
+
+```json
+{
+  "id": "eu-1", "region": "eu", "vendor": "own",
+  "url": "https://eu-1.example.com", "health_url": "https://eu-1.example.com:8443/health",
+  "capacity": {"mbps": 7000, "sessions": 4000}, "usage_url": "https://eu-1.example.com:8443/usage"
+}
+```
+
+- **`capacity`** is `mbps`, what the relay sends to everyone in Mbit/s, `sessions`, every
+  connection it has, or both. The relay is full at whichever it reaches first. `mbps` protects
+  the network port, and the processor from viewers of high renditions. `sessions` protects the
+  processor from many viewers of low ones, who cost half as much processor as a viewer of a
+  high one for a small part of the bits. Take both from a load test of that server, and leave
+  room below what it managed. `sessions` includes publishers and links to other relays.
+- **`usage_url`** is the relay's own metrics page when it runs on controld's machine,
+  `http://127.0.0.1:9101/metrics`, and `/usage` of its
+  [relayhealth](../deploy/relay/README.md#how-busy-a-relay-is) when it does not. The relay's
+  `[stats]` must be on. With them off it looks empty and is never full; controld says so in its
+  log when it starts reading a relay without sessions.
+
+A new viewer goes to a full relay only when no other relay they may use has room. A drained
+relay, one in another region or another vendor's comes first. When none has room, the reply
+still names a relay, and `moq_retry_in` beside it: play `hls_url`, and ask again after that many
+seconds. A player that does not know the field connects to the relay, as before. Without an
+LL-HLS address the field is left out, because a full relay is better than nothing.
+
+- *Viewers already there stay.* A renewal on a healthy relay is granted however full it is. A
+  viewer on a relay that is down moves only to one with room.
+- *Between readings.* controld reads each relay every 2 s and adds the viewers it has sent there
+  since, at 4 Mbit/s each, so a crowd that arrives within a second does not all go to one relay.
+  It counts those of the last few seconds twice for a moment, and so may find a relay full
+  slightly early while many arrive.
+- *Opening again.* A full relay gets new viewers once its load is at 90 % of its capacity or
+  less, so that it does not open and close with every viewer who leaves.
+- *Asking again.* `moq_retry_in` is random between 2 and 4 minutes: 200,000 viewers on LL-HLS
+  ask about 1,100 times a second. Each who is let in counts at once, so they cannot fill a relay
+  past its capacity.
+- *A relay that cannot be read* keeps its last reading for three tries, 6 s or a little more, and
+  then counts as having room. A broken metric must not send everyone to LL-HLS, and a relay that is
+  really in trouble also fails its health check. `switchtv_relay_load_ratio` is then absent and the log has the
+  reason.
+- *Limits.* Anyone can call `/api/session`, and each call that is given a relay counts as a
+  viewer for up to 6 s. Someone who calls it very often can make the relays look full, and
+  new viewers then start on LL-HLS. Viewers whose player knows nothing of `moq_retry_in` are
+  not held back.
+
+`hls_only=1` in the request says that the player wants only a new `hls_url`, so it takes no
+place on a relay.
 
 #### Another vendor's relay
 
@@ -862,6 +919,79 @@ that [forwardd](../services/forward/README.md) publishes to it:
 The client for Cloudflare's token API (`control/delivery/cloudflare.go`) was written from its
 documentation as of 2026-12-23 and has only been run against a fake of it
 (`control/internal/vendortest`).
+
+### Several CDNs
+
+`cdns` in the same file (`DELIVERY_CONFIG`) lists the ways LL-HLS reaches viewers, in place of
+`HLS_URL`. Each reply then has one CDN's address in `hls_url` and its ID in `cdn`. Without
+`cdns` nothing changes. The file may list relays, CDNs or both; what it leaves out comes from
+`RELAY_URL` or `HLS_URL`.
+
+```json
+{
+  "cdns": [
+    {"id": "bunny", "vendor": "bunny", "url": "https://hls.example.com/{token}/{broadcast}/index.m3u8", "weight": 9},
+    {"id": "cloudfront", "vendor": "cloudfront", "url": "https://hls2.example.com/{token}/{broadcast}/index.m3u8", "weight": 1},
+    {"id": "edge", "vendor": "own", "url": "https://zaal.example.com/hls/{token}/{broadcast}/index.m3u8", "weight": 0}
+  ],
+  "cdn_check": {"broadcast": "probe.hang", "max_error_percent": 10}
+}
+```
+
+- `vendor` is `own` for an [edge of ours](../deploy/hlsedge/README.md). At least one CDN must be
+  `own`: private streams go to no other, by the same rule as for relays.
+- `url` is what `HLS_URL` would be, and absolute, because controld checks the address viewers get.
+- `weight`, a whole number, 1 if left out, is the CDN's share of new viewers. It is where cost
+  comes in: controld knows no prices. At 0 a CDN gets viewers only when no other is healthy.
+- `cdn_check` may be left out; its values above are the defaults. `broadcast` is a stream that is
+  always on. `max_error_percent` is 10 to 50.
+
+**The choice.** New viewers are split between the healthy CDNs by weight. A player that sends
+`cdn=ID`, the CDN it is on, stays there while that is healthy and its weight is not 0. A relay
+with weight 0 keeps its viewers; a CDN does not, because a player changes CDN between two
+requests without a pause, so a drained CDN is empty once the last URL has run out
+(`HLS_TOKEN_TTL`). `failed_cdn=ID`, once for each, names CDNs the player just lost, and wins over
+`cdn`. The [web player](../web/player/README.md#when-a-cdn-is-lost) sends both.
+
+**Errors.** Every 2 s controld plays a moment of the check stream through every CDN, as a new
+viewer would: the playlist, the smallest rendition's playlist and its newest part, on a new
+connection and within 3 s. A CDN whose requests fail more often than `max_error_percent` over the
+last 30 s, and at least three times, gets no new viewers. It comes back once its error rate has
+been at half of that or less for a minute, about 90 s after a failure ends. A CDN that fails the
+first check after a start is out at once.
+
+- *Limits.* One that fails altogether is out within 33 s at any threshold. One that fails now and
+  then is a matter of chance, over some 45 requests. At the default threshold of 10 %, 999 in
+  1,000 are out within 60 s if they fail 20 % of requests, 97 in 100 at 15 %, and 8 in 10 at
+  10 % itself.
+- *A stream that is not live* is a 404 from every CDN, and no error. A 404 from one while another
+  plays the stream is one.
+- *Not seen:* a fault in a place controld's requests do not pass, since a CDN answers from the
+  location nearest to it, and a playlist that no longer moves on while its parts still load.
+  `failed_cdn` is what helps the viewers there.
+- *Viewers' reports are not used.* Anyone can send QoE events and `failed_cdn` without signing
+  in, so counting them would let anyone switch a CDN off. `failed_cdn` changes only the answer to
+  the request it is in.
+- *Cost.* With `probe.hang`, which is 3 Mbps and has one rendition, about 5 GB and 130,000
+  requests a day for each CDN.
+
+**When every CDN is out,** viewers get the ones with the fewest errors, by weight among those
+within ten points of the best, and stay where they are on a renewal. The fault is then most
+likely the origin or controld's own network, which no choice avoids. `HLS_URL` is not a way out:
+it has the same origin, and one server of ours could not carry the viewers of every CDN. To have
+such a last resort anyway, list it with weight 0, as above.
+
+At `/metrics`, by CDN ID:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `switchtv_cdn_healthy` | `cdn` | 1 while it gets new viewers |
+| `switchtv_cdn_check_error_ratio` | `cdn` | Share of the check's requests that failed in the last 30 s |
+| `switchtv_cdn_check_requests_total` | `cdn`, `result` | The check's requests: `ok`, `error`, or `offline` when no CDN has the stream |
+| `switchtv_cdn_sessions_total` | `cdn`, `kind` | Addresses handed out: `new` to the CDN, or `renewal` on it. Every session gets one, also of viewers who watch over a relay |
+
+[deploy/hlsedge](../deploy/hlsedge/README.md#two-cdns) has the steps to add a second CDN and a
+test in which one of two fails.
 
 ## Stage
 
@@ -2027,10 +2157,10 @@ that fetches the picture much later than the page shows none.
 | `BREVO_BASE_URL` | Brevo API root | `https://api.brevo.com/v3` |
 | `MAIL_DIR` | Writes emails to files instead; for development | |
 | `RELAY_SIGNING_KEY` | The relay's private signing key (`moq auth generate --algorithm EdDSA`), for viewer tokens | |
-| `RELAY_URL` | The relay URL handed to viewers, without `DELIVERY_CONFIG` | `http://127.0.0.1:4480` |
-| `DELIVERY_CONFIG` | JSON file of [several relays](#several-relays) to pick from | every viewer gets `RELAY_URL` |
+| `RELAY_URL` | The relay URL handed to viewers, without relays in `DELIVERY_CONFIG` | `http://127.0.0.1:4480` |
+| `DELIVERY_CONFIG` | JSON file of [several relays](#several-relays) and [several CDNs](#several-cdns) to pick from | every viewer gets `RELAY_URL` and `HLS_URL` |
 | `RELAY_TOKEN_TTL` | Viewer token lifetime, a Go duration up to `10m` | `5m` |
-| `HLS_URL` | LL-HLS playlist URL, with `{broadcast}` for the broadcast name and, with a key, `{token}` before it | |
+| `HLS_URL` | LL-HLS playlist URL, without CDNs in `DELIVERY_CONFIG`, with `{broadcast}` for the broadcast name and, with a key, `{token}` before it | |
 | `HLS_SIGNING_KEY` | Private key that signs [LL-HLS URLs](#ll-hls-urls) | unsigned URLs |
 | `HLS_TOKEN_TTL` | How long a signed LL-HLS URL works, a Go duration from `5m` to `24h` | `1h` |
 | `QOE_RETENTION` | How long player QoE events are kept, a Go duration of 1h or more | `336h` |

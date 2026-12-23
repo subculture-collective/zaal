@@ -88,6 +88,14 @@ The service checks the role on each call, so a viewer who found the buttons woul
 - The card reads the user's standing from `chat:user`'s actions for this channel, so it shows
   what the audit log holds. There is nothing to do to yourself, as the service refuses it.
 
+## Warnings
+
+A viewer with a warning sees it above the message box with Acknowledge warning, and cannot send
+until they press it. The page does not poll for one: the history reply carries it on joining, and
+the service pushes a note to the account's own channel when it is made or acknowledged, on which
+`ChatRoom` reads it again, in every tab
+([private warnings](../../deploy/chat/README.md#private-warnings)).
+
 ## Replies
 
 A signed-in viewer's rows have a reply button; the send box then says who is being

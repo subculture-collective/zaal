@@ -90,6 +90,8 @@ interface RoomReply {
   followed_ms: number;
   emote_only: boolean;
   delay_seconds?: number;
+  /** Absent when this viewer has nothing to acknowledge. */
+  warning?: RoomRules["warning"];
 }
 
 export const openRoom: RoomRules = {
@@ -190,7 +192,7 @@ export class ChatRoom {
   #stopped = false;
   /** How many times this room has joined the channel, so that an old join's answers are known. */
   #joins = 0;
-  #warningTimer: ReturnType<typeof setInterval> | undefined;
+  // Counts what has last said what this viewer's warning is, so that an older answer is dropped.
   #warningRead = 0;
 
   async acknowledge() {
@@ -206,16 +208,25 @@ export class ChatRoom {
     void this.#readWarning();
   }
 
+  /**
+   * Reads this viewer's warning when the service says it changed, or refuses a message for it,
+   * and asks again after a failure until a later read takes over.
+   */
   async #readWarning() {
     const read = ++this.#warningRead;
-    if (!this.#client || !this.#userId) return;
-    try {
-      const { data } = await this.#client.rpc("chat:warning", { channel: this.config.channel });
-      const room = this.#state.room;
-      if (!this.#stopped && read === this.#warningRead && (room.warning?.id ?? "") !== data.id)
-        this.#set({ room: { ...room, warning: data.id ? data : undefined }, sendError: null });
-    } catch {
-      /* A reconnect or the next poll retries. Sending checks on the server. */
+    const client = this.#client;
+    if (!client || !this.#state.viewer) return;
+    for (let failures = 1; ; failures++) {
+      try {
+        const { data } = await client.rpc("chat:warning", { channel: this.config.channel });
+        const room = this.#state.room;
+        if (!this.#stopped && read === this.#warningRead && (room.warning?.id ?? "") !== data.id)
+          this.#set({ room: { ...room, warning: data.id ? data : undefined }, sendError: null });
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, askAgainAfter(failures)));
+        if (this.#stopped || read !== this.#warningRead) return;
+      }
     }
   }
 
@@ -263,6 +274,10 @@ export class ChatRoom {
     };
     client.on("disconnected", (event) => this.#set({ status: `disconnected: ${event.reason}` }));
     client.on("error", report("connection error"));
+    // The gateway sends this to the account's own channel, on every page it has open.
+    client.on("publication", ({ data }) => {
+      if (data.type === "warning" && data.channel === channel) void this.#readWarning();
+    });
     sub.on("error", report("channel error"));
     sub.on("subscribing", () => {
       this.#apply({ type: "reconnect" });
@@ -293,9 +308,10 @@ export class ChatRoom {
       const join = ++this.#joins;
       for (let failures = 1; ; failures++) {
         try {
+          const warningRead = this.#warningRead;
           const { data } = await client.rpc("chat:history", { channel });
           this.#apply({ type: "history", data });
-          this.#joinedRoom(data.room as RoomReply);
+          this.#joinedRoom(data.room as RoomReply, warningRead);
           this.#set({
             canSend: Boolean(name),
             status: name ? `joined ${channel} as ${name}` : `reading ${channel}; sign in to send`,
@@ -320,7 +336,6 @@ export class ChatRoom {
   /** Leaves the channel; the room cannot be started again. */
   stop(): void {
     this.#stopped = true;
-    clearInterval(this.#warningTimer);
     clearInterval(this.#heldTimer);
     this.#sub?.removeAllListeners();
     this.#early?.removeAllListeners();
@@ -432,12 +447,23 @@ export class ChatRoom {
     }
   }
 
-  /** Takes the room's rules from a history reply. */
-  #joinedRoom(reply: RoomReply): void {
+  /**
+   * Takes the room's rules from a history reply. `warningRead` is the count of warning reads when
+   * the history was asked for: a later one has newer news of the warning than this reply.
+   */
+  #joinedRoom(reply: RoomReply, warningRead: number): void {
     this.#userId = reply.user_id;
     const now = Date.now();
+    const before = this.#state.room.warning;
+    let warning = before;
+    if (warningRead === this.#warningRead) {
+      this.#warningRead++;
+      warning = reply.warning;
+    }
     this.#set({
+      ...(warning?.id !== before?.id && { sendError: null }),
       room: {
+        warning,
         slowSeconds: reply.slow_seconds,
         holdLinks: reply.hold_links,
         moderator: reply.moderator,
@@ -453,12 +479,7 @@ export class ChatRoom {
         delaySeconds: reply.delay_seconds ?? 0,
       },
     });
-    clearInterval(this.#warningTimer);
     clearInterval(this.#heldTimer);
-    if (reply.user_id) {
-      void this.#readWarning();
-      this.#warningTimer = setInterval(() => void this.#readWarning(), 5000);
-    }
     if (reply.moderator) {
       this.#readAhead();
       void this.#readHeld();

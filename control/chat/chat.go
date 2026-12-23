@@ -168,6 +168,8 @@ type Room struct {
 	EmoteOnly bool `json:"emote_only"`
 	// DelaySeconds is how long viewers' messages are held back; 0 is off.
 	DelaySeconds int `json:"delay_seconds"`
+	// Warning is what the caller must acknowledge before they send; absent when nothing is.
+	Warning *Warning `json:"warning,omitempty"`
 }
 
 // Config sets the limits. The zero value has no blocklist and the default rate
