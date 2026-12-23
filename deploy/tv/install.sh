@@ -43,9 +43,10 @@ need() {
 node="${NODE:-}"
 [[ -n "$node" ]] || fail 'set NODE to a Node 26 binary, such as NODE="$(mise which node)"'
 [[ "$("$node" --version)" == v26.* ]] || fail "$node is not Node 26"
-need "$tools/moq" "$tools/controld" "$tools/ingestd" "$tools/chatd" "$tools/nats-server" \
+need "$tools/moq" "$tools/controld" "$tools/ingestd" "$tools/chatd" "$tools/forwardd" "$tools/nats-server" \
   "$tools/centrifugo" "$tools/mediamtx" "$root/services/target/release/switch-tv-packager" \
-  "$root/services/target/release/switch-tv-recorder" "$root/web/dist/index.html" \
+  "$root/services/target/release/switch-tv-recorder" \
+  "$root/services/forward/target/release/switch-tv-forward" "$root/web/dist/index.html" \
   "$root/web/dist/compositor.html" "$root/.tools/playwright" \
   "$root/web/node_modules/@playwright/test"
 # What the relay, LiveKit and the owner already put on the host.
@@ -102,11 +103,12 @@ install -d -m 755 "$bin" "$lib/services/ingest" "$lib/services/transcode" \
   "$lib/services/packager" "$lib/services/recorder" "$lib/services/mixer" "$lib/web"
 # moq is shared with the relay's auth server; replace it only when it differs.
 cmp -s "$tools/moq" "$bin/moq" || install -m 755 "$tools/moq" "$bin/moq"
-for file in controld ingestd chatd nats-server centrifugo mediamtx; do
+for file in controld ingestd chatd forwardd nats-server centrifugo mediamtx; do
   install -m 755 "$tools/$file" "$bin/$file"
 done
 install -m 755 "$root/services/target/release/switch-tv-packager" "$bin/switch-tv-packager"
 install -m 755 "$root/services/target/release/switch-tv-recorder" "$bin/switch-tv-recorder"
+install -m 755 "$root/services/forward/target/release/switch-tv-forward" "$bin/switch-tv-forward"
 install -m 755 "$node" "$bin/node"
 for script in ingest/ingest.sh transcode/transcode.sh packager/packager.sh recorder/recorder.sh; do
   install -m 755 "$root/services/$script" "$lib/services/$script"
@@ -205,7 +207,8 @@ units=(switch-tv-nats.service switch-tv-chat.service switch-tv-chat-gateway.serv
   switch-tv-control.service switch-tv-web.service switch-tv-ingest.service
   switch-tv-transcode.service switch-tv-packager.service switch-tv-recorder.service
   switch-tv-mixer.service)
-for unit in "${units[@]}" switch-tv-backup.service switch-tv-backup.timer; do
+for unit in "${units[@]}" switch-tv-backup.service switch-tv-backup.timer \
+  switch-tv-forward.service; do
   put "$here/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
@@ -219,9 +222,18 @@ for unit in "${units[@]}"; do
   fi
 done
 
+# Off unless the owner enabled it (README.md#another-vendors-relay): this restarts it only if
+# it is running.
+systemctl try-restart switch-tv-forward.service
+
 # --- The probe's test stream, its LL-HLS and the production server's probe (deploy/monitoring).
 NODE="$node" "$root/deploy/probe/install.sh" stream
 NODE="$node" LISTEN="$TAILNET_ADDRESS:9107" "$root/deploy/probe/install.sh" probe
+
+# --- Signed LL-HLS URLs, where they are on.
+if [[ -e /etc/systemd/system/switch-tv-hlsedge.service ]]; then
+  "$root/deploy/hlsedge/install.sh" on
+fi
 
 # --- Firewall: the edge server's Caddy reaches the web front; streamers on the LAN reach SRT
 # and RTMP; Uptime Kuma on the monitoring host reads the probe's metrics over the tailnet.

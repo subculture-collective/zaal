@@ -26,7 +26,6 @@ const (
 	MaxEvents     = 100
 	maxMessage    = 500
 	maxName       = 256
-	maxRelay      = 64
 	maxDurationMs = 3_600_000
 	maxPixels     = 16_384
 	maxBitrate    = 1_000_000_000
@@ -40,7 +39,11 @@ const (
 	sendBurst = 50
 )
 
-var sessionPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var (
+	sessionPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	// A relay's ID in DELIVERY_CONFIG (control/delivery), or none.
+	relayPattern = regexp.MustCompile(`^[a-z0-9-]{0,32}$`)
+)
 
 // Batch is what a player sends.
 type Batch struct {
@@ -135,8 +138,10 @@ func (e Event) check() error {
 	if e.Transport != "" && !transports[e.Transport] {
 		return errors.New("transport: need webtransport, websocket or ll-hls")
 	}
-	if len(e.Relay) > maxRelay || len(e.From) > maxRelay || len(e.To) > maxRelay {
-		return fmt.Errorf("relay, from, to: at most %d bytes", maxRelay)
+	for _, id := range []string{e.Relay, e.From, e.To} {
+		if !relayPattern.MatchString(id) {
+			return errors.New("relay, from, to: need a relay's ID")
+		}
 	}
 	switch e.Type {
 	case "relay":

@@ -12,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Own is the vendor of the relays we run. Private streams go to no other.
@@ -33,14 +34,42 @@ type Relay struct {
 	Region string `json:"region"`
 	// Vendor is Own or the name of whoever runs the relay.
 	Vendor string `json:"vendor"`
-	// URL is what players connect to.
+	// URL is what players connect to. Another vendor's holds TokenMark where the
+	// token goes: the viewers' own here, and the publisher's in forwardd.
 	URL string `json:"url"`
-	// HealthURL answers 2xx while the relay can take viewers.
+	// HealthURL answers 2xx while the relay can take viewers. Another vendor's
+	// relay may have none.
 	HealthURL string `json:"health_url"`
 	// Weight is the relay's share of new viewers among its equals, 1 if absent.
 	// At 0 the relay keeps the viewers it has and gets new ones only when no
 	// other relay is healthy.
 	Weight *int `json:"weight"`
+	// PublishTokenFile holds the token forwardd publishes to another vendor's relay
+	// with. Only forwardd reads it.
+	PublishTokenFile string `json:"publish_token_file"`
+	// ViewerTokens says how controld makes the tokens for another vendor's viewers.
+	// Only controld reads the files it names.
+	ViewerTokens *ViewerTokens `json:"viewer_tokens"`
+}
+
+// TokenMark stands for the token in the URL of another vendor's relay.
+const TokenMark = "{token}"
+
+// ViewerTokens is where the subscribe-only tokens of another vendor's relay come
+// from. A vendor whose API is unlike Cloudflare's gets a field of its own.
+type ViewerTokens struct {
+	// CloudflareAPI is the relay's token list in Cloudflare's API:
+	// https://api.cloudflare.com/client/v4/accounts/<account>/moq/relays/<relay>/tokens
+	CloudflareAPI string `json:"cloudflare_api"`
+	// APITokenFile holds the token for that API.
+	APITokenFile string `json:"api_token_file"`
+	// StateFile is where controld keeps the current token over a restart.
+	StateFile string `json:"state_file"`
+}
+
+// WithToken returns the address of another vendor's relay for the holder of token.
+func (r Relay) WithToken(token string) string {
+	return strings.Replace(r.URL, TokenMark, url.PathEscape(token), 1)
 }
 
 func (r Relay) weight() int {
@@ -85,6 +114,32 @@ var (
 	countryPattern = regexp.MustCompile(`^[A-Z]{2}$`)
 )
 
+func isURL(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// checkTokens keeps the two kinds of relay apart: ours take the tokens controld
+// signs, and another vendor's takes only its own.
+func (r Relay) checkTokens() error {
+	if r.Vendor == Own {
+		if r.PublishTokenFile != "" || r.ViewerTokens != nil || strings.Contains(r.URL, TokenMark) {
+			return errors.New("publish_token_file, viewer_tokens and " + TokenMark + " are for other vendors' relays")
+		}
+		return nil
+	}
+	v := r.ViewerTokens
+	switch {
+	case strings.Count(r.URL, TokenMark) != 1:
+		return errors.New("the url of another vendor's relay needs " + TokenMark + " once")
+	case r.PublishTokenFile == "":
+		return errors.New("another vendor's relay needs a publish_token_file")
+	case v == nil || !isURL(v.CloudflareAPI) || v.APITokenFile == "" || v.StateFile == "":
+		return errors.New("another vendor's relay needs viewer_tokens with cloudflare_api, api_token_file and state_file")
+	}
+	return nil
+}
+
 func (c Config) check() error {
 	ids, regions := map[string]bool{}, map[string]bool{}
 	own := false
@@ -97,11 +152,12 @@ func (c Config) check() error {
 		if ids[r.ID] {
 			return fmt.Errorf("relay %q is listed twice", r.ID)
 		}
-		for _, address := range []string{r.URL, r.HealthURL} {
-			// Not the address itself: it may hold a token.
-			if u, err := url.Parse(address); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
-				return fmt.Errorf("relay %q: url and health_url need an http or https URL", r.ID)
-			}
+		// The errors never quote an address: it may hold a token.
+		if !isURL(r.URL) || !isURL(r.HealthURL) && (r.Vendor == Own || r.HealthURL != "") {
+			return fmt.Errorf("relay %q: url and health_url need an http or https URL", r.ID)
+		}
+		if err := r.checkTokens(); err != nil {
+			return fmt.Errorf("relay %q: %w", r.ID, err)
 		}
 		if r.weight() < 0 {
 			return fmt.Errorf("relay %q: weight must be 0 or more", r.ID)

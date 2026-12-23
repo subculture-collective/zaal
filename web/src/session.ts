@@ -5,26 +5,32 @@ import type { RelayAsk, RelayGrant } from "../player/index.ts";
 export interface SessionReply {
   broadcast: string;
   relay_url: string;
-  /** Lets the viewer subscribe to this broadcast only. */
+  /**
+   * Lets the viewer subscribe to this broadcast only. Empty when `relay_url` is another
+   * vendor's relay, which already carries that vendor's token.
+   */
   token: string;
   expires_at: string;
   /** Seconds until the token expires. */
   expires_in: number;
   /** The LL-HLS playlist for the fallback tier, once the packager serves one. */
   hls_url?: string;
+  /** Seconds until `hls_url` stops working. Absent: it does not. */
+  hls_expires_in?: number;
   /** The relay's ID, when the control plane has several to choose from. */
   relay?: string;
 }
 
 /**
- * The relay URL with the token as its `jwt` parameter, how long the token lasts, and the
- * LL-HLS playlist if there is one.
+ * The relay URL with the token, if it needs one, as its `jwt` parameter, how long the token
+ * lasts, and the LL-HLS playlist if there is one, with how long its URL works.
  */
 export function grantFrom(reply: SessionReply): RelayGrant {
   const url = new URL(reply.relay_url);
-  url.searchParams.set("jwt", reply.token);
+  if (reply.token) url.searchParams.set("jwt", reply.token);
   const grant: RelayGrant = { url: url.href, ttlMs: reply.expires_in * 1000 };
   if (reply.hls_url) grant.hlsUrl = reply.hls_url;
+  if (reply.hls_expires_in) grant.hlsTtlMs = reply.hls_expires_in * 1000;
   if (reply.relay) grant.relay = reply.relay;
   return grant;
 }

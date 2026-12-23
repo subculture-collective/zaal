@@ -218,6 +218,8 @@ clock readings; this is untested.
   screen, which the packager sets to the capture time, so clips and the latency
   reading work on this tier too.
 - Pause stops the video; play jumps to the live edge.
+- A signed playlist is renewed while it plays; see
+  [Signed LL-HLS URLs](#signed-ll-hls-urls).
 - A browser that refuses to play with sound before the viewer has interacted with
   the page gets the video muted, and sound comes on with the next `muted = false`
   after a click.
@@ -242,6 +244,22 @@ at most 35–83 ms across four renewals, one to three frames at 30 fps.
 
 A failed renewal is reported as a non-fatal `connection` error and retried after
 1, 2, 4, 8 and then every 10 s. A refused token is retried the same way.
+
+### Signed LL-HLS URLs
+
+When the session's grant has `hlsTtlMs`, its `hlsUrl` stops working after that
+long ([control](../../control/README.md#ll-hls-urls)). The token is in the path,
+so [hlsurl.ts](hlsurl.ts) can exchange it between two requests: after three
+quarters of the lifetime it asks the session for a new URL, and from then on
+sends hls.js's requests to the new one, whichever address the playlist was first
+loaded from, even on another host. Playback does not restart. If the session
+does not answer it keeps the old URL and tries again after 1, 2, 4, 8 and then
+every 10 s. After a laptop slept past the end, requests wait for the new URL. In
+`make e2e`, with 12 s tokens, 30 s of playback used four without a stall.
+
+A browser's own HLS player cannot be redirected like this. It is loaded again at
+the same moment, a short stall about every 45 minutes; only iPhones too old for
+Media Source play that way. Without `hlsTtlMs` nothing changes.
 
 ## Latency
 

@@ -1,0 +1,59 @@
+diff --git a/rs/moq-cli/src/transcode.rs b/rs/moq-cli/src/transcode.rs
+index 9a2a2f6..8a5a718 100644
+--- a/rs/moq-cli/src/transcode.rs
++++ b/rs/moq-cli/src/transcode.rs
+@@ -28,6 +28,12 @@ pub struct Args {
+ 	#[usage(long = "rung")]
+ 	rungs: Vec<RungArg>,
+ 
++	/// The route's cost. Of several transcoders publishing one ladder, relays serve the
++	/// cheapest and fall back to the next; at an equal cost, the newest. Rungs encode only
++	/// while watched, so the others idle.
++	#[usage(long, default = "0")]
++	cost: u64,
++
+ 	/// The video encoder: `auto` (hardware first), `hardware`, `software`, or a
+ 	/// backend name like `nvenc`.
+ 	#[usage(long, default = "auto")]
+@@ -182,6 +188,7 @@ pub async fn run(moq: MoqSide, args: Args, net: Net) -> anyhow::Result<()> {
+ 		publish,
+ 		source_path,
+ 		output_path,
++		cost: args.cost,
+ 		config,
+ 	};
+ 	tokio::select! {
+@@ -197,6 +204,7 @@ struct Following {
+ 	publish: moq_net::origin::Producer,
+ 	source_path: moq_net::Path,
+ 	output_path: moq_net::Path,
++	cost: u64,
+ 	config: moq_transcode::Config,
+ }
+ 
+@@ -208,7 +216,8 @@ impl Following {
+ 			tokio::select! {
+ 				event = identities.available() => match event? {
+ 					Some(source) => {
+-						let output = self.publish.route(&self.output_path, moq_net::origin::RouteOptions::hidden())?;
++						let options = moq_net::origin::RouteOptions::hidden().with_cost(self.cost);
++						let output = self.publish.route(&self.output_path, options)?;
+ 						let transcoder = moq_transcode::Transcoder::new(source, output.broadcast().clone(), self.config.clone())?;
+ 						output.announce()?;
+ 						// Drop the old ladder, cancelling its pending requests and rung tasks, only
+@@ -278,6 +287,7 @@ mod tests {
+ 			publish: publish.clone(),
+ 			source_path: moq_net::Path::from_static("source"),
+ 			output_path: moq_net::Path::from_static("derived"),
++			cost: 0,
+ 			config: Default::default(),
+ 		};
+ 		let task = tokio::spawn(following.run());
+@@ -332,6 +342,7 @@ mod tests {
+ 			publish: publish.clone(),
+ 			source_path: moq_net::Path::from_static("source"),
+ 			output_path: moq_net::Path::from_static("derived"),
++			cost: 0,
+ 			config: Default::default(),
+ 		};
+ 		let task = tokio::spawn(following.run());

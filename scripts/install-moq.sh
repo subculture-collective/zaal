@@ -9,7 +9,7 @@
 #
 # Why a commit and not a release: releases up to moq-cli 0.14.20 and moq-relay
 # 0.17.19 publish ingested frames on another timeline than the catalog clock, and
-# 0.14.20 has no `transcode` command. Four patches go on top:
+# 0.14.20 has no `transcode` command. Five patches go on top:
 #
 # - moq-srt-send-time.patch makes the SRT importer place the clock by when the
 #   sender sent the stream's frames, from the frame that waited least among the
@@ -29,6 +29,11 @@
 #   5 s. A streamer whose tab closed or whose network dropped sends no DELETE, and
 #   str0m's ICE takes about 16 s to notice at best, so without it the directory
 #   listed them for about 25 s (#103).
+# - moq-transcode-cost.patch adds `moq transcode --cost`. Of two transcoders of one
+#   stream the relay serves the newest, so one that restarts after a failure would
+#   take the viewers back from its standby and break the picture a second time. With
+#   its start time as its cost, it waits behind the one that is serving (#87,
+#   services/transcode/README.md#standby).
 #
 # To return to releases once one carries all of this, restore the release
 # download in this script from commit 56e54ae with the new versions and sums, and
@@ -37,7 +42,7 @@ set -euo pipefail
 
 rev=650aae78153aace7a8d13f2a297ea02b9cdb9ffa
 scripts="$(cd "$(dirname "$0")" && pwd)"
-patches=("$scripts/moq-srt-send-time.patch" "$scripts/moq-webrtc-keyframe.patch" "$scripts/moq-transcode-old.patch" "$scripts/moq-whip-idle.patch")
+patches=("$scripts/moq-srt-send-time.patch" "$scripts/moq-webrtc-keyframe.patch" "$scripts/moq-transcode-old.patch" "$scripts/moq-whip-idle.patch" "$scripts/moq-transcode-cost.patch")
 
 tools="$scripts/../.tools"
 bin="$tools/bin"

@@ -115,11 +115,12 @@ Built in [services/packager](../services/packager/README.md): 1.3–2.4 s glass-
 - Run both. The control plane hands each viewer a relay URL and a token, picked by region, vendor health and cost. If one side fails, new sessions go to the other.
 - Authentication on our relays: short-lived JWT per viewer, scoped to one broadcast. The relay checks it on subscribe.
 - Authentication on Cloudflare: it signs its own tokens, each covering a whole relay for publish and subscribe or subscribe only, at most 10 per relay. Per-viewer or per-broadcast tokens are not possible, so only public streams can go through it, with a shared subscribe-only token that the broker rotates.
+- Built in #79 and off: [services/forward](../services/forward/README.md) publishes live public streams to another vendor's relay over draft-18, one process per stream, and controld rotates that relay's viewer token. It was tested with local relays only. Turning it on waits for late joins to work on Cloudflare.
 
 ### 4.5 LL-HLS delivery
 
-- Origin: the packager writes to an origin service (a small Go/Rust server, or OvenMediaEngine's LL-HLS output) behind an origin shield. For now the packager is its own origin, over plain HTTP with no access control.
-- CDN: start with one CDN that supports LL-HLS blocking playlist reloads and preload hints (Cloudflare, Fastly, Akamai, Bunny, CDN77). Add a second CDN at phase 3 and steer between them by cost and error rate.
+- Origin: the packager writes to an origin service (a small Go/Rust server, or OvenMediaEngine's LL-HLS output) behind an origin shield. For now the packager is its own origin, over plain HTTP with no access control; the [edge](../deploy/hlsedge/README.md) that checks tokens and shields it is off by default.
+- CDN: start with one CDN that supports LL-HLS blocking playlist reloads and preload hints (Cloudflare, Fastly, Akamai, Bunny, CDN77). Add a second CDN at phase 3 and steer between them by cost and error rate. [Compared in December 2026](research/ll-hls-cdn-2026-12.md): Bunny first, CloudFront second.
 - Tokenised URLs so streams cannot be hot-linked.
 
 ### 4.6 Stage tier (WebRTC)

@@ -21,7 +21,8 @@ const playlist = "/hls/probe.hang/index.m3u8";
 const params = new URLSearchParams(location.search);
 const local = params.has("local");
 const autoplay = params.has("autoplay");
-const url = local ? playlist : "https://zaal.subcult.tv" + playlist;
+// With signed URLs on (deploy/hlsedge), give the session's hls_url as ?url=.
+const url = params.get("url") ?? (local ? playlist : "https://zaal.subcult.tv" + playlist);
 output.textContent = url;
 async function run() {
   button.disabled = true;

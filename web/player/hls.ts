@@ -1,8 +1,10 @@
 // The LL-HLS engine, for the fallback tier. It loads hls.js
 // only when a viewer needs it. See README.md.
 import type Hls from "hls.js";
+import { type HlsAddress, HlsUrls, renewed } from "./hlsurl.ts";
 import { HLS_HOLD, holdRate } from "./latency.ts";
 import type { EngineFactory } from "./player.ts";
+import { retryDelay } from "./renew.ts";
 
 const LATENCY_INTERVAL_MS = 500;
 // Playback is sped up only with this much media buffered ahead, so catching up does not
@@ -20,6 +22,30 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
   let hls: Hls | undefined;
   let closed = false;
   let paused = false;
+  let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // The session endpoint may give a path of this site's own.
+  const address = async (): Promise<HlsAddress> => {
+    const next = await options.hls();
+    return { ...next, url: new URL(next.url, location.href).href };
+  };
+
+  // The browser's own player keeps the address it was given, so a new token means loading the
+  // stream again, a short stall each time. Only old iPhones play this way: hls.js runs wherever
+  // there is a Media Source.
+  const playNatively = ({ url, renewAt }: HlsAddress) => {
+    video.src = url;
+    if (!paused) play();
+    if (renewAt === undefined) return;
+    let failures = 0;
+    const reload = async () => {
+      const next = await address().catch(() => undefined);
+      if (closed) return;
+      if (next && renewed(next)) playNatively(next);
+      else reloadTimer = setTimeout(reload, retryDelay(++failures));
+    };
+    reloadTimer = setTimeout(reload, renewAt - Date.now());
+  };
 
   video.addEventListener("playing", () => options.playback("playing"));
   video.addEventListener("waiting", () => options.playback("stalled"));
@@ -35,10 +61,10 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
   };
 
   const start = async () => {
-    let url: string;
+    let first: HlsAddress;
     let Hls: typeof import("hls.js").default;
     try {
-      url = await options.hls();
+      first = await address();
       Hls = (await import("hls.js")).default;
     } catch (error) {
       const message = `no LL-HLS: ${error instanceof Error ? error.message : String(error)}`;
@@ -49,8 +75,7 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
     if (!Hls.isSupported()) {
       // Safari plays HLS itself.
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
-        video.src = url;
-        if (!paused) play();
+        playNatively(first);
       } else {
         emit("error", {
           code: "unsupported",
@@ -63,7 +88,13 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
     // The player holds the target itself (see the latency timer), so hls.js's own rate
     // control, which only speeds up, stays off. hls.js starts and resumes at the target, and
     // does not raise it after a stall.
+    const urls = new HlsUrls(first, address);
     hls = new Hls({
+      ...(first.renewAt !== undefined && {
+        xhrSetup: async (xhr: XMLHttpRequest, url: string) => {
+          xhr.open("GET", await urls.current(url), true);
+        },
+      }),
       lowLatencyMode: true,
       liveSyncDuration: HLS_HOLD.targetMs / 1000,
       liveSyncOnStallIncrease: 0,
@@ -93,7 +124,7 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
     hls.on(Hls.Events.ERROR, (_, data) => {
       emit("error", { code: "connection", message: `LL-HLS: ${data.details}`, fatal: data.fatal });
     });
-    hls.loadSource(url);
+    hls.loadSource(first.url);
     hls.attachMedia(video);
     if (!paused) play();
   };
@@ -150,6 +181,7 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
     close: () => {
       closed = true;
       clearInterval(latencyTimer);
+      clearTimeout(reloadTimer);
       hls?.destroy();
       video.removeAttribute("src");
       video.load();

@@ -35,6 +35,8 @@ type Broker struct {
 	Privacy Privacy
 	// Client makes the health checks; tests replace it.
 	Client *http.Client
+	// Rotation times the viewer tokens of other vendors' relays; tests shorten it.
+	Rotation Rotation
 
 	relays        []*relay
 	regions       map[string]string // by country
@@ -49,9 +51,13 @@ func New(c Config) (*Broker, error) {
 	if err := c.check(); err != nil {
 		return nil, err
 	}
-	b := &Broker{Client: healthClient(), regions: map[string]string{}, defaultRegion: c.DefaultRegion, random: rand.IntN}
+	b := &Broker{Client: healthClient(), regions: map[string]string{}, defaultRegion: c.DefaultRegion, random: rand.IntN, Rotation: rotation}
 	for _, r := range c.Relays {
-		b.relays = append(b.relays, newRelay(r))
+		relay := newRelay(r)
+		if r.Vendor != Own {
+			relay.tokens = newViewerTokens(r)
+		}
+		b.relays = append(b.relays, relay)
 	}
 	for _, region := range c.Regions {
 		for _, country := range region.Countries {
@@ -74,7 +80,11 @@ type Viewer struct {
 }
 
 // Choose returns the relay for v. It always returns one: when no relay is
-// healthy, the checks may be what is broken.
+// healthy, the checks may be what is broken. The URL of another vendor's relay
+// has that vendor's viewer token in it.
+//
+// Another vendor's relay is a choice only for a public broadcast that forwardd is
+// publishing there, and while there is a token for its viewers.
 func (b *Broker) Choose(ctx context.Context, v Viewer) Relay {
 	region, ok := b.regions[v.Country]
 	if !ok {
@@ -83,9 +93,15 @@ func (b *Broker) Choose(ctx context.Context, v Viewer) Relay {
 	ownOnly := b.Privacy.OwnOnly(ctx, v.Broadcast)
 	var best []*relay
 	bestRank := 0
+	tokens := map[*relay]string{}
 	for _, r := range b.relays {
-		if ownOnly && r.Vendor != Own {
-			continue
+		if r.Vendor != Own {
+			if ownOnly || !r.published.has(v.Broadcast) {
+				continue
+			}
+			if tokens[r] = r.tokens.current(b.Rotation); tokens[r] == "" {
+				continue
+			}
 		}
 		rank := r.rank(v, region)
 		if len(best) == 0 || rank < bestRank {
@@ -101,7 +117,11 @@ func (b *Broker) Choose(ctx context.Context, v Viewer) Relay {
 		kind = "renewal"
 	}
 	relaySessions.WithLabelValues(chosen.ID, kind).Inc()
-	return chosen.Relay
+	out := chosen.Relay
+	if token := tokens[chosen]; token != "" {
+		out.URL = out.WithToken(token)
+	}
+	return out
 }
 
 // rank orders the relays for a viewer, the best lowest. Each step outweighs
