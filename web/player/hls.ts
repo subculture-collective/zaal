@@ -62,6 +62,8 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
   };
 
   const start = async () => {
+    // Asked now, so that the answer is there by the time hls.js is.
+    const answer = decodesAv1InHardware("mse");
     let first: HlsAddress;
     let Hls: typeof import("hls.js").default;
     try {
@@ -86,7 +88,7 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
       }
       return;
     }
-    const av1 = await decodesAv1InHardware("mse");
+    const av1 = await answer;
     if (closed) return;
     // The player holds the target itself (see the latency timer), so hls.js's own rate
     // control, which only speeds up, stays off. hls.js starts and resumes at the target, and

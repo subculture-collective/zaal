@@ -92,6 +92,7 @@ for (const engine of ["moq", "hls"] as const) {
   for (const [what, capabilities] of [
     ["only in software", { supported: true, powerEfficient: false }],
     ["not at all", { supported: false, powerEfficient: false }],
+    ["and never says so", undefined],
   ] as const) {
     test(`${engine} never plays it where the browser decodes AV1 ${what}`, async ({ page }) => {
       await answer(page, capabilities);
@@ -105,10 +106,11 @@ for (const engine of ["moq", "hls"] as const) {
 }
 
 /**
- * Makes the browser answer this about AV1, and records which codecs it is then given. CI's
- * Chromium decodes AV1 in software, so it can play what it is told it has the hardware for.
+ * Makes the browser answer this about AV1, or never answer, and records which codecs it is
+ * then given. CI's Chromium decodes AV1 in software, so it can play what it is told it has the
+ * hardware for.
  */
-async function answer(page: Page, info: { supported: boolean; powerEfficient: boolean }) {
+async function answer(page: Page, info?: { supported: boolean; powerEfficient: boolean }) {
   await page.addInitScript((info) => {
     window.decoded = [];
     const isAv1 = (type?: string) => type?.includes("av01");
@@ -119,19 +121,16 @@ async function answer(page: Page, info: { supported: boolean; powerEfficient: bo
       config: MediaDecodingConfiguration,
     ) {
       const real = await decodingInfo.call(this, config);
-      return isAv1(config.video?.contentType) ? { ...real, ...info, smooth: info.supported } : real;
+      if (!isAv1(config.video?.contentType)) return real;
+      return info ? { ...real, ...info, smooth: info.supported } : new Promise(() => {});
     } as typeof decodingInfo;
     const { isConfigSupported } = VideoDecoder;
-    VideoDecoder.isConfigSupported = async (config) =>
-      isAv1(config.codec)
-        ? {
-            config,
-            supported:
-              config.hardwareAcceleration === "prefer-hardware"
-                ? info.powerEfficient
-                : info.supported,
-          }
-        : isConfigSupported.call(VideoDecoder, config);
+    VideoDecoder.isConfigSupported = async (config) => {
+      if (!isAv1(config.codec)) return isConfigSupported.call(VideoDecoder, config);
+      if (!info) return new Promise(() => {});
+      const hardware = config.hardwareAcceleration === "prefer-hardware";
+      return { config, supported: hardware ? info.powerEfficient : info.supported };
+    };
     const { configure } = VideoDecoder.prototype;
     VideoDecoder.prototype.configure = function (config) {
       window.decoded.push(config.codec);

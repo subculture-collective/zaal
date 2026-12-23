@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { decodesAv1InHardware, playable } from "./av1.ts";
+import { decodesAv1InHardware, playable, playableSoFar } from "./av1.ts";
 
 const ladder = [
   { name: "source", codec: "avc1.64002a", height: 1080, source: true },
@@ -24,6 +24,24 @@ test("with it, an AV1 rung replaces the other of its size, but not the source", 
 
 test("a stream with nothing but AV1 keeps it", () => {
   assert.deepEqual(names([ladder[3]], false), ["720p-av1"]);
+});
+
+test("only a stream with AV1 waits for the browser's answer", () => {
+  const h264 = ladder.slice(0, 3);
+  const soFar = (renditions: typeof ladder, answer: () => boolean | undefined) =>
+    playableSoFar(renditions, (rendition) => rendition, answer);
+  assert.deepEqual(
+    soFar(h264, () => assert.fail("asked")),
+    h264,
+  );
+  assert.equal(
+    soFar(ladder, () => undefined),
+    undefined,
+  );
+  assert.deepEqual(
+    soFar(ladder, () => false),
+    h264,
+  );
 });
 
 const real = {
@@ -84,4 +102,35 @@ test("WebCodecs is asked separately", async () => {
 test("a browser that refuses to answer counts as no", async () => {
   browser(new TypeError("unknown codec"), true);
   assert.equal(await decodesAv1InHardware("mse"), false);
+});
+
+test("a browser that has not answered after 300 ms counts as no", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const never = new Promise<never>(() => {});
+  const silent = (info: Promise<unknown>) => {
+    browser(hardware);
+    navigator.mediaCapabilities.decodingInfo = () => info as Promise<MediaCapabilitiesDecodingInfo>;
+    Object.defineProperty(globalThis, "VideoDecoder", {
+      value: { isConfigSupported: () => never },
+      configurable: true,
+    });
+  };
+  for (const [engine, info] of [
+    ["mse", never],
+    ["webcodecs", never],
+    // It answers the first question and not the second.
+    ["webcodecs", Promise.resolve(hardware)],
+  ] as const) {
+    silent(info);
+    let answer: boolean | undefined;
+    const asked = decodesAv1InHardware(engine).then((yes) => {
+      answer = yes;
+    });
+    t.mock.timers.tick(299);
+    await new Promise(setImmediate);
+    assert.equal(answer, undefined);
+    t.mock.timers.tick(1);
+    await asked;
+    assert.equal(answer, false);
+  }
 });

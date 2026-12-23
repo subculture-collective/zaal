@@ -534,7 +534,9 @@ stream saves.
 - The MoQ engine also wants `VideoDecoder.isConfigSupported` to accept
   `hardwareAcceleration: "prefer-hardware"`. On its own that is not enough:
   Firefox 157 accepts it with only a software decoder.
-- Any other answer, or an error, counts as no.
+- Any other answer, an error, or no answer within 300 ms counts as no. The MoQ engine
+  waits for it only when the catalog lists AV1, and the LL-HLS engine asks while it
+  loads hls.js.
 
 With hardware, an AV1 rung replaces the H.264 rung of its size, so the choice of
 rungs and the quality menu look the same either way. The source stays. Without it,
