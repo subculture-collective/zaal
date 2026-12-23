@@ -7,6 +7,7 @@ import { dialCause, permissionDenied, watchDials, watchPermission } from "./dial
 import type { EngineFactory, RelayGrant, RelayLoss, Rung } from "./player.ts";
 import { renewDelay, retryDelay } from "./renew.ts";
 import { overdueDownswitch, shownRung } from "./rungs.ts";
+import { freeze } from "./still.ts";
 
 const RUNG_INTERVAL_MS = 100;
 const LATENCY_INTERVAL_MS = 500;
@@ -204,13 +205,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   // soon as the session ends or the connection changes.
   let still: HTMLCanvasElement | undefined;
   const hold = () => {
-    if (still) return;
-    still = document.createElement("canvas");
-    still.width = canvas.width;
-    still.height = canvas.height;
-    still.style.cssText = "position: absolute; inset: 0; width: 100%; height: 100%";
-    still.getContext("2d")?.drawImage(canvas, 0, 0);
-    canvas.after(still);
+    still ??= freeze(canvas);
   };
   const letGo = () => {
     still?.remove();
