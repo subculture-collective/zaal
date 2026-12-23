@@ -17,9 +17,12 @@ units=(switch-tv-mixer.service switch-tv-recorder.service switch-tv-packager.ser
   switch-tv-control.service switch-tv-chat-gateway.service switch-tv-chat.service
   switch-tv-nats.service switch-tv-probe.service switch-tv-probe-stream.service
   switch-tv-probe-packager.service switch-tv-hlsedge.service switch-tv-backup.timer switch-tv-backup.service)
-# On its own, because an older install does not have it.
+# On their own, because an older install does not have them.
 systemctl disable --now switch-tv-forward.service 2>/dev/null || true
-rm -f /etc/systemd/system/switch-tv-forward.service
+for port in {4761..4767}; do
+  systemctl disable --now "switch-tv-chat-gateway@$port.service" 2>/dev/null || true
+done
+rm -f /etc/systemd/system/switch-tv-forward.service /etc/systemd/system/switch-tv-chat-gateway@.service
 systemctl disable --now "${units[@]}" 2>/dev/null || true
 for unit in "${units[@]}"; do rm -f "/etc/systemd/system/$unit"; done
 rm -f /etc/systemd/system/switch-tv-{control,web}.service.d/50-hls-tokens.conf

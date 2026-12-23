@@ -1,0 +1,32 @@
+# One more chat gateway beside switch-tv-chat-gateway.service, on the port after the @: one of
+# those chat-gateways.caddy names. The rest is the same as there. CHAT_GATEWAYS in site.env says
+# how many install.sh runs; README.md has how to add one by hand.
+[Unit]
+Description=switch-tv chat gateway (Centrifugo), WebSocket on 127.0.0.1:%i
+Wants=switch-tv-nats.service switch-tv-chat.service
+After=network.target switch-tv-nats.service switch-tv-chat.service
+
+[Service]
+DynamicUser=yes
+Environment=CENTRIFUGO_HTTP_SERVER_ADDRESS=127.0.0.1
+Environment=CENTRIFUGO_HTTP_SERVER_PORT=%i
+# /metrics and /health are on this port too. The front passes on only the WebSocket's path.
+# The site, and the mixer's page (MIXER_PAGE_URL), which draws alerts into the Stage mix.
+Environment="CENTRIFUGO_CLIENT_ALLOWED_ORIGINS=https://zaal.subcult.tv http://@LAN_ADDRESS@:4700"
+Environment=CENTRIFUGO_RPC_PROXY_ENDPOINT=http://127.0.0.1:4706/centrifugo/rpc
+Environment=CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_ENDPOINT=http://127.0.0.1:4706/centrifugo/subscribe
+Environment=CENTRIFUGO_CHANNEL_PROXY_SUB_REFRESH_ENDPOINT=http://127.0.0.1:4706/centrifugo/sub_refresh
+Environment=CENTRIFUGO_BROKER_NATS_URL=nats://127.0.0.1:4704
+# The chat token secret, shared with controld.
+EnvironmentFile=/etc/switch-tv/chat/gateway.env
+ExecStart=/usr/local/lib/switch-tv/bin/centrifugo --config /etc/switch-tv/chat/centrifugo.json
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -2,6 +2,7 @@
 // LL-HLS packager on loopback, has M headless viewers (split across the MoQ and
 // LL-HLS tiers) and a few browsers watch, and writes a report. Stops everything it
 // started. Run it with `make load`, which builds what it needs; README.md here.
+// With --hold it only keeps the stack up, for viewers from other machines (fleet.mjs).
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
@@ -27,7 +28,6 @@ const moqViewer = file("tools/load/viewer/target/release/switch-tv-load-viewer")
 const hlsViewer = file("tools/load/hls-viewers.mjs");
 /** From the last viewer's start until measuring begins: joins and caught-up backlogs. */
 const WARMUP_MS = 5_000;
-const VIDEO = { width: 1280, height: 720 };
 
 const { values } = parseArgs({
   options: {
@@ -38,11 +38,18 @@ const { values } = parseArgs({
     duration: { type: "string", default: "60" },
     ramp: { type: "string", default: "30" },
     bitrate: { type: "string", default: "3M" },
+    "audio-bitrate": { type: "string", default: "128k" },
+    "audio-rate": { type: "string", default: "48000" },
+    size: { type: "string", default: "1280x720" },
+    fps: { type: "string", default: "30" },
     "moq-buffer": { type: "string", default: "300" },
     "hls-buffer": { type: "string", default: "1000" },
     port: { type: "string", default: "4800" },
+    listen: { type: "string", default: "127.0.0.1" },
+    hold: { type: "boolean", default: false },
     control: { type: "string" },
     metrics: { type: "boolean", default: false },
+    "relay-workers": { type: "string" },
     out: { type: "string" },
   },
 });
@@ -52,6 +59,11 @@ const number = (name, min, max = Number.MAX_SAFE_INTEGER) => {
     throw new Error(`--${name}: ${values[name]} is out of range`);
   return value;
 };
+const [width, height] = values.size.split("x").map(Number);
+// The barcode's strip is a whole number of pixels only at such heights.
+if (!(width > 0 && height > 0 && height % 36 === 0))
+  throw new Error(`--size: ${values.size} is not WxH with H a multiple of 36`);
+const VIDEO = { width, height, fps: number("fps", 1, 60) };
 const options = {
   streams: number("streams", 1),
   viewers: number("viewers", 0),
@@ -72,16 +84,19 @@ const ports = {
   ...(values.metrics ? { relayMetrics: base + 6, packagerMetrics: base + 7 } : {}),
 };
 const { streams, processes, views, moqViewers, hlsViewers } = plan(options);
-const wantsHls = hlsViewers > 0 || views.some((v) => v.tier === "hls");
+const wantsHls =
+  (values.hold && options.hlsShare > 0) || hlsViewers > 0 || views.some((v) => v.tier === "hls");
 
 const startedAt = new Date().toISOString();
 const out = path.resolve(values.out ?? file(`.tools/load/${startedAt.replace(/[:.]/g, "-")}`));
 const logs = path.join(out, "logs");
 mkdirSync(logs, { recursive: true });
 const signingKey = path.join(out, "signing.jwk");
-const relayUrl = `http://127.0.0.1:${ports.relay}`;
+/** Where the relay and the packager listen; everything else stays on loopback. */
+const listen = values.listen;
+const relayUrl = `http://${listen}:${ports.relay}`;
 const webUrl = `http://127.0.0.1:${ports.web}`;
-const playlist = (stream) => `http://127.0.0.1:${ports.hls}/${stream}/index.m3u8`;
+const playlist = (stream) => `http://${listen}:${ports.hls}/${stream}/index.m3u8`;
 // The moq binaries refuse to start with an unknown MOQ_* variable in their environment.
 for (const name of Object.keys(process.env)) if (name.startsWith("MOQ_")) delete process.env[name];
 
@@ -139,7 +154,9 @@ function moqSync(...args) {
   return execFileSync(moq, args, { encoding: "utf8" }).trim();
 }
 
-const tokenSeconds = Math.ceil((options.rampMs + options.durationMs) / 1000) + 900;
+const tokenSeconds = values.hold
+  ? 24 * 3600
+  : Math.ceil((options.rampMs + options.durationMs) / 1000) + 900;
 const sign = (scope, stream) =>
   moqSync("auth", "sign", "--key", signingKey, `--${scope}`, stream, "--ttl", `${tokenSeconds}s`);
 
@@ -161,12 +178,13 @@ const fetched = async (url) => {
 
 /** Fails if something else holds a port, rather than measure whatever that is. */
 async function checkPorts() {
-  for (const port of Object.values(ports)) {
-    const tcp = createServer().listen(port, "127.0.0.1");
+  for (const [name, port] of Object.entries(ports)) {
+    const address = name === "relay" || name === "hls" ? listen : "127.0.0.1";
+    const tcp = createServer().listen(port, address);
     await once(tcp, "listening");
     tcp.close();
     const udp = createSocket("udp4");
-    udp.bind(port, "127.0.0.1");
+    udp.bind(port, address);
     await once(udp, "listening");
     udp.close();
   }
@@ -180,9 +198,10 @@ async function startStack() {
   service("relay", file(".tools/bin/moq-relay"), [file("dev/relay-auth.toml")], {
     vars: {
       MOQ_AUTH_URL: `http://127.0.0.1:${ports.auth}/`,
-      MOQ_LISTEN: `127.0.0.1:${ports.relay}`,
-      MOQ_WEB_HTTP_LISTEN: `127.0.0.1:${ports.relay}`,
+      MOQ_LISTEN: `${listen}:${ports.relay}`,
+      MOQ_WEB_HTTP_LISTEN: `${listen}:${ports.relay}`,
       ...(values.metrics ? { MOQ_INTERNAL_LISTEN: `127.0.0.1:${ports.relayMetrics}` } : {}),
+      ...(values["relay-workers"] ? { MOQ_RUNTIME_WORKERS: values["relay-workers"] } : {}),
     },
   });
   await until("the relay", () => fetched(`${relayUrl}/certificate.sha256`));
@@ -191,7 +210,12 @@ async function startStack() {
     const encoder = service(
       `encode-${stream}`,
       "ffmpeg",
-      barcodeArgs("-", { ...VIDEO, bitrate: values.bitrate }),
+      barcodeArgs("-", {
+        ...VIDEO,
+        bitrate: values.bitrate,
+        audioRate: number("audio-rate", 8000, 96000),
+        audioBitrate: values["audio-bitrate"],
+      }),
       { stdout: "pipe" },
     );
     service(
@@ -222,7 +246,7 @@ async function startStack() {
           RELAY_URL: relayUrl,
           RELAY_SIGNING_KEY: signingKey,
           RELAY_SUBSCRIBE_TTL: `${tokenSeconds}s`,
-          HLS_LISTEN: `127.0.0.1:${ports.hls}`,
+          HLS_LISTEN: `${listen}:${ports.hls}`,
           MEDIAMTX_HLS_PORT: String(ports.mediamtxHls),
           MEDIAMTX_SRT_PORT: String(ports.mediamtxSrt),
           ...(values.metrics
@@ -245,7 +269,7 @@ async function startStack() {
     }
   }
 
-  if (views.length > 0) {
+  if (views.length > 0 && !values.hold) {
     service(
       "web",
       file("web/node_modules/.bin/vite"),
@@ -286,8 +310,7 @@ async function watch(from, end, offsets) {
     const timing = ["--viewers", String(viewers), "--ramp-ms", String(options.rampMs)];
     timing.push("--until-ms", String(end));
     const name = `viewers-${tier}-${i}`;
-    // The load test's stack is on loopback.
-    const moqTarget = ["--url", relayUrl, "--bind", "127.0.0.1:0"];
+    const moqTarget = ["--url", relayUrl, "--bind", `${listen}:0`];
     const child =
       tier === "moq"
         ? start(name, moqViewer, [...moqTarget, "--broadcast", stream, ...timing], {
@@ -358,11 +381,40 @@ function commit() {
 
 const load = () => loadavg()[0].toFixed(1);
 
+/**
+ * Writes the stack's streams as fleet.mjs's --targets file, and keeps them up until
+ * a signal, or a process of the stack dies.
+ */
+async function hold() {
+  await startStack();
+  const offsets = await clockOffsets();
+  const targets = {
+    moq: streams.map((broadcast) => ({
+      url: relayUrl,
+      broadcast,
+      token: sign("subscribe", broadcast),
+      leadMs: offsets.get(broadcast),
+    })),
+    hls: wantsHls
+      ? streams.map((broadcast) => ({
+          url: playlist(broadcast),
+          broadcast,
+          leadMs: offsets.get(broadcast),
+        }))
+      : [],
+  };
+  const targetsFile = path.join(out, "targets.json");
+  writeFileSync(targetsFile, `${JSON.stringify(targets, null, 2)}\n`, { mode: 0o600 });
+  console.log(`load: holding the stack until Ctrl-C; targets in ${targetsFile}`);
+  while (failures.length === 0) await sleep(1_000);
+}
+
 async function main() {
   for (const needed of [moq, moqViewer]) {
     if (!existsSync(needed)) throw new Error(`${needed} is missing; run through \`make load\``);
   }
   await checkPorts();
+  if (values.hold) return hold();
   console.log(
     `load: ${streams.length} streams, ${moqViewers} MoQ and ${hlsViewers} LL-HLS viewers, ${views.length} browsers; ${out}`,
   );
@@ -385,7 +437,7 @@ async function main() {
     startedAt,
     commit: commit(),
     streams: streams.length,
-    video: `${VIDEO.width}x${VIDEO.height} at 30 fps, H.264 ${values.bitrate} with AAC`,
+    video: `${VIDEO.width}x${VIDEO.height} at ${VIDEO.fps} fps, H.264 ${values.bitrate} with AAC`,
     viewers: moqViewers + hlsViewers,
     moqViewers,
     hlsViewers,

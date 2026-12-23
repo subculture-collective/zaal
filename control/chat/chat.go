@@ -228,6 +228,8 @@ type Service struct {
 	// them does not cost a viewer their messages.
 	lookups *ratelimit.Limiter
 	slow    pacer
+	// snapshots are the history reads under way, by stream.
+	snapshots shared[*snapshot]
 	// chatted remembers who has chatted where, for the confirmed-email rule.
 	chatted chattedSeen
 
@@ -609,45 +611,28 @@ func (s *Service) recent(ctx context.Context, channel string, from caller) (Hist
 			return History{}, err
 		}
 	}
-	logged, err := read(ctx, s.history, logSubject+stream)
+	snap, err := s.snapshot(ctx, stream)
 	if err != nil {
 		return History{}, err
 	}
-	// Read after the messages, so that a deletion made in between is applied.
-	removed, err := read(ctx, s.deletions, deletedSubject+stream)
+	room, err := s.room(ctx, stream, snap.room, from, time.Now())
 	if err != nil {
 		return History{}, err
 	}
-	clearedAt, _, err := s.get(ctx, clearedKey(stream))
-	if err != nil {
-		return History{}, err
-	}
-	room, err := s.room(ctx, stream, from, time.Now())
-	if err != nil {
-		return History{}, err
-	}
-	history := History{Messages: []Message{}, Deleted: []string{}, Pending: pending, Room: room, ClearedMS: clearedAt}
+	history := History{Messages: []Message{}, Deleted: []string{}, Pending: pending, Room: room, ClearedMS: snap.clearedAt}
 	now, early := time.Now(), exempt(stream, from)
 	// When each timed-out or banned user's earlier messages were cleared.
 	cleared := map[string]int64{}
-	for _, raw := range removed {
-		var event Event
-		if err := json.Unmarshal(raw.Data(), &event); err != nil {
-			return History{}, fmt.Errorf("decode deletions of %s: %w", channel, err)
-		}
+	for _, event := range snap.removed {
 		if event.Type == "timeout" || event.Type == "ban" {
 			cleared[event.UserID] = max(cleared[event.UserID], event.AtMS)
 		} else {
 			history.Deleted = append(history.Deleted, event.ID)
 		}
 	}
-	for _, raw := range logged {
-		var msg Message
-		if err := json.Unmarshal(raw.Data(), &msg); err != nil {
-			return History{}, fmt.Errorf("decode history of %s: %w", channel, err)
-		}
+	for _, msg := range snap.logged {
 		// ClearedMS tells a client to remove these.
-		if msg.ReceivedAtMS <= clearedAt {
+		if msg.ReceivedAtMS <= snap.clearedAt {
 			continue
 		}
 		// Listed as deleted, for a client that shows it from before the action.
@@ -661,7 +646,10 @@ func (s *Service) recent(ctx context.Context, channel string, from caller) (Hist
 		}
 		msg.complete()
 		if msg.Reply != nil && slices.Contains(history.Deleted, msg.Reply.ID) {
-			msg.Reply.Text = ""
+			// Other callers share the one in the snapshot.
+			quote := *msg.Reply
+			quote.Text = ""
+			msg.Reply = &quote
 		}
 		if !slices.Contains(history.Deleted, msg.ID) {
 			history.Messages = append(history.Messages, msg)

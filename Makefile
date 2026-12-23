@@ -10,7 +10,7 @@ RECORD_STREAMS ?= $(TRANSCODE_STREAMS)
 # mix port as the fifth field in STREAMS.
 MIX_STREAMS ?= live.hang:4478
 
-.PHONY: dev ingest chat control stage mix transcode packager hls-edge record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay check-forward e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-failover e2e-record e2e-tree e2e-forward relay-tree load load-chat probe-alert fmt
+.PHONY: dev ingest chat control stage mix transcode packager hls-edge record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay check-forward e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-failover e2e-record e2e-tree e2e-forward relay-tree load load-fleet load-chat probe-alert fmt
 
 # Web dependencies, reinstalled when the lockfile changes.
 web_deps = web/node_modules/.package-lock.json
@@ -102,7 +102,7 @@ check-web: $(web_deps)
 
 check-load: $(web_deps)
 	cd web && npx --no-install biome ci ../tools/load ../deploy/probe ../deploy/hlsedge/cdn
-	node --test tools/load/load.test.mjs deploy/probe/probe.test.mjs deploy/hlsedge/cdn/token.test.mjs
+	node --test tools/load/load.test.mjs tools/load/fleet.test.mjs deploy/probe/probe.test.mjs deploy/hlsedge/cdn/token.test.mjs
 	cd tools/load/viewer && cargo fmt --check
 	cd tools/load/viewer && cargo clippy --all-targets --locked -- -D warnings
 	cd tools/load/viewer && cargo test --locked
@@ -140,7 +140,6 @@ e2e-visual:
 e2e-visual-update:
 	scripts/visual.sh --update
 
-# 50 chat messages a second to 1,000 connections for a minute. See deploy/chat/README.md.
 # Synthetic viewers on a local stack of its own, with a report. See tools/load/README.md.
 LOAD_ARGS ?=
 load: $(web_deps)
@@ -150,6 +149,13 @@ load: $(web_deps)
 	cd tools/load/viewer && cargo build --release --locked
 	node tools/load/load.mjs $(LOAD_ARGS)
 
+# Viewers from several machines at once, over SSH, of relays and playlists already up.
+# FLEET_ARGS names the hosts and what to watch. See tools/load/README.md#several-machines.
+FLEET_ARGS ?=
+load-fleet:
+	cd tools/load/viewer && cargo build --release --locked
+	node tools/load/fleet.mjs $(FLEET_ARGS)
+
 # Stops a local test stream and waits for the probe's alert to fire (about 15
 # minutes; needs Docker). See deploy/monitoring/README.md.
 probe-alert: $(web_deps)
@@ -158,6 +164,7 @@ probe-alert: $(web_deps)
 	cd tools/load/viewer && cargo build --release --locked
 	node deploy/probe/alert-test.mjs
 
+# 50 chat messages a second to 1,000 connections for a minute. See deploy/chat/README.md.
 load-chat:
 	scripts/install-chat.sh
 	cd control && CHAT_LOAD=1 go test -count=1 -run '^TestLoad$$' -v ./chat

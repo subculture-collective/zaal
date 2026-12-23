@@ -141,31 +141,43 @@ func (s *Service) setFollowers(ctx context.Context, stream string, args moderati
 	return s.publishMode(ctx, stream, false)
 }
 
-// followed reads followers-only chat for the caller: whether it is on and for how long a follow,
-// whether the caller may count as following, and since when. The streamer, moderators, admins
-// and VIPs count as following with no time; a guest does not follow.
-func (s *Service) followed(ctx context.Context, stream string, from caller) (on bool, seconds int, following bool, at time.Time, err error) {
+// followersMode is whether followers-only chat is on and for how long a follow.
+func (s *Service) followersMode(ctx context.Context, stream string) (on bool, seconds int, err error) {
 	value, on, err := s.mode(ctx, stream, false)
 	if err != nil || !on {
-		return false, 0, true, time.Time{}, err
+		return false, 0, err
 	}
-	seconds = int(value)
+	return true, int(value), nil
+}
+
+// followed is whether the caller may count as following under followers-only chat, and since
+// when. The streamer, moderators, admins and VIPs count as following with no time; a guest does
+// not follow.
+func (s *Service) followed(ctx context.Context, stream string, from caller) (following bool, at time.Time, err error) {
 	if exempt(stream, from) || from.vip {
-		return true, seconds, true, time.Time{}, nil
+		return true, time.Time{}, nil
 	}
 	if s.follows == nil || from.id == "" {
-		return true, seconds, false, time.Time{}, nil
+		return false, time.Time{}, nil
 	}
 	at, following, err = s.follows.FollowedAt(ctx, ownerOf(stream), from.id)
-	return true, seconds, following, at, err
+	return following, at, err
 }
 
 // checkFollowers refuses a message under followers-only chat from someone who has not followed
 // for long enough.
 func (s *Service) checkFollowers(ctx context.Context, stream string, from caller, now time.Time) error {
-	on, seconds, following, at, err := s.followed(ctx, stream, from)
+	unchecked := errors.New("followers-only chat cannot check follows")
+	on, seconds, err := s.followersMode(ctx, stream)
 	if err != nil {
-		return errors.Join(errors.New("followers-only chat cannot check follows"), err)
+		return errors.Join(unchecked, err)
+	}
+	if !on {
+		return nil
+	}
+	following, at, err := s.followed(ctx, stream, from)
+	if err != nil {
+		return errors.Join(unchecked, err)
 	}
 	return followerAdmission(on, seconds, following, at, now)
 }
@@ -188,18 +200,18 @@ func followerAdmission(on bool, seconds int, following bool, at, now time.Time) 
 
 // followersRoom fills in followers-only chat for the caller. A follow that cannot be checked
 // reads as followed, so that history still loads; sending checks again.
-func (s *Service) followersRoom(ctx context.Context, stream string, from caller, now time.Time, room *Room) error {
-	on, seconds, following, at, err := s.followed(ctx, stream, from)
+func (s *Service) followersRoom(ctx context.Context, stream string, from caller, now time.Time, room *Room) {
+	room.Following = true
+	if !room.FollowersOnly {
+		return
+	}
+	following, at, err := s.followed(ctx, stream, from)
 	if err != nil {
-		if !on {
-			return err
-		}
 		log.Printf("chat: followers-only chat in %s: %v", stream, err)
 		following, at = true, time.Time{}
 	}
-	room.FollowersOnly, room.FollowersSeconds, room.Following = on, seconds, following
+	room.Following = following
 	if following && !at.IsZero() {
 		room.FollowedMS = max(1, now.Sub(at).Milliseconds())
 	}
-	return nil
 }

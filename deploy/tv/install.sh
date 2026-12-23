@@ -55,6 +55,8 @@ need "$signing_key" "$etc/stage/keys.yaml" "$etc/recorder/r2.env"
 # shellcheck disable=SC1091
 source "$etc/site.env"
 : "${LAN_ADDRESS:?}" "${LAN_SUBNET:?}" "${EDGE_ADDRESS:?}" "${TAILNET_ADDRESS:?}" "${MONITOR_ADDRESS:?}"
+chat_gateways="${CHAT_GATEWAYS:-1}"
+[[ "$chat_gateways" =~ ^[1-8]$ ]] || fail "CHAT_GATEWAYS is '$chat_gateways'; it goes from 1 to 8"
 # put <file> <destination>: installs a file with the settings from site.env filled in.
 put() {
   local text
@@ -200,6 +202,11 @@ install -m 644 "$here/nats.conf" "$etc/chat/nats.conf"
 install -m 644 "$root/deploy/chat/centrifugo.json" "$etc/chat/centrifugo.json"
 install -d -m 755 "$etc/web"
 put "$here/front.Caddyfile" "$etc/web/Caddyfile"
+if ((chat_gateways > 1)); then
+  install -m 644 "$here/chat-gateways.caddy" "$etc/web/chat-gateways.caddy"
+else
+  rm -f "$etc/web/chat-gateways.caddy"
+fi
 "$bin/caddy" validate --config "$etc/web/Caddyfile" --adapter caddyfile >/dev/null
 
 # --- Units.
@@ -207,11 +214,20 @@ units=(switch-tv-nats.service switch-tv-chat.service switch-tv-chat-gateway.serv
   switch-tv-control.service switch-tv-web.service switch-tv-ingest.service
   switch-tv-transcode.service switch-tv-packager.service switch-tv-recorder.service
   switch-tv-mixer.service)
-for unit in "${units[@]}" switch-tv-backup.service switch-tv-backup.timer \
-  switch-tv-forward.service; do
+for unit in "${units[@]}" switch-tv-chat-gateway@.service switch-tv-backup.service \
+  switch-tv-backup.timer switch-tv-forward.service; do
   put "$here/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
+# The first gateway has a unit of its own; the others are on the ports in chat-gateways.caddy.
+for i in {2..8}; do
+  unit="switch-tv-chat-gateway@$((4759 + i)).service"
+  if ((i <= chat_gateways)); then
+    units+=("$unit")
+  else
+    systemctl disable --now "$unit" 2>/dev/null || true
+  fi
+done
 systemctl enable "${units[@]}"
 systemctl enable --now switch-tv-backup.timer
 for unit in "${units[@]}"; do
