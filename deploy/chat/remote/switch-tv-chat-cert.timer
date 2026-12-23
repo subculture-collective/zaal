@@ -1,0 +1,12 @@
+[Unit]
+Description=Check the chat gateway's certificate every morning
+
+[Timer]
+# When few watch: a renewal, every two months or so, moves this gateway's viewers to another.
+# The delay keeps two servers from doing it together.
+OnCalendar=*-*-* 10:17:00 UTC
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

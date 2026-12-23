@@ -97,6 +97,7 @@ check-mixer: $(web_deps)
 
 check-web: $(web_deps)
 	cd web && npm run lint
+	cd web && npx --no-install biome ci ../deploy/chat/*.mjs
 	cd web && npm test
 	cd web && npm run budget
 
@@ -117,13 +118,16 @@ check-forward:
 	cd services/forward && CARGO_TARGET_DIR=../../tools/load/viewer/target cargo clippy --all-targets --locked -- -D warnings
 	cd services/forward && CARGO_TARGET_DIR=../../tools/load/viewer/target cargo test --locked
 
+# The packager and recorder are built one at a time, as packager.sh and recorder.sh do: a joint
+# build picks other dependency features, and the first test to record would compile them again.
 e2e: $(web_deps)
 	scripts/install-moq.sh
 	scripts/install-mediamtx.sh
 	scripts/install-chat.sh
 	scripts/install-livekit.sh
 	scripts/install-garage.sh
-	cd services && cargo build --release --locked -p switch-tv-packager -p switch-tv-recorder
+	cd services && cargo build --release --locked -p switch-tv-packager
+	cd services && cargo build --release --locked -p switch-tv-recorder
 	cd web && npx playwright install chromium
 	cd web && npm run e2e
 

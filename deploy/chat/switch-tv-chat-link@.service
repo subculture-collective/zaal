@@ -1,0 +1,36 @@
+[Unit]
+Description=Tunnel to the chat gateway on the server %i
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+# Home connects to the rented server, never the other way round: nothing here listens to the
+# internet, and that server holds no login for this one. It gets two ports on its own loopback:
+# the NATS listener that only lets it hear chat (nats-remote.conf) and the chat service's
+# listener for gateways that are not trusted (CHAT_REMOTE_ADDR). Stopping this unit takes both
+# from that server and from no other.
+[Service]
+# Not a dynamic user: ssh wants one in the user database, which needs libnss-systemd for those.
+User=switch-chat-link
+Group=switch-chat-link
+LoadCredential=key:/etc/switch-tv/chat/remote/link-key
+# LINK_HOST and LINK_PORT, which remote.sh writes, as it does the server's host key.
+EnvironmentFile=/etc/switch-tv/chat/remote/%i.env
+# Compression: a viewer who joins gets the channel's latest messages, and thousands who join
+# together all get the same ones.
+ExecStart=/usr/bin/ssh -F none -N -T -i %d/key -p ${LINK_PORT} \
+  -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile=/etc/switch-tv/chat/remote/%i.known_hosts \
+  -o ForwardAgent=no -o ExitOnForwardFailure=yes -o Compression=yes \
+  -o ConnectTimeout=5 -o ServerAliveInterval=3 -o ServerAliveCountMax=3 \
+  -R 127.0.0.1:4768:127.0.0.1:4768 -R 127.0.0.1:4769:127.0.0.1:4769 \
+  switch-chat-link@${LINK_HOST}
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

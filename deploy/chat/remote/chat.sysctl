@@ -1,0 +1,6 @@
+# 30,000 viewers of a lost gateway may arrive within some seconds. The queues for connections
+# not yet accepted hold them.
+net.core.somaxconn = 16384
+net.ipv4.tcp_max_syn_backlog = 16384
+# The firewall remembers every connection. The default for a small server is 65,536 or less.
+net.netfilter.nf_conntrack_max = 262144

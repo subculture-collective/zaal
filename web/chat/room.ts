@@ -260,7 +260,9 @@ export class ChatRoom {
   /** Joins the channel. A signed-in account sends; a guest only reads. */
   async start(): Promise<void> {
     const { gatewayUrl, channel } = this.config;
-    const { client, name } = this.#guest ? guestSession(gatewayUrl) : await openSession(gatewayUrl);
+    const { client, name } = this.#guest
+      ? guestSession(gatewayUrl)
+      : await openSession(gatewayUrl, channel);
     if (this.#stopped) return;
     this.#client = client;
     const sub = client.newSubscription(channel);

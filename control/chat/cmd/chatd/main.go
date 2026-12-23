@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/internal/channelname"
+	"github.com/subculture-collective/zaal/control/internal/chattoken"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/ipban"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
@@ -75,9 +77,33 @@ func main() {
 	if err := service.ServeReplies(nc); err != nil {
 		log.Fatal(err)
 	}
+	if err := serveRemote(service); err != nil {
+		log.Fatal(err)
+	}
 	server := &http.Server{Addr: addr, Handler: service.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("chat service on %s with %d blocked terms", addr, len(cfg.Blocklist))
 	log.Fatal(server.ListenAndServe())
+}
+
+// serveRemote answers the gateways on other servers at CHAT_REMOTE_ADDR, if set. It has a
+// listener of its own because it believes less of what a gateway says.
+func serveRemote(service *chat.Service) error {
+	addr := os.Getenv("CHAT_REMOTE_ADDR")
+	if addr == "" {
+		return nil
+	}
+	key, err := chattoken.LoadPublicKey(os.Getenv("CHAT_REMOTE_PUBLIC_KEY"))
+	if err != nil {
+		return fmt.Errorf("CHAT_REMOTE_PUBLIC_KEY: %w", err)
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("CHAT_REMOTE_ADDR: %w", err)
+	}
+	server := &http.Server{Handler: service.RemoteHandler(key), ReadHeaderTimeout: 5 * time.Second}
+	log.Printf("chat service for remote gateways on %s", addr)
+	go func() { log.Fatal(server.Serve(listener)) }()
+	return nil
 }
 
 func config() (chat.Config, error) {

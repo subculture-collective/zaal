@@ -376,8 +376,8 @@ func startStack(ctx context.Context, t *testing.T, config chat.Config) *stack {
 }
 
 // startStackOn runs count gateways, which clients reach on host, and leaves room for more, up
-// to most.
-func startStackOn(ctx context.Context, t *testing.T, config chat.Config, host string, count, most int) *stack {
+// to most. nats-server takes natsArgs too.
+func startStackOn(ctx context.Context, t *testing.T, config chat.Config, host string, count, most int, natsArgs ...string) *stack {
 	t.Helper()
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -389,8 +389,8 @@ func startStackOn(ctx context.Context, t *testing.T, config chat.Config, host st
 	natsAddr, serviceAddr := ports[0], ports[1]
 	natsURL := "nats://" + natsAddr
 
-	start(t, natsBin, nil, "--addr", "127.0.0.1", "--port", port(natsAddr),
-		"--jetstream", "--store_dir", t.TempDir())
+	start(t, natsBin, nil, append(natsArgs, "--addr", "127.0.0.1", "--port", port(natsAddr),
+		"--jetstream", "--store_dir", t.TempDir())...)
 	waitFor(ctx, t, "nats-server", func() error {
 		conn, err := net.Dial("tcp", natsAddr)
 		if err == nil {

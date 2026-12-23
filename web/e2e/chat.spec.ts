@@ -1648,3 +1648,68 @@ test("chat waits for the owner's room permissions before accepting commands", as
   await box.press("Enter");
   await expect(page.getByRole("listitem").filter({ hasText: "/predict" })).toBeVisible();
 });
+
+test("viewers of a lost gateway on another server are back in chat within 10 seconds", async ({
+  browser,
+}) => {
+  const run = unique();
+  const channel = `lost_${run}.hang`;
+  const elsewhere = "wss://chat-1.example/connection/websocket";
+  const lost: (() => Promise<void>)[] = [];
+  let up = true;
+  /** Has controld send the page elsewhere: to the test's own gateway, by another address. */
+  const roam = async (page: Page, signedIn: boolean) => {
+    await page.route("**/api/chat/gateways?*", async (route) => {
+      const { token } = signedIn
+        ? await (await page.request.get(`${control.webUrl}/api/chat/token`)).json()
+        : {};
+      await route.fulfill({ json: { gateways: [elsewhere], token } });
+    });
+    await page.routeWebSocket(elsewhere, (socket) => {
+      if (!up) return void socket.close({ code: 1011 });
+      const gateway = new WebSocket(chat.gatewayUrl);
+      const waiting: string[] = [];
+      gateway.addEventListener("open", () => {
+        for (const frame of waiting.splice(0)) gateway.send(String(frame));
+      });
+      gateway.addEventListener("message", ({ data }) => socket.send(data));
+      socket.onMessage((frame) => {
+        if (gateway.readyState === WebSocket.OPEN) gateway.send(String(frame));
+        else waiting.push(String(frame));
+      });
+      lost.push(async () => {
+        gateway.close();
+        await socket.close({ code: 1011 });
+      });
+    });
+  };
+
+  const viewer = await open(browser);
+  await signUp(viewer, `fan_${run}`);
+  await roam(viewer, true);
+  await viewer.goto(`${control.webUrl}/chat.html?broadcast=${channel}`);
+  await expect(viewer.getByRole("status")).toHaveText(`joined chat:${channel} as fan_${run}`);
+  const guest = await open(browser);
+  await roam(guest, false);
+  await guest.goto(`/chat.html?broadcast=${channel}`);
+  await expect(guest.getByRole("status")).toHaveText(`reading chat:${channel}; sign in to send`);
+  const home = await join(browser, channel, `home_${run}`);
+  expect(lost).toHaveLength(2);
+  await type(viewer, "from elsewhere");
+  for (const page of [guest, home]) {
+    await expect(page.locator("#log")).toContainText("from elsewhere");
+  }
+
+  up = false;
+  const began = Date.now();
+  await Promise.all(lost.map((close) => close()));
+  await type(home, "while you were away");
+  for (const page of [viewer, guest]) {
+    await expect(page.locator("#log")).toContainText("while you were away", { timeout: 10_000 });
+  }
+  expect(Date.now() - began).toBeLessThan(10_000);
+  await expect(viewer.getByRole("status")).toHaveText(`joined chat:${channel} as fan_${run}`);
+  await type(viewer, "back at home");
+  await expect(home.locator("#log")).toContainText("back at home");
+  for (const page of [viewer, guest, home]) await page.context().close();
+});

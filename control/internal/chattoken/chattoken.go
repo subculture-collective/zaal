@@ -4,8 +4,14 @@
 package chattoken
 
 import (
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -67,6 +73,98 @@ func SourceOwner(secret []byte, token string) (string, int, error) {
 	}
 	generation, _ := claims["gen"].(float64)
 	return owner, int(generation), nil
+}
+
+// Audiences of the two tokens a remote gateway handles, so that neither passes for the other.
+const (
+	remoteAudience = "zaal-chat-gateway"
+	proofAudience  = "zaal-chat-proof"
+)
+
+// Proof is who sent a call through a remote gateway, and the one channel they may act in.
+type Proof struct {
+	UserID, Name, Role, Channel string
+}
+
+type proofClaims struct {
+	Identity
+	Channel string `json:"channel"`
+	jwt.RegisteredClaims
+}
+
+// SignRemote returns a connection token for a gateway on somebody else's server, which holds
+// only the public key and so can make none. What such a gateway says about its users is not
+// believed either: the token's meta claim carries a second signed token, the proof, which the
+// gateway passes on with every call and the chat service checks for itself. The gateways at
+// home take only tokens made with the shared secret, so this one is of no use there.
+func SignRemote(key ed25519.PrivateKey, who Proof, expires time.Time) (string, error) {
+	proof, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, proofClaims{
+		Identity: Identity{Name: who.Name, Role: who.Role},
+		Channel:  who.Channel,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject: who.UserID, Audience: jwt.ClaimStrings{proofAudience}, ExpiresAt: jwt.NewNumericDate(expires),
+		},
+	}).SignedString(key)
+	if err != nil {
+		return "", err
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodEdDSA, jwt.MapClaims{
+		"sub":  who.UserID,
+		"aud":  remoteAudience,
+		"exp":  expires.Unix(),
+		"meta": map[string]string{"proof": proof},
+	}).SignedString(key)
+}
+
+// proofLeeway covers a call made while the client renews its token: a gateway keeps a
+// connection for some seconds after its token expires.
+const proofLeeway = 30 * time.Second
+
+// CheckProof verifies a proof and returns what it says.
+func CheckProof(key ed25519.PublicKey, proof string) (Proof, error) {
+	var claims proofClaims
+	_, err := jwt.ParseWithClaims(proof, &claims, func(*jwt.Token) (any, error) { return key, nil },
+		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithExpirationRequired(),
+		jwt.WithAudience(proofAudience), jwt.WithLeeway(proofLeeway))
+	if err != nil {
+		return Proof{}, err
+	}
+	if claims.Subject == "" || claims.Name == "" || claims.Channel == "" {
+		return Proof{}, jwt.ErrTokenInvalidClaims
+	}
+	return Proof{UserID: claims.Subject, Name: claims.Name, Role: claims.Role, Channel: claims.Channel}, nil
+}
+
+// LoadPrivateKey reads the Ed25519 key that signs for remote gateways, as
+// `openssl genpkey -algorithm ed25519` writes it.
+func LoadPrivateKey(path string) (ed25519.PrivateKey, error) {
+	return loadKey[ed25519.PrivateKey](path, x509.ParsePKCS8PrivateKey)
+}
+
+// LoadPublicKey reads its public half, as `openssl pkey -pubout` writes it.
+func LoadPublicKey(path string) (ed25519.PublicKey, error) {
+	return loadKey[ed25519.PublicKey](path, x509.ParsePKIXPublicKey)
+}
+
+func loadKey[K any](path string, parse func([]byte) (any, error)) (K, error) {
+	var none K
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return none, err
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return none, errors.New("no PEM block in " + path)
+	}
+	parsed, err := parse(block.Bytes)
+	if err != nil {
+		return none, fmt.Errorf("%s: %w", path, err)
+	}
+	key, ok := parsed.(K)
+	if !ok {
+		return none, fmt.Errorf("%s: %T, need %T", path, parsed, none)
+	}
+	return key, nil
 }
 
 // sourceKey keeps source credentials out of the key space accepted by
