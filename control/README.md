@@ -565,7 +565,7 @@ The bitrate is measured from `ingestd`'s own byte counters, which controld reads
 
 `POST /api/qoe` takes the batches of quality-of-experience events that players
 send ([web/player](../web/player/README.md#qoe)): startup time, rebuffers,
-latency, tier, transport, rung and errors. It needs no session, in `control/qoe`:
+latency, tier, transport, relay switches, rung and errors. It needs no session, in `control/qoe`:
 
 - A batch must be JSON with the `application/json` media type, at most 32 KiB
   and 100 events, with no unknown fields. Each event is checked against its type:
@@ -582,7 +582,11 @@ Each event is a row in `qoe_events`: the receive time, the viewer's own time
 (`sent_at`), the session, broadcast, type and tier, and the fields of its type.
 `transport` is what carried the picture then, on any event once it had settled; a
 `transport` event also has the `cause` that kept the player off a better one
-([causes](../web/player/README.md#checking-the-transport)). Both are empty for
+([causes](../web/player/README.md#checking-the-transport)). With
+[several relays](#several-relays), `relay` is the relay's ID on a `transport` event. A
+`relay` event is a relay the player left: `relay_from`, the `relay` that took over or
+NULL when none did, and how the first was lost as its `cause`
+([when a relay is lost](../web/player/README.md#when-a-relay-is-lost)). These are empty for
 players from before these fields. A controld from before them refuses the new
 player's batches, so deploy controld before the web app.
 `controld qoe-report` ([below](#qoe-report)) sums them up for a window;
@@ -590,7 +594,7 @@ player's batches, so deploy controld before the web app.
 
 With `METRICS_ADDR` set, controld serves these at `/metrics`, for the dashboard
 in [deploy/monitoring](../deploy/monitoring/README.md). Their labels are tier,
-reason, transport, cause, error code and result only: broadcast names and rungs come from clients,
+reason, transport, cause, error code and result only: broadcast names, rungs and relay IDs come from clients,
 so they are in Postgres only.
 
 | Metric | Labels | Meaning |
@@ -600,6 +604,7 @@ so they are in Postgres only.
 | `switchtv_qoe_rebuffer_seconds` | `tier` | Histogram of rebuffers |
 | `switchtv_qoe_tier_changes_total` | `tier`, `reason` | Starts on a tier and moves between tiers |
 | `switchtv_qoe_transports_total` | `transport`, `cause` | Players that settled on a transport, and what kept them off a better one |
+| `switchtv_qoe_relay_switches_total` | `cause`, `to` | Relays players lost or were moved from; `to` is `relay` or `none` |
 | `switchtv_qoe_errors_total` | `tier`, `code`, `fatal` | Player errors |
 | `switchtv_qoe_batches_total` | `result` | `stored`, `refused`, `limited` or `failed` |
 
@@ -612,7 +617,7 @@ so they are in Postgres only.
 `controld qoe-report` prints what players measured, from `qoe_events`, as plain
 text: the tier each viewer ended on and why viewers fell back to LL-HLS, the
 transport they ended on (WebTransport, WebSocket or LL-HLS) and what kept them off
-a better one, then
+a better one, the relays they left if any, then
 startup, latency, rebuffering and stalls (rebuffers) per viewer-hour per broadcast
 and tier. It reads the same
 `DATABASE_URL` as the server and, like the other commands, runs the migrations first.
@@ -760,8 +765,8 @@ own network may be the fault.
 **Renewals.** A player sends `relay=ID`, the relay it is on, when it renews its token, and
 keeps that relay while it is healthy, whichever region or vendor it belongs to. If every relay
 looks down it keeps it too. `failed=ID`, once for each, names relays the player just lost; it
-wins over `relay`. The web player sends neither yet (#82), so with several relays each renewal
-is a new choice.
+wins over `relay`. The [web player](../web/player/README.md#when-a-relay-is-lost) sends both, and
+remembers a failed relay for three minutes.
 
 **Region.** The viewer's country is Cloudflare's `CF-IPCountry` header, read only with
 `TRUST_PROXY`. It is used for this one choice, and neither it nor the address is stored or

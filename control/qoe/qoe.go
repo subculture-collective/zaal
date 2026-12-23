@@ -1,6 +1,6 @@
 // Package qoe collects the quality-of-experience events that players send
-// (web/player/qoe.ts): startup time, rebuffers, latency, tier, transport, rung
-// and errors.
+// (web/player/qoe.ts): startup time, rebuffers, latency, tier, transport,
+// relay switches, rung and errors.
 // It checks each batch, limits how often one address may send, turns the events
 // into Prometheus metrics and stores them in Postgres (store.go).
 package qoe
@@ -26,6 +26,7 @@ const (
 	MaxEvents     = 100
 	maxMessage    = 500
 	maxName       = 256
+	maxRelay      = 64
 	maxDurationMs = 3_600_000
 	maxPixels     = 16_384
 	maxBitrate    = 1_000_000_000
@@ -62,7 +63,15 @@ type Event struct {
 	// transport event, which reports a change of it.
 	Transport string `json:"transport,omitempty"`
 	// transport: what kept the player off a better one. Empty on WebTransport.
+	// relay: how the relay From was lost, or "moved" when the session endpoint
+	// named another.
 	Cause string `json:"cause,omitempty"`
+	// transport: the relay's ID, when the session endpoint names it.
+	Relay string `json:"relay,omitempty"`
+	// relay: the relay the player left and the one that took over, or no To when
+	// none did.
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
 	// startup and rebuffer: how long; latency: how far behind the live edge.
 	Ms       *int64 `json:"ms,omitempty"`
 	TargetMs *int64 `json:"target_ms,omitempty"`
@@ -84,8 +93,9 @@ var (
 	reasons = set("start", "unsupported", "timeout", "error", "stalls", "retry", "seat", "left")
 	codes   = set("unsupported", "connection")
 
-	transports = set("webtransport", "websocket", "ll-hls")
-	causes     = set("no-webtransport", "no-decoder", "permission", "refused", "timeout", "stalls", "error")
+	transports  = set("webtransport", "websocket", "ll-hls")
+	causes      = set("no-webtransport", "no-decoder", "permission", "refused", "timeout", "stalls", "error")
+	relayCauses = set("closed", "unreachable", "moved")
 )
 
 func set(values ...string) map[string]bool {
@@ -125,7 +135,17 @@ func (e Event) check() error {
 	if e.Transport != "" && !transports[e.Transport] {
 		return errors.New("transport: need webtransport, websocket or ll-hls")
 	}
+	if len(e.Relay) > maxRelay || len(e.From) > maxRelay || len(e.To) > maxRelay {
+		return fmt.Errorf("relay, from, to: at most %d bytes", maxRelay)
+	}
 	switch e.Type {
+	case "relay":
+		if e.From == "" {
+			return errors.New("from: need the relay the player left")
+		}
+		if !relayCauses[e.Cause] {
+			return errors.New("cause: unknown")
+		}
 	case "transport":
 		if e.Transport == "" {
 			return errors.New("transport: need webtransport, websocket or ll-hls")

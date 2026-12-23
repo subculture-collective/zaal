@@ -27,6 +27,9 @@ const mixPort = port("E2E_MIX_PORT", controlPort + 18);
 // Two ports from here up: Garage's S3 API and its RPC, the store vod.spec.ts records to.
 const recordPort = port("E2E_RECORD_S3_PORT", controlPort + 21);
 
+// The relay failover.spec.ts runs beside the stack's own, above the raid streams' ports.
+export const edgeRelayPort = port("E2E_EDGE_RELAY_PORT", controlPort + 27);
+
 export const relayUrl = `http://127.0.0.1:${relayPort}`;
 export const webUrl = `http://127.0.0.1:${webPort}`;
 export const ports = { relay: relayPort, web: webPort };

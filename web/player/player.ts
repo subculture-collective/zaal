@@ -13,6 +13,24 @@ export interface Delivery {
   transport: Exclude<Transport, "unknown">;
   /** Unset on WebTransport, the best there is. */
   cause?: TransportCause;
+  /** The MoQ relay, when the session names it. */
+  relay?: string;
+}
+
+/**
+ * How a relay was lost:
+ * - `closed`: the session ended, and a new connection to the relay did not get through.
+ * - `unreachable`: the relay stopped sending without a word, or never answered.
+ */
+export type RelayLoss = "closed" | "unreachable";
+
+/** The player left a relay. */
+export interface RelaySwitch {
+  from: string;
+  /** Unset when no other relay took over. */
+  to?: string;
+  /** `moved`: the control plane named another relay when the token was renewed. */
+  cause: RelayLoss | "moved";
 }
 
 /** A video rendition. Size and bitrate are whatever the stream declares. */
@@ -45,7 +63,8 @@ export interface PlayerError {
  * - `unsupported`: the browser has no WebTransport or no VideoDecoder, or can decode none of
  *   the MoQ renditions.
  * - `timeout`: MoQ showed no picture within 1.5 s of the start.
- * - `error`: the MoQ session failed and will not recover on its own.
+ * - `error`: the MoQ session failed and will not recover on its own, or its relay was lost and
+ *   no other took over.
  * - `stalls`: the MoQ picture stalled three times within 30 s, or for 2 s at once.
  * - `retry`: back on MoQ after a fallback.
  * - `seat`: in the front row, watching the Stage room directly.
@@ -83,6 +102,8 @@ export interface PlayerEvents {
   transport: Transport;
   /** The same once it has settled, with what kept the view off a better one. */
   delivery: Delivery;
+  /** Only with a session that names its relays. */
+  relay: RelaySwitch;
   /** Whether the stream's Stage room is live with a seat free; see `joinFrontRow`. */
   frontRow: FrontRowOffer;
   rung: Rung;
@@ -98,7 +119,7 @@ export interface PlayerEvents {
 /** The events an engine reports; the player reports the rest itself. */
 export type EngineEvents = Omit<
   PlayerEvents,
-  "tier" | "delivery" | "frontRow" | "startup" | "rebuffer"
+  "tier" | "delivery" | "relay" | "frontRow" | "startup" | "rebuffer"
 >;
 
 export type Emit = <E extends keyof EngineEvents>(type: E, value: EngineEvents[E]) => void;
@@ -111,6 +132,16 @@ export interface RelayGrant {
   ttlMs?: number;
   /** The broadcast's LL-HLS playlist, for the fallback tier. */
   hlsUrl?: string;
+  /** The relay's ID, when there are several to choose from. */
+  relay?: string;
+}
+
+/** What the player tells the session about relays. */
+export interface RelayAsk {
+  /** The relay it is on, to stay there. */
+  relay?: string;
+  /** Relays it lost in the last few minutes, to be given another. */
+  failed?: string[];
 }
 
 /** A seat in the front row: a place in the stream's Stage room that only watches. */
@@ -140,9 +171,10 @@ export interface PlayerOptions {
   /**
    * Fetches the relay URL with a fresh token, for a relay that needs one. The player calls it
    * at start and again before each token expires, and switches to the new token without
-   * stopping the picture.
+   * stopping the picture. When the grants name their relay, it also calls it to replace a relay
+   * it lost.
    */
-  session?: () => Promise<RelayGrant>;
+  session?: (ask: RelayAsk) => Promise<RelayGrant>;
   /** Broadcast name on the relay, for example `test.hang`. */
   broadcast: string;
   /**
@@ -172,6 +204,8 @@ export interface EngineOptions {
    * after a stall, and with `stalled` when it stops moving while it should be playing.
    */
   playback: (state: "playing" | "stalled") => void;
+  /** The engine calls this when the relay it was granted by name does not answer any more. */
+  lost: (cause: RelayLoss) => void;
   /** The stage engine's seat. */
   seat?: StageSeat;
 }
@@ -190,6 +224,8 @@ export interface Engine {
   keepDrawing?(keep: boolean): void;
   /** What keeps the MoQ engine off WebTransport, as far as it can tell now. */
   transportCause?(): TransportCause;
+  /** Asks for a relay again and moves to it, keeping the last frame up until it plays. */
+  changeRelay?(): void;
   /** The capture wall-clock time of the frame on screen, in Unix milliseconds. */
   wallClock(): number | undefined;
   /** Stops playing and removes what the engine added to the container. */
@@ -219,6 +255,14 @@ const RETRY_FIRST_MS = 10_000;
 const RETRY_MAX_MS = 300_000;
 // How often to ask whether the front row has a seat free.
 const FRONT_ROW_POLL_MS = 5_000;
+// How long a relay that was lost is not asked for again.
+const FAILED_MS = 180_000;
+// All of a dead relay's viewers find out within a second or so of each other, and each asks the
+// control plane for another. They wait a random part of this first, so 10,000 of them ask at
+// about 3,300 a second.
+const SPREAD_MS = 3_000;
+// How long the next relay has to show a picture, from when it is asked for.
+const MOVE_TIMEOUT_MS = 3_000;
 // An engine started behind the one on screen: playing, silent and invisible.
 const HIDDEN = "position: absolute; inset: 0; opacity: 0; pointer-events: none";
 
@@ -231,6 +275,20 @@ interface Slot {
   transport: Transport;
   /** The front-row seat it holds, given back when it is shut. */
   seat?: StageSeat;
+  /** The relay it was last granted. */
+  relay?: string;
+  /** It has shown a picture. */
+  played: boolean;
+}
+
+/** A relay found lost, until a picture moves again or the player gives up on relays. */
+interface Move {
+  from: string;
+  cause: RelayLoss;
+  /** The relay granted in its place. */
+  to?: string;
+  /** Another relay has been asked for. */
+  asked: boolean;
 }
 
 type Listeners = { [E in keyof PlayerEvents]: Set<(value: PlayerEvents[E]) => void> };
@@ -243,7 +301,7 @@ type Listeners = { [E in keyof PlayerEvents]: Set<(value: PlayerEvents[E]) => vo
 export class Player {
   readonly #engines: Engines;
   readonly #stage: HTMLElement;
-  readonly #relay: () => Promise<RelayGrant>;
+  readonly #relay: (ask?: RelayAsk) => Promise<RelayGrant>;
   readonly #hls: () => Promise<string>;
   readonly #broadcast: string;
   /** The LL-HLS playlist, once known. Without one the player stays on MoQ. */
@@ -252,6 +310,7 @@ export class Player {
     tier: new Set(),
     transport: new Set(),
     delivery: new Set(),
+    relay: new Set(),
     frontRow: new Set(),
     rung: new Set(),
     rungs: new Set(),
@@ -269,6 +328,10 @@ export class Player {
   #trialTimer: ReturnType<typeof setTimeout> | undefined;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #frontRowTimer: ReturnType<typeof setTimeout> | undefined;
+  #moveTimer: ReturnType<typeof setTimeout> | undefined;
+  #move: Move | undefined;
+  /** Relays lost lately, and until when to avoid each. */
+  readonly #failed = new Map<string, number>();
   readonly #frontRow: FrontRow | undefined;
   /** Whether MoQ can play here, or the player starts on LL-HLS. */
   readonly #liveFirst: boolean;
@@ -293,11 +356,11 @@ export class Player {
     const { session, relayUrl, broadcast } = options;
     if (!session && !relayUrl) throw new Error("player needs relayUrl or session");
     this.#broadcast = broadcast;
-    const source: () => Promise<RelayGrant> =
+    const source: (ask: RelayAsk) => Promise<RelayGrant> =
       session ?? (async () => ({ url: relayUrl as string }));
     this.#hlsUrl = options.hlsUrl;
-    this.#relay = async () => {
-      const grant = await source();
+    this.#relay = async (ask = {}) => {
+      const grant = await source(ask);
       this.#hlsUrl = options.hlsUrl ?? grant.hlsUrl ?? this.#hlsUrl;
       return grant;
     };
@@ -480,6 +543,7 @@ export class Player {
       this.#trialTimer,
       this.#retryTimer,
       this.#frontRowTimer,
+      this.#moveTimer,
     ]) {
       clearTimeout(timer);
     }
@@ -506,17 +570,23 @@ export class Player {
     const engine = factory(
       layer,
       {
-        relay: this.#relay,
+        relay: async () => {
+          const grant = await this.#relay(this.#ask(slot?.relay));
+          if (slot) this.#granted(slot, grant.relay);
+          return grant;
+        },
         hls: this.#hls,
         broadcast: this.#broadcast,
         muted: hidden || this.#muted,
         volume: this.#volume,
         playback: (state) => slot && this.#playback(slot, state),
+        lost: (cause) => slot && this.#relayLost(slot, cause),
         ...(seat && { seat }),
       },
       (type, value) => slot && this.#fromEngine(slot, type, value),
     );
-    slot = { engine, layer, reason, seat, transport: tier === "fallback" ? "ll-hls" : "unknown" };
+    const transport = tier === "fallback" ? "ll-hls" : "unknown";
+    slot = { engine, layer, reason, seat, transport, played: false };
     if (this.#paused && !hidden) slot.engine.setPaused(true);
     return slot;
   }
@@ -543,12 +613,14 @@ export class Player {
 
   #playback(slot: Slot, state: "playing" | "stalled"): void {
     if (this.#closed) return;
+    if (state === "playing") slot.played = true;
     if (slot === this.#trial) {
       if (state === "playing") this.#promote();
       return;
     }
     if (slot !== this.#active) return;
     this.#onScreen(state);
+    if (state === "playing") this.#pictureBack();
     if (slot.engine.tier !== "live" || !this.#hlsUrl) return;
     clearTimeout(this.#startTimer);
     clearTimeout(this.#stallTimer);
@@ -560,6 +632,95 @@ export class Player {
     else this.#stallTimer = setTimeout(() => this.#startTrial("fallback", "stalls"), LONG_STALL_MS);
   }
 
+  /** What to tell the session: the relay to stay on, unless it was lost, and those lost lately. */
+  #ask(relay: string | undefined): RelayAsk {
+    const now = Date.now();
+    for (const [id, until] of this.#failed) if (until <= now) this.#failed.delete(id);
+    const failed = [...this.#failed.keys()];
+    return {
+      ...(relay && !this.#failed.has(relay) && { relay }),
+      ...(failed.length > 0 && { failed }),
+    };
+  }
+
+  #granted(slot: Slot, relay: string | undefined): void {
+    const from = slot.relay;
+    slot.relay = relay;
+    if (this.#closed || slot !== this.#active) return;
+    const move = this.#move;
+    if (move && relay && !this.#failed.has(relay)) move.to = relay;
+    // There is no other: the session names a lost relay again.
+    else if (move?.asked) this.#noRelay();
+    else if (!move && from && relay && from !== relay) {
+      this.#emit("relay", { from, to: relay, cause: "moved" });
+    }
+  }
+
+  /**
+   * The relay of this slot does not answer. During playback the player asks for another, and
+   * keeps the last frame up meanwhile. A slow link is not this: the relay still answers, so
+   * another would be no faster, and stalls lead to LL-HLS as ever.
+   */
+  #relayLost(slot: Slot, cause: RelayLoss): void {
+    const from = slot.relay;
+    if (this.#closed || !from) return;
+    this.#failed.set(from, Date.now() + FAILED_MS);
+    // A retry behind LL-HLS: the next one asks for another relay.
+    if (slot === this.#trial) this.#endTrial();
+    // LL-HLS may be starting already, after stalls.
+    if (slot !== this.#active || this.#trial) return;
+    if (this.#move) {
+      // The second relay is lost as well.
+      if (this.#move.asked) this.#noRelay();
+      return;
+    }
+    clearTimeout(this.#stallTimer);
+    this.#move = { from, cause, asked: false };
+    // At the start there is no crowd to spread and no picture to keep, and the 1.5 s limit runs.
+    const wait = slot.played ? Math.random() * SPREAD_MS : 0;
+    this.#moveTimer = setTimeout(() => this.#changeRelay(slot), wait);
+  }
+
+  #changeRelay(slot: Slot): void {
+    const move = this.#move;
+    if (!move || slot !== this.#active) return;
+    move.asked = true;
+    if (slot.played) this.#moveTimer = setTimeout(() => this.#noRelay(), MOVE_TIMEOUT_MS);
+    // A renewal may have been granted another in the meantime.
+    if (!move.to) slot.engine.changeRelay?.();
+  }
+
+  /** No other relay plays, so LL-HLS takes over, behind the last frame if there is one. */
+  #noRelay(): void {
+    this.#endMove();
+    if (!this.#hlsUrl) return;
+    if (this.#active.played) this.#startTrial("fallback", "error");
+    else this.#fallBack("error");
+  }
+
+  /** The picture moves again after a loss: on the next relay, or on the lost one after all. */
+  #pictureBack(): void {
+    const move = this.#move;
+    if (!move) return;
+    if (move.to) {
+      this.#stalls = [];
+      this.#endMove(move.to);
+      return;
+    }
+    this.#move = undefined;
+    clearTimeout(this.#moveTimer);
+    this.#failed.delete(move.from);
+  }
+
+  /** Ends the search for another relay, on `to` or on none. */
+  #endMove(to?: string): void {
+    const move = this.#move;
+    if (!move) return;
+    this.#move = undefined;
+    clearTimeout(this.#moveTimer);
+    this.#emit("relay", { from: move.from, ...(to && { to }), cause: move.cause });
+  }
+
   /** Replaces MoQ with LL-HLS at once, for MoQ that has no picture to keep on screen. */
   #fallBack(reason: TierReason): void {
     clearTimeout(this.#startTimer);
@@ -568,6 +729,7 @@ export class Player {
     const trial = this.#trial;
     if (trial) shut(trial);
     this.#trial = undefined;
+    this.#endMove();
     this.#fallbackCause = this.#causeOf(reason);
     shut(this.#active);
     this.#active = this.#open("fallback", reason, false);
@@ -645,6 +807,7 @@ export class Player {
   #promote(): void {
     const next = this.#trial as Slot;
     this.#trial = undefined;
+    this.#endMove();
     clearTimeout(this.#trialTimer);
     clearTimeout(this.#stallTimer);
     if (next.engine.tier === "stage") {
@@ -703,15 +866,16 @@ export class Player {
   /** What the move from the active MoQ engine to LL-HLS for `reason` says about MoQ here. */
   #causeOf(reason: TierReason): TransportCause {
     if (reason === "unsupported") return "no-decoder";
-    if (reason === "stalls" || reason === "error") return reason;
-    // MoQ showed no picture in time. Without a session, what the dials met says why.
-    const { engine, transport } = this.#active;
-    return (transport === "unknown" && engine.transportCause?.()) || "timeout";
+    if (reason === "stalls") return reason;
+    // MoQ showed no picture at all. Without a session, what the dials met says why.
+    const { engine, transport, played } = this.#active;
+    const met = !played && transport === "unknown" ? engine.transportCause?.() : undefined;
+    return met ?? (reason === "error" ? "error" : "timeout");
   }
 
   /** Reports the settled transport once per change; a renewal's new connection changes nothing. */
   #reportDelivery(): void {
-    const { engine, transport } = this.#active;
+    const { engine, transport, relay } = this.#active;
     if (transport === "unknown") {
       // The room is not a relay's transport, so what comes after it is reported again.
       if (engine.tier === "stage") delete this.#latest.delivery;
@@ -724,7 +888,11 @@ export class Player {
     else if (transport === "websocket" && last?.transport === transport) cause = last.cause;
     else if (transport === "websocket") cause = engine.transportCause?.();
     if (last?.transport === transport && last.cause === cause) return;
-    this.#emit("delivery", { transport, ...(cause && { cause }) });
+    this.#emit("delivery", {
+      transport,
+      ...(cause && { cause }),
+      ...(transport !== "ll-hls" && relay && { relay }),
+    });
   }
 
   #emit<E extends keyof PlayerEvents>(type: E, value: PlayerEvents[E]): void {

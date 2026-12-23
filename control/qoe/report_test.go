@@ -28,6 +28,8 @@ func savePlayers(t *testing.T, db *DB) {
 	}{
 		{"a.hang", []Event{
 			tier("live", "start"), moved("live", "webtransport", ""), timed("startup", "live", 800),
+			{Type: "relay", Tier: "live", From: "eu-1", To: "us-1", Cause: "closed"},
+			{Type: "relay", Tier: "live", From: "us-1", Cause: "unreachable"},
 			timed("latency", "live", 300), on("webtransport", timed("latency", "live", 400)),
 		}},
 		{"a.hang", []Event{
@@ -97,6 +99,11 @@ LL-HLS        refused  1        20.0%  2.00
 Stage         -        1        20.0%  0.60
 unknown       -        1        20.0%  1.00
 `, `
+Relays that viewers left
+from  to    because      times  viewers
+eu-1  us-1  closed       1      1
+us-1  -     unreachable  1      1
+`, `
 Startup, latency and rebuffering, in seconds
 broadcast  tier    viewers  startup p50  p95   latency p50  p95   p99   rebuffers  rebuffer ratio  fatal errors  stalls/viewer-hour
 a.hang     Stage   1        -            -     0.20         0.20  0.20  0          0.0%            0             0.00
@@ -124,6 +131,9 @@ START  5        1             1          1       1      1
 	got = report(ReportOptions{Broadcast: "b.hang"})
 	if !strings.Contains(got, ", b.hang.\n") || strings.Contains(got, "a.hang") || !strings.Contains(got, "\nb.hang     LL-HLS") {
 		t.Errorf("b.hang only:\n%s", got)
+	}
+	if strings.Contains(got, "Relays") {
+		t.Errorf("relays that nobody on b.hang left:\n%s", got)
 	}
 	if strings.Contains(got, "Every") {
 		t.Errorf("a table over time without Every:\n%s", got)

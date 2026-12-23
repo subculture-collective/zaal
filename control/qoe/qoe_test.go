@@ -79,7 +79,8 @@ func TestStoresAndMeasuresEveryKindOfEvent(t *testing.T) {
 	body := `{` + session + `,"events":[
 		{"t":1,"type":"tier","tier":"live","reason":"start"},
 		{"t":1,"type":"rung","tier":"live","rung":"720p","width":1280,"height":720,"bitrate":3000000},
-		{"t":1,"type":"transport","tier":"live","transport":"websocket","cause":"refused"},
+		{"t":1,"type":"transport","tier":"live","transport":"websocket","cause":"refused","relay":"eu-1"},
+		{"t":1,"type":"relay","tier":"live","from":"eu-1","to":"us-1","cause":"closed"},
 		{"t":2,"type":"startup","tier":"live","transport":"websocket","ms":812},
 		{"t":3,"type":"latency","tier":"live","ms":304,"target_ms":300},
 		{"t":4,"type":"error","tier":"live","code":"connection","message":"no session","fatal":false},
@@ -89,8 +90,8 @@ func TestStoresAndMeasuresEveryKindOfEvent(t *testing.T) {
 	if w := post(c, "application/json; charset=utf-8", body); w.Code != http.StatusNoContent {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
-	if n := store.events(); n != 8 {
-		t.Errorf("stored %d events, want 8", n)
+	if n := store.events(); n != 9 {
+		t.Errorf("stored %d events, want 9", n)
 	}
 	if n := samples(t, latency.WithLabelValues("live")) - liveLatency; n != 1 {
 		t.Errorf("live latency readings: %d, want 1", n)
@@ -139,6 +140,9 @@ func TestRefusesBadBatches(t *testing.T) {
 		"no cause":          event(`{"t":1,"type":"transport","tier":"live","transport":"websocket"}`),
 		"unknown cause":     event(`{"t":1,"type":"transport","tier":"live","transport":"websocket","cause":"bored"}`),
 		"needless cause":    event(`{"t":1,"type":"transport","tier":"live","transport":"webtransport","cause":"timeout"}`),
+		"no relay left":     event(`{"t":1,"type":"relay","tier":"live","to":"a","cause":"closed"}`),
+		"unknown loss":      event(`{"t":1,"type":"relay","tier":"live","from":"a","cause":"timeout"}`),
+		"long relay":        event(`{"t":1,"type":"relay","tier":"live","from":"` + strings.Repeat("x", 65) + `","cause":"closed"}`),
 		"no rung":           event(`{"t":1,"type":"rung","tier":"live"}`),
 		"huge rung":         event(`{"t":1,"type":"rung","tier":"live","rung":"a","width":99999}`),
 		"unknown code":      event(`{"t":1,"type":"error","tier":"live","code":"x","message":"m","fatal":true}`),

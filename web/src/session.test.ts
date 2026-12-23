@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { grantFrom } from "./session.ts";
+import { grantFrom, relaySession } from "./session.ts";
 
 test("puts the token on the relay URL and keeps its lifetime", () => {
   const grant = grantFrom({
@@ -23,4 +23,26 @@ test("passes on the LL-HLS playlist", () => {
     hls_url: "https://hls.example/a.hang/index.m3u8",
   });
   assert.equal(grant.hlsUrl, "https://hls.example/a.hang/index.m3u8");
+});
+
+test("names the relay to keep and those that failed, and passes on the one it is given", async (t) => {
+  const urls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    urls.push(url);
+    return Response.json({
+      broadcast: "a.hang",
+      relay_url: "https://eu.example",
+      token: "x",
+      expires_at: "2026-12-05T00:05:00Z",
+      expires_in: 300,
+      relay: "eu-1",
+    });
+  });
+  const session = relaySession("/api/session", "a b.hang");
+  assert.equal((await session()).relay, "eu-1");
+  await session({ relay: "eu-1", failed: ["us-1", "us-2"] });
+  assert.deepEqual(urls, [
+    "/api/session?broadcast=a+b.hang",
+    "/api/session?broadcast=a+b.hang&relay=eu-1&failed=us-1&failed=us-2",
+  ]);
 });
