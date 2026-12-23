@@ -57,7 +57,9 @@ It exits with status 1 if a process of the stack died or a viewer never got medi
   first video and audio renditions at the live edge, skipping a group that is more
   than 500 ms late. Up to 100 share a process. On the production server, at 3 Mbps, one costs
   about 4 MB of memory and 0.5% of a core, where a `moq` CLI process per viewer
-  cost about 18 MB, 27 threads and 1.3%.
+  cost about 18 MB, 27 threads and 1.3%. With `--url` given more than once, a
+  viewer goes to the next relay after 2 s without a picture, which the
+  [relay tree's test](../../deploy/relay/README.md#relays-in-other-regions) uses.
 - **Headless LL-HLS** viewers ([hls-viewers.mjs](hls-viewers.mjs)) follow the
   source rendition and the sound with blocking playlist reloads, and download
   every part; about 4 MB and 0.4% of a core each in the same run.

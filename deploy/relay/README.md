@@ -122,6 +122,106 @@ sudo systemctl restart switch-tv-control.service
 Every relay in the file must accept tokens signed by the key above. To undo it, take
 the line out with the same `systemctl edit` and restart.
 
+## Relays in other regions
+
+Issue #75. One file describes the relays outside the homelab; see
+[tree.example.json](tree.example.json). Each region has an origin relay, which gets every
+broadcast from the home relay, and edge relays below it, which get them from the origin.
+Viewers watch from the edges. A region with one server has only an origin, and viewers
+watch from that.
+
+```sh
+node deploy/relay/tree.mjs tree.json list            # each relay and where its streams come from
+node deploy/relay/tree.mjs tree.json config eu-1     # its relay.toml
+```
+
+The configuration is [tree-relay.toml](tree-relay.toml) with the relay's own settings filled
+in. The home relay's configuration does not change: the others dial it, as viewers do.
+
+- **Who may watch**: the same tokens as at home. Each relay has the public half of the
+  signing key, so a token from the control plane works everywhere, and nothing is anonymous.
+  A viewer sees only the broadcast its token names.
+- **Who may publish**: nobody. A remote relay's copy of the public key carries a scope that
+  refuses every token that publishes, including those the home relay takes. Its own
+  credential, `peer.jwt`, lets it watch everything at home and publish nothing, so someone
+  who takes over a remote relay can watch every broadcast but cannot send one home.
+- **A lost edge**: its viewers have to go to another edge. The relays do not do that for them.
+- **A lost origin**: every edge also has a link to the home relay, which carries nothing
+  while the origin has the broadcast. The edge notices a dead origin after about 1 s and gets
+  the broadcast from home. A subscription that was open does not continue: the viewer's
+  picture stops until it subscribes again. The browser player does that when it tries MoQ
+  again, 10 s after it changed to LL-HLS. While the origin is gone, home sends the broadcast
+  once to each edge of that region instead of once to the region.
+
+### Try it on one machine
+
+```sh
+make relay-tree    # home and two regions of one origin and two edges, until Ctrl-C
+make e2e-tree      # the same tree under test, in about a minute
+```
+
+`make relay-tree` prints a watch command for each relay. Both use ports 4860 to 4886;
+`--port` and `RELAY_TREE_PORT` move them.
+[tree.e2e.mjs](tree.e2e.mjs) publishes one broadcast at home and checks that:
+
+- it plays from all seven relays;
+- each link carries it once, with 1 viewer an edge and with 10;
+- the origin and an edge refuse anonymous viewers, tokens for another broadcast and
+  publishers, and the home relay refuses a publisher with a relay's credential;
+- the viewers of a killed edge move to the region's other edge;
+- the edges of a killed origin serve the broadcast from home.
+
+The viewers are the load test's headless ones with a list of two relays. They leave a relay
+after 2 s without a picture, which is when the browser player gives up on one too. The player
+cannot be given a list of relays yet; #82 has it ask for another.
+
+### Measured
+
+On the production server, 2026-12-23, 720p30 at 3 Mbps.
+
+| Link, streams carried | 1 viewer an edge | 10 viewers an edge |
+| --- | ---: | ---: |
+| Home to both origins | 2.00 | 2.00 |
+| Each origin to its two edges | 2.00 to 2.01 | 2.00 |
+| Each edge to its viewers | 1.00 to 1.01 | 10.05 to 10.07 |
+
+| Killed (`SIGKILL`), 5 viewers | Longest time without a picture |
+| --- | ---: |
+| An edge | 2.0 to 2.1 s |
+| A region's origin, viewers rejoin the same edge | 2.0 s |
+| An edge on a second machine, viewers there | 2.0 s |
+
+All of that is the 2 s a viewer waits before it moves. When the origin came back, viewers saw
+no pause over 75 ms.
+
+Latency added by each hop is the difference between the arrival of the same pictures at two
+viewers, one at each relay ([latency.mjs](latency.mjs), `loopback` and `netem`), in ms:
+
+| Hop | Mean | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| Home to an origin, loopback | 0.6 | 0 | 2 |
+| Origin to an edge, loopback | 0.4 | 0 | 2 |
+| Home to an origin, 30 ms each way | 31.3 | 31 | 34 |
+| Home to an origin, 80 ms each way | 81.8 | 81 | 85 |
+| Origin to an edge below those | 0.4 to 0.6 | 0 | 2 to 3 |
+
+So a hop costs the delay of its link and 1 to 2 ms more. These are 30 s runs on a
+host that was busy with other work (load average 84 for `loopback` and 25 for `netem`, on 24
+threads). `netem` gave each region its own network namespace.
+
+Two machines on one network, joined over the tailnet: home and one region on the first, the
+other region on a 4-core machine from 2011. All viewers ran on the first, so one clock timed
+them all and the figure for the hop to the second machine includes the way back.
+
+| Hop | Mean | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| Home to an origin on the same machine | 0.3 | 0 | 1 |
+| That origin to its edge | 0.4 | 0 | 1 |
+| Home to the origin on the second machine | 2.6 | 2 | 4 |
+| That origin to its edges | 1.0 and 1.2 | 1 | 2 |
+
+Not measured: relays on different networks, where loss and jitter add to the delay.
+
 ## Roll back
 
 ```sh
