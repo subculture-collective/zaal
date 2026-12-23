@@ -37,6 +37,7 @@ import (
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/chat"
 	"github.com/subculture-collective/zaal/control/cliproom"
+	"github.com/subculture-collective/zaal/control/delivery"
 	"github.com/subculture-collective/zaal/control/directory"
 	"github.com/subculture-collective/zaal/control/emote"
 	"github.com/subculture-collective/zaal/control/evasion"
@@ -278,9 +279,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	sessions, err := sessionHandler()
+	sessions, err := sessionHandler(cfg.TrustProxy)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if sessions.Broker != nil {
+		go sessions.Broker.Run(ctx)
 	}
 	images, err := imageStore()
 	if err != nil {
@@ -512,9 +516,10 @@ func newDirectory(service *auth.Service, db *pgxpool.Pool, stills *still.Worker)
 }
 
 // sessionHandler serves viewers' relay tokens. Without RELAY_SIGNING_KEY it
-// answers 503, for a relay that needs no tokens.
-func sessionHandler() (*session.Handler, error) {
-	h := &session.Handler{Config: session.Config{
+// answers 503, for a relay that needs no tokens. DELIVERY_CONFIG lists several
+// relays to pick from in place of RELAY_URL.
+func sessionHandler(trustProxy bool) (*session.Handler, error) {
+	h := &session.Handler{TrustProxy: trustProxy, Config: session.Config{
 		RelayURL: cmp.Or(os.Getenv("RELAY_URL"), "http://127.0.0.1:4480"),
 		TTL:      5 * time.Minute,
 		HLSURL:   os.Getenv("HLS_URL"),
@@ -532,6 +537,15 @@ func sessionHandler() (*session.Handler, error) {
 			return nil, fmt.Errorf("RELAY_SIGNING_KEY: %w", err)
 		}
 		h.Signer = signer
+	}
+	if path := os.Getenv("DELIVERY_CONFIG"); path != "" {
+		cfg, err := delivery.Load(path)
+		if err != nil {
+			return nil, fmt.Errorf("DELIVERY_CONFIG: %w", err)
+		}
+		if h.Broker, err = delivery.New(cfg); err != nil {
+			return nil, fmt.Errorf("DELIVERY_CONFIG: %w", err)
+		}
 	}
 	return h, nil
 }

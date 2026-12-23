@@ -408,7 +408,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
 | `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
 | `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
-| `GET /api/session?broadcast=NAME` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds) and `hls_url` if configured; see [Relay sessions](#relay-sessions) |
+| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, and `relay` with [several relays](#several-relays); see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
 `email`, `name`, `role`, `email_verified` and `created_at`.
@@ -713,6 +713,68 @@ fetches tokens through `/api/session`:
 RELAY_SIGNING_KEY=$PWD/.tools/relay-signing.jwk make control
 RELAY_SIGNING_KEY=$PWD/.tools/relay-signing.jwk make dev   # in another terminal
 ```
+
+### Several relays
+
+With `DELIVERY_CONFIG` set to a JSON file, each viewer gets a relay picked by region and
+health (`control/delivery`) in place of `RELAY_URL`, and the reply names it in `relay`.
+Without it, every viewer gets `RELAY_URL` and the reply has no `relay`.
+
+```json
+{
+  "relays": [
+    {"id": "eu-1", "region": "eu", "vendor": "own", "url": "https://eu-1.example.com", "health_url": "https://eu-1.example.com/health", "weight": 2},
+    {"id": "eu-2", "region": "eu", "vendor": "own", "url": "https://eu-2.example.com", "health_url": "https://eu-2.example.com/health", "weight": 1},
+    {"id": "us-1", "region": "us", "vendor": "own", "url": "https://us-1.example.com", "health_url": "https://us-1.example.com/health"}
+  ],
+  "regions": [{"id": "eu", "countries": ["DE", "FR", "NL"]}],
+  "default_region": "us"
+}
+```
+
+- `vendor` is `own` for our relays and the vendor's name for any other. At least one relay
+  must be `own`. IDs, regions and vendors are lower-case letters, digits and hyphens.
+- Relays that rank the same share new viewers by `weight`, a whole number, 1 if left out. At 0
+  a relay keeps the viewers it has and gets new ones only when no other relay they may use is
+  healthy.
+- `regions` lists each region's countries as ISO 3166-1 alpha-2 codes. Viewers from other
+  countries, or from nowhere known, belong to `default_region`.
+- controld reads the file at start, and refuses to start on a mistake in it, an unknown field
+  included. Restart controld after a change.
+
+**The choice.** Healthy relays of our own in the viewer's region come first, then our own in
+other regions, then another vendor's. Relays that are down come after those, and the relays the
+player names in `failed` last. There is always an answer: when every relay looks down, controld's
+own network may be the fault.
+
+**Renewals.** A player sends `relay=ID`, the relay it is on, when it renews its token, and
+keeps that relay while it is healthy, whichever region or vendor it belongs to. If every relay
+looks down it keeps it too. `failed=ID`, once for each, names relays the player just lost; it
+wins over `relay`. The web player sends neither yet (#82), so with several relays each renewal
+is a new choice.
+
+**Region.** The viewer's country is Cloudflare's `CF-IPCountry` header, read only with
+`TRUST_PROXY`. It is used for this one choice, and neither it nor the address is stored or
+logged.
+
+**Health.** controld asks for each `health_url` every 5 s on a new connection and expects a 2xx
+within 3 s; it follows no redirect. Three failures in a row take a relay out, at most 18 s after
+it stops answering. Five passes in a row bring it back. The first check after a start counts at
+once. [deploy/relay](../deploy/relay/README.md#health-check) says what to request and what it
+does not show.
+
+**Private streams.** `delivery.Privacy` is the one rule for which streams must stay on our own
+relays, even when all of those are down or failed. No live stream is private today, so controld
+sets no rule: a mature stream is public behind a warning, and private playlists hold recordings.
+A feature that adds private streams sets `Broker.Privacy`, and publishing to another vendor must
+ask the same rule. A stream whose privacy cannot be read counts as private.
+
+At `/metrics` (`METRICS_ADDR`), by relay ID:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `switchtv_relay_healthy` | `relay` | 1 while the relay passes its checks |
+| `switchtv_relay_sessions_total` | `relay`, `kind` | Sessions handed out: `new` to the relay, or `renewal` on it |
 
 ## Stage
 
@@ -1863,7 +1925,7 @@ that fetches the picture much later than the page shows none.
 | `SESSION_TTL` | Session lifetime, a Go duration | `336h` |
 | `CHAT_TOKEN_SECRET` | Signs chat tokens; at least 32 bytes, shared with the chat gateways | no chat tokens (`make control` makes one) |
 | `TWO_FACTOR_KEY` | Seals authenticator-app secrets: 32 bytes as 64 hex characters, such as `od -An -tx1 -N32 /dev/urandom \| tr -d ' \n'`. Changing it makes enrolled authenticator apps stop working (backup codes still do) | two-factor cannot be turned on |
-| `TRUST_PROXY` | Rate-limit by the last `X-Forwarded-For` entry; set only behind a proxy that appends it | `false` |
+| `TRUST_PROXY` | Rate-limit by the last `X-Forwarded-For` entry, and take a viewer's [region](#several-relays) from `CF-IPCountry`; set only behind a proxy that appends the first and sets the second | `false` |
 | `ADDRESS_PROXY_PEER` | Exact immediate HTTP peer IP | unset |
 | `ADDRESS_PROXY_TOKEN` | Independent random 32-byte secret in hex for the verified front | unset |
 | `ADDRESS_EXCLUDE_CIDRS` | Required comma-separated CDN, proxy and relay networks, both families | unset |
@@ -1876,7 +1938,8 @@ that fetches the picture much later than the page shows none.
 | `BREVO_BASE_URL` | Brevo API root | `https://api.brevo.com/v3` |
 | `MAIL_DIR` | Writes emails to files instead; for development | |
 | `RELAY_SIGNING_KEY` | The relay's private signing key (`moq auth generate --algorithm EdDSA`), for viewer tokens | |
-| `RELAY_URL` | The relay URL handed to viewers | `http://127.0.0.1:4480` |
+| `RELAY_URL` | The relay URL handed to viewers, without `DELIVERY_CONFIG` | `http://127.0.0.1:4480` |
+| `DELIVERY_CONFIG` | JSON file of [several relays](#several-relays) to pick from | every viewer gets `RELAY_URL` |
 | `RELAY_TOKEN_TTL` | Viewer token lifetime, a Go duration up to `10m` | `5m` |
 | `HLS_URL` | LL-HLS playlist URL, with `{broadcast}` for the broadcast name | |
 | `QOE_RETENTION` | How long player QoE events are kept, a Go duration of 1h or more | `336h` |
