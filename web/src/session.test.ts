@@ -61,13 +61,18 @@ test("names the relay to keep and those that failed, and passes on the one it is
       expires_at: "2026-12-05T00:05:00Z",
       expires_in: 300,
       relay: "eu-1",
+      hls_url: "https://hls.example/a.hang/index.m3u8",
+      cdn: "one",
     });
   });
   const session = relaySession("/api/session", "a b.hang");
-  assert.equal((await session()).relay, "eu-1");
+  const grant = await session();
+  assert.deepEqual([grant.relay, grant.cdn], ["eu-1", "one"]);
   await session({ relay: "eu-1", failed: ["us-1", "us-2"] });
+  await session({ cdn: "one", failedCdns: ["two", "three"] });
   assert.deepEqual(urls, [
     "/api/session?broadcast=a+b.hang",
     "/api/session?broadcast=a+b.hang&relay=eu-1&failed=us-1&failed=us-2",
+    "/api/session?broadcast=a+b.hang&cdn=one&failed_cdn=two&failed_cdn=three",
   ]);
 });

@@ -100,6 +100,32 @@ function clock(t: TestContext) {
 
 const closed = (engine: Fake) => engine.calls.some(([call]) => call === "close");
 
+test("stays on its CDN, and asks for another when it is lost", async (t) => {
+  const tick = clock(t);
+  const asks: RelayAsk[] = [];
+  const { last } = play({
+    session: async (ask) => {
+      asks.push(ask);
+      const cdn = ask.failedCdns?.includes("one") ? "two" : "one";
+      return { url: "https://relay.example/?jwt=t", hlsUrl: `https://${cdn}/a.m3u8`, cdn };
+    },
+  });
+  await last().options.relay();
+  assert.equal((await last().options.hls()).cdn, "one");
+  await last().options.relay();
+  assert.deepEqual(asks, [{}, { cdn: "one" }]);
+  assert.equal((await last().options.hls("one")).url, "https://two/a.m3u8");
+  assert.deepEqual(asks[2], { failedCdns: ["one"] });
+  // A late report about the one it has left asks for nothing.
+  assert.equal((await last().options.hls("one")).cdn, "two");
+  assert.equal(asks.length, 3);
+  await last().options.relay();
+  assert.deepEqual(asks[3], { cdn: "two", failedCdns: ["one"] });
+  tick(180_000);
+  await last().options.relay();
+  assert.deepEqual(asks[4], { cdn: "two" });
+});
+
 test("starts the engine unmuted at full volume unless told otherwise", async () => {
   const { last } = play();
   const { relay, hls, playback, lost, ...rest } = last().options;

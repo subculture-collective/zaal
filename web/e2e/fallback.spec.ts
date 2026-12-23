@@ -7,7 +7,7 @@ import { once } from "node:events";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
-import type { Delivery, Player, QoEBatch, TierChange } from "../player/index.ts";
+import type { Delivery, Player, QoEBatch, RelayAsk, TierChange } from "../player/index.ts";
 import { HLS_HOLD } from "../player/latency.ts";
 import { barcodeArgs } from "./publish-barcode.ts";
 import {
@@ -16,6 +16,7 @@ import {
   hlsEdgeUrl,
   moq,
   moqEnv,
+  otherHlsEdge,
   ports,
   publishUrl,
   relayAuth,
@@ -39,7 +40,9 @@ declare global {
     fallbackProbe: FallbackProbe;
     pip: ReturnType<typeof import("../src/pip.ts").pictureInPicture>;
     floatingNow: boolean;
-    signedPlaylist: () => Promise<string>;
+    signedPlaylist: (cdn?: string) => Promise<string>;
+    /** How long the picture has stood still at most, in milliseconds. */
+    longestFreeze: number;
   }
 }
 
@@ -49,6 +52,8 @@ test.describe.configure({ mode: "serial" });
 
 const children: ChildProcess[] = [];
 let proxy: ReturnType<typeof relayProxy>;
+/** The LL-HLS edge most tests use, and one of two CDNs for those that take it away. */
+let firstEdge: ChildProcess;
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
@@ -73,18 +78,21 @@ test.beforeAll(async () => {
     })
     .toBe(200);
   const edge = fileURLToPath(new URL("../../deploy/hlsedge/dev.sh", import.meta.url));
-  children.push(
+  const startEdge = ({ env }: typeof hlsEdge) =>
     spawn(edge, {
-      env: { ...process.env, HLS_SIGNING_KEY: relayAuth.signingKey, ...hlsEdge.env },
+      env: { ...process.env, HLS_SIGNING_KEY: relayAuth.signingKey, ...env },
       stdio: ["ignore", "inherit", "inherit"],
-    }),
-  );
+    });
+  firstEdge = startEdge(hlsEdge);
+  children.push(firstEdge, startEdge(otherHlsEdge));
   // The first run compiles it.
-  await expect
-    .poll(async () => (await fetch(`${hlsEdge.url}/healthz`).catch(() => undefined))?.status, {
-      timeout: 60_000,
-    })
-    .toBe(200);
+  for (const { url } of [hlsEdge, otherHlsEdge]) {
+    await expect
+      .poll(async () => (await fetch(`${url}/healthz`).catch(() => undefined))?.status, {
+        timeout: 60_000,
+      })
+      .toBe(200);
+  }
 });
 
 test.afterEach(() => proxy.unblock());
@@ -259,25 +267,23 @@ test("a floating picture is left when the tier changes", async ({ page }) => {
 /**
  * Adds a player on the stream to a blank page, through the proxy, and records its events. It
  * reports QoE to the control plane every second. Without `hls` it stays on MoQ. With `signed` it
- * gets its playlists from the page's `signedPlaylist`, each good for 12 s, as from a session.
+ * gets its playlists from the page's `signedPlaylist`, each good for 12 s, as from a session. With
+ * `cdns` they last a minute and are on CDN `one`, or on `two` for a player that lost `one`.
  */
-async function mount(page: Page, { hls = true, signed = false } = {}): Promise<void> {
+async function mount(page: Page, { hls = true, signed = false, cdns = false } = {}): Promise<void> {
   const relay = new URL(subscribeUrl(fallback.stream));
   relay.port = String(fallback.proxyPort);
   await page.goto("/e2e/blank.html");
   await page.evaluate(
-    async ({ module, relayUrl, hlsUrl, signed, broadcast }) => {
+    async ({ module, relayUrl, hlsUrl, signed, cdns, broadcast }) => {
       const { createPlayer, reportQoE }: typeof import("../player/index.ts") = await import(module);
       const container = document.getElementById("probe") as HTMLElement;
-      const source = signed
-        ? {
-            session: async () => ({
-              url: relayUrl,
-              hlsUrl: await window.signedPlaylist(),
-              hlsTtlMs: 12_000,
-            }),
-          }
-        : { relayUrl, hlsUrl };
+      const session = async ({ failedCdns = [] }: RelayAsk) => {
+        const cdn = cdns ? (failedCdns.includes("one") ? "two" : "one") : undefined;
+        const hlsUrl = await window.signedPlaylist(cdn);
+        return { url: relayUrl, hlsUrl, hlsTtlMs: cdns ? 60_000 : 12_000, ...(cdn && { cdn }) };
+      };
+      const source = signed || cdns ? { session } : { relayUrl, hlsUrl };
       const player = createPlayer(container, { ...source, broadcast, muted: true });
       reportQoE(player, { url: "/api/qoe", broadcast, flushMs: 1_000, latencyMs: 1_000 });
       const probe: FallbackProbe = {
@@ -305,6 +311,7 @@ async function mount(page: Page, { hls = true, signed = false } = {}): Promise<v
       relayUrl: relay.href,
       hlsUrl: hls ? fallback.url : undefined,
       signed,
+      cdns,
       broadcast: fallback.stream,
     },
   );
@@ -463,6 +470,66 @@ test("LL-HLS stops reporting picture latency when only metadata is available", a
   await video.evaluate((v) => Reflect.deleteProperty(v, "readyState"));
   await expect.poll(() => latencies(page)).toBeGreaterThan(before);
 });
+
+// The viewer of issue #80: two edges stand in for two CDNs, and the one that serves the picture
+// stops answering, or is gone. The second of these leaves the first edge dead.
+for (const [what, signal] of [
+  ["stops answering", "SIGSTOP"],
+  ["dies", "SIGKILL"],
+] as const) {
+  test(`moves to the other CDN when its own ${what}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).WebTransport;
+    });
+    const edges = { one: hlsEdge, two: otherHlsEdge };
+    const given: string[] = [];
+    await page.exposeFunction("signedPlaylist", (cdn: "one" | "two") => {
+      given.push(cdn);
+      return hlsEdgeUrl(fallback.stream, 60, edges[cdn]);
+    });
+    await mount(page, { cdns: true });
+    await expectHlsPlaying(page);
+    await expectNear(page, HLS_HOLD.targetMs, 500, 60_000);
+    expect(given).toEqual(["one"]);
+    const video = page.locator("#probe video");
+    await video.evaluate((v: HTMLVideoElement) => {
+      let [position, since] = [v.currentTime, performance.now()];
+      window.longestFreeze = 0;
+      setInterval(() => {
+        const now = performance.now();
+        if (v.currentTime !== position) [position, since] = [v.currentTime, now];
+        window.longestFreeze = Math.max(window.longestFreeze, now - since);
+      }, 20);
+    });
+
+    const lostAt = Date.now();
+    const position = () => video.evaluate((v: HTMLVideoElement) => v.currentTime);
+    const before = await position();
+    firstEdge.kill(signal);
+    try {
+      await page.waitForResponse(
+        (response) => response.url().startsWith(otherHlsEdge.url) && response.ok(),
+        { timeout: 20_000 },
+      );
+      const movedMs = Date.now() - lostAt;
+      // Longer than the buffer it had, so this is the other CDN's picture.
+      await expect.poll(position, { timeout: 20_000 }).toBeGreaterThan(before + 8);
+      const freeze = Math.round(await page.evaluate(() => window.longestFreeze));
+      const stalls = await rebuffers(page);
+      const behind = await page.evaluate(() => window.fallbackProbe.latencies.at(-1));
+      const summary = `its CDN ${what}: on the other after ${movedMs} ms, the picture stood still for ${freeze} ms at most, rebuffers ${JSON.stringify(stalls)}, ${behind} ms behind live after it`;
+      test.info().annotations.push({ type: "cdn", description: summary });
+      console.log(`cdn: ${summary}`);
+      expect(given).toEqual(["one", "two"]);
+      // The same player on the same page, still on LL-HLS.
+      expect(await tiers(page)).toEqual([{ tier: "fallback", reason: "unsupported" }]);
+      expect(freeze).toBeLessThan(6_000);
+    } finally {
+      firstEdge.kill("SIGCONT");
+    }
+  });
+}
 
 /** Waits until the last three latency readings are within `margin` ms of `target`. */
 async function expectNear(page: Page, target: number, margin: number, timeout: number) {

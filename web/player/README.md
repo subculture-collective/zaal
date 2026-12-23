@@ -261,6 +261,42 @@ A browser's own HLS player cannot be redirected like this. It is loaded again at
 the same moment, a short stall about every 45 minutes; only iPhones too old for
 Media Source play that way. Without `hlsTtlMs` nothing changes.
 
+### When a CDN is lost
+
+With several CDNs ([control](../../control/README.md#several-cdns)) the session
+names the one in `hlsUrl`, as `cdn`. Only then does the player look for another when
+its CDN stops serving it; without the name nothing changes. A CDN is lost when
+
+- requests fail for half a second or more with no answer in between. hls.js tries
+  again after a second, so that is the second failure;
+- three requests fail within 10 s, whatever the others do; or
+- a request has had nothing for 3 s, and no other got anything meanwhile.
+
+A failure is no answer, a server error or a refused token (403). A file that is not
+there (404) is not one: the stream has ended, or the part is not out yet.
+
+The player then calls `session` with `failedCdns`, the CDNs it lost in the last three
+minutes, after a random wait of up to 2 s, which keeps 10,000 viewers of a dead CDN
+to about 5,000 requests a second. It sends hls.js's requests to the new address and
+has it load on from where the picture is, in the same video element. The buffer
+holds about 2 s, so the picture stands still for what the rest takes, and playback
+then catches up by [playing faster](#latency). If the next one fails as well, or
+there is no other, the player asks again after 1, 2, 4, 8 and then every 10 s, and
+plays on when one answers.
+
+`make e2e` takes the first of two edges away under a player in
+[web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts), on 2026-12-23 on a machine shared
+with other work:
+
+| The first edge | On the other after | The picture stood still for | Runs |
+| -------------- | ------------------ | --------------------------- | ---- |
+| is killed      | 1.2–2.6 s          | 0–0.2 s                     | 9    |
+| stops answering | 4.3–5.9 s         | 1.7–3.2 s                   | 10   |
+
+Not covered: a browser's own HLS player, which changes CDN only when its URL is
+renewed, and a CDN whose playlists load while its parts hang, which hls.js gives up
+on after 10 s each.
+
 ## Latency
 
 LL-HLS holds a target latency by playing up to 5% faster or slower, never by

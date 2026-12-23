@@ -138,14 +138,19 @@ export interface RelayGrant {
   hlsTtlMs?: number;
   /** The relay's ID, when there are several to choose from. */
   relay?: string;
+  /** The ID of the CDN in `hlsUrl`, when there are several to choose from. */
+  cdn?: string;
 }
 
-/** What the player tells the session about relays. */
+/** What the player tells the session about relays and CDNs. */
 export interface RelayAsk {
   /** The relay it is on, to stay there. */
   relay?: string;
   /** Relays it lost in the last few minutes, to be given another. */
   failed?: string[];
+  /** The CDN of its LL-HLS playlist, and those it lost, in the same way. */
+  cdn?: string;
+  failedCdns?: string[];
 }
 
 /** A seat in the front row: a place in the stream's Stage room that only watches. */
@@ -198,8 +203,11 @@ export interface PlayerOptions {
 export interface EngineOptions {
   /** Called at start and whenever the engine needs a new token. */
   relay: () => Promise<RelayGrant>;
-  /** The LL-HLS playlist, asked for again when its URL is due for renewal. */
-  hls: () => Promise<HlsAddress>;
+  /**
+   * The LL-HLS playlist, asked for again when its URL is due for renewal, or when the CDN `lost`
+   * stopped answering.
+   */
+  hls: (lost?: string) => Promise<HlsAddress>;
   broadcast: string;
   muted: boolean;
   volume: number;
@@ -259,7 +267,7 @@ const RETRY_FIRST_MS = 10_000;
 const RETRY_MAX_MS = 300_000;
 // How often to ask whether the front row has a seat free.
 const FRONT_ROW_POLL_MS = 5_000;
-// How long a relay that was lost is not asked for again.
+// How long a relay or a CDN that was lost is not asked for again.
 const FAILED_MS = 180_000;
 // All of a dead relay's viewers find out within a second or so of each other, and each asks the
 // control plane for another. They wait a random part of this first, so 10,000 of them ask at
@@ -306,12 +314,14 @@ export class Player {
   readonly #engines: Engines;
   readonly #stage: HTMLElement;
   readonly #relay: (ask?: RelayAsk) => Promise<RelayGrant>;
-  readonly #hls: () => Promise<HlsAddress>;
+  readonly #hls: (lost?: string) => Promise<HlsAddress>;
   readonly #broadcast: string;
   /** The LL-HLS playlist, once known. Without one the player stays on MoQ. */
   #hlsUrl: string | undefined;
   #hlsRenewAt: number | undefined;
   #hlsExpiresAt: number | undefined;
+  /** The CDN it is on, when the session names it. */
+  #cdn: string | undefined;
   readonly #listeners: Listeners = {
     tier: new Set(),
     transport: new Set(),
@@ -338,6 +348,7 @@ export class Player {
   #move: Move | undefined;
   /** Relays lost lately, and until when to avoid each. */
   readonly #failed = new Map<string, number>();
+  readonly #failedCdns = new Map<string, number>();
   readonly #frontRow: FrontRow | undefined;
   /** Whether MoQ can play here, or the player starts on LL-HLS. */
   readonly #liveFirst: boolean;
@@ -369,6 +380,7 @@ export class Player {
       const grant = await source(ask);
       if (!options.hlsUrl && grant.hlsUrl) {
         this.#hlsUrl = grant.hlsUrl;
+        this.#cdn = grant.cdn;
         const { hlsTtlMs } = grant;
         const renewIn = renewDelay(hlsTtlMs);
         this.#hlsRenewAt = renewIn && Date.now() + renewIn;
@@ -376,16 +388,22 @@ export class Player {
       }
       return grant;
     };
-    this.#hls = async () => {
+    this.#hls = async (lost) => {
+      if (lost) this.#failedCdns.set(lost, Date.now() + FAILED_MS);
       const due = Date.now() >= (this.#hlsRenewAt ?? Number.POSITIVE_INFINITY);
-      if (!this.#hlsUrl || due) {
-        await this.#relay().catch((error: unknown) => {
+      if (!this.#hlsUrl || due || (lost && lost === this.#cdn)) {
+        await this.#relay(this.#ask()).catch((error: unknown) => {
           // The old one is better than none until it runs out.
           if (Date.now() >= (this.#hlsExpiresAt ?? 0)) throw error;
         });
       }
       if (!this.#hlsUrl) throw new Error("no LL-HLS playlist for this broadcast");
-      return { url: this.#hlsUrl, renewAt: this.#hlsRenewAt, expiresAt: this.#hlsExpiresAt };
+      return {
+        url: this.#hlsUrl,
+        renewAt: this.#hlsRenewAt,
+        expiresAt: this.#hlsExpiresAt,
+        ...(this.#cdn && { cdn: this.#cdn }),
+      };
     };
     // A session may name a playlist; it is known once the first token arrives.
     const mayFallBack = Boolean(options.hlsUrl || session);
@@ -650,14 +668,19 @@ export class Player {
     else this.#stallTimer = setTimeout(() => this.#startTrial("fallback", "stalls"), LONG_STALL_MS);
   }
 
-  /** What to tell the session: the relay to stay on, unless it was lost, and those lost lately. */
-  #ask(relay: string | undefined): RelayAsk {
-    const now = Date.now();
-    for (const [id, until] of this.#failed) if (until <= now) this.#failed.delete(id);
-    const failed = [...this.#failed.keys()];
+  /**
+   * What to tell the session: the relay and the CDN to stay on, unless they were lost, and those
+   * lost lately.
+   */
+  #ask(relay?: string): RelayAsk {
+    const failed = lately(this.#failed);
+    const failedCdns = lately(this.#failedCdns);
+    const cdn = this.#cdn;
     return {
-      ...(relay && !this.#failed.has(relay) && { relay }),
+      ...(relay && !failed.includes(relay) && { relay }),
       ...(failed.length > 0 && { failed }),
+      ...(cdn && !failedCdns.includes(cdn) && { cdn }),
+      ...(failedCdns.length > 0 && { failedCdns }),
     };
   }
 
@@ -924,6 +947,12 @@ function shut(slot: Slot): void {
   slot.engine.close();
   slot.layer.remove();
   slot.seat?.release();
+}
+
+/** The IDs that are still to be avoided. Forgets the others. */
+function lately(lost: Map<string, number>): string[] {
+  for (const [id, until] of lost) if (until <= Date.now()) lost.delete(id);
+  return [...lost.keys()];
 }
 
 function clampVolume(volume: number): number {

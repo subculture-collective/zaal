@@ -884,7 +884,7 @@ documentation as of 2026-12-23 and has only been run against a fake of it
 with weight 0 keeps its viewers; a CDN does not, because a player changes CDN between two
 requests without a pause, so a drained CDN is empty once the last URL has run out
 (`HLS_TOKEN_TTL`). `failed_cdn=ID`, once for each, names CDNs the player just lost, and wins over
-`cdn`. The web player sends neither yet, so its renewals are new choices.
+`cdn`. The [web player](../web/player/README.md#when-a-cdn-is-lost) sends both.
 
 **Errors.** Every 2 s controld plays a moment of the check stream through every CDN, as a new
 viewer would: the playlist, the smallest rendition's playlist and its newest part, on a new

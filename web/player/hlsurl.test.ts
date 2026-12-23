@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { type HlsAddress, HlsUrls } from "./hlsurl.ts";
+import { type TestContext, test } from "node:test";
+import { type HlsAddress, HlsUrls, SILENT_MS } from "./hlsurl.ts";
 
 const at = (token: string, renewAt?: number, expiresAt?: number): HlsAddress => ({
   url: `https://edge.example/${token}/a.hang/index.m3u8`,
@@ -84,4 +84,135 @@ test("follows a renewal to another host", async (t) => {
     await urls.current(part("t1")),
     "https://second.example/live/t2/a.hang/source/part1.mp4",
   );
+});
+
+const on = (cdn: string): HlsAddress => ({ url: `https://${cdn}.example/a.hang/index.m3u8`, cdn });
+const partOn = (cdn: string) => `https://${cdn}.example/a.hang/source/part1.mp4`;
+const settle = () => new Promise(setImmediate);
+
+/** Addresses on `one`, and what they ask for. `next` answers. */
+function leaving(t: TestContext, next: (lost?: string) => Promise<HlsAddress>) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  // The longest wait of all the viewers of a dead CDN.
+  t.mock.method(Math, "random", () => 1);
+  const asked: (string | undefined)[] = [];
+  let restarts = 0;
+  const urls = new HlsUrls(
+    on("one"),
+    (lost) => {
+      asked.push(lost);
+      return next(lost);
+    },
+    () => restarts++,
+  );
+  return { urls, asked, restarts: () => restarts, tick: (ms: number) => t.mock.timers.tick(ms) };
+}
+
+test("leaves a CDN that keeps failing, within 2 s of finding out", async (t) => {
+  const { urls, asked, restarts, tick } = leaving(t, async () => on("two"));
+  urls.answered();
+  tick(100);
+  // The playlist and a part, at once: one blip.
+  urls.failed();
+  urls.failed();
+  tick(2_000);
+  await settle();
+  assert.deepEqual(asked, []);
+  // hls.js tried again after a second.
+  urls.failed();
+  urls.failed();
+  tick(1_999);
+  await settle();
+  assert.deepEqual(asked, []);
+  tick(1);
+  await settle();
+  assert.deepEqual(asked, ["one"]);
+  assert.equal(restarts(), 1);
+  assert.equal(await urls.current(partOn("one")), partOn("two"));
+});
+
+test("stays on a CDN whose failure was a blip", async (t) => {
+  const { urls, asked, tick } = leaving(t, async () => on("two"));
+  for (let i = 0; i < 5; i++) {
+    urls.failed();
+    urls.failed();
+    tick(1_000);
+    urls.answered();
+    tick(10_000);
+  }
+  await settle();
+  assert.deepEqual(asked, []);
+});
+
+test("leaves a CDN that fails now and then", async (t) => {
+  const { urls, asked, tick } = leaving(t, async () => on("two"));
+  for (let i = 0; i < 3; i++) {
+    urls.answered();
+    tick(1_000);
+    urls.failed();
+  }
+  tick(2_000);
+  await settle();
+  assert.deepEqual(asked, ["one"]);
+});
+
+test("leaves a CDN that says nothing, unless another request got something", async (t) => {
+  const { urls, asked, tick } = leaving(t, async () => on("two"));
+  const sent = Date.now();
+  tick(SILENT_MS - 1);
+  urls.answered();
+  tick(1);
+  urls.failed(sent);
+  tick(5_000);
+  await settle();
+  assert.deepEqual(asked, []);
+  urls.failed(Date.now() - SILENT_MS);
+  tick(2_000);
+  await settle();
+  assert.deepEqual(asked, ["one"]);
+});
+
+test("asks at once at the start, and less and less often while no CDN answers", async (t) => {
+  const { urls, asked, restarts, tick } = leaving(t, async (lost) =>
+    on(lost === "one" ? "two" : "one"),
+  );
+  const fail = () => {
+    urls.failed();
+    tick(500);
+    urls.failed();
+  };
+  const waits = [0, 1_000, 2_000, 4_000, 8_000, 10_000, 10_000];
+  for (const [i, wait] of waits.entries()) {
+    fail();
+    if (wait) {
+      tick(wait - 1);
+      await settle();
+      assert.equal(asked.length, i);
+    }
+    tick(1);
+    await settle();
+    assert.equal(asked.length, i + 1);
+  }
+  assert.deepEqual(asked.slice(0, 3), ["one", "two", "one"]);
+  assert.equal(restarts(), waits.length);
+});
+
+test("tries the same CDN again when the session does not answer", async (t) => {
+  const { urls, asked, restarts, tick } = leaving(t, async () => {
+    throw new Error("offline");
+  });
+  urls.failed();
+  tick(500);
+  urls.failed();
+  tick(0);
+  await settle();
+  assert.deepEqual(asked, ["one"]);
+  assert.equal(restarts(), 1);
+  assert.equal(await urls.current(partOn("one")), partOn("one"));
+});
+
+test("has nowhere to go without a CDN's name", () => {
+  const urls = new HlsUrls(at("t1"), () => assert.fail("asked for another"));
+  assert.equal(urls.canLeave, false);
+  for (let i = 0; i < 5; i++) urls.failed(0);
 });
