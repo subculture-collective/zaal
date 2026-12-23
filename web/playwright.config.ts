@@ -41,6 +41,7 @@ export default defineConfig({
       testIgnore: [
         "hls.spec.ts",
         "fallback.spec.ts",
+        "av1.spec.ts",
         "wallclock.spec.ts",
         "stage.spec.ts",
         "frontrow.spec.ts",
@@ -58,7 +59,7 @@ export default defineConfig({
     // burned into the picture drift past their limits. So they run after them.
     {
       name: "llhls",
-      testMatch: ["hls.spec.ts", "fallback.spec.ts"],
+      testMatch: ["hls.spec.ts", "fallback.spec.ts", "av1.spec.ts"],
       dependencies: ["main", "wallclock"],
     },
     // Three browsers encoding 720p video each, and a latency limit, so it runs last, with

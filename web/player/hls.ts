@@ -1,6 +1,7 @@
 // The LL-HLS engine, for the fallback tier. It loads hls.js
 // only when a viewer needs it. See README.md.
 import type Hls from "hls.js";
+import { decodesAv1InHardware, playable } from "./av1.ts";
 import { cdnFailed, type HlsAddress, HlsUrls, renewed, SILENT_MS } from "./hlsurl.ts";
 import { HLS_HOLD, holdRate } from "./latency.ts";
 import type { EngineFactory } from "./player.ts";
@@ -85,6 +86,8 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
       }
       return;
     }
+    const av1 = await decodesAv1InHardware("mse");
+    if (closed) return;
     // The player holds the target itself (see the latency timer), so hls.js's own rate
     // control, which only speeds up, stays off. hls.js starts and resumes at the target, and
     // does not raise it after a stall.
@@ -118,6 +121,7 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
       });
     });
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (hls) chooseCodec(hls, av1);
       emit(
         "rungs",
         hls?.levels.map((level, index) => ({
@@ -224,6 +228,27 @@ function watch(xhr: XMLHttpRequest, urls: HlsUrls): void {
   xhr.addEventListener("error", () => urls.failed());
   // Also after hls.js gave up the request itself.
   xhr.addEventListener("loadend", () => clearTimeout(timer));
+}
+
+/** Leaves `hls` the renditions this browser should play, before it loads one. */
+function chooseCodec(hls: Hls, av1: boolean) {
+  const kept = playable(
+    hls.levels,
+    // The packager serves the source under this name.
+    ({ videoCodec, height, uri }) => ({
+      codec: videoCodec ?? "",
+      height,
+      source: uri.includes("/source/"),
+    }),
+    av1,
+  );
+  for (let i = hls.levels.length - 1; i >= 0; i--) {
+    if (!kept.includes(hls.levels[i])) hls.removeLevel(i);
+  }
+  // hls.js never moves between codecs by itself, which would keep a viewer of the AV1 rungs
+  // from the source above them. Browsers that play both can switch, so it is told they match.
+  const [{ codecSet }] = hls.levels;
+  for (const level of hls.levels) (level as { codecSet: string }).codecSet = codecSet;
 }
 
 /** Seconds of media buffered past the playback position. */

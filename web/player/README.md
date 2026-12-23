@@ -521,6 +521,36 @@ The remaining stutter needs a limit on how soon the player climbs back up. The
 fallback to LL-HLS ([Tiers](#tiers)) takes over when the picture stalls three
 times within 30 s. Repeat these runs after upgrading `@moq/watch`.
 
+## AV1
+
+A ladder can list [AV1 rungs](../../services/transcode/README.md#av1) beside its
+H.264 ones. The player uses them only in a browser that says it decodes AV1 **in
+hardware** ([av1.ts](av1.ts)). Software decoding works nearly everywhere, but it
+costs a phone or an old laptop more in battery and dropped frames than the smaller
+stream saves.
+
+- Both engines ask `navigator.mediaCapabilities.decodingInfo` about the 720p60
+  rung and want `supported`, `smooth` and `powerEfficient`.
+- The MoQ engine also wants `VideoDecoder.isConfigSupported` to accept
+  `hardwareAcceleration: "prefer-hardware"`. On its own that is not enough:
+  Firefox 157 accepts it with only a software decoder.
+- Any other answer, or an error, counts as no.
+
+With hardware, an AV1 rung replaces the H.264 rung of its size, so the choice of
+rungs and the quality menu look the same either way. The source stays. Without it,
+the AV1 rungs are removed before an engine picks one. A stream with nothing but
+AV1 keeps it, since the alternative is no picture.
+
+`@moq/watch` would pick any rendition the browser can decode, so
+[moq.ts](moq.ts) reads the catalog itself and hands it a copy without the others.
+hls.js never moves between codecs by itself, so [hls.ts](hls.ts) removes levels as
+soon as the playlist is read, and marks the rest as one codec set. Safari on an
+iPhone plays the playlist natively and chooses for itself; it lists AV1 as playable
+only on devices with a hardware decoder.
+
+[web/e2e/av1.spec.ts](../e2e/av1.spec.ts) stubs the browser's answers and checks
+which codecs reach a decoder, on both engines.
+
 ## Front row
 
 A few viewers of a stream may watch its Stage room (#62) directly, as hidden

@@ -45,6 +45,7 @@ pub async fn supervise(app: Arc<App>, index: usize) {
             laddered |= ladder.is_some();
             let desired: Vec<Served> = catalog::renditions(&stream.name, &source, ladder.as_ref())
                 .into_iter()
+                .filter(|rendition| !rendition.av1 || app.config.mediamtx_rtmp.is_some())
                 .map(|rendition| {
                     let from = match rendition.broadcast == stream.name {
                         true => Some(&source),
@@ -136,9 +137,9 @@ impl Drop for Withdraw<'_> {
 }
 
 /// `moq export` of one video rendition, with the sound if it carries it,
-/// remuxed by ffmpeg (no re-encode) into MediaMTX over SRT. Spike S3 exported
-/// MPEG-TS, but `export ts` cannot select a rendition, and the ladder's catalog
-/// lists several.
+/// remuxed by ffmpeg (no re-encode) into MediaMTX over SRT, or for AV1 over RTMP,
+/// since MPEG-TS has no agreed way to carry it. Spike S3 exported MPEG-TS, but
+/// `export ts` cannot select a rendition, and the ladder's catalog lists several.
 fn start_copy(app: &App, path: &str, rendition: &Rendition) -> Result<(Child, Child), String> {
     let mut export = app.moq(&rendition.broadcast);
     export.args(["export", "--video-name", &rendition.track]);
@@ -157,6 +158,16 @@ fn start_copy(app: &App, path: &str, rendition: &Rendition) -> Result<(Child, Ch
         .ok_or("moq has no output")?
         .try_into()
         .map_err(|e| format!("pipe moq into ffmpeg: {e}"))?;
+    let (format, target) = match app.config.mediamtx_rtmp.filter(|_| rendition.av1) {
+        Some(port) => ("flv", format!("rtmp://127.0.0.1:{port}/{path}")),
+        None => (
+            "mpegts",
+            format!(
+                "srt://127.0.0.1:{}?streamid=publish:{path}&latency=120000",
+                app.config.mediamtx_srt
+            ),
+        ),
+    };
     let copy = Command::new("ffmpeg")
         // Errors only: the bitstream filter warns about the empty parameter sets
         // of an `avc3` rendition, which carries them in the stream instead.
@@ -164,11 +175,8 @@ fn start_copy(app: &App, path: &str, rendition: &Rendition) -> Result<(Child, Ch
         // Keeps the timestamps' spacing, gaps included, as they were captured.
         .args(["-copyts", "-f", "mp4", "-i", "pipe:0"])
         .args(["-map", "0:v:0", "-map", "0:a?"])
-        .args(["-c", "copy", "-f", "mpegts"])
-        .arg(format!(
-            "srt://127.0.0.1:{}?streamid=publish:{path}&latency=120000",
-            app.config.mediamtx_srt
-        ))
+        .args(["-c", "copy", "-f", format])
+        .arg(target)
         .stdin(media)
         .kill_on_drop(true)
         .spawn()

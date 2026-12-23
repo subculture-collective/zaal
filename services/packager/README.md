@@ -38,6 +38,7 @@ make packager HLS_STREAMS="alice.hang partner.hang:source-only"
 | `HLS_LISTEN`         | `127.0.0.1:4470`        |
 | `MEDIAMTX_HLS_PORT`  | `4471`, loopback        |
 | `MEDIAMTX_SRT_PORT`  | `4472` UDP, loopback    |
+| `MEDIAMTX_RTMP_PORT` | unset: no AV1 rungs     |
 | `MOQ_BIN`            | `.tools/bin/moq`        |
 | `MEDIAMTX_BIN`       | `.tools/bin/mediamtx`   |
 | `MEDIAMTX_METRICS_ADDR` | unset: no metrics    |
@@ -54,7 +55,7 @@ control plane hand that to viewers, set its
 MediaMTX is pinned by version and SHA-256 in
 [scripts/install-mediamtx.sh](../../scripts/install-mediamtx.sh). Its settings
 are in [mediamtx.yml](mediamtx.yml); everything but SRT in and HLS out is off,
-including its MoQ server. `MEDIAMTX_METRICS_ADDR` turns on its Prometheus
+including its MoQ server; `MEDIAMTX_RTMP_PORT` turns RTMP on. `MEDIAMTX_METRICS_ADDR` turns on its Prometheus
 metrics (`/metrics`: HLS muxers and sessions, paths, bytes); any address may read
 them, so the listen address and the firewall decide who can. See [deploy/monitoring](../../deploy/monitoring/README.md).
 
@@ -76,6 +77,16 @@ relay ── moq export fmp4 ── ffmpeg -c copy ──SRT──▶ MediaMTX �
   source is ready for every rung, because players read this playlist once.
 - The packager proxies MediaMTX's media playlists, parts and segments, and moves
   their times onto MoQ's clock.
+
+[AV1 rungs](../transcode/README.md#av1) go to MediaMTX over RTMP instead of SRT,
+because MPEG-TS has no agreed way to carry AV1. Set `MEDIAMTX_RTMP_PORT` to a free
+loopback port to serve them; without it the playlist leaves them out. A player
+that has no AV1 at all skips those variants by their `CODECS`.
+
+RTMP counts milliseconds, so AV1 parts differ in length by a millisecond (333 and
+334 ms at 30 fps), and MediaMTX warns that this breaks iPhones. An iPhone plays the
+playlist itself and takes AV1 only with a hardware decoder (iPhone 15 Pro and
+later). None has been tried: check one before turning the rungs on for viewers.
 
 The copy goes through fragmented MP4, not the MPEG-TS of spike S3, because
 `moq export ts` cannot pick one rendition and the ladder's catalog lists several.
@@ -162,6 +173,8 @@ that time a clock burned into the picture (run it alone with
 start at `E2E_HLS_PORT` (default `E2E_CONTROL_PORT` + 8, which is 4510).
 [web/e2e/fallback.spec.ts](../../web/e2e/fallback.spec.ts) runs a second packager
 on the next three ports, and a relay proxy on the one after.
+[web/e2e/av1.spec.ts](../../web/e2e/av1.spec.ts) packages a ladder with an AV1 rung,
+on four ports from `E2E_AV1_PORT` (default `E2E_CONTROL_PORT` + 30).
 
 ### Native Safari playback (#561)
 

@@ -1,6 +1,7 @@
 // The MoQ engine. This is the only file that knows @moq/watch, so a version bump
 // of the wrapped player is made here. See README.md for what the engine does.
 import * as Watch from "@moq/watch";
+import { decodesAv1InHardware, playable } from "./av1.ts";
 import { frameWallClock } from "./clock.ts";
 import { dialCause, permissionDenied, watchDials, watchPermission } from "./dial.ts";
 import type { EngineFactory, RelayGrant, RelayLoss, Rung } from "./player.ts";
@@ -59,9 +60,34 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     const connection = effect.get(active);
     return connection && effect.get(connection.viewers);
   });
+  // The engine would take any rung the browser can decode at all, so it is handed the catalog
+  // without the ones this browser should not play. Nothing is until the browser has answered.
+  const name = Watch.Net.Path.from(options.broadcast);
+  const published = new Watch.Broadcast({ origin, name });
+  signals.cleanup(() => published.close());
+  const av1 = new Signal<boolean | undefined>(undefined);
+  void decodesAv1InHardware("webcodecs").then((yes) => av1.set(yes));
+  const catalog = signals.computed((effect) => {
+    const root = effect.get(published.out.catalog);
+    const hardware = effect.get(av1);
+    if (!root?.video || hardware === undefined) return hardware === undefined ? undefined : root;
+    const renditions = playable(
+      Object.entries(root.video.renditions),
+      // The ladder's catalog lists the source by reference to its broadcast.
+      ([, { codec, codedHeight, broadcast }]) => ({
+        codec,
+        height: codedHeight,
+        source: broadcast !== undefined,
+      }),
+      hardware,
+    );
+    return { ...root, video: { ...root.video, renditions: Object.fromEntries(renditions) } };
+  });
   const player = new Watch.Player({
     origin,
-    name: Watch.Net.Path.from(options.broadcast),
+    name,
+    catalogFormat: "manual",
+    catalog,
     paused,
     video: { canvas, visible, target, backend: "2d" },
     audio: { muted, volume },

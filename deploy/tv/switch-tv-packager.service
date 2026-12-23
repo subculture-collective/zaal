@@ -16,6 +16,8 @@ Environment=MEDIAMTX_BIN=/usr/local/lib/switch-tv/bin/mediamtx
 Environment=PACKAGER_BIN=/usr/local/lib/switch-tv/bin/switch-tv-packager
 LoadCredential=signing.jwk:/etc/switch-tv/relay-auth/signing.jwk
 EnvironmentFile=/etc/switch-tv/streams.env
+# Turns AV1 rungs on (README.md); without the file there are none.
+EnvironmentFile=-/etc/switch-tv/av1.env
 ExecStart=/usr/local/lib/switch-tv/services/packager/packager.sh $HLS_STREAMS
 KillMode=mixed
 Restart=always

@@ -91,6 +91,26 @@ test("a standby is refused with a moq that cannot price its ladder", () => {
   assert.match(run.stderr, /no transcode --cost/);
 });
 
+test("TRANSCODE_AV1 adds AV1 rungs after the H.264 ones", async () => {
+  const moq = fakeMoq("exit 0");
+  const child = spawn(script, ["a.hang"], {
+    env: { ...moq.env, TRANSCODE_AV1: "1" },
+    stdio: "ignore",
+  });
+  const run = () => moq.calls().find((call) => !call.includes("--help"));
+  try {
+    for (let i = 0; i < 100 && !run(); i++) await sleep(100);
+  } finally {
+    const exited = once(child, "exit");
+    child.kill("SIGTERM");
+    await exited;
+  }
+  assert.match(
+    run(),
+    / --rung 360:800000 --rung 720:2200000:av1 --rung 480:900000:av1 --rung 360:500000:av1 --encoder auto$/,
+  );
+});
+
 test("with the relay's signing key, each transcoder gets a token for its own stream", async () => {
   const moq = fakeMoq('[[ "$1" == auth ]] && echo signed-token\n[[ -z "${MOQ_CONNECT_TOKEN:-}" ]] || echo "token=$MOQ_CONNECT_TOKEN" >>"${0%/moq}/calls"');
   const child = spawn(script, ["a.hang"], {

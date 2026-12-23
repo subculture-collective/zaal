@@ -31,6 +31,8 @@ pub struct Config {
     pub listen: SocketAddr,
     pub mediamtx_hls: u16,
     pub mediamtx_srt: u16,
+    /// Takes AV1, which SRT's MPEG-TS cannot carry. Without one, AV1 is not served.
+    pub mediamtx_rtmp: Option<u16>,
     pub moq: PathBuf,
     pub mediamtx: PathBuf,
     pub streams: Vec<Stream>,
@@ -60,6 +62,10 @@ impl Config {
                 .map_err(|_| format!("HLS_LISTEN is not an address: {listen}"))?,
             mediamtx_hls: port("MEDIAMTX_HLS_PORT", "4471")?,
             mediamtx_srt: port("MEDIAMTX_SRT_PORT", "4472")?,
+            mediamtx_rtmp: match var("MEDIAMTX_RTMP_PORT", "").is_empty() {
+                true => None,
+                false => Some(port("MEDIAMTX_RTMP_PORT", "")?),
+            },
             moq: var("MOQ_BIN", ".tools/bin/moq").into(),
             mediamtx: var("MEDIAMTX_BIN", ".tools/bin/mediamtx").into(),
             streams,
@@ -128,7 +134,13 @@ async fn run() -> Result<(), String> {
     tokio::fs::write(&settings, MEDIAMTX_CONFIG)
         .await
         .map_err(|e| format!("write {}: {e}", settings.display()))?;
-    let mut mediamtx = Command::new(&config.mediamtx)
+    let mut mediamtx = Command::new(&config.mediamtx);
+    if let Some(port) = config.mediamtx_rtmp {
+        mediamtx
+            .env("MTX_RTMP", "yes")
+            .env("MTX_RTMPADDRESS", format!("127.0.0.1:{port}"));
+    }
+    let mut mediamtx = mediamtx
         .arg(&settings)
         .env(
             "MTX_HLSADDRESS",

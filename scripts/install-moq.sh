@@ -9,7 +9,7 @@
 #
 # Why a commit and not a release: releases up to moq-cli 0.14.20 and moq-relay
 # 0.17.19 publish ingested frames on another timeline than the catalog clock, and
-# 0.14.20 has no `transcode` command. Five patches go on top:
+# 0.14.20 has no `transcode` command. Six patches go on top:
 #
 # - moq-srt-send-time.patch makes the SRT importer place the clock by when the
 #   sender sent the stream's frames, from the frame that waited least among the
@@ -34,6 +34,10 @@
 #   take the viewers back from its standby and break the picture a second time. With
 #   its start time as its cost, it waits behind the one that is serving (#87,
 #   services/transcode/README.md#standby).
+# - moq-transcode-av1.patch gives a rung a codec and adds an AV1 encoder, SVT-AV1,
+#   to pick with `--rung 720:2200000:av1` (#91). It opens the system's
+#   libSvtAv1Enc when a ladder has an AV1 rung and links to nothing, so a host
+#   without the library runs the rest (services/transcode/README.md#av1).
 #
 # To return to releases once one carries all of this, restore the release
 # download in this script from commit 56e54ae with the new versions and sums, and
@@ -42,7 +46,7 @@ set -euo pipefail
 
 rev=650aae78153aace7a8d13f2a297ea02b9cdb9ffa
 scripts="$(cd "$(dirname "$0")" && pwd)"
-patches=("$scripts/moq-srt-send-time.patch" "$scripts/moq-webrtc-keyframe.patch" "$scripts/moq-transcode-old.patch" "$scripts/moq-whip-idle.patch" "$scripts/moq-transcode-cost.patch")
+patches=("$scripts/moq-srt-send-time.patch" "$scripts/moq-webrtc-keyframe.patch" "$scripts/moq-transcode-old.patch" "$scripts/moq-whip-idle.patch" "$scripts/moq-transcode-cost.patch" "$scripts/moq-transcode-av1.patch")
 
 tools="$scripts/../.tools"
 bin="$tools/bin"
@@ -62,17 +66,18 @@ if [[ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != "$rev" ]]; then
 fi
 # Keeps target/, so a changed patch rebuilds only what it touches.
 git -C "$src" checkout --quiet -- .
+git -C "$src" clean --quiet -fd
 for patch in "${patches[@]}"; do
   git -C "$src" apply "$patch"
 done
 
 echo "install-moq: building moq and moq-relay (10 minutes or more the first time)"
-# `transcode` and the OpenH264 software encoder are for services/transcode; the
-# default features add the VA-API and NVIDIA hardware encoders.
+# `transcode`, OpenH264 and SVT-AV1 are for services/transcode; the default
+# features add the VA-API and NVIDIA hardware encoders.
 (
   cd "$src"
   cargo build --release --locked -p moq-relay -p moq-cli \
-    --features moq-cli/transcode,moq-cli/openh264
+    --features moq-cli/transcode,moq-cli/openh264,moq-cli/svt-av1
 )
 mkdir -p "$bin"
 install -m 755 "$src/target/release/moq" "$src/target/release/moq-relay" "$bin/"

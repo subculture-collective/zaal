@@ -80,6 +80,8 @@ For each stream, recording and rendition:
   restart then starts a new recording.
 - Renditions are `source` and `audio` from the stream's catalog, and each rung
   of `<stream>/transcode.hang` by name, such as `480p`. Each is one track.
+  [AV1 rungs](../transcode/README.md#av1) are left out: the H.264 rung of the
+  same size holds the same picture, and plays everywhere.
   Go accepts only `^[A-Za-z0-9_-]{1,32}$` for the whole folder name, including
   any source or audio prefix. The recorder replaces invalid names with
   `track-` and the first 24 hex digits of the name’s SHA-256 digest.

@@ -13,6 +13,8 @@
 #   HLS_LISTEN         address that serves the HLS       default 127.0.0.1:4470
 #   MEDIAMTX_HLS_PORT  MediaMTX's HLS port, loopback     default 4471
 #   MEDIAMTX_SRT_PORT  MediaMTX's SRT port, UDP loopback default 4472
+#   MEDIAMTX_RTMP_PORT MediaMTX's RTMP port, loopback, for AV1 rungs; unset
+#                      leaves them out of the playlist   default none
 #   MEDIAMTX_METRICS_ADDR  address that serves MediaMTX's Prometheus metrics
 #                      at /metrics, such as 127.0.0.1:9104  default none
 #   MOQ_BIN            moq CLI binary                    default .tools/bin/moq
