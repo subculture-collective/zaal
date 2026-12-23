@@ -12,17 +12,17 @@ make chaos RUN="cdn chat" CHAOS_ARGS="--viewers 1000 --players 5"
 Each failure gets a stack of its own on loopback, started for it and stopped after it. It
 touches nothing else, so it says nothing about the production servers.
 
-| `RUN`                 | What fails                                                                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------- |
-| `relay`               | The edge relay that everybody is on is killed                                                         |
-| `relay-frozen`        | It stops running but keeps its connections (`SIGSTOP`)                                                |
-| `relay-overloaded`    | It gets a quarter of the processor time it was using, then less ([below](#a-relay-that-is-only-slow)) |
-| `cdn`                 | A CDN refuses connections                                                                             |
-| `cdn-frozen`          | A CDN accepts requests and never answers                                                              |
-| `chat`                | One of three chat gateways is killed while 50 messages a second arrive                                |
-| `transcoder`          | The transcoder is killed, with a standby waiting                                                      |
-| `transcoder-vanished` | Every packet of its machine is dropped, with a standby waiting                                        |
-| `transcoder-ll-hls`   | The transcoder is killed while people watch LL-HLS, with a standby waiting                            |
+| `RUN`                 | What fails                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `relay`               | The edge relay that everybody is on is killed                                        |
+| `relay-frozen`        | It stops running but keeps its connections (`SIGSTOP`)                               |
+| `relay-overloaded`    | It gets 12% of the processor time it was using ([below](#a-relay-that-is-only-slow)) |
+| `cdn`                 | A CDN refuses connections                                                            |
+| `cdn-frozen`          | A CDN accepts requests and never answers                                             |
+| `chat`                | One of three chat gateways is killed while 50 messages a second arrive               |
+| `transcoder`          | The transcoder is killed, with a standby waiting                                     |
+| `transcoder-vanished` | Every packet of its machine is dropped, with a standby waiting                       |
+| `transcoder-ll-hls`   | The transcoder is killed while people watch LL-HLS, with a standby waiting           |
 
 | `CHAOS_ARGS`    | Default | Meaning                                                                |
 | --------------- | ------- | ---------------------------------------------------------------------- |
@@ -83,10 +83,15 @@ The player leaves a relay that is gone: one that does not answer a second connec
 1.5 s. A slow one answers, so there the player goes by its stalls: at the second within 30 s it
 [tries another relay](../../web/player/README.md#when-a-relay-is-slow) once.
 
-`relay-overloaded` gives the relay a quarter of the processor time it was using, and 19, 14, 10
-and 7% of it after 3, 6, 9 and 12 s. A quarter alone is not enough on every machine: a relay that
-gets less sends more at a time and needs less. In two of four runs with a quarter hardly a
-picture stopped.
+`relay-overloaded` gives the relay 12% of the processor time it was using. It gets by with less
+than it used, because it then sends more at a time: with a quarter hardly a picture stopped in two
+of four runs. On GitHub's runners on 2026-12-23, with 100 viewers and 3 players a run, all nine
+players of three runs moved, asked for no LL-HLS and were steady 1.5 to 3.8 s after their first
+stall.
+
+A relay that gets slower little by little takes longer to leave. Its pictures stop once every few
+seconds, and the player waits for the second time. In three runs that went from 25 to 7% over
+12 s it was 2.3 to 6.5 s from the first stall to a steady picture, again without LL-HLS.
 
 The synthetic viewers stay on the slow relay here, and the report has no row for them. They
 have no rule for stalls, and those who left would relieve the relay, so that players who stayed

@@ -156,7 +156,10 @@ another relay once:
    the relay it is on and `slow`. The old relay plays on meanwhile, and LL-HLS does not start.
 2. It connects to the relay it is given. Once that one has the broadcast, within 1.5 s, it takes
    over in the same engine as at a renewal. The `relay` event says `slow`.
-3. The stalls before the move still count. If the picture stalls once more within 30 s of the
+3. For a minute it plays with the [delay](#latency) from before the first stall. The stutter has
+   raised the engine's own, often to about 900 ms, and without this the picture stood still for
+   0.6 to 1.2 s on the new relay until that much was in hand.
+4. The stalls before the move still count. If the picture stalls once more within 30 s of the
    first, the link is what is slow, and LL-HLS takes over.
 
 When the session names the same relay again, or the new one does not take over, the stalls decide
@@ -166,7 +169,7 @@ once. After an attempt the player makes no other for 5 minutes, so a viewer on a
 not move back and forth.
 
 `make e2e` checks this in [web/e2e/failover.spec.ts](../e2e/failover.spec.ts) with an edge relay
-that is stopped for 0.9 s again and again. The [chaos suite](../../tools/chaos/README.md) does it with
+that is stopped again and again. The [chaos suite](../../tools/chaos/README.md) does it with
 a relay that gets too little processor time.
 
 ### When every relay is full
@@ -400,7 +403,7 @@ moves, though: `@moq/watch` 0.22 sizes the `"auto"` delay from the 95th percenti
 of how late frames arrived, forgetting old readings with a half-life of about
 20 s (`@moq/hang`'s `container/jitter.js`). A 2 s stall fills that estimate with
 late frames, so the delay rises to about 800 ms on loopback, holds there and
-shrinks back over about a minute. LL-HLS plays the stalled time back, and
+shrinks back over about a minute. A move off a [slow relay](#when-a-relay-is-slow) skips that. LL-HLS plays the stalled time back, and
 catches up at 5% faster: 20 s per second behind.
 
 `make e2e` checks both in [web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts)

@@ -17,11 +17,10 @@ const relays = ["home", "eu-origin", "eu-1", "eu-2"];
 /** For Chromium to start, Vite to bundle the player, and everyone to join. */
 const SETTLE_MS = 20_000;
 /**
- * What an overloaded relay keeps of the processor time it was using, one after the other. A relay
- * with less of it sends more at a time, so how much it can do without differs between machines.
+ * What an overloaded relay keeps of the processor time it was using. With less of it a relay sends
+ * more at a time and needs less: on some machines a quarter is enough.
  */
-const STARVED = [0.25, 0.19, 0.14, 0.1, 0.07];
-const STARVE_STEP_MS = 3_000;
+const STARVED = 0.12;
 /** Nothing listens there: what counts is whether a player gives up on MoQ and asks for it. */
 const hlsUrl = "http://127.0.0.1:1/never/index.m3u8";
 
@@ -35,7 +34,7 @@ const failures = {
     fail: (pid) => process.kill(pid, "SIGSTOP"),
   },
   "relay-overloaded": {
-    fails: `an edge relay gets ${STARVED[0] * 100}% of the processor time it was using, then less`,
+    fails: `an edge relay gets ${STARVED * 100}% of the processor time it was using`,
     fail: starve,
     slows: true,
   },
@@ -162,7 +161,7 @@ export async function failRelay(name, { viewers, players, seconds, slow, port, d
 }
 
 /**
- * Leaves process `pid` less and less of the processor time it has been using, by moving it to a
+ * Leaves process `pid` a share of the processor time it has been using, by moving it to a
  * control group of its own with a quota. It takes a systemd user session.
  */
 async function starve(pid) {
@@ -176,27 +175,14 @@ async function starve(pid) {
   const before = used();
   await sleep(2_000);
   const cpus = (used() - before) / 200;
-  const unit = `zaal-chaos-${pid}.scope`;
+  const quota = Math.round(cpus * STARVED * 1e6);
   const manager = ["org.freedesktop.systemd1", "/org/freedesktop/systemd1"];
-  const busctl = (...call) =>
-    execFileSync(
-      "busctl",
-      ["--user", "call", ...manager, "org.freedesktop.systemd1.Manager", ...call],
-      { stdio: "pipe" },
-    );
-  const quota = (share) => ["CPUQuotaPerSecUSec", "t", `${Math.round(cpus * share * 1e6)}`];
-  const [first, ...then] = STARVED;
-  const start = ["StartTransientUnit", "ssa(sv)a(sa(sv))", unit, "fail"];
-  busctl(...start, "2", "PIDs", "au", "1", `${pid}`, ...quota(first), "0");
-  for (const [i, share] of then.entries()) {
-    const less = () => {
-      try {
-        busctl("SetUnitProperties", "sba(sv)", unit, "true", "1", ...quota(share));
-      } catch {
-        // The relay has been stopped, and its unit went with it.
-      }
-    };
-    setTimeout(less, (i + 1) * STARVE_STEP_MS).unref();
-  }
-  return { failedAt: Date.now(), cpusBefore: cpus };
+  const call = ["StartTransientUnit", "ssa(sv)a(sa(sv))", `zaal-chaos-${pid}.scope`, "fail"];
+  const settings = ["2", "PIDs", "au", "1", `${pid}`, "CPUQuotaPerSecUSec", "t", `${quota}`, "0"];
+  execFileSync(
+    "busctl",
+    ["--user", "call", ...manager, "org.freedesktop.systemd1.Manager", ...call, ...settings],
+    { stdio: "pipe" },
+  );
+  return { failedAt: Date.now(), cpusBefore: cpus, cpuQuota: quota / 1e6 };
 }
