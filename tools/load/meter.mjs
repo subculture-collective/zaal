@@ -17,6 +17,16 @@ export class Histogram {
     this.size++;
   }
 
+  /** Adds a worker's counts, `{ "<ms>": <count> }`, each sample `shift` ms later. */
+  merge(counts, shift = 0) {
+    for (const [ms, count] of Object.entries(counts)) {
+      const bin = Number(ms) + shift;
+      this.counts.set(bin, (this.counts.get(bin) ?? 0) + count);
+      this.size += count;
+    }
+    return this;
+  }
+
   /** The smallest sample at least a share `q` of them do not exceed, if there are any. */
   quantile(q) {
     let seen = 0;

@@ -3,7 +3,7 @@
 // state. The messages and calls are described in deploy/chat/README.md, and the live and
 // replay views in README.md.
 import type { Centrifuge, Subscription } from "centrifuge";
-import { guestSession, openSession } from "../src/chat-session.ts";
+import { askAgainAfter, guestSession, openSession } from "../src/chat-session.ts";
 import type { ChatConfig } from "../src/config.ts";
 import { type Action, type Held, QUEUE_POLL_MS } from "../src/moderation.ts";
 import { type Card, type CardTarget, lookupCard } from "./card.ts";
@@ -188,6 +188,8 @@ export class ChatRoom {
   // Reads the review queue again, as viewers are not told a message was held.
   #heldTimer: ReturnType<typeof setInterval> | undefined;
   #stopped = false;
+  /** How many times this room has joined the channel, so that an old join's answers are known. */
+  #joins = 0;
   #warningTimer: ReturnType<typeof setInterval> | undefined;
   #warningRead = 0;
 
@@ -286,16 +288,27 @@ export class ChatRoom {
     // History is read after subscribing, so no message can fall between the two. This runs
     // again after a reconnect and fills the gap.
     sub.on("subscribed", async () => {
-      try {
-        const { data } = await client.rpc("chat:history", { channel });
-        this.#apply({ type: "history", data });
-        this.#joinedRoom(data.room as RoomReply);
-        this.#set({
-          canSend: Boolean(name),
-          status: name ? `joined ${channel} as ${name}` : `reading ${channel}; sign in to send`,
-        });
-      } catch (error) {
-        this.#set({ status: `history failed: ${(error as { message: string }).message}` });
+      const join = ++this.#joins;
+      for (let failures = 1; ; failures++) {
+        try {
+          const { data } = await client.rpc("chat:history", { channel });
+          this.#apply({ type: "history", data });
+          this.#joinedRoom(data.room as RoomReply);
+          this.#set({
+            canSend: Boolean(name),
+            status: name ? `joined ${channel} as ${name}` : `reading ${channel}; sign in to send`,
+          });
+          return;
+        } catch (error) {
+          // A later join reads it, or nobody does.
+          if (join !== this.#joins || this.#stopped) return;
+          const { code, message } = error as { code: number; message: string };
+          this.#set({ status: `history failed: ${message}` });
+          // The chat service's own refusals, which stay as they are.
+          if (code >= 400) return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, askAgainAfter(failures)));
+        if (join !== this.#joins || this.#stopped || sub.state !== "subscribed") return;
       }
     });
     sub.subscribe();

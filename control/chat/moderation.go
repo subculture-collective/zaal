@@ -405,9 +405,9 @@ func (s *Service) checkSlowMode(ctx context.Context, stream, userID string, now 
 	return nil
 }
 
-// room reads the channel's rules and the caller's standing at now.
-func (s *Service) room(ctx context.Context, stream string, from caller, now time.Time) (Room, error) {
-	room := Room{UserID: from.id, Moderator: from.moderator(), VIP: from.vip}
+// roomRules reads the channel's rules, which are the same for every caller.
+func (s *Service) roomRules(ctx context.Context, stream string) (Room, error) {
+	var room Room
 	seconds, _, err := s.mode(ctx, stream, true)
 	if err != nil {
 		return Room{}, err
@@ -424,12 +424,18 @@ func (s *Service) room(ctx context.Context, stream string, from caller, now time
 		return Room{}, err
 	}
 	room.DelaySeconds = int(delay / time.Second)
-	if err := s.followersRoom(ctx, stream, from, now, &room); err != nil {
-		return Room{}, err
-	}
+	room.FollowersOnly, room.FollowersSeconds, err = s.followersMode(ctx, stream)
+	return room, err
+}
+
+// room adds to the channel's rules the caller's standing at now.
+func (s *Service) room(ctx context.Context, stream string, room Room, from caller, now time.Time) (Room, error) {
+	room.UserID, room.Moderator, room.VIP = from.id, from.moderator(), from.vip
+	s.followersRoom(ctx, stream, from, now, &room)
 	if from.id == "" {
 		return room, nil
 	}
+	var err error
 	if _, room.Banned, err = s.get(ctx, banKey(stream, from.id)); err != nil {
 		return Room{}, err
 	}
@@ -438,8 +444,8 @@ func (s *Service) room(ctx context.Context, stream string, from caller, now time
 		return Room{}, err
 	}
 	room.TimeoutMS = max(0, time.UnixMilli(until).Sub(now).Milliseconds())
-	if seconds > 0 && !room.Moderator && !room.VIP {
-		wait := s.slow.wait(stream+" "+from.id, time.Duration(seconds)*time.Second, now)
+	if room.SlowSeconds > 0 && !room.Moderator && !room.VIP {
+		wait := s.slow.wait(stream+" "+from.id, time.Duration(room.SlowSeconds)*time.Second, now)
 		room.SlowWaitMS = wait.Milliseconds()
 	}
 	return room, nil

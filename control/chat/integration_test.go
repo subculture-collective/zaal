@@ -38,7 +38,7 @@ var unlimited = chat.Config{UserBurst: 1000, BatchRate: 1000}
 
 // TestChatThroughGateways runs the pinned nats-server and two Centrifugo
 // gateways with deploy/chat/centrifugo.json, and talks to them over WebSockets.
-// Ports are free ones picked by the kernel, or four from CHAT_TEST_PORT up.
+// Ports are free ones picked by the kernel, or from CHAT_TEST_PORT up.
 func TestChatThroughGateways(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -353,15 +353,27 @@ func (m *member) nextEvent(ctx context.Context, t *testing.T) chat.Event {
 
 type stack struct {
 	service *chat.Service
-	// gateways are the gateways' WebSocket URLs.
-	gateways []string
-	nc       *nats.Conn
+	// gateways are the gateways' WebSocket URLs, and processes what runs there.
+	gateways  []string
+	processes []*exec.Cmd
+	// slots are the addresses of the gateways there are and may be.
+	slots []string
+	nc    *nats.Conn
 	// restart replaces the chat service with a new one, as after a restart.
 	restart func()
+	// addGateway starts one more gateway, and leaves the rest of the stack alone.
+	addGateway func()
 }
 
 // startStack runs nats-server, the chat service and two gateways.
-func startStack(ctx context.Context, t *testing.T, config chat.Config) stack {
+func startStack(ctx context.Context, t *testing.T, config chat.Config) *stack {
+	t.Helper()
+	return startStackOn(ctx, t, config, "127.0.0.1", 2, 2)
+}
+
+// startStackOn runs count gateways, which clients reach on host, and leaves room for more, up
+// to most.
+func startStackOn(ctx context.Context, t *testing.T, config chat.Config, host string, count, most int) *stack {
 	t.Helper()
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -369,7 +381,7 @@ func startStack(ctx context.Context, t *testing.T, config chat.Config) stack {
 	}
 	natsBin := binary(t, "NATS_SERVER_BIN", filepath.Join(root, ".tools/bin/nats-server"))
 	centrifugoBin := binary(t, "CENTRIFUGO_BIN", filepath.Join(root, ".tools/bin/centrifugo"))
-	ports := freePorts(t, 4)
+	ports := freePorts(t, 2+most)
 	natsAddr, serviceAddr := ports[0], ports[1]
 	natsURL := "nats://" + natsAddr
 
@@ -414,9 +426,14 @@ func startStack(ctx context.Context, t *testing.T, config chat.Config) stack {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Close() })
 
-	s := stack{service: service, nc: nc, restart: restart}
+	s := &stack{service: service, nc: nc, restart: restart}
 	for _, addr := range ports[2:] {
-		start(t, centrifugoBin, []string{
+		s.slots = append(s.slots, net.JoinHostPort(host, port(addr)))
+	}
+	s.addGateway = func() {
+		addr := s.slots[len(s.gateways)]
+		gateway := start(t, centrifugoBin, []string{
+			"CENTRIFUGO_HTTP_SERVER_ADDRESS=" + host,
 			"CENTRIFUGO_HTTP_SERVER_PORT=" + port(addr),
 			"CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY=" + string(secret),
 			"CENTRIFUGO_RPC_PROXY_ENDPOINT=http://" + serviceAddr + "/centrifugo/rpc",
@@ -437,6 +454,10 @@ func startStack(ctx context.Context, t *testing.T, config chat.Config) stack {
 			return nil
 		})
 		s.gateways = append(s.gateways, "ws://"+addr+"/connection/websocket")
+		s.processes = append(s.processes, gateway)
+	}
+	for range count {
+		s.addGateway()
 	}
 	return s
 }
@@ -485,7 +506,7 @@ func port(addr string) string {
 }
 
 // start runs a server until the test ends, and prints its output if the test fails.
-func start(t *testing.T, path string, env []string, args ...string) {
+func start(t *testing.T, path string, env []string, args ...string) *exec.Cmd {
 	t.Helper()
 	output, err := os.CreateTemp(t.TempDir(), "output")
 	if err != nil {
@@ -507,6 +528,7 @@ func start(t *testing.T, path string, env []string, args ...string) {
 		}
 		_ = output.Close()
 	})
+	return cmd
 }
 
 func waitFor(ctx context.Context, t *testing.T, name string, ready func() error) {

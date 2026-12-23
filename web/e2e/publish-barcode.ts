@@ -12,7 +12,14 @@
 /** ffmpeg's arguments for a stream with 1 s keyframes to `output`: FLV for RTMP, else MPEG-TS. */
 export function barcodeArgs(
   output: string,
-  { width = 1280, height = 720, bitrate = "3M" } = {},
+  {
+    width = 1280,
+    height = 720,
+    fps = 30,
+    bitrate = "3M",
+    audioRate = 48000,
+    audioBitrate = "128k",
+  } = {},
 ): string[] {
   const value = "mod(floor(T*1000),16777216)";
   const bit = (n: string) => `mod(floor(${value}/pow(2,${n})),2)`;
@@ -22,15 +29,15 @@ export function barcodeArgs(
   const graph = [
     "[0:v]settb=1/1000000,setpts=RTCTIME,split[a][b]",
     `[b]crop=32:2:0:0,format=gray,geq=lum='${lum}',scale=${width}:${strip}:flags=neighbor[code]`,
-    `[a][code]overlay=0:${height - strip},settb=1/30,setpts=N[out]`,
+    `[a][code]overlay=0:${height - strip},settb=1/${fps},setpts=N[out]`,
   ].join(";");
   const container = output.startsWith("rtmp:")
     ? "-f flv"
     : "-f mpegts -pes_payload_size 0 -muxdelay 0 -pcr_period 20";
   const args = `-nostdin -hide_banner -loglevel warning -re -readrate_initial_burst 0.001
-    -f lavfi -i testsrc2=size=${width}x${height}:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000
-    -filter_complex GRAPH -map [out] -map 1:a -r 30
-    -c:v libx264 -preset ultrafast -tune zerolatency -g 30 -keyint_min 30 -bf 0 -b:v ${bitrate}
-    -c:a aac -b:a 128k ${container}`;
+    -f lavfi -i testsrc2=size=${width}x${height}:rate=${fps} -f lavfi -i sine=frequency=440:sample_rate=${audioRate}
+    -filter_complex GRAPH -map [out] -map 1:a -r ${fps}
+    -c:v libx264 -preset ultrafast -tune zerolatency -g ${fps} -keyint_min ${fps} -bf 0 -b:v ${bitrate}
+    -c:a aac -b:a ${audioBitrate} ${container}`;
   return [...args.split(/\s+/).map((arg) => (arg === "GRAPH" ? graph : arg)), output];
 }

@@ -33,21 +33,155 @@ The report is printed and written to `report.md` and `report.json` in
 `.tools/load/<start time>/`, beside the processes' logs and the run's signing key.
 It exits with status 1 if a process of the stack died or a viewer never got media.
 
-| `LOAD_ARGS`    | Default | Meaning                                                     |
-| -------------- | ------- | ----------------------------------------------------------- |
-| `--streams`    | 10      | Publishers                                                  |
-| `--viewers`    | 1000    | Headless viewers, spread evenly over the streams            |
-| `--hls-share`  | 0.5     | Share of them on LL-HLS; the rest are on MoQ                |
-| `--browsers`   | 2       | Browser viewers per tier, beyond `--viewers`                |
-| `--duration`   | 60      | Seconds measured                                            |
-| `--ramp`       | 30      | Seconds over which the viewers start                        |
-| `--bitrate`    | `3M`    | Video bitrate of each stream                                |
-| `--moq-buffer` | 300     | Media a headless MoQ viewer is taken to buffer, ms          |
-| `--hls-buffer` | 1000    | The same on LL-HLS                                          |
-| `--port`       | 4800    | First of six ports: relay, auth, web, HLS, two for MediaMTX |
-| `--out`        |         | Report directory                                            |
-| `--control`    |         | controld's URL; see [Fallback and QoE](#fallback-and-qoe)   |
-| `--metrics`    | off     | Relay and packager metrics on the two ports after the six   |
+| `LOAD_ARGS`                                          | Default                       | Meaning                                                     |
+| ---------------------------------------------------- | ----------------------------- | ----------------------------------------------------------- |
+| `--streams`                                          | 10                            | Publishers                                                  |
+| `--viewers`                                          | 1000                          | Headless viewers, spread evenly over the streams            |
+| `--hls-share`                                        | 0.5                           | Share of them on LL-HLS; the rest are on MoQ                |
+| `--browsers`                                         | 2                             | Browser viewers per tier, beyond `--viewers`                |
+| `--duration`                                         | 60                            | Seconds measured                                            |
+| `--ramp`                                             | 30                            | Seconds over which the viewers start                        |
+| `--bitrate`                                          | `3M`                          | Video bitrate of each stream                                |
+| `--size`, `--fps`, `--audio-bitrate`, `--audio-rate` | `1280x720`, 30, `128k`, 48000 | The rest of its encoding; the height is a multiple of 36    |
+| `--moq-buffer`                                       | 300                           | Media a headless MoQ viewer is taken to buffer, ms          |
+| `--hls-buffer`                                       | 1000                          | The same on LL-HLS                                          |
+| `--port`                                             | 4800                          | First of six ports: relay, auth, web, HLS, two for MediaMTX |
+| `--out`                                              |                               | Report directory                                            |
+| `--control`                                          |                               | controld's URL; see [Fallback and QoE](#fallback-and-qoe)   |
+| `--metrics`                                          | off                           | Relay and packager metrics on the two ports after the six   |
+| `--hold`                                             | off                           | Keep the stack up for viewers from elsewhere, below         |
+| `--listen`                                           | `127.0.0.1`                   | Address of the relay and the packager                       |
+| `--relay-workers`                                    | shared                        | The relay's `[runtime] workers`: a count, or `auto`         |
+
+## Several machines
+
+`make load-fleet` starts viewers on several machines at once and puts their figures
+in one report. It starts no streams: it watches what it is pointed at.
+
+```sh
+make load-fleet FLEET_ARGS="--host local=3 --host load-2 --host load-3=2 --viewers 5000 --targets targets.json"
+```
+
+A host is `local` or anything `ssh` takes without asking for a password, with its
+share of the viewers after `=` (1 without). It needs Linux on x86-64, a shell, and a glibc
+no older than the one the worker was built with. [fleet.mjs](fleet.mjs) copies the
+[worker](viewer/src/worker.rs) to a new directory under `--remote-dir`, runs it with
+its stdin held open through SSH, and the directory is removed when it ends. Nothing is
+installed, and no port is opened.
+
+The viewers stop when the run ends or on Ctrl-C, which still gives a report; a second
+Ctrl-C leaves without one. A worker also stops by itself when its stdin closes, which is
+at once if the coordinator is killed, or when nothing came through it for 15 s, as when
+the network is cut.
+
+### What to watch
+
+`--relay URL` and `--broadcast NAME`, each as often as needed, make a MoQ target of
+every broadcast on every relay, with the token in `LOAD_TOKEN` if the relay asks for
+one. `--hls URL` adds an LL-HLS playlist. A `--targets` file says more:
+
+```json
+{
+  "moq": [
+    { "url": "https://relay-1.example", "broadcast": "load-1.hang", "token": "…" },
+    {
+      "url": "https://relay-2.example",
+      "broadcast": "load-1.hang",
+      "token": "…",
+      "hosts": ["load-2"]
+    }
+  ],
+  "hls": [{ "url": "https://cdn.example/load-1.hang/index.m3u8" }]
+}
+```
+
+Viewers are spread evenly over the targets of their tier. A target listed twice gets
+twice as many, and one with `hosts` is watched from those only. A viewer that loses its
+stream joins again after `--retry` seconds, on the next target with the same broadcast,
+so a relay that dies shows as errors, rejoins and stalls rather than as missing viewers.
+`leadMs` on a target is how far its capture clock runs ahead of its pictures
+([The figures](#the-figures)).
+
+For a stack to point it at, `--hold` keeps `make load`'s up until Ctrl-C, without
+viewers, and writes its `targets.json`, tokens included:
+
+```sh
+make load LOAD_ARGS="--hold --listen 192.0.2.10 --streams 1 --size 640x360 --fps 15 --bitrate 100k --audio-rate 16000 --audio-bitrate 24k"
+```
+
+| `FLEET_ARGS`                   | Default                           | Meaning                                                            |
+| ------------------------------ | --------------------------------- | ------------------------------------------------------------------ |
+| `--host`                       | `local`                           | A machine and its weight, `name=weight`; repeatable                |
+| `--viewers`                    | 1000                              | Viewers in all                                                     |
+| `--hls-share`                  | 0.5 if both                       | Share of them on LL-HLS                                            |
+| `--ramp`                       | 30                                | Seconds over which they start, on all machines alike               |
+| `--settle`                     | 5                                 | Seconds after the last start until measuring                       |
+| `--duration`                   | 60                                | Seconds measured                                                   |
+| `--moq-buffer`, `--hls-buffer` | 300, 1000                         | As for `make load`                                                 |
+| `--give-up`                    | 5                                 | Seconds without media until a viewer joins again                   |
+| `--retry`                      | 1                                 | Seconds before it does, or `never`                                 |
+| `--per-socket`                 | 1                                 | MoQ viewers to a UDP socket; each has a QUIC connection of its own |
+| `--source`                     | `local`                           | The machine whose clock dates the pictures: the publisher's        |
+| `--remote-dir`                 | `/tmp`                            | Where the worker goes                                              |
+| `--worker`                     | the build's                       | Another binary, such as one built for an older glibc               |
+| `--out`                        | `.tools/load/fleet-<start time>/` | Report directory                                                   |
+
+### Its report
+
+`report.md`, also printed, and `report.json` have the viewers started and failed,
+start-up and latency (p50, p95, p99), stalls and rejoins for each tier in total, from
+each machine, and on each server when there are several. Workers send whole
+distributions, which are added up before a percentile is read. `timeline.jsonl` has
+the counts for each machine and server every second, to see a failure and the recovery
+from it. The exit status is 1 if a viewer never got media or a machine was lost.
+
+Latency needs one clock. The coordinator pings every worker through SSH at both ends of
+the run, takes the quickest reply of each, and corrects each machine by its offset from
+`--source`. The report gives that offset and its error, at most half the round trip plus
+half the drift between the two readings. It needs no NTP.
+
+### Sizing the load machines
+
+What 1,000 viewers took of a load machine on 2026-12-23, an Intel i5-2310 with 4 cores
+from 2011 on gigabit Ethernet, watching one stream:
+
+| Viewers and stream                      | Worker's cores | Machine's cores | Memory   | Files | Received   |
+| --------------------------------------- | -------------- | --------------- | -------- | ----- | ---------- |
+| MoQ, 360p15 at 124 kbit/s, 16 kHz sound | 2.9            | 3.8             | 890 MB   | 1,000 | 160 Mbit/s |
+| MoQ, 360p30 at 152 kbit/s, 48 kHz sound | 4.0            | 5.4             | 950 MB   | 1,000 | 210 Mbit/s |
+| MoQ, 720p30 at 3.1 Mbit/s, 48 kHz sound | 7.6            | 13              | 2,800 MB | 1,100 | 3.6 Gbit/s |
+| LL-HLS, 360p15 at 124 kbit/s            | 0.7            | 1.8             | 220 MB   | 2,800 | 260 Mbit/s |
+| LL-HLS, 720p30 at 3.1 Mbit/s            | 1.6            | 6.5             | 430 MB   | 3,200 | 3.6 Gbit/s |
+
+These are from runs of 200 to 1,500 viewers. The machine's cores include the kernel's
+work and the few tenths of a core that the machine spent on other things. A Ryzen 9
+9900X took 1.5 cores for the worker of the first row. For a run:
+
+- **Cores**: a MoQ viewer wakes up for every frame of picture and sound, so a stream with
+  fewer frames is cheaper as well as one with fewer bits; the first row's has 31 a
+  second, the second's 77. Leave a quarter of a machine's cores free: past that its own
+  delays are measured as latency.
+- **Bandwidth** is the stream's bitrate and a sixth more at 3 Mbit/s, where a gigabit
+  link is full before 280 viewers. Small frames and parts cost more: a third on MoQ and
+  as much again on LL-HLS at 124 kbit/s.
+- **Files**: one to a MoQ viewer and two or three to an LL-HLS one. The worker raises its
+  soft limit to the hard one by itself, which is 524,288 on Debian; where `ulimit -Hn`
+  shows less than three times the machine's viewers, raise `nofile` in
+  `/etc/security/limits.conf`.
+- **Ports**: a MoQ viewer has one of the machine's 28,232 (`net.ipv4.ip_local_port_range`).
+  For more viewers widen the range, or put several to a socket with `--per-socket`.
+- **Socket buffers**: viewers that share a socket share its buffer. With `--per-socket`
+  above 1, raise `net.core.rmem_max`, 212,992 bytes on Debian, to 8 MB or so. The
+  report's UDP drops count the whole machine's, a relay's on it included.
+
+A report's second table shows whether the machines kept up. Where the latencies from two
+machines agree, the delay is on the servers' side of them.
+
+The relay needs as much thought. With its default shared runtime it has one UDP socket,
+and under 2,000 MoQ viewers it dropped 190,000 datagrams, lost the publisher's stream and
+left 415 viewers without media. With one worker to a core, each with a socket of its own
+(`--relay-workers 8` for `make load`, `[runtime] workers` in its configuration), the same
+machine started 5,000 without a failure.
 
 ## The viewers
 
@@ -62,7 +196,9 @@ It exits with status 1 if a process of the stack died or a viewer never got medi
   [relay tree's test](../../deploy/relay/README.md#relays-in-other-regions) uses.
 - **Headless LL-HLS** viewers ([hls-viewers.mjs](hls-viewers.mjs)) follow the
   source rendition and the sound with blocking playlist reloads, and download
-  every part; about 4 MB and 0.4% of a core each in the same run.
+  every part; about 4 MB and 0.4% of a core each in the same run. `make load-fleet`
+  has its own ([hls.rs](viewer/src/hls.rs)), which does the same for a third of that and
+  speaks HTTP/2 to servers that do, one connection each.
 - **Browsers** ([browsers.mjs](browsers.mjs)) are headless Chromium pages with
   the [player](../../web/player/README.md) on MoQ and hls.js in low-latency mode
   on LL-HLS.
@@ -118,8 +254,8 @@ both readings.
 
 - Viewers, publishers, relay and packager run on one host over loopback. Nothing
   here measures a network, and a busy generator makes the figures worse: read
-  them with the load average the report gives. Viewers from several machines are
-  [#78](https://github.com/subculture-collective/zaal/issues/78).
+  them with the load average the report gives. [Several machines](#several-machines)
+  takes the viewers off it.
 - Publishers bypass the ingest gateway, and nothing is transcoded: every viewer
   watches the source rendition.
 - LL-HLS viewers speak HTTP/1.1 to the packager, with no CDN, and use no token,
@@ -142,6 +278,7 @@ node tools/load/edge-count.mjs --url "http://127.0.0.1:4474/$token/live.hang/ind
 ## Test
 
 `make check` runs `make check-load`: Node tests of the figures, the playlist
-reader and the split of viewers, and `cargo clippy` and tests for the viewer.
+reader, the split of viewers and the coordinator, which is killed and interrupted
+there, and `cargo clippy` and tests for the viewer and the worker.
 The viewer's moq-dev revision must match
 [scripts/install-moq.sh](../../scripts/install-moq.sh); a test checks that.

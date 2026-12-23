@@ -28,9 +28,12 @@ http://:4700 {
 		}
 	}
 
-	# Chat: the Centrifugo gateway's WebSocket.
+	# Chat: the Centrifugo gateway's WebSocket. With CHAT_GATEWAYS above 1 the
+	# imported file adds more gateways; without it, it does not exist.
 	handle /connection/websocket {
-		reverse_proxy 127.0.0.1:4705
+		reverse_proxy 127.0.0.1:4705 {
+			import /etc/switch-tv/web/chat-gateways*.caddy
+		}
 	}
 
 	# LL-HLS from the packager, at /hls/<name>.hang/index.m3u8. With signed URLs on
