@@ -1,0 +1,1399 @@
+diff --git a/rs/moq-cli/Cargo.toml b/rs/moq-cli/Cargo.toml
+index 5f7c3e0..a7a2752 100644
+--- a/rs/moq-cli/Cargo.toml
++++ b/rs/moq-cli/Cargo.toml
+@@ -74,6 +74,9 @@ nvidia = ["moq-video?/nvidia", "moq-transcode?/nvidia"]
+ # feature it turns on. Only bites when `capture`, `transcode`, or `play` pulls in
+ # moq-video.
+ openh264 = ["moq-video?/openh264", "moq-transcode?/openh264"]
++# Software AV1 encode through SVT-AV1 (Linux; dlopen'd at runtime), for `transcode`'s AV1
++# rungs. Only bites when `capture`, `transcode`, or `play` pulls in moq-video.
++svt-av1 = ["moq-video?/svt-av1", "moq-transcode?/svt-av1"]
+ # Intel/AMD VAAPI hardware codecs (Linux), on by default like the moq-video
+ # feature it turns on: libva is dlopen'd at runtime and kodecs-vaapi checks its
+ # bindings in, so nothing is needed on the build host. Only bites when
+diff --git a/rs/moq-cli/src/transcode.rs b/rs/moq-cli/src/transcode.rs
+index 8a5a718..fb18d74 100644
+--- a/rs/moq-cli/src/transcode.rs
++++ b/rs/moq-cli/src/transcode.rs
+@@ -20,9 +20,11 @@ pub struct Args {
+ 	#[usage(long)]
+ 	pub output: Option<String>,
+ 
+-	/// A ladder rung as `size:bitrate` (short-side pixels : bits per second), repeatable,
+-	/// e.g. `--rung 720:2500000 --rung 360:600000`. Short sides and bitrates must
+-	/// increase together; input order does not matter. Rungs above the source
++	/// A ladder rung as `size:bitrate[:codec]` (short-side pixels : bits per second : `h264`
++	/// or `av1`, H.264 by default), repeatable, e.g. `--rung 720:2500000 --rung 360:600000`.
++	/// Within a codec, short sides and bitrates must increase together; input order does not
++	/// matter. AV1 is encoded in software whatever `--encoder` says, and left out when
++	/// SVT-AV1 is not installed. Rungs above the source
+ 	/// are dropped; a same-size rung needs a lower known bitrate.
+ 	/// Defaults to a 240p..1080p ladder capped by the default video cap formula.
+ 	#[usage(long = "rung")]
+@@ -78,7 +80,7 @@ pub struct Args {
+ 	pub v4l2_decoder: Option<std::path::PathBuf>,
+ }
+ 
+-/// A `size:bitrate` rung, e.g. `720:2500000`.
++/// A `size:bitrate[:codec]` rung, e.g. `720:2500000` or `720:1800000:av1`.
+ ///
+ /// A newtype because Usage builds a value through `FromStr`, and `Rung` is not ours.
+ #[derive(Clone)]
+@@ -90,15 +92,19 @@ impl std::str::FromStr for RungArg {
+ 	fn from_str(arg: &str) -> Result<Self, Self::Err> {
+ 		let (size, bitrate) = arg
+ 			.split_once(':')
+-			.ok_or_else(|| format!("expected size:bitrate, got `{arg}`"))?;
++			.ok_or_else(|| format!("expected size:bitrate[:codec], got `{arg}`"))?;
++		let (bitrate, codec) = bitrate.split_once(':').unwrap_or((bitrate, "h264"));
++		let codec = match codec {
++			"h264" => moq_video::encode::Codec::H264,
++			"av1" => moq_video::encode::Codec::Av1,
++			_ => return Err(format!("expected h264 or av1, got `{codec}`")),
++		};
+ 		let size: u32 = size.parse().map_err(|e| format!("invalid short side `{size}`: {e}"))?;
+ 		let bitrate: u64 = bitrate
+ 			.parse()
+ 			.map_err(|e| format!("invalid bitrate `{bitrate}`: {e}"))?;
+-		Ok(Self(moq_transcode::Rung::new(
+-			size,
+-			moq_net::bandwidth::Rate::from_bps(bitrate),
+-		)))
++		let rung = moq_transcode::Rung::new(size, moq_net::bandwidth::Rate::from_bps(bitrate));
++		Ok(Self(rung.with_codec(codec)))
+ 	}
+ }
+ 
+@@ -253,6 +259,19 @@ impl Following {
+ mod tests {
+ 	use super::*;
+ 
++	#[test]
++	fn a_rung_names_its_codec() {
++		use moq_video::encode::Codec;
++		let rung = |arg: &str| {
++			arg.parse::<RungArg>()
++				.map(|RungArg(rung)| (rung.short_side, rung.bitrate.as_bps(), rung.codec))
++		};
++		assert_eq!(rung("720:3500000"), Ok((720, 3_500_000, Codec::H264)));
++		assert_eq!(rung("720:1800000:av1"), Ok((720, 1_800_000, Codec::Av1)));
++		assert!(rung("720:1800000:vp9").is_err());
++		assert!(rung("720").is_err());
++	}
++
+ 	/// A pending source catalog is a real run even before an encoder is needed. Replacing
+ 	/// that source must retire the old derivative and announce a fresh identity immediately.
+ 	#[tokio::test(start_paused = true)]
+diff --git a/rs/moq-mux/src/codec/av1/import.rs b/rs/moq-mux/src/codec/av1/import.rs
+index 069dac5..c2d5bbf 100644
+--- a/rs/moq-mux/src/codec/av1/import.rs
++++ b/rs/moq-mux/src/codec/av1/import.rs
+@@ -111,38 +111,7 @@ impl Import {
+ 	}
+ 
+ 	fn init(&mut self, seq_header: &SequenceHeaderObu) -> crate::Result<()> {
+-		let mut config = hang::catalog::VideoConfig::new(hang::catalog::AV1 {
+-			profile: seq_header.seq_profile,
+-			level: seq_header
+-				.operating_points
+-				.first()
+-				.map(|op| op.seq_level_idx)
+-				.unwrap_or(0),
+-			tier: if seq_header
+-				.operating_points
+-				.first()
+-				.map(|op| op.seq_tier)
+-				.unwrap_or(false)
+-			{
+-				'H'
+-			} else {
+-				'M'
+-			},
+-			bitdepth: seq_header.color_config.bit_depth as u8,
+-			mono_chrome: seq_header.color_config.mono_chrome,
+-			chroma_subsampling_x: seq_header.color_config.subsampling_x,
+-			chroma_subsampling_y: seq_header.color_config.subsampling_y,
+-			chroma_sample_position: seq_header.color_config.chroma_sample_position,
+-			color_primaries: seq_header.color_config.color_primaries,
+-			transfer_characteristics: seq_header.color_config.transfer_characteristics,
+-			matrix_coefficients: seq_header.color_config.matrix_coefficients,
+-			full_range: seq_header.color_config.full_color_range,
+-		});
+-		config.coded_width = Some(seq_header.max_frame_width as u32);
+-		config.coded_height = Some(seq_header.max_frame_height as u32);
+-		config.color = sequence_color(seq_header);
+-		self.apply_config(config)?;
+-		Ok(())
++		self.apply_config(config_from_seq(seq_header))
+ 	}
+ 
+ 	/// Minimal config when sequence-header parsing fails, so the stream can still
+@@ -292,6 +261,49 @@ impl Import {
+ 	}
+ }
+ 
++/// The catalog config the sequence header in `obus` describes, resolved without publishing
++/// anything; see [`h264::config`](crate::codec::h264::config).
++pub fn config(obus: &[u8]) -> Result<hang::catalog::VideoConfig> {
++	let seq = find_sequence_header(obus).ok_or(Error::MissingSequenceHeader)?;
++	Ok(config_from_seq(
++		&parse_sequence_header(&seq)?.ok_or(Error::NotInitialized)?,
++	))
++}
++
++fn config_from_seq(seq_header: &SequenceHeaderObu) -> hang::catalog::VideoConfig {
++	let mut config = hang::catalog::VideoConfig::new(hang::catalog::AV1 {
++		profile: seq_header.seq_profile,
++		level: seq_header
++			.operating_points
++			.first()
++			.map(|op| op.seq_level_idx)
++			.unwrap_or(0),
++		tier: if seq_header
++			.operating_points
++			.first()
++			.map(|op| op.seq_tier)
++			.unwrap_or(false)
++		{
++			'H'
++		} else {
++			'M'
++		},
++		bitdepth: seq_header.color_config.bit_depth as u8,
++		mono_chrome: seq_header.color_config.mono_chrome,
++		chroma_subsampling_x: seq_header.color_config.subsampling_x,
++		chroma_subsampling_y: seq_header.color_config.subsampling_y,
++		chroma_sample_position: seq_header.color_config.chroma_sample_position,
++		color_primaries: seq_header.color_config.color_primaries,
++		transfer_characteristics: seq_header.color_config.transfer_characteristics,
++		matrix_coefficients: seq_header.color_config.matrix_coefficients,
++		full_range: seq_header.color_config.full_color_range,
++	});
++	config.coded_width = Some(seq_header.max_frame_width as u32);
++	config.coded_height = Some(seq_header.max_frame_height as u32);
++	config.color = sequence_color(seq_header);
++	config
++}
++
+ /// `payload` with the sequence header `seq` after its leading temporal delimiter, where a temporal
+ /// unit carries it.
+ fn with_sequence_header(payload: &Bytes, seq: &Bytes) -> Result<Bytes> {
+@@ -607,7 +619,7 @@ fn find_hdr(payload: &Bytes) -> crate::codec::color::Hdr {
+ ///
+ /// A splitter that retained its init's header across a reset puts it ahead of the keyframe's own,
+ /// so the first one can be stale.
+-fn find_sequence_header(payload: &[u8]) -> Option<Bytes> {
++pub(super) fn find_sequence_header(payload: &[u8]) -> Option<Bytes> {
+ 	let mut buf = Bytes::copy_from_slice(payload);
+ 	let mut obus = ObuIterator::new(&mut buf);
+ 	let mut last = None;
+diff --git a/rs/moq-mux/src/codec/av1/mod.rs b/rs/moq-mux/src/codec/av1/mod.rs
+index fb9c61f..563e7f6 100644
+--- a/rs/moq-mux/src/codec/av1/mod.rs
++++ b/rs/moq-mux/src/codec/av1/mod.rs
+@@ -120,7 +120,7 @@ pub(crate) fn av1_from_av1c(av1c: &mp4_atom::Av1c) -> AV1 {
+ /// `config_obus` is left empty: moq-video publishes AV1 with the sequence
+ /// header inline in the bitstream (the `.av01` in-band case, analogous to
+ /// `hev1`/`avc3`), so the decoder reads it from the keyframe rather than the
+-/// out-of-band config record. The catalog's color fields (color primaries,
++/// out-of-band config record. [`av1c_record`] adds it for the readers that need it. The catalog's color fields (color primaries,
+ /// transfer characteristics, matrix coefficients, full range) have no slot in
+ /// av1C; they live in the sequence header OBU instead.
+ pub(crate) fn av1c_from_av1(av1: &AV1) -> mp4_atom::Av1c {
+@@ -140,6 +140,30 @@ pub(crate) fn av1c_from_av1(av1: &AV1) -> mp4_atom::Av1c {
+ 	}
+ }
+ 
++/// The av1C record of a track whose keyframe is `payload`: the catalog's parameters, and the
++/// sequence header if the keyframe carries one.
++pub(crate) fn av1c_record(av1: &AV1, payload: &[u8]) -> crate::Result<bytes::Bytes> {
++	use mp4_atom::Atom;
++
++	let mut av1c = av1c_from_av1(av1);
++	if let Some(sequence) = import::find_sequence_header(payload) {
++		av1c.config_obus = sequence.to_vec();
++	}
++	let mut record = bytes::BytesMut::new();
++	av1c.encode_body(&mut record)
++		.map_err(crate::container::fmp4::Error::mp4)?;
++	Ok(record.freeze())
++}
++
++/// [`av1c_from_av1`] with the `config_obus` of `record`, when that is an av1C.
++pub(crate) fn av1c_with_record(av1: &AV1, record: Option<&[u8]>) -> mp4_atom::Av1c {
++	let mut av1c = av1c_from_av1(av1);
++	if let Some(record) = record.filter(|record| is_av1c(record)) {
++		av1c.config_obus = record[4..].to_vec();
++	}
++	av1c
++}
++
+ /// Bit depth from the (twelve_bit, high_bitdepth) av1C flag pair
+ /// (ISO/IEC 14496-15 + av1-isobmff §2.3.3).
+ ///
+diff --git a/rs/moq-mux/src/container/fmp4/export_test.rs b/rs/moq-mux/src/container/fmp4/export_test.rs
+index 4c4866b..4f7ed3c 100644
+--- a/rs/moq-mux/src/container/fmp4/export_test.rs
++++ b/rs/moq-mux/src/container/fmp4/export_test.rs
+@@ -357,9 +357,8 @@ async fn vp9_source_to_cmaf_export_synthesizes_vp09() {
+ 
+ /// AV1 source (catalog `Container::Legacy`, codec `av01`, no `description`) →
+ /// fMP4 export must synthesize an `av01` sample entry whose `av1C` round-trips
+-/// the catalog's AV1 parameters. AV1 publishes its sequence header in-band
+-/// (like `hev1`/`avc3`), so there is no out-of-band config and `config_obus`
+-/// stays empty.
++/// the catalog's AV1 parameters. The keyframe's sequence header stays in the
++/// sample and is copied to `config_obus`, which RTMP servers read.
+ #[tokio::test(start_paused = true)]
+ async fn av1_source_to_cmaf_export_synthesizes_av01() {
+ 	use hang::catalog::{AV1, Container, VideoConfig};
+@@ -389,7 +388,11 @@ async fn av1_source_to_cmaf_export_synthesizes_av01() {
+ 			.renditions
+ 			.insert(name, config);
+ 	});
+-	live.track.write(raw_frame(0, &[0x12, 0x00, 0x0a, 0x0b], true)).unwrap();
++	// A temporal delimiter, then the sequence header.
++	const KEYFRAME: &[u8] = &[
++		0x12, 0x00, 0x0a, 0x0b, 0x00, 0x00, 0x00, 0x24, 0xc4, 0xff, 0xdf, 0x12, 0xbe, 0x40, 0x10,
++	];
++	live.track.write(raw_frame(0, KEYFRAME, true)).unwrap();
+ 	live.track.end_with(None).unwrap();
+ 
+ 	let mut exporter = crate::container::fmp4::Export::new(live.source().await, live.catalog_stream().await);
+@@ -427,7 +430,7 @@ async fn av1_source_to_cmaf_export_synthesizes_av01() {
+ 	assert!(av1c.chroma_subsampling_x);
+ 	assert!(av1c.chroma_subsampling_y);
+ 	assert_eq!(av1c.chroma_sample_position, 2);
+-	assert!(av1c.config_obus.is_empty(), "sequence header stays in-band");
++	assert_eq!(av1c.config_obus, KEYFRAME[2..]);
+ 
+ 	// The synthesized init (av1C included) must round-trip through encode.
+ 	let mut buf = Vec::new();
+diff --git a/rs/moq-mux/src/container/fmp4/mod.rs b/rs/moq-mux/src/container/fmp4/mod.rs
+index 9ea55d1..f8776f6 100644
+--- a/rs/moq-mux/src/container/fmp4/mod.rs
++++ b/rs/moq-mux/src/container/fmp4/mod.rs
+@@ -1091,7 +1091,7 @@ pub(crate) fn synthesize_video_trak(
+ 		}
+ 		VideoCodec::AV1(av1) => mp4_atom::Codec::from(mp4_atom::Av01 {
+ 			visual,
+-			av1c: crate::codec::av1::av1c_from_av1(av1),
++			av1c: crate::codec::av1::av1c_with_record(av1, description),
+ 			colr,
+ 			..Default::default()
+ 		}),
+diff --git a/rs/moq-mux/src/container/source.rs b/rs/moq-mux/src/container/source.rs
+index 66bb8c9..44b6c73 100644
+--- a/rs/moq-mux/src/container/source.rs
++++ b/rs/moq-mux/src/container/source.rs
+@@ -35,6 +35,25 @@ pub(crate) enum VideoTransform {
+ 	Hvc1(Hvc1),
+ 	/// Parameter sets stay in the samples, under a record derived from the catalog.
+ 	InBand(InBand),
++	/// Samples untouched, under an av1C holding the first keyframe's sequence header.
++	Av1(Av1Record),
++}
++
++/// Builds the av1C of a track whose catalog entry has none. The samples keep their sequence
++/// header, so a decoder does without it here, but RTMP carries the record alone at the start and
++/// a server such as MediaMTX refuses one without the header.
++pub(crate) struct Av1Record {
++	codec: hang::catalog::AV1,
++	record: Option<Bytes>,
++}
++
++impl Av1Record {
++	fn read(&mut self, payload: &[u8], keyframe: bool) -> crate::Result<()> {
++		if keyframe && self.record.is_none() {
++			self.record = Some(crate::codec::av1::av1c_record(&self.codec, payload)?);
++		}
++		Ok(())
++	}
+ }
+ 
+ impl VideoTransform {
+@@ -43,6 +62,7 @@ impl VideoTransform {
+ 			VideoTransform::Avc1(t) => t.avcc(),
+ 			VideoTransform::Hvc1(t) => t.hvcc(),
+ 			VideoTransform::InBand(_) => None,
++			VideoTransform::Av1(t) => t.record.as_ref(),
+ 		}
+ 	}
+ 
+@@ -51,6 +71,10 @@ impl VideoTransform {
+ 			VideoTransform::Avc1(t) => Ok(t.transform(payload)?),
+ 			VideoTransform::Hvc1(t) => Ok(t.transform(payload)?),
+ 			VideoTransform::InBand(t) => Ok(t.transform(payload, keyframe)?),
++			VideoTransform::Av1(t) => {
++				t.read(&payload, keyframe)?;
++				Ok(Some(payload))
++			}
+ 		}
+ 	}
+ }
+@@ -282,7 +306,8 @@ impl ExportSource {
+ 	///
+ 	/// Annex-B H.264 and H.265 whose catalog codec string and dimensions determine
+ 	/// the sample entry keep their parameter sets in the samples and expose that
+-	/// record immediately. Every other source matches [`Self::for_video`].
++	/// record immediately. AV1 without a record gets one from its first keyframe. Every
++	/// other source matches [`Self::for_video`].
+ 	pub(crate) fn for_fmp4_video(
+ 		source: &crate::Source,
+ 		name: &str,
+@@ -293,6 +318,12 @@ impl ExportSource {
+ 		let transform = match (&config.codec, record.is_some()) {
+ 			(VideoCodec::H264(_), true) => Some(VideoTransform::InBand(InBand::new(InBandCodec::H264))),
+ 			(VideoCodec::H265(_), true) => Some(VideoTransform::InBand(InBand::new(InBandCodec::H265))),
++			(VideoCodec::AV1(codec), _) if config.description.as_ref().is_none_or(|d| d.is_empty()) => {
++				Some(VideoTransform::Av1(Av1Record {
++					codec: codec.clone(),
++					record: None,
++				}))
++			}
+ 			_ => build_video_transform(config),
+ 		};
+ 		let mut source = Self::video(source, name, config, delay, transform)?;
+diff --git a/rs/moq-transcode/Cargo.toml b/rs/moq-transcode/Cargo.toml
+index bb787d7..5613298 100644
+--- a/rs/moq-transcode/Cargo.toml
++++ b/rs/moq-transcode/Cargo.toml
+@@ -24,6 +24,8 @@ nvidia = ["moq-video/nvidia"]
+ # Software H.264 encode/decode through moq-video's vendored OpenH264 backend.
+ # Off by default; enable it in release builds.
+ openh264 = ["moq-video/openh264"]
++# Software AV1 encode through SVT-AV1 (Linux; dlopen'd at runtime).
++svt-av1 = ["moq-video/svt-av1"]
+ # Intel/AMD VAAPI hardware codecs (Linux; libva dlopen'd at runtime, and
+ # kodecs-vaapi checks its bindings in, so nothing is needed on the build host).
+ vaapi = ["moq-video/vaapi"]
+diff --git a/rs/moq-transcode/src/active.rs b/rs/moq-transcode/src/active.rs
+index 2821438..ebbf38c 100644
+--- a/rs/moq-transcode/src/active.rs
++++ b/rs/moq-transcode/src/active.rs
+@@ -455,6 +455,7 @@ mod tests {
+ 		Resolved {
+ 			name: name.to_string(),
+ 			short_side: height,
++			codec: moq_video::encode::Codec::H264,
+ 			size: moq_video::Size::new(height * 16 / 9, height),
+ 			bitrate: moq_net::bandwidth::Rate::from_bps(100_000),
+ 			framerate: Some(moq_video::FrameRate::new(30, 1).unwrap()),
+diff --git a/rs/moq-transcode/src/catalog.rs b/rs/moq-transcode/src/catalog.rs
+index a8f253e..fb43f76 100644
+--- a/rs/moq-transcode/src/catalog.rs
++++ b/rs/moq-transcode/src/catalog.rs
+@@ -4,6 +4,7 @@
+ use hang::catalog::{AV1, Container, Video, VideoCodec, VideoConfig};
+ use moq_net::path::Relative;
+ use moq_video::decode::Codec;
++use moq_video::encode;
+ 
+ use crate::{Error, Ladder};
+ 
+@@ -17,6 +18,8 @@ pub(crate) struct Resolved {
+ 	pub name: String,
+ 	/// The configured short side this rung serves, which the name is derived from.
+ 	pub short_side: u32,
++	/// The configured codec, which the name is derived from too.
++	pub codec: encode::Codec,
+ 	/// The output resolution, derived from the source aspect ratio.
+ 	pub size: moq_video::Size,
+ 	pub bitrate: moq_net::bandwidth::Rate,
+@@ -27,6 +30,7 @@ impl Resolved {
+ 	/// Whether `other` resolves to exactly this picture, whatever it is named.
+ 	pub fn same_shape(&self, other: &Self) -> bool {
+ 		self.short_side == other.short_side
++			&& self.codec == other.codec
+ 			&& self.size == other.size
+ 			&& self.bitrate == other.bitrate
+ 			&& self.framerate == other.framerate
+@@ -40,19 +44,24 @@ impl Resolved {
+ /// reusing the one it just retired: a relay may still cache that name's groups.
+ #[derive(Default)]
+ pub(crate) struct Names {
+-	/// The revision last issued per configured short side. The first is the bare
+-	/// `video/360p`, so a suffix only ever appears on a rung that was resolved
++	/// The revision last issued per configured short side and codec. The first is the
++	/// bare `video/360p`, or `video/360p-av1`, so a suffix only ever appears on a rung that was resolved
+ 	/// again.
+-	revisions: std::collections::HashMap<u32, u32>,
++	revisions: std::collections::HashMap<(u32, encode::Codec), u32>,
+ }
+ 
+ impl Names {
+-	/// A name for a fresh incarnation of the short-side `size`.
+-	pub fn mint(&mut self, size: u32) -> String {
+-		let revision = self.revisions.entry(size).and_modify(|r| *r += 1).or_insert(1);
++	/// A name for a fresh incarnation of the short-side `size` in `codec`. H.264, the
++	/// codec every player takes, goes unnamed.
++	pub fn mint(&mut self, size: u32, codec: encode::Codec) -> String {
++		let revision = self.revisions.entry((size, codec)).and_modify(|r| *r += 1).or_insert(1);
++		let codec = match codec {
++			encode::Codec::H264 => String::new(),
++			codec => format!("-{}", codec.as_str()),
++		};
+ 		match *revision {
+-			1 => format!("video/{size}p"),
+-			revision => format!("video/{size}p.{revision}"),
++			1 => format!("video/{size}p{codec}"),
++			revision => format!("video/{size}p{codec}.{revision}"),
+ 		}
+ 	}
+ }
+@@ -220,7 +229,7 @@ pub(crate) fn yields(ladder: &Ladder, video: &Video) -> Vec<crate::Rung> {
+ 		.map(|resolved| {
+ 			resolved
+ 				.into_iter()
+-				.map(|rung| crate::Rung::new(rung.short_side, rung.bitrate))
++				.map(|rung| crate::Rung::new(rung.short_side, rung.bitrate).with_codec(rung.codec))
+ 				.collect()
+ 		})
+ 		.unwrap_or_default()
+@@ -329,6 +338,7 @@ pub(crate) fn resolve_rungs(ladder: &Ladder, source_name: &str, source: &VideoCo
+ 		resolved.push(Resolved {
+ 			name: format!("video/{}p", rung.short_side),
+ 			short_side: rung.short_side,
++			codec: rung.codec,
+ 			size: moq_video::Size::new(width as u32, height as u32),
+ 			bitrate: rung.bitrate,
+ 			framerate,
+@@ -349,7 +359,7 @@ pub(crate) async fn rung_entry(
+ 	transcode: &crate::Config,
+ ) -> Result<VideoConfig, Error> {
+ 	let encode_rate = rung.framerate.unwrap_or(moq_video::FrameRate::new(30, 1).unwrap());
+-	let mut config = transcode.encoder(rung.size, encode_rate);
++	let mut config = transcode.encoder(rung.codec, rung.size, encode_rate);
+ 	config.bitrate = Some(rung.bitrate);
+ 
+ 	// The probe opens a session like any rung encoder, on the one the budget keeps for probes.
+@@ -590,6 +600,7 @@ mod tests {
+ 			rung: Resolved {
+ 				name: "video/360p".into(),
+ 				short_side: 360,
++				codec: encode::Codec::H264,
+ 				size: moq_video::Size::new(640, 360),
+ 				bitrate: moq_net::bandwidth::Rate::from_bps(600_000),
+ 				framerate: Some(moq_video::FrameRate::new(30, 1).unwrap()),
+@@ -621,6 +632,7 @@ mod tests {
+ 			rung: Resolved {
+ 				name: "video/360p".into(),
+ 				short_side: 360,
++				codec: encode::Codec::H264,
+ 				size: moq_video::Size::new(640, 360),
+ 				bitrate: moq_net::bandwidth::Rate::from_bps(600_000),
+ 				framerate: Some(moq_video::FrameRate::new(30, 1).unwrap()),
+@@ -864,6 +876,7 @@ mod tests {
+ 		let rung = Resolved {
+ 			name: "video/360p".to_string(),
+ 			short_side: 360,
++			codec: encode::Codec::H264,
+ 			size: moq_video::Size::new(640, 360),
+ 			bitrate: moq_net::bandwidth::Rate::from_bps(600_000),
+ 			framerate: Some(moq_video::FrameRate::new(30, 1).unwrap()),
+@@ -893,6 +906,7 @@ mod tests {
+ 		let rung = Resolved {
+ 			name: "video/360p".to_string(),
+ 			short_side: 360,
++			codec: encode::Codec::H264,
+ 			size: moq_video::Size::new(640, 360),
+ 			bitrate: moq_net::bandwidth::Rate::from_bps(600_000),
+ 			framerate: None,
+@@ -909,11 +923,14 @@ mod tests {
+ 	#[test]
+ 	fn names_are_never_reused() {
+ 		let mut names = Names::default();
+-		assert_eq!(names.mint(360), "video/360p");
+-		assert_eq!(names.mint(120), "video/120p");
+-		assert_eq!(names.mint(360), "video/360p.2");
+-		assert_eq!(names.mint(360), "video/360p.3");
+-		assert_eq!(names.mint(120), "video/120p.2");
++		let h264 = encode::Codec::H264;
++		assert_eq!(names.mint(360, h264), "video/360p");
++		assert_eq!(names.mint(120, h264), "video/120p");
++		assert_eq!(names.mint(360, h264), "video/360p.2");
++		assert_eq!(names.mint(360, h264), "video/360p.3");
++		assert_eq!(names.mint(120, h264), "video/120p.2");
++		assert_eq!(names.mint(360, encode::Codec::Av1), "video/360p-av1");
++		assert_eq!(names.mint(360, encode::Codec::Av1), "video/360p-av1.2");
+ 	}
+ 
+ 	/// [`Ladder::yields`] names exactly the rungs a transcode resolves on a host that
+diff --git a/rs/moq-transcode/src/config.rs b/rs/moq-transcode/src/config.rs
+index 56e9685..3a60147 100644
+--- a/rs/moq-transcode/src/config.rs
++++ b/rs/moq-transcode/src/config.rs
+@@ -70,7 +70,8 @@ pub struct Decoder {
+ #[non_exhaustive]
+ pub struct Encoder {
+ 	/// The encoder implementation. The default prefers hardware (NVENC on Linux, VideoToolbox on
+-	/// macOS, Media Foundation on Windows) and falls back to OpenH264 when enabled.
++	/// macOS, Media Foundation on Windows) and falls back to OpenH264 when enabled. AV1 rungs
++	/// use SVT-AV1 whatever this names, since no hardware backend encodes AV1.
+ 	pub backend: moq_video::encode::Backend,
+ 
+ 	/// The hardware it opens; see [`encode::Config::device`](moq_video::encode::Config::device).
+@@ -88,9 +89,20 @@ impl Config {
+ 		decoder
+ 	}
+ 
+-	/// A rung encoder at `size` and `framerate`: the configured implementation and device.
+-	pub(crate) fn encoder(&self, size: moq_video::Size, framerate: moq_video::FrameRate) -> moq_video::encode::Config {
++	/// A `codec` rung encoder at `size` and `framerate`: the configured implementation and device,
++	/// or software for AV1.
++	pub(crate) fn encoder(
++		&self,
++		codec: moq_video::encode::Codec,
++		size: moq_video::Size,
++		framerate: moq_video::FrameRate,
++	) -> moq_video::encode::Config {
+ 		let mut encoder = moq_video::encode::Config::new(size.width, size.height, framerate);
++		encoder.codec = codec;
++		if codec == moq_video::encode::Codec::Av1 {
++			encoder.backend = moq_video::encode::Backend::Software;
++			return encoder;
++		}
+ 		encoder.backend = self.encoder.backend.clone();
+ 		encoder.device = self.encoder.device.clone();
+ 		encoder
+diff --git a/rs/moq-transcode/src/ladder.rs b/rs/moq-transcode/src/ladder.rs
+index f40f783..931e252 100644
+--- a/rs/moq-transcode/src/ladder.rs
++++ b/rs/moq-transcode/src/ladder.rs
+@@ -1,5 +1,7 @@
+ //! Validated output renditions in ascending bitrate and size order.
+ 
++use moq_video::encode::Codec;
++
+ /// One candidate output rendition: a target resolution (by short side) and bitrate.
+ ///
+ /// The other side is derived from the source aspect ratio at runtime, and a rung is
+@@ -14,12 +16,26 @@ pub struct Rung {
+ 	/// The configured maximum in bits per second: the CBR target advertised in the
+ 	/// derivative catalog.
+ 	pub bitrate: moq_net::bandwidth::Rate,
++
++	/// What it is encoded as. A ladder may offer one size in several codecs, for each
++	/// player to take the one it decodes well.
++	pub codec: Codec,
+ }
+ 
+ impl Rung {
+-	/// A rung at `short_side` pixels and `bitrate` bits per second.
++	/// An H.264 rung at `short_side` pixels and `bitrate` bits per second.
+ 	pub fn new(short_side: u32, bitrate: moq_net::bandwidth::Rate) -> Self {
+-		Self { short_side, bitrate }
++		Self {
++			short_side,
++			bitrate,
++			codec: Codec::H264,
++		}
++	}
++
++	/// The same rung encoded as `codec`.
++	pub fn with_codec(mut self, codec: Codec) -> Self {
++		self.codec = codec;
++		self
+ 	}
+ }
+ 
+@@ -37,7 +53,7 @@ pub enum Error {
+ 		bitrate: moq_net::bandwidth::Rate,
+ 	},
+ 
+-	/// Two rungs claim the same maximum bitrate, so neither one is the lower of
++	/// Two rungs of one codec claim the same maximum bitrate, so neither one is the lower of
+ 	/// the pair.
+ 	#[error("rungs {first}p and {second}p share a maximum of {} bps", .bitrate.as_bps())]
+ 	DuplicateBitrate {
+@@ -69,15 +85,15 @@ pub enum Error {
+ 	},
+ }
+ 
+-/// The output ladder, in canonical order: strictly ascending maximum bitrate,
+-/// and strictly ascending size with it.
++/// The output ladder, in canonical order: ascending maximum bitrate, and within
++/// each codec strictly so, with strictly ascending size.
+ ///
+ /// Construction validates the order; [`Ladder::rungs`] exposes a read-only slice. The
+ /// rungs are still filtered against the source at runtime (nothing above it
+ /// survives), which drops rungs but never reorders them.
+ #[derive(Clone, Debug, PartialEq, Eq)]
+ pub struct Ladder {
+-	// Ascending by bitrate, and by short side with it. Sizes are even.
++	// Ascending by bitrate, and within a codec by short side with it. Sizes are even.
+ 	rungs: Vec<Rung>,
+ }
+ 
+@@ -88,7 +104,8 @@ impl Ladder {
+ 	/// An ambiguous ladder is an [`Error`] rather than a guess: two rungs at the
+ 	/// same maximum have no lower one, and a rung that costs more without being
+ 	/// taller means bitrate and picture disagree about which rendition is lower.
+-	/// An empty ladder is fine; it just offers nothing.
++	/// Codecs are ranked apart, since one needs fewer bits than another for the same
++	/// picture. An empty ladder is fine; it just offers nothing.
+ 	pub fn new(rungs: impl IntoIterator<Item = Rung>) -> Result<Self, Error> {
+ 		let mut rungs: Vec<Rung> = rungs.into_iter().collect();
+ 		for rung in &mut rungs {
+@@ -104,8 +121,10 @@ impl Ladder {
+ 
+ 		rungs.sort_by_key(|rung| (rung.bitrate, rung.short_side));
+ 
+-		for pair in rungs.windows(2) {
+-			let (below, rung) = (pair[0], pair[1]);
++		for (index, rung) in rungs.iter().enumerate() {
++			let Some(below) = rungs[..index].iter().rfind(|below| below.codec == rung.codec) else {
++				continue;
++			};
+ 			if below.bitrate == rung.bitrate {
+ 				return Err(Error::DuplicateBitrate {
+ 					bitrate: rung.bitrate,
+@@ -126,7 +145,7 @@ impl Ladder {
+ 		Ok(Self { rungs })
+ 	}
+ 
+-	/// The rungs, lowest first: ascending maximum bitrate and ascending size.
++	/// The rungs, lowest first: ascending maximum bitrate, and ascending size within a codec.
+ 	pub fn rungs(&self) -> &[Rung] {
+ 		&self.rungs
+ 	}
+@@ -204,6 +223,24 @@ mod tests {
+ 		);
+ 	}
+ 
++	/// Each codec is a ladder of its own: AV1 spends less on the same size, and may
++	/// spend the same on a larger one.
++	#[test]
++	fn codecs_are_ranked_apart() {
++		let av1 =
++			|short_side, bps| Rung::new(short_side, moq_net::bandwidth::Rate::from_bps(bps)).with_codec(Codec::Av1);
++		let h264 = |short_side, bps| Rung::new(short_side, moq_net::bandwidth::Rate::from_bps(bps));
++		let ladder = Ladder::new([
++			h264(720, 3_500_000),
++			av1(720, 1_500_000),
++			h264(480, 1_500_000),
++			av1(480, 900_000),
++		])
++		.unwrap();
++		assert_eq!(sizes(&ladder), [480, 480, 720, 720]);
++		assert!(Ladder::new([h264(720, 3_500_000), av1(720, 900_000), av1(480, 900_000)]).is_err());
++	}
++
+ 	/// Odd sizes round to even, so a ladder can collide on a size it never
+ 	/// literally wrote. Silently dropping one rung would move its neighbour's
+ 	/// "next lower rendition", so it is refused too.
+diff --git a/rs/moq-transcode/src/pipeline.rs b/rs/moq-transcode/src/pipeline.rs
+index b87786b..1e492e1 100644
+--- a/rs/moq-transcode/src/pipeline.rs
++++ b/rs/moq-transcode/src/pipeline.rs
+@@ -171,11 +171,11 @@ impl Pipeline {
+ 				None => match self.probe(&rung, source).await {
+ 					// Named only once it serves, so a skipped rung burns no revision.
+ 					Ok(entry) => {
+-						rung.name = self.names.mint(rung.short_side);
++						rung.name = self.names.mint(rung.short_side, rung.codec);
+ 						entry
+ 					}
+ 					Err(err) => {
+-						tracing::warn!(%err, size = ?rung.size, short_side = rung.short_side, "skipping a rung the encoder refused");
++						tracing::warn!(%err, size = ?rung.size, short_side = rung.short_side, codec = rung.codec.as_str(), "skipping a rung the encoder refused");
+ 						refused = Some(err);
+ 						continue;
+ 					}
+diff --git a/rs/moq-transcode/src/rung.rs b/rs/moq-transcode/src/rung.rs
+index dd39883..a070b2b 100644
+--- a/rs/moq-transcode/src/rung.rs
++++ b/rs/moq-transcode/src/rung.rs
+@@ -150,7 +150,7 @@ impl Rung {
+ 		Option<tokio::sync::OwnedSemaphorePermit>,
+ 	) {
+ 		let framerate = self.info.framerate.unwrap_or(moq_video::FrameRate::new(30, 1).unwrap());
+-		let mut config = self.transcode.encoder(self.info.size, framerate);
++		let mut config = self.transcode.encoder(self.info.codec, self.info.size, framerate);
+ 		config.bitrate = Some(self.info.bitrate);
+ 		config.color = Some(color);
+ 		config.resize = Some(self.transcode.resize.clone());
+@@ -1540,6 +1540,7 @@ mod tests {
+ 		let info = Resolved {
+ 			name: "video/120p".into(),
+ 			short_side: 120,
++			codec: moq_video::encode::Codec::H264,
+ 			size: moq_video::Size::new(160, 120),
+ 			bitrate: moq_net::bandwidth::Rate::from_bps(100_000),
+ 			framerate: None,
+@@ -2533,6 +2534,7 @@ mod tests {
+ 		let rung = Resolved {
+ 			name: "video/120p".to_string(),
+ 			short_side: 120,
++			codec: moq_video::encode::Codec::H264,
+ 			size: moq_video::Size::new(160, 120),
+ 			bitrate: moq_net::bandwidth::Rate::from_bps(100_000),
+ 			framerate: Some(moq_video::FrameRate::new(30, 1).unwrap()),
+diff --git a/rs/moq-video/Cargo.toml b/rs/moq-video/Cargo.toml
+index 06c1af4..438ff47 100644
+--- a/rs/moq-video/Cargo.toml
++++ b/rs/moq-video/Cargo.toml
+@@ -50,6 +50,10 @@ nvidia = ["dep:ash", "dep:cudarc", "dep:kodecs-nvenc", "dep:libloading"]
+ # Vendored, statically linked software H.264 encode/decode. Off by default:
+ # release builds and CI's test jobs enable it; hardware-only builds leave it off.
+ openh264 = ["dep:openh264", "dep:openh264-sys2"]
++# Software AV1 encode through SVT-AV1 on Linux. libSvtAv1Enc is dlopen'd at runtime, so the
++# build needs nothing and a host without the library only lacks the encoder. Off by default:
++# AV1 costs far more CPU than the hardware codecs.
++svt-av1 = ["dep:libloading"]
+ # Software VP8 and VP9 decode through libvpx, on every platform. Off by default
+ # because libvpx comes from the build host: libvpx-native-sys finds it through
+ # pkg-config (or `VPX_LIB_DIR` + `VPX_VERSION`) and ships pregenerated bindings,
+diff --git a/rs/moq-video/examples/encode-presets.rs b/rs/moq-video/examples/encode-presets.rs
+index c7ded4f..56e32ca 100644
+--- a/rs/moq-video/examples/encode-presets.rs
++++ b/rs/moq-video/examples/encode-presets.rs
+@@ -16,6 +16,8 @@
+ //!     -i src.yuv.nvenc-h264-balanced.h264.yuv -lavfi "[0:v][1:v]psnr;[0:v][1:v]ssim" -f null -
+ //! ```
+ //!
++//! `KEYFRAME_SECONDS` sets the time between keyframes, two seconds without it.
++//!
+ //! Each reference is a full copy of the source, so a run takes about three
+ //! times the input's size on disk.
+ //!
+@@ -61,6 +63,7 @@ fn main() -> anyhow::Result<()> {
+ 	let codec = match codec.as_str() {
+ 		"h264" => Codec::H264,
+ 		"h265" => Codec::H265,
++		"av1" => Codec::Av1,
+ 		other => anyhow::bail!("unknown codec {other}"),
+ 	};
+ 
+@@ -79,12 +82,16 @@ fn main() -> anyhow::Result<()> {
+ 		config.backend = Backend::Named(backend.clone());
+ 		config.bitrate = Some(moq_net::bandwidth::Rate::from_bps(bitrate));
+ 		config.preset = preset;
++		if let Ok(seconds) = std::env::var("KEYFRAME_SECONDS") {
++			config.join = Duration::from_secs(seconds.parse()?);
++		}
+ 
+ 		let paced = run(&config, &pictures, true)?;
+ 		let burst = run(&config, &pictures, false)?;
+ 
+ 		let extension = match codec {
+ 			Codec::H265 => "hevc",
++			Codec::Av1 => "obu",
+ 			_ => "h264",
+ 		};
+ 		let output = format!("{input}.{backend}-{extension}-{label}.{extension}");
+@@ -155,6 +162,10 @@ fn run(config: &Config, pictures: &[&[u8]], paced: bool) -> anyhow::Result<Run>
+ 			while let Some(packet) = encoder.receive()? {
+ 				let index = (packet.timestamp.as_micros()? / frame_time.as_micros()) as usize;
+ 				emitted[index] = Some(now - submitted[index]);
++				if config.codec == Codec::Av1 {
++					// The temporal delimiter an OBU file needs and the encoder leaves out.
++					stream.extend_from_slice(&[0x12, 0x00]);
++				}
+ 				stream.extend_from_slice(&packet.payload);
+ 				sizes[index] += packet.payload.len();
+ 			}
+diff --git a/rs/moq-video/src/encode/backend/mod.rs b/rs/moq-video/src/encode/backend/mod.rs
+index 37f7c2e..4f97645 100644
+--- a/rs/moq-video/src/encode/backend/mod.rs
++++ b/rs/moq-video/src/encode/backend/mod.rs
+@@ -25,6 +25,9 @@ use crate::{Error, Frame};
+ #[cfg(feature = "openh264")]
+ mod openh264;
+ 
++#[cfg(all(target_os = "linux", feature = "svt-av1"))]
++mod svtav1;
++
+ #[cfg(test)]
+ pub(crate) mod probe;
+ 
+@@ -167,6 +170,8 @@ fn keyframe_nal(codec: Codec, nal: &[u8]) -> bool {
+ 	match codec {
+ 		Codec::H264 => header & 0x1f == 5,
+ 		Codec::H265 => (16..=23).contains(&((header >> 1) & 0x3f)),
++		// Not NAL units; its one backend is told which packets are keyframes.
++		Codec::Av1 => false,
+ 	}
+ }
+ 
+@@ -185,6 +190,7 @@ fn keyframe_annexb(codec: Codec, mut annexb: &[u8]) -> bool {
+ 		let slice = match codec {
+ 			Codec::H264 => (1..=5).contains(&(header & 0x1f)),
+ 			Codec::H265 => (header >> 1) & 0x3f < 32,
++			Codec::Av1 => false,
+ 		};
+ 		if slice {
+ 			return keyframe_nal(codec, annexb);
+@@ -212,6 +218,7 @@ pub const NAMES: &[&str] = &[
+ 	"vaapi",
+ 	"v4l2",
+ 	"openh264",
++	"svt-av1",
+ ];
+ 
+ /// Whether the backend called `name` reads, in place, the GPU surface this
+@@ -315,8 +322,8 @@ const HARDWARE: &[Candidate] = &[
+ 	},
+ ];
+ 
+-/// Software fallbacks compiled into this build. Only H.264 (OpenH264) has one;
+-/// H.265 is hardware-only. A slice so a build can omit it entirely and future
++/// Software encoders compiled into this build: H.264 (OpenH264) as a fallback, and AV1
++/// (SVT-AV1), which has no other. H.265 is hardware-only. A slice so a build can omit it entirely and future
+ /// software codecs can slot in.
+ const SOFTWARE: &[Candidate] = &[
+ 	#[cfg(feature = "openh264")]
+@@ -329,6 +336,15 @@ const SOFTWARE: &[Candidate] = &[
+ 		#[cfg(target_os = "linux")]
+ 		vulkan: false,
+ 	},
++	#[cfg(all(target_os = "linux", feature = "svt-av1"))]
++	Candidate {
++		name: svtav1::NAME,
++		codecs: &[Codec::Av1],
++		open: svtav1::SvtAv1::open,
++		cuts: true,
++		drives: Drives::Own,
++		vulkan: false,
++	},
+ ];
+ 
+ /// Test-only backends. Deliberately in neither list above, so `Auto` /
+diff --git a/rs/moq-video/src/encode/backend/nvenc.rs b/rs/moq-video/src/encode/backend/nvenc.rs
+index a0fd440..aa48d48 100644
+--- a/rs/moq-video/src/encode/backend/nvenc.rs
++++ b/rs/moq-video/src/encode/backend/nvenc.rs
+@@ -63,6 +63,7 @@ fn codec_guid(codec: Codec) -> GUID {
+ 	match codec {
+ 		Codec::H264 => NV_ENC_CODEC_H264_GUID,
+ 		Codec::H265 => NV_ENC_CODEC_HEVC_GUID,
++		Codec::Av1 => unreachable!("this backend never advertises AV1"),
+ 	}
+ }
+ 
+@@ -90,6 +91,7 @@ fn target_quality(codec: Codec) -> u8 {
+ 	match codec {
+ 		Codec::H264 => 30,
+ 		Codec::H265 => 31,
++		Codec::Av1 => unreachable!("this backend never advertises AV1"),
+ 	}
+ }
+ 
+@@ -258,6 +260,7 @@ impl Nvenc {
+ 					vui.transferCharacteristics = transfer;
+ 					vui.colourMatrix = matrix;
+ 				}
++				Codec::Av1 => unreachable!("this backend never advertises AV1"),
+ 			}
+ 		}
+ 
+diff --git a/rs/moq-video/src/encode/backend/svtav1.rs b/rs/moq-video/src/encode/backend/svtav1.rs
+new file mode 100644
+index 0000000..1b92df8
+--- /dev/null
++++ b/rs/moq-video/src/encode/backend/svtav1.rs
+@@ -0,0 +1,421 @@
++//! Software AV1 backend via SVT-AV1, loaded at runtime.
++//!
++//! No GPU this crate drives for AV1 is assumed: the library runs on the CPU. It is
++//! dlopen'd like libva, so a build with the `svt-av1` feature needs nothing on the
++//! build host and starts on a machine without the library, where opening an AV1
++//! encoder fails and everything else works.
++//!
++//! Low delay with constant bitrate: one temporal unit comes back per picture, before
++//! the next goes in, and nothing is reordered. Output is OBUs with the sequence header
++//! ahead of each keyframe and no temporal delimiter.
++//!
++//! Versions 2.x to 4.x are supported. Their configuration structs differ, so it stays
++//! opaque here and every setting goes through `svt_av1_enc_parse_parameter`; the picture
++//! and packet structs share the prefix declared below.
++
++use std::collections::VecDeque;
++use std::ffi::{CStr, CString, c_char, c_int, c_void};
++use std::sync::OnceLock;
++
++use bytes::Bytes;
++
++use super::super::encoder::{Applied, Config, Preset};
++use super::{Backend, Encoded};
++use crate::color::{Matrix, Primaries, Range, Transfer};
++use crate::{Error, Frame};
++
++pub(crate) const NAME: &str = "svt-av1";
++
++/// Newest first. Each major version is another ABI, so only ones checked here are listed.
++const LIBRARIES: &[&str] = &["libSvtAv1Enc.so.4", "libSvtAv1Enc.so.3", "libSvtAv1Enc.so.2"];
++
++/// `EB_AV1_KEY_PICTURE` and `EB_AV1_INVALID_PICTURE`, which leaves the type to the encoder.
++const KEY_PICTURE: u32 = 3;
++const ANY_PICTURE: u32 = 0xff;
++
++/// A temporal delimiter OBU, which opens each packet and which MoQ and fMP4 leave out: the
++/// frame or sample already delimits the unit.
++const TEMPORAL_DELIMITER: &[u8] = &[0x12, 0x00];
++
++/// Room for `EbSvtAv1EncConfiguration`, 624 bytes in 2.3 and 664 in 4.3.
++type Settings = [u64; 1024];
++
++/// The part of `EbBufferHeaderType` every supported version lays out alike, with zeroed room
++/// for the rest (136 bytes in 2.3, 144 in 4.3).
++#[repr(C)]
++struct Buffer {
++	size: u32,
++	data: *mut u8,
++	filled: u32,
++	allocated: u32,
++	private: *mut c_void,
++	wrapper: *mut c_void,
++	ticks: u32,
++	dts: i64,
++	pts: i64,
++	qp: u32,
++	picture: u32,
++	rest: [u64; 32],
++}
++
++/// `EbSvtIOFormat`. Version 3 dropped what follows the strides.
++#[repr(C)]
++struct Planes {
++	y: *const u8,
++	cb: *const u8,
++	cr: *const u8,
++	y_stride: u32,
++	cr_stride: u32,
++	cb_stride: u32,
++	width: u32,
++	height: u32,
++	rest: [u64; 8],
++}
++
++type Handle = *mut c_void;
++
++struct Library {
++	version: String,
++	/// Version 3 dropped the second of `svt_av1_enc_init_handle`'s three arguments.
++	major: u32,
++	init_handle: unsafe extern "C" fn(),
++	set_parameter: unsafe extern "C" fn(Handle, *mut Settings) -> c_int,
++	parse_parameter: unsafe extern "C" fn(*mut Settings, *const c_char, *const c_char) -> c_int,
++	init: unsafe extern "C" fn(Handle) -> c_int,
++	send_picture: unsafe extern "C" fn(Handle, *mut Buffer) -> c_int,
++	get_packet: unsafe extern "C" fn(Handle, *mut *mut Buffer, u8) -> c_int,
++	release: unsafe extern "C" fn(*mut *mut Buffer),
++	deinit: unsafe extern "C" fn(Handle) -> c_int,
++	deinit_handle: unsafe extern "C" fn(Handle) -> c_int,
++}
++
++impl Library {
++	/// The library, loaded once for the life of the process: it keeps global state and
++	/// worker threads that unloading would pull the code from under.
++	fn get() -> Result<&'static Self, Error> {
++		static LIBRARY: OnceLock<Result<Library, String>> = OnceLock::new();
++		LIBRARY
++			.get_or_init(Self::load)
++			.as_ref()
++			.map_err(|err| Error::codec(anyhow::anyhow!("{err}")))
++	}
++
++	fn load() -> Result<Self, String> {
++		let mut refused = String::from("no SVT-AV1 library");
++		let library = LIBRARIES
++			.iter()
++			// SAFETY: a codec library whose initializers only set up its own tables.
++			.find_map(|name| match unsafe { libloading::Library::new(*name) } {
++				Ok(library) => Some(library),
++				Err(err) => {
++					refused = format!("{refused}; {err}");
++					None
++				}
++			})
++			.ok_or(refused)?;
++		// SAFETY: each symbol is given the signature the headers of 2.x to 4.x declare for it, and
++		// the library is leaked, so the pointers stay valid.
++		unsafe {
++			let library: &'static libloading::Library = Box::leak(Box::new(library));
++			macro_rules! symbol {
++				($name:literal) => {
++					*library
++						.get(concat!($name, "\0").as_bytes())
++						.map_err(|err| err.to_string())?
++				};
++			}
++			let version: unsafe extern "C" fn() -> *const c_char = symbol!("svt_av1_get_version");
++			let version = CStr::from_ptr(version()).to_string_lossy().into_owned();
++			let major = version
++				.trim_start_matches('v')
++				.split('.')
++				.next()
++				.and_then(|major| major.parse().ok())
++				.ok_or_else(|| format!("unreadable SVT-AV1 version {version}"))?;
++			Ok(Self {
++				version,
++				major,
++				init_handle: symbol!("svt_av1_enc_init_handle"),
++				set_parameter: symbol!("svt_av1_enc_set_parameter"),
++				parse_parameter: symbol!("svt_av1_enc_parse_parameter"),
++				init: symbol!("svt_av1_enc_init"),
++				send_picture: symbol!("svt_av1_enc_send_picture"),
++				get_packet: symbol!("svt_av1_enc_get_packet"),
++				release: symbol!("svt_av1_enc_release_out_buffer"),
++				deinit: symbol!("svt_av1_enc_deinit"),
++				deinit_handle: symbol!("svt_av1_enc_deinit_handle"),
++			})
++		}
++	}
++
++	/// Create an encoder, filling `settings` with its defaults.
++	fn create(&self, settings: &mut Settings) -> Result<Handle, Error> {
++		let mut handle: Handle = std::ptr::null_mut();
++		// SAFETY: the signature is the one this major version declares.
++		let status = unsafe {
++			if self.major < 3 {
++				let init: unsafe extern "C" fn(*mut Handle, *mut c_void, *mut Settings) -> c_int =
++					std::mem::transmute(self.init_handle);
++				init(&mut handle, std::ptr::null_mut(), settings)
++			} else {
++				let init: unsafe extern "C" fn(*mut Handle, *mut Settings) -> c_int =
++					std::mem::transmute(self.init_handle);
++				init(&mut handle, settings)
++			}
++		};
++		check("create", status)?;
++		Ok(handle)
++	}
++}
++
++fn check(what: &str, status: c_int) -> Result<(), Error> {
++	match status {
++		0 => Ok(()),
++		status => Err(Error::codec(anyhow::anyhow!("SVT-AV1 {what}: status {status:#x}"))),
++	}
++}
++
++pub(crate) struct SvtAv1 {
++	library: &'static Library,
++	handle: Handle,
++	/// Whether `svt_av1_enc_init` ran, so whether there is anything to deinitialize.
++	started: bool,
++	/// Pictures submitted, which is the next one's timestamp to the encoder: it reads only
++	/// their order, and the real ones may be a clock's.
++	pictures: i64,
++	applied: Applied,
++	ready: VecDeque<Encoded>,
++}
++
++impl SvtAv1 {
++	pub(crate) fn open(config: &Config) -> Result<Box<dyn Backend>, Error> {
++		Ok(Box::new(Self::new(config)?))
++	}
++
++	fn new(config: &Config) -> Result<Self, Error> {
++		let library = Library::get()?;
++		let mut settings: Box<Settings> = Box::new([0; 1024]);
++		let handle = library.create(&mut settings)?;
++		// Owned from here on, so a refused setting still frees the handle.
++		let mut encoder = Self {
++			library,
++			handle,
++			started: false,
++			pictures: 0,
++			applied: Applied::default(),
++			ready: VecDeque::new(),
++		};
++		let mut set = |name: &str, value: &str| -> Result<(), Error> {
++			let (key, text) = (CString::new(name).unwrap(), CString::new(value).unwrap());
++			// SAFETY: `settings` was filled by the library and outlives the call.
++			let status = unsafe { (library.parse_parameter)(&mut *settings, key.as_ptr(), text.as_ptr()) };
++			check(&format!("{name}={value}"), status)
++		};
++
++		let preset = match config.preset {
++			Preset::LowLatency => 10,
++			Preset::Balanced => 8,
++			Preset::Quality => 7,
++		};
++		set("preset", &preset.to_string())?;
++		set("width", &config.width.to_string())?;
++		set("height", &config.height.to_string())?;
++		set("fps-num", &config.framerate.numerator().to_string())?;
++		set("fps-denom", &config.framerate.denominator().to_string())?;
++		set("input-depth", "8")?;
++		set("pred-struct", "1")?;
++		set("rc", "cbr")?;
++		set("tbr", &format!("{}b", config.resolved_bitrate().as_bps()))?;
++		set("keyint", &config.keyframe_interval().to_string())?;
++		set("irefresh-type", "kf")?;
++		// Real-time tuning, since 3.1. An older library refuses the name and goes without.
++		let tuned = set("rtc", "1").is_ok();
++		if tuned {
++			// It holds a keyframe to three average frames, so with one a second the picture
++			// goes soft at each and sharpens over the next half second. Ten frames' worth is
++			// what a keyframe takes without the tuning.
++			set("max-intra-bitrate-pct", "1000")?;
++		}
++		// By default it picks threads for the whole machine, for every rung. Four ladders side by
++		// side fell to two thirds of real time that way and keep up with this.
++		set("lp", "2")?;
++		let color = config.resolved_color();
++		set(
++			"color-primaries",
++			match color.primaries {
++				Primaries::Smpte170m => "6",
++				Primaries::Bt470bg => "5",
++				Primaries::Bt709 => "1",
++				Primaries::Bt2020 => "9",
++			},
++		)?;
++		set(
++			"transfer-characteristics",
++			match color.transfer {
++				Transfer::Bt709 => "1",
++				Transfer::Pq => "16",
++				Transfer::Hlg => "18",
++			},
++		)?;
++		set(
++			"matrix-coefficients",
++			match color.matrix {
++				Matrix::Bt601 => "6",
++				Matrix::Bt709 => "1",
++				Matrix::Bt2020 => "9",
++			},
++		)?;
++		set(
++			"color-range",
++			if color.range == Range::Full { "full" } else { "studio" },
++		)?;
++		// SAFETY: a live handle and the settings the library filled for it.
++		unsafe {
++			check("configure", (library.set_parameter)(handle, &mut *settings))?;
++			check("start", (library.init)(handle))?;
++		}
++		encoder.started = true;
++		encoder.applied = Applied::new(
++			config.preset,
++			format!(
++				"preset {preset}, low delay, CBR{}",
++				if tuned { ", real-time tuning" } else { "" }
++			),
++		);
++		tracing::info!(
++			encoder = NAME,
++			version = library.version,
++			width = config.width,
++			height = config.height,
++			"opened AV1 encoder"
++		);
++		Ok(encoder)
++	}
++}
++
++impl Backend for SvtAv1 {
++	fn encode(&mut self, frame: &Frame, cut: bool) -> Result<(), Error> {
++		let i420 = frame.surface.to_i420()?;
++		let (width, height) = (i420.width(), i420.height());
++		let mut planes = Planes {
++			y: i420.y().as_ptr(),
++			cb: i420.u().as_ptr(),
++			cr: i420.v().as_ptr(),
++			y_stride: width,
++			cr_stride: width / 2,
++			cb_stride: width / 2,
++			width,
++			height,
++			rest: [0; 8],
++		};
++		let mut picture = Buffer {
++			size: std::mem::size_of::<Buffer>() as u32,
++			data: (&raw mut planes).cast(),
++			filled: i420.data().len() as u32,
++			allocated: 0,
++			private: std::ptr::null_mut(),
++			wrapper: std::ptr::null_mut(),
++			ticks: 0,
++			dts: 0,
++			pts: self.pictures,
++			qp: 0,
++			picture: if cut { KEY_PICTURE } else { ANY_PICTURE },
++			rest: [0; 32],
++		};
++		// SAFETY: the library copies the picture before returning.
++		check("picture", unsafe {
++			(self.library.send_picture)(self.handle, &mut picture)
++		})?;
++		self.pictures += 1;
++
++		// In low delay this waits for the one packet the picture makes.
++		let mut packet: *mut Buffer = std::ptr::null_mut();
++		// SAFETY: a started encoder with a picture submitted, and an out pointer.
++		let status = unsafe { (self.library.get_packet)(self.handle, &mut packet, 0) };
++		if packet.is_null() {
++			return Err(Error::codec(anyhow::anyhow!("SVT-AV1 returned no packet: {status:#x}")));
++		}
++		// SAFETY: the packet is the library's until released, which happens once, below.
++		let (payload, keyframe) = unsafe {
++			let unit = std::slice::from_raw_parts((*packet).data, (*packet).filled as usize);
++			let unit = unit.strip_prefix(TEMPORAL_DELIMITER).unwrap_or(unit);
++			(Bytes::copy_from_slice(unit), (*packet).picture == KEY_PICTURE)
++		};
++		// SAFETY: as above; the payload was copied out.
++		unsafe { (self.library.release)(&mut packet) };
++		check("packet", status)?;
++		self.ready.push_back(Encoded::new(frame.timestamp, payload, keyframe));
++		Ok(())
++	}
++
++	fn receive(&mut self) -> Result<Option<Encoded>, Error> {
++		Ok(self.ready.pop_front())
++	}
++
++	fn flush(&mut self) -> Result<(), Error> {
++		// `encode` waits for each picture's packet, so nothing is held.
++		Ok(())
++	}
++
++	fn set_bitrate(&mut self, _bitrate: u64) -> Result<(), Error> {
++		// The library retunes only at a keyframe, and a transcoder's rungs keep their rate.
++		Err(Error::BitrateUnsupported(NAME))
++	}
++
++	fn can_cut(&self) -> bool {
++		true
++	}
++
++	fn name(&self) -> &'static str {
++		NAME
++	}
++
++	fn applied(&self) -> Applied {
++		self.applied.clone()
++	}
++}
++
++impl Drop for SvtAv1 {
++	fn drop(&mut self) {
++		// SAFETY: the handle is this encoder's alone and is not used again.
++		unsafe {
++			if self.started {
++				(self.library.deinit)(self.handle);
++			}
++			(self.library.deinit_handle)(self.handle);
++		}
++	}
++}
++
++#[cfg(test)]
++mod tests {
++	use super::*;
++	use crate::frame::{I420, Surface};
++
++	/// One packet a picture, keyed only where asked (and at the start), with the sequence
++	/// header in each keyframe. Skipped where SVT-AV1 is not installed.
++	#[test]
++	fn a_cut_is_a_keyframe_that_stands_alone() {
++		if let Err(err) = Library::get() {
++			eprintln!("skipped: {err}");
++			return;
++		}
++		let size = crate::Size::new(320, 180);
++		let mut config = Config::new(size.width, size.height, crate::FrameRate::new(30, 1).unwrap());
++		config.codec = crate::encode::Codec::Av1;
++		let mut encoder = SvtAv1::new(&config).unwrap();
++		for index in 0..20u8 {
++			let i420 = I420::new(size, vec![index * 8; I420::len(size).unwrap()]).unwrap();
++			let at = moq_net::Timestamp::from_micros(u64::from(index) * 33_333).unwrap();
++			encoder
++				.encode(&Frame::new(at, Surface::I420(i420)), index == 7)
++				.unwrap();
++			let encoded = encoder.receive().unwrap().expect("a packet for each picture");
++			assert!(encoder.receive().unwrap().is_none());
++			assert_eq!(encoded.timestamp, at);
++			assert_eq!(encoded.keyframe, index == 0 || index == 7, "picture {index}");
++			// OBU type 1, a sequence header with a size field.
++			assert_eq!(encoded.payload[0] == 0x0a, encoded.keyframe, "picture {index}");
++		}
++	}
++}
+diff --git a/rs/moq-video/src/encode/backend/vaapi.rs b/rs/moq-video/src/encode/backend/vaapi.rs
+index 8f1fae5..beeb7aa 100644
+--- a/rs/moq-video/src/encode/backend/vaapi.rs
++++ b/rs/moq-video/src/encode/backend/vaapi.rs
+@@ -91,6 +91,7 @@ impl Vaapi {
+ 		let codec = match config.codec {
+ 			Codec::H264 => kodecs_vaapi::Codec::H264,
+ 			Codec::H265 => kodecs_vaapi::Codec::H265,
++			Codec::Av1 => unreachable!("this backend never advertises AV1"),
+ 		};
+ 		let mut vaapi = VaapiConfig::new(
+ 			config.width,
+diff --git a/rs/moq-video/src/encode/backend/videotoolbox.rs b/rs/moq-video/src/encode/backend/videotoolbox.rs
+index d19ac05..4a20298 100644
+--- a/rs/moq-video/src/encode/backend/videotoolbox.rs
++++ b/rs/moq-video/src/encode/backend/videotoolbox.rs
+@@ -88,6 +88,7 @@ fn min_qp(config: &Config) -> i32 {
+ 		(Some(qp), _) => i32::from(qp.min(51)),
+ 		(None, Codec::H264) => 25,
+ 		(None, Codec::H265) => 23,
++		(None, Codec::Av1) => unreachable!("this backend never advertises AV1"),
+ 	}
+ }
+ 
+@@ -188,6 +189,7 @@ impl VideoToolbox {
+ 		let codec_type = match config.codec {
+ 			Codec::H264 => kCMVideoCodecType_H264,
+ 			Codec::H265 => kCMVideoCodecType_HEVC,
++			Codec::Av1 => unreachable!("this backend never advertises AV1"),
+ 		};
+ 
+ 		let mut preset = config.preset;
+diff --git a/rs/moq-video/src/encode/encoder.rs b/rs/moq-video/src/encode/encoder.rs
+index 2c07226..0049de6 100644
+--- a/rs/moq-video/src/encode/encoder.rs
++++ b/rs/moq-video/src/encode/encoder.rs
+@@ -30,6 +30,9 @@ pub enum Codec {
+ 	/// H.265 / HEVC, Annex-B with in-band VPS/SPS/PPS, published as hev1
+ 	/// with no description.
+ 	H265,
++	/// AV1, OBUs with the sequence header ahead of each keyframe and no temporal
++	/// delimiter, published as av01 with no description. Software only (SVT-AV1).
++	Av1,
+ }
+ 
+ impl Codec {
+@@ -38,6 +41,7 @@ impl Codec {
+ 		match self {
+ 			Self::H264 => "h264",
+ 			Self::H265 => "h265",
++			Self::Av1 => "av1",
+ 		}
+ 	}
+ 
+@@ -46,6 +50,7 @@ impl Codec {
+ 		match self {
+ 			Self::H264 => 1.0,
+ 			Self::H265 => 0.7,
++			Self::Av1 => 0.6,
+ 		}
+ 	}
+ }
+@@ -351,6 +356,7 @@ impl Config {
+ 		let parsed = match self.codec {
+ 			Codec::H264 => moq_mux::codec::h264::config(&annexb),
+ 			Codec::H265 => moq_mux::codec::h265::config(&annexb),
++			Codec::Av1 => moq_mux::codec::av1::config(&annexb),
+ 		};
+ 		let mut rendition = parsed.map_err(|err| {
+ 			Error::codec(anyhow::anyhow!(
+diff --git a/rs/moq-video/src/encode/producer.rs b/rs/moq-video/src/encode/producer.rs
+index 521a668..7f31f0f 100644
+--- a/rs/moq-video/src/encode/producer.rs
++++ b/rs/moq-video/src/encode/producer.rs
+@@ -875,6 +875,7 @@ pub(crate) fn suffix(codec: Codec) -> &'static str {
+ 	match codec {
+ 		Codec::H264 => ".avc3",
+ 		Codec::H265 => ".hev1",
++		Codec::Av1 => ".av01",
+ 	}
+ }
+ 

@@ -51,6 +51,7 @@ pub async fn supervise(app: Arc<App>, index: usize) {
             laddered |= ladder.is_some();
             let desired: Vec<Served> = catalog::renditions(&stream.name, &source, ladder.as_ref())
                 .into_iter()
+                .filter(|rendition| !rendition.av1 || app.config.mediamtx_rtmp.is_some())
                 .map(|rendition| {
                     let from = match rendition.broadcast == stream.name {
                         true => Some(&source),
@@ -105,7 +106,7 @@ async fn pipeline(app: Arc<App>, stream: String, rendition: Rendition) {
     let path = format!("{stream}/{}", rendition.name);
     // Withdraws the rendition however this task ends, an abort included.
     let _withdraw = Withdraw(&app, &path);
-    let (mut copy, input) = match start_copy(&app, &path) {
+    let (mut copy, input) = match start_copy(&app, &path, &rendition) {
         Ok(started) => started,
         Err(error) => {
             eprintln!("packager: {path}: {error}");
@@ -178,6 +179,8 @@ async fn feed(
                 }
             }
         }
+        // Or one that sent something unreadable would wait for ever to send the rest.
+        drop(media);
         let finished = export.wait().await.is_ok_and(|status| status.success());
         if finished || !rung {
             return Ok(finished);
@@ -213,8 +216,19 @@ fn start_export(
     Ok((export, BufReader::new(media)))
 }
 
-/// ffmpeg, which remuxes what it is given (no re-encode) into MediaMTX over SRT.
-fn start_copy(app: &App, path: &str) -> Result<(Child, ChildStdin), String> {
+/// ffmpeg, which remuxes what it is given (no re-encode) into MediaMTX over SRT, or for
+/// AV1 over RTMP, since MPEG-TS has no agreed way to carry it.
+fn start_copy(app: &App, path: &str, rendition: &Rendition) -> Result<(Child, ChildStdin), String> {
+    let (format, target) = match app.config.mediamtx_rtmp.filter(|_| rendition.av1) {
+        Some(port) => ("flv", format!("rtmp://127.0.0.1:{port}/{path}")),
+        None => (
+            "mpegts",
+            format!(
+                "srt://127.0.0.1:{}?streamid=publish:{path}&latency=120000",
+                app.config.mediamtx_srt
+            ),
+        ),
+    };
     let mut copy = Command::new("ffmpeg")
         // Errors only: the bitstream filter warns about the empty parameter sets
         // of an `avc3` rendition, which carries them in the stream instead.
@@ -222,11 +236,8 @@ fn start_copy(app: &App, path: &str) -> Result<(Child, ChildStdin), String> {
         // Keeps the timestamps' spacing, gaps included, as they were captured.
         .args(["-copyts", "-f", "mp4", "-i", "pipe:0"])
         .args(["-map", "0:v:0", "-map", "0:a?"])
-        .args(["-c", "copy", "-f", "mpegts"])
-        .arg(format!(
-            "srt://127.0.0.1:{}?streamid=publish:{path}&latency=120000",
-            app.config.mediamtx_srt
-        ))
+        .args(["-c", "copy", "-f", format])
+        .arg(target)
         .stdin(Stdio::piped())
         .kill_on_drop(true)
         .spawn()

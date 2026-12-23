@@ -27,6 +27,7 @@ make transcode TRANSCODE_STREAMS="alice.hang partner.hang:source-only"
 | ------------------- | ------------------------------------------------------- |
 | `RELAY_URL`         | `http://127.0.0.1:4480`                                 |
 | `TRANSCODE_ENCODER` | `auto`: hardware first (VA-API on the production server), else OpenH264 |
+| `TRANSCODE_AV1`     | unset; `1` adds [AV1 rungs](#av1)                       |
 | `MOQ_BIN`           | `.tools/bin/moq`                                        |
 | `TRANSCODE_STANDBY` | `0`; `1` for each of two transcoders of the same streams, see [Standby](#standby) |
 | `TRANSCODE_METRICS_DIR` | unset: no metrics                                   |
@@ -164,6 +165,47 @@ The standby costs almost nothing while it waits. Over 60 s with a 1080p30 source
 On one machine the two must not share `TRANSCODE_METRICS_DIR`, because each writes the
 same file for a stream.
 
+## AV1
+
+`TRANSCODE_AV1=1` adds an AV1 rung beside each H.264 one, for viewers whose
+devices decode AV1 in hardware ([which ones](../../web/player/README.md#av1)):
+
+| Rung     | H.264    | AV1      |
+| -------- | -------- | -------- |
+| 720p     | 3.5 Mbps | 2.2 Mbps |
+| 480p     | 1.5 Mbps | 0.9 Mbps |
+| 360p     | 0.8 Mbps | 0.5 Mbps |
+
+It is off by default. [Spike S10](../../spikes/s10-av1/README.md) has the
+measurements behind it: which encoders exist, what they cost, and how the
+picture compares at these rates.
+
+- **It costs CPU.** The production server's iGPU has no AV1 encoder, so SVT-AV1
+  encodes in software: about 1.2 cores for the three rungs at 60 fps with SVT-AV1
+  4.3, and 2.4 with the 2.3 that Debian 13 ships. H.264 stays on the iGPU.
+- **Few streams fit.** On twelve of the production server's 24 threads, SVT-AV1 4.3
+  kept up with four such streams at 60 fps and not with six. 2.3 kept up with one,
+  and two ran at 0.95 of real time.
+- **It adds a few milliseconds.** With a 720p30 source, AV1 frames arrived 9 to 10 ms
+  (median) after the source's with SVT-AV1 2.3 and 5 to 6 ms with 4.3, against 5 ms
+  for H.264. The 95th percentile was 24 ms at most. One 15 s run each, 2026-12-23,
+  load average 17 to 19 on 24 threads.
+- **On LL-HLS that cost is constant**, because the packager reads every rung for
+  as long as the stream is live. Set `MEDIAMTX_RTMP_PORT` for the
+  [packager](../packager/README.md#how-it-works) too, or LL-HLS leaves AV1 out.
+- **It needs the system's SVT-AV1**, `libSvtAv1Enc.so` 2, 3 or 4 (Debian 13:
+  `libsvtav1enc2`). `moq` opens it only for an AV1 rung. Without it, the ladder
+  logs `skipping a rung the encoder refused` and keeps its H.264 rungs.
+- `TRANSCODE_ENCODER` picks the H.264 encoder only.
+- The [recorder](../recorder/README.md) does not record AV1 rungs.
+
+[`moq-transcode-av1.patch`](../../scripts/moq-transcode-av1.patch) adds the
+codec to a rung (`--rung 720:2200000:av1`) and the encoder to `moq`. It encodes
+one frame in, one frame out (low delay, no B-frames) at preset 10, with a keyframe
+wherever the H.264 rungs have one. SVT-AV1's real-time mode normally caps a
+keyframe at three average frames, which starves a stream with one every second;
+the patch raises that cap.
+
 ## Keyframes
 
 Every source group becomes the rung group with the same sequence number, opened
@@ -196,8 +238,9 @@ ingest clock fixes.
 - `make e2e-transcode` runs [ladder.e2e.mjs](ladder.e2e.mjs) against a real
   relay with a 720p and a 1080p source: the catalogs, group boundaries by
   sequence number and live, 30 frames and one IDR per 1 s group, I and P
-  pictures only, source-only, and a stream that ends and returns. It needs a
-  hardware encoder, so GitHub Actions does not run it. Its relay uses port
+  pictures only, source-only, a stream that ends and returns, and AV1 rungs in
+  the same groups as the H.264 ones. It needs a hardware encoder and SVT-AV1, so
+  GitHub Actions does not run it. Its relay uses port
   `TRANSCODE_PORT` (4500).
 - `make e2e-failover` runs [failover.e2e.mjs](failover.e2e.mjs): with a standby, it
   kills the active transcoder, or cuts it off from the relay, while a player in
