@@ -12,17 +12,20 @@ export interface SessionReply {
   expires_in: number;
   /** The LL-HLS playlist for the fallback tier, once the packager serves one. */
   hls_url?: string;
+  /** Seconds until `hls_url` stops working. Absent: it does not. */
+  hls_expires_in?: number;
 }
 
 /**
  * The relay URL with the token as its `jwt` parameter, how long the token lasts, and the
- * LL-HLS playlist if there is one.
+ * LL-HLS playlist if there is one, with how long its URL works.
  */
 export function grantFrom(reply: SessionReply): RelayGrant {
   const url = new URL(reply.relay_url);
   url.searchParams.set("jwt", reply.token);
   const grant: RelayGrant = { url: url.href, ttlMs: reply.expires_in * 1000 };
   if (reply.hls_url) grant.hlsUrl = reply.hls_url;
+  if (reply.hls_expires_in) grant.hlsTtlMs = reply.hls_expires_in * 1000;
   return grant;
 }
 

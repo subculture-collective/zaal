@@ -118,8 +118,8 @@ Built in [services/packager](../services/packager/README.md): 1.3–2.4 s glass-
 
 ### 4.5 LL-HLS delivery
 
-- Origin: the packager writes to an origin service (a small Go/Rust server, or OvenMediaEngine's LL-HLS output) behind an origin shield. For now the packager is its own origin, over plain HTTP with no access control.
-- CDN: start with one CDN that supports LL-HLS blocking playlist reloads and preload hints (Cloudflare, Fastly, Akamai, Bunny, CDN77). Add a second CDN at phase 3 and steer between them by cost and error rate.
+- Origin: the packager writes to an origin service (a small Go/Rust server, or OvenMediaEngine's LL-HLS output) behind an origin shield. For now the packager is its own origin, over plain HTTP with no access control; the [edge](../deploy/hlsedge/README.md) that checks tokens and shields it is off by default.
+- CDN: start with one CDN that supports LL-HLS blocking playlist reloads and preload hints (Cloudflare, Fastly, Akamai, Bunny, CDN77). Add a second CDN at phase 3 and steer between them by cost and error rate. [Compared in December 2026](research/ll-hls-cdn-2026-12.md): Bunny first, CloudFront second.
 - Tokenised URLs so streams cannot be hot-linked.
 
 ### 4.6 Stage tier (WebRTC)

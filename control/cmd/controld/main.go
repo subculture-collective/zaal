@@ -522,7 +522,7 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 	h := &session.Handler{TrustProxy: trustProxy, Config: session.Config{
 		RelayURL: cmp.Or(os.Getenv("RELAY_URL"), "http://127.0.0.1:4480"),
 		TTL:      5 * time.Minute,
-		HLSURL:   os.Getenv("HLS_URL"),
+		HLS:      session.HLSLinks{Template: os.Getenv("HLS_URL"), TTL: session.DefaultHLSTTL},
 	}}
 	if ttl := os.Getenv("RELAY_TOKEN_TTL"); ttl != "" {
 		d, err := time.ParseDuration(ttl)
@@ -530,6 +530,24 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 			return nil, fmt.Errorf("RELAY_TOKEN_TTL %q: need a duration up to %v", ttl, session.MaxTTL)
 		}
 		h.Config.TTL = d
+	}
+	links := &h.Config.HLS
+	if path := os.Getenv("HLS_SIGNING_KEY"); path != "" {
+		key, _, err := session.LoadKey(path)
+		if err != nil {
+			return nil, fmt.Errorf("HLS_SIGNING_KEY: %w", err)
+		}
+		links.Key = key
+	}
+	if ttl := os.Getenv("HLS_TOKEN_TTL"); ttl != "" {
+		d, err := time.ParseDuration(ttl)
+		if err != nil {
+			return nil, fmt.Errorf("HLS_TOKEN_TTL %q: need a duration such as 1h", ttl)
+		}
+		links.TTL = d
+	}
+	if err := links.Check(); err != nil {
+		return nil, fmt.Errorf("HLS_URL: %w", err)
 	}
 	if path := os.Getenv("RELAY_SIGNING_KEY"); path != "" {
 		signer, err := session.LoadSigner(path)

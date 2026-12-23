@@ -1,6 +1,8 @@
 // The player's own interface. It knows nothing about any protocol: an engine
 // does the playing, so MoQ, LL-HLS and WebRTC (the Stage room) engines share it.
 import type { TransportCause } from "./dial.ts";
+import type { HlsAddress } from "./hlsurl.ts";
+import { renewDelay } from "./renew.ts";
 
 /** Delivery tier, as in section 2 of docs/architecture-plan.md. */
 export type Tier = "stage" | "live" | "fallback";
@@ -111,6 +113,8 @@ export interface RelayGrant {
   ttlMs?: number;
   /** The broadcast's LL-HLS playlist, for the fallback tier. */
   hlsUrl?: string;
+  /** How long `hlsUrl` works from when it was fetched, in milliseconds. Unset: forever. */
+  hlsTtlMs?: number;
 }
 
 /** A seat in the front row: a place in the stream's Stage room that only watches. */
@@ -162,8 +166,8 @@ export interface PlayerOptions {
 export interface EngineOptions {
   /** Called at start and whenever the engine needs a new token. */
   relay: () => Promise<RelayGrant>;
-  /** The LL-HLS playlist URL. */
-  hls: () => Promise<string>;
+  /** The LL-HLS playlist, asked for again when its URL is due for renewal. */
+  hls: () => Promise<HlsAddress>;
   broadcast: string;
   muted: boolean;
   volume: number;
@@ -244,10 +248,12 @@ export class Player {
   readonly #engines: Engines;
   readonly #stage: HTMLElement;
   readonly #relay: () => Promise<RelayGrant>;
-  readonly #hls: () => Promise<string>;
+  readonly #hls: () => Promise<HlsAddress>;
   readonly #broadcast: string;
   /** The LL-HLS playlist, once known. Without one the player stays on MoQ. */
   #hlsUrl: string | undefined;
+  #hlsRenewAt: number | undefined;
+  #hlsExpiresAt: number | undefined;
   readonly #listeners: Listeners = {
     tier: new Set(),
     transport: new Set(),
@@ -298,13 +304,25 @@ export class Player {
     this.#hlsUrl = options.hlsUrl;
     this.#relay = async () => {
       const grant = await source();
-      this.#hlsUrl = options.hlsUrl ?? grant.hlsUrl ?? this.#hlsUrl;
+      if (!options.hlsUrl && grant.hlsUrl) {
+        this.#hlsUrl = grant.hlsUrl;
+        const { hlsTtlMs } = grant;
+        const renewIn = renewDelay(hlsTtlMs);
+        this.#hlsRenewAt = renewIn && Date.now() + renewIn;
+        this.#hlsExpiresAt = hlsTtlMs && Date.now() + hlsTtlMs;
+      }
       return grant;
     };
     this.#hls = async () => {
-      if (!this.#hlsUrl) await this.#relay();
+      const due = Date.now() >= (this.#hlsRenewAt ?? Number.POSITIVE_INFINITY);
+      if (!this.#hlsUrl || due) {
+        await this.#relay().catch((error: unknown) => {
+          // The old one is better than none until it runs out.
+          if (Date.now() >= (this.#hlsExpiresAt ?? 0)) throw error;
+        });
+      }
       if (!this.#hlsUrl) throw new Error("no LL-HLS playlist for this broadcast");
-      return this.#hlsUrl;
+      return { url: this.#hlsUrl, renewAt: this.#hlsRenewAt, expiresAt: this.#hlsExpiresAt };
     };
     // A session may name a playlist; it is known once the first token arrives.
     const mayFallBack = Boolean(options.hlsUrl || session);

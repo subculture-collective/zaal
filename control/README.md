@@ -408,7 +408,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
 | `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
 | `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
-| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, and `relay` with [several relays](#several-relays); see [Relay sessions](#relay-sessions) |
+| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, and `relay` with [several relays](#several-relays); see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
 `email`, `name`, `role`, `email_verified` and `created_at`.
@@ -713,6 +713,21 @@ The relay accepts only tokens signed with its key ([deploy/relay](../deploy/rela
   [LL-HLS packager](../services/packager/README.md) serves
   `<origin>/{broadcast}/index.m3u8`.
 - Without `RELAY_SIGNING_KEY` the endpoint answers 503.
+
+### LL-HLS URLs
+
+With `HLS_SIGNING_KEY`, `hls_url` carries a token for `NAME` and works until it
+expires, `HLS_TOKEN_TTL` later, rounded down to a whole minute; `hls_expires_in`
+says how long that is. `HLS_URL` must then have `{token}/{broadcast}/` in it, and
+controld refuses to start with one and not the other, so a mistake cannot leave
+the stream open. The key is an Ed25519 key of its own, in the format of the
+relay's (`moq auth generate --algorithm EdDSA`).
+
+The token is `<expires>.<signature>`: Unix seconds, and in base64url the Ed25519
+signature of three lines, `zaal-hls-1`, the broadcast and the expiry.
+`control/session/hls.go` signs and checks it. The
+[edge](../deploy/hlsedge/README.md) explains the choices, turns it on in
+production and serves the stream.
 
 To run the local stack with tokens, give `make control` and `make dev` the same
 key. `make dev` then starts the relay without anonymous access and the watch page
@@ -1951,7 +1966,9 @@ that fetches the picture much later than the page shows none.
 | `RELAY_URL` | The relay URL handed to viewers, without `DELIVERY_CONFIG` | `http://127.0.0.1:4480` |
 | `DELIVERY_CONFIG` | JSON file of [several relays](#several-relays) to pick from | every viewer gets `RELAY_URL` |
 | `RELAY_TOKEN_TTL` | Viewer token lifetime, a Go duration up to `10m` | `5m` |
-| `HLS_URL` | LL-HLS playlist URL, with `{broadcast}` for the broadcast name | |
+| `HLS_URL` | LL-HLS playlist URL, with `{broadcast}` for the broadcast name and, with a key, `{token}` before it | |
+| `HLS_SIGNING_KEY` | Private key that signs [LL-HLS URLs](#ll-hls-urls) | unsigned URLs |
+| `HLS_TOKEN_TTL` | How long a signed LL-HLS URL works, a Go duration from `5m` to `24h` | `1h` |
 | `QOE_RETENTION` | How long player QoE events are kept, a Go duration of 1h or more | `336h` |
 | `LIVEKIT_URL` | The LiveKit signalling URL handed to browsers, `ws://` or `wss://` | |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | LiveKit's API key and secret (at least 32 bytes), for Stage join tokens | no Stage (`make control` uses the local ones) |

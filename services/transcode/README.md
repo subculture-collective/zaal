@@ -28,6 +28,7 @@ make transcode TRANSCODE_STREAMS="alice.hang partner.hang:source-only"
 | `RELAY_URL`         | `http://127.0.0.1:4480`                                 |
 | `TRANSCODE_ENCODER` | `auto`: hardware first (VA-API on the production server), else OpenH264 |
 | `MOQ_BIN`           | `.tools/bin/moq`                                        |
+| `TRANSCODE_STANDBY` | `0`; `1` for each of two transcoders of the same streams, see [Standby](#standby) |
 | `TRANSCODE_METRICS_DIR` | unset: no metrics                                   |
 
 A transcoder waits for its stream, ends with it, and is started again a second
@@ -59,6 +60,90 @@ copied. A rung is decoded and encoded only while someone watches it.
 A rung taller than the source is left out. A rung of the source's own height is
 added only when the source is known to use more bits than the rung, so a 720p
 source above 3.5 Mbps is listed with a second, re-encoded 720p.
+
+## Standby
+
+A second `transcode.sh` with the same streams takes over when the first one fails.
+Give both `TRANSCODE_STANDBY=1`, and run the second on another machine if a lost
+machine should be covered too:
+
+```sh
+TRANSCODE_STANDBY=1 services/transcode/transcode.sh live.hang   # on each
+```
+
+Both publish `<name>/transcode.hang`, and the relay sends every viewer to one of
+them. Rungs are encoded only while someone watches, so the other one encodes
+nothing. When the first is gone, the relay announces the ladder again from the
+second, and the player follows, on the same rung. A rung's group number is the
+source group's start time, so both transcoders give the same second the same number
+and nothing has to be kept in step between them.
+
+`TRANSCODE_STANDBY=1` changes two things:
+
+- **Cost.** Of two publishers of a name the relay serves the cheaper one, and the
+  newer one at equal cost. Each `moq transcode` is given its start time as its cost
+  ([`moq-transcode-cost.patch`](../../scripts/moq-transcode-cost.patch)). The one
+  that has run longest serves, and one that comes back after a failure waits behind
+  the other. Without this it would take the viewers back and break the picture a
+  second time. Two machines whose clocks differ can still do that if the second one
+  started within that difference.
+- **Idle timeout.** A failed transcoder says nothing to the relay. The relay stops
+  using it once it has been silent for 0.6 of the connection's idle timeout: 6 s with
+  the default of 10 s, 0.6 s with the 1 s set here. A network that drops everything
+  between a transcoder and the relay for that long also causes a switch.
+
+What the relay notices:
+
+| Failure | Noticed |
+| ------- | ------- |
+| The process is killed or crashes | after 0.6 s of silence |
+| Its machine or network is lost | after 0.6 s of silence |
+| The whole process hangs | after 0.6 s of silence |
+| Only its encoder hangs, and the process still answers the relay | **not at all**, going by the relay's code (not tested): viewers of its rungs stay frozen until it is restarted |
+
+Measured 2026-12-23 on the production server: a 1080p30 source, VA-API, loopback, one
+player in Chromium held on each rendition. The pause is the longest time a rung's
+picture stood still. The source rendition does not come from the transcoder, and it
+never paused for more than 0.3 s.
+
+| Failure | Viewers | One transcoder | With a standby |
+| ------- | ------- | -------------- | -------------- |
+| Killed (SIGKILL) | MoQ | 1.10–1.15 s, once, same rung (load average 16, 27) | 0.42–0.70 s, once, same rung (26, 43) |
+| Killed (SIGKILL) | LL-HLS | 8.2–8.3 s, then the source rendition (19, 23) | 0.07–0.12 s, but moved to the source rendition after 2.1–2.4 s (20, 20); **12.4–12.5 s** on GitHub's runner (0.4) |
+| Every packet dropped, as when its machine is lost | MoQ | no picture again in the 25 s watched (18) | 0.60–0.89 s, once, same rung (17, 21) |
+| Process stopped (SIGSTOP) | MoQ | not measured | 0.62–0.68 s, once, same rung (18) |
+
+With MoQ viewers, only the group (1 s) in which the switch happened was missing from
+the rungs. With LL-HLS viewers alone two were, because nobody asked for the rungs until
+the packager did. After that every rendition had the same groups, 30 pictures each.
+A transcoder killed on its own is back after 1 s, so MoQ viewers barely need the
+standby for that; it matters for LL-HLS and for a lost machine.
+
+**The standby does not reliably help LL-HLS viewers yet.** In the runs on the production
+server hls.js left the rung for the source rendition at once. On GitHub's runner two of three
+viewers stayed on the rung and stood still for 12.4 s, longer than without a standby. What
+decides between the two is not known yet (#87).
+
+An LL-HLS viewer leaves the rung because the [packager](../packager/README.md) copies
+each rung with `moq export`, which ends with the publisher it was reading. The
+packager then starts a new copy, and the rung can be played again 4–5 s after the
+failure, or 12–13 s without a standby.
+A viewer whose connection is too slow for the source rendition can stall there; that
+was not measured.
+
+Not tested: two machines, since every run above was on one, and a failure with
+viewers behind a real network.
+
+The standby costs almost nothing while it waits. Over 60 s with a 1080p30 source:
+
+| | Processor | Memory of its own | GPU |
+| --- | --- | --- | --- |
+| Standby, nobody watching (load average 87) | 0.2% of a core | 17 MiB | not opened |
+| Standby, every rung watched (load average 49) | 0.2% of a core | 17 MiB | not opened |
+| Active, every rung watched (same run) | 8% of a core | 124 MiB | encoder 28%, decoder 13% |
+
+On one machine the two must not share `TRANSCODE_METRICS_DIR`, because each writes the
+same file for a stream.
 
 ## Keyframes
 
@@ -95,6 +180,14 @@ ingest clock fixes.
   pictures only, source-only, and a stream that ends and returns. It needs a
   hardware encoder, so GitHub Actions does not run it. Its relay uses port
   `TRANSCODE_PORT` (4500).
+- `make e2e-failover` runs [failover.e2e.mjs](failover.e2e.mjs): with a standby, it
+  kills the active transcoder, or cuts it off from the relay, while a player in
+  Chromium watches each rendition over MoQ. Each may stall once, for less than 2 s, and
+  must keep its rung, and the groups afterwards must line up. It encodes in software,
+  and GitHub Actions runs it. It uses six ports from `FAILOVER_PORT` (4640), and Vite
+  refuses to start it beside `make dev`.
+  [failover.mjs](failover.mjs) runs one such failure by hand and prints what each
+  viewer saw, on MoQ or LL-HLS.
 
 ## Added latency
 
