@@ -67,6 +67,7 @@ The chat service reads these, from `make chat` too:
 | `CHAT_ADDR` | Listen address | `127.0.0.1:4488` |
 | `NATS_URL` | NATS server | `nats://127.0.0.1:4486` |
 | `CONTROL_INTERNAL_URL` | controld's internal API, which says who follows a channel, for [followers-only chat](#followers-only-chat), and lists a channel's emotes, for [emote-only chat](#emote-only-chat) | `http://127.0.0.1:4485` |
+| `CHAT_REMOTE_ADDR`, `CHAT_REMOTE_PUBLIC_KEY` | Listen address for [gateways on other servers](#gateways-on-other-servers), and the file with the public key their viewers' proofs are checked with | none |
 | `CHAT_METRICS_ADDR` | Address that serves Prometheus metrics at `/metrics`: calls by method and result (`switchtv_chat_calls_total`) | none |
 
 Centrifugo's Prometheus metrics are on (`centrifugo.json`). Outside development,
@@ -276,6 +277,8 @@ What depends on the gateway a viewer is on, and what does not:
 - A ban stops a user from sending. It does not close their connections, so no
   gateway has to be told.
 - Viewer counts come from the player's heartbeats to controld, not from chat.
+- For gateways that are not on the production server, see
+  [below](#gateways-on-other-servers).
 - IP bans, which are off, send every chat connection through controld to the one
   gateway in `IP_BAN_GATEWAY`. With them on, further gateways get no viewers.
 
@@ -306,6 +309,163 @@ slow mode and spam checks. With two services, a deletion could miss a message
 waiting in the other one, and a channel could deliver twice the rate. A second
 one needs every call about a channel to go to the same service, and the per-user
 rate limit, which covers all channels, to be shared.
+
+## Gateways on other servers
+
+A gateway can run on a rented server, and viewers connect to it directly instead of
+through the production server's front. Each server adds the connections and the bandwidth
+of one machine. This is **off by default**: without the two commands below, nothing
+listens for such gateways and every page connects as before.
+
+```
+page ── wss, port 443 ──► Centrifugo on the rented server
+                              │ 127.0.0.1:4768, 4769
+                              │ SSH tunnel, opened from the production server
+                              ▼
+                          NATS (second listener) and the chat service (second listener)
+```
+
+```sh
+sudo deploy/chat/remote-home.sh on                           # once, at home
+deploy/chat/remote.sh deploy chat-1 chat-1.example.com       # over SSH, as root@<host>
+deploy/chat/remote.sh use chat-1                             # send viewers there; `use chat-1 0` makes it a spare
+deploy/chat/remote.sh status chat-1
+deploy/chat/remote.sh revoke chat-1                          # cut it off now, reachable or not
+deploy/chat/remote.sh uninstall chat-1                       # revoke, and remove everything from the server
+sudo deploy/chat/remote-home.sh off
+```
+
+Run them from the repository root on the production server, as a user who can use `sudo`,
+after `deploy/tv/install.sh`. `on` and `off` restart NATS, the chat service and controld,
+so chat pauses for some seconds; streams go on. `use`, `revoke` and `uninstall` restart
+controld only. Running `deploy` again upgrades the gateway, and restarts it only if
+something changed. `deploy/tv/install.sh` leaves it on; run `on` again after an upgrade,
+which may change NATS's second listener, and `deploy` for each server. After an `off`, the
+keys and the list stay for the next `on`.
+
+### What a rented server can do
+
+It is treated as a server that may be taken over. It holds public keys and its own TLS
+certificate, and no secret of the site.
+
+- **The link.** Home connects to the server over SSH, so nothing at home listens to the
+  internet, and the server has no login for home. Its SSH server lets the tunnel's user
+  listen on two loopback ports and do nothing else. Each server has its own tunnel,
+  `switch-tv-chat-link@<id>`; stopping that one cuts off that server alone.
+- **NATS.** The tunnel ends at a second listener whose only user may subscribe to `chat.>`
+  and `personal.>` ([nats-remote.conf](../tv/nats-remote.conf)). It has no JetStream, hears
+  neither `mods.>` nor `events.>`, and what it publishes reaches nobody.
+- **The chat service** has a second listener for these gateways ([remote.go](../../control/chat/remote.go)).
+  It does not believe what the gateway says about who is calling. Each call has to carry a
+  proof that controld signed, which names the account and one channel; a call without one
+  is a guest's. It takes no moderation there at all.
+- **Tokens.** controld signs these viewers' tokens with an Ed25519 key, and the server
+  gets the public half. The gateways at home still use `CHAT_TOKEN_SECRET`, unchanged, so
+  tokens issued before `on` keep working and a token from a rented server is worth nothing
+  at home.
+
+Whoever takes over a server can read public chat, see which account is warned in which
+channel ([without the reason](#private-warnings)), show false messages to the viewers connected to it, and act as those of them who are signed in, in the channel they are
+watching. They cannot moderate or read what waits for review. After `revoke` this lasts at
+most 6 minutes. The tunnel closes at once, but the viewers' tokens work on other rented
+gateways until they end, and pages the server keeps connected leave when they next ask
+controld.
+
+### Who goes there
+
+The page asks controld's `GET /api/chat/gateways` when it opens a channel's chat. The
+answer lists the gateways that are up, in a random order weighted by `use`, and a token.
+The page connects to the first, and goes on to the next when it loses one. After the last
+comes home, which always works.
+
+These stay at home: site moderators and admins, a channel's streamer and its moderators,
+the OBS overlay, the desks, and the replay beside a recording. So does everyone while
+controld does not answer within 3 seconds, and everyone while
+[IP bans](#several-gateways) are on, because that check needs controld in front of the
+gateway. A page that starts at home stays there until it is reloaded. A page that starts
+elsewhere asks again every 4 to 6 minutes, which brings it back to a gateway that
+recovered and takes it off one that was revoked but keeps the connection open.
+
+### When a gateway is lost
+
+Its viewers are in chat again within 10 seconds:
+
+| What happens | How a page learns of it | Then |
+|---|---|---|
+| The gateway stops or crashes | The connection closes | It waits 1.5 to 3 s, connects to the next gateway and reads the history |
+| The server vanishes | No ping for 5 s; they come every 3 s | The same |
+| The tunnel ends or hangs | [gateway.sh](remote/gateway.sh) stops the gateway after 4 s without an answer from home, as its viewers would otherwise sit in a chat where nothing happens | The same |
+
+controld asks each gateway every 5 seconds. Two failures in a row take it off the list, and
+three answers put it back. `switchtv_chat_gateway_healthy` is 0 meanwhile.
+
+If home itself is down, so is all chat, and these gateways stop too. A tunnel that breaks
+for less than 4 seconds closes no connection, and the messages sent in that time are
+missing for those viewers until the next history. The same happens at home when NATS
+restarts.
+
+### Measured
+
+[remote.e2e.mjs](remote.e2e.mjs) runs the scripts on two fresh virtual machines with
+Debian's cloud image, one as home, with Pebble in place of Let's Encrypt. CI does not run
+it; its first lines say how. On 2026-12-23, at a load average of 28 to 71 on 24 threads,
+all of it passed:
+
+| Step | Result |
+|---|---|
+| `on` | viewers at home join and chat as before |
+| Fresh machine to a gateway that answers | 25 s |
+| The same command again | no restart, nobody rejoined |
+| Gateway crashes / tunnel ends / tunnel hangs / server vanishes | back in chat after 3.1 / 6.6 / 7.1 / 7.8 s |
+| `revoke` | back after 7.3 s, and viewers at home untouched |
+| Renewed certificate, reboot | served, and up again by itself |
+| `uninstall` | no file, user, unit or firewall rule left |
+
+A second test had one gateway on a second physical machine, reached through a VPN, one on
+the first machine that used the same two listeners, and one at home. 300 viewers
+used the web page's own client: 169 went to the second machine and 131 to the other. 22
+more were at home, a streamer and a moderator among them. In 30 seconds of chat with a
+deletion, a time-out and slow mode, all 322 received the same 204 publications in the same
+order, and then read the same history. The delay from sending to receiving had a 99th
+percentile of 159 ms on the second machine and 153 ms at home. Then the second machine's
+gateway was lost while chat went on:
+
+| Lost | Viewers | Back in chat p50 / p99 / last | Load average |
+|---|---|---|---|
+| Gateway killed | 169 | 2.5 / 3.1 / 3.1 s | 20 |
+| Tunnel ended | 157 | 6.0 / 6.9 / 6.9 s | 70 |
+| Tunnel hung | 149 | 6.5 / 8.5 / 8.7 s | 49 |
+| Gateway hung | 152 | 7.2 / 7.9 / 7.9 s | 31 |
+| This gateway and the other one | 300 | 3.6 / 7.1 / 7.2 s | 23 |
+
+None of them missed a message, and nobody on the other gateway was moved. In the last row
+the killed gateway was back after a second or two, so half of the viewers returned to it and
+half went home. An earlier run with 100 viewers had 9.1 s as its slowest, for a tunnel that
+hung. At 8 messages a second a viewer who is away for more than 6 seconds misses some, as
+[history](#client-protocol) holds 50.
+
+Not measured: thousands of viewers rejoining through a tunnel at once, a server far away,
+and any server outside the homelab. The [measurements](#measurements) above are for
+gateways at home.
+
+### Add one
+
+1. Rent an x86-64 server with Debian 13 and your SSH key for root. A gateway with 10,000
+   viewers in one busy channel takes about 1.2 threads, 0.35 GB and 0.54 Gbit/s
+   ([measurements](#measurements)), and TLS on top, which was not measured.
+2. If the provider has a firewall of its own, open TCP 22, 80 and 443.
+3. Point a DNS name at the server, with an AAAA record if it has IPv6. In Cloudflare set it
+   to **DNS only**. Pages connect to this name, so it stays public.
+4. `ssh root@<host> true` once, to accept the server's key. Then `remote-home.sh on` if it
+   is not on yet, and `remote.sh deploy <id> <host>`. It ends with the gateway's address.
+5. `remote.sh use <id>`. Open a live channel signed out, and look for that address among
+   the page's WebSocket connections.
+6. After a day, look at `remote.sh status <id>`, and at `switchtv_chat_gateway_healthy` in
+   controld's metrics.
+
+A server takes 40,000 viewers at most, and 1,000 connections from one address;
+`CONNECTION_LIMIT` and [chat.nft](remote/chat.nft) set these. Its metrics are on its own
+loopback, port 9105. A server cannot be a relay too, because both need port 443.
 
 ## Moderation
 
@@ -775,6 +935,8 @@ and sampling in a busy channel. `TestThreeGateways` adds a third gateway while 4
 viewers stay connected to the first two, checks that all 70 then receive the same
 batches and one deletion, each published once, and kills the third to see its
 viewers come back. They use free ports, or five from `CHAT_TEST_PORT` up.
+`TestRemoteGateway` and `TestStolenGateway` check a gateway on another server: the same chat as
+at home, and what a stolen one is refused.
 `TestFrontSpreadsChat` needs Caddy, which CI does not have
 ([deploy/tv](../tv/README.md#more-chat-gateways)). `make e2e` signs up accounts and repeats the two-browser case, a guest and a
 deletion on the chat page, with the chat stack on ports 4499–4501

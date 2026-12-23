@@ -1,0 +1,19 @@
+[Unit]
+Description=Obtain or renew the chat gateway's certificate (HTTP-01 on port 80)
+Wants=network-online.target
+After=network-online.target switch-tv-chat-firewall.service
+
+[Service]
+Type=oneshot
+User=switch-chat
+Group=switch-chat
+EnvironmentFile=/etc/switch-tv/chat.env
+# gateway.sh restarts the gateway for a renewed certificate.
+ExecStart=/usr/local/lib/switch-tv/bin/lego run --accept-tos --email info@subcult.tv --domains ${CHAT_HOST} --http --path /var/lib/switch-tv/acme
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/switch-tv/acme

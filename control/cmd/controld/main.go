@@ -30,6 +30,7 @@ import (
 	"github.com/subculture-collective/zaal/control/deck/ai"
 	"github.com/subculture-collective/zaal/control/deck/extract"
 	"github.com/subculture-collective/zaal/control/internal/address"
+	"github.com/subculture-collective/zaal/control/internal/chattoken"
 	"github.com/subculture-collective/zaal/control/internal/events"
 	"github.com/subculture-collective/zaal/control/internal/intake"
 	"github.com/subculture-collective/zaal/control/internal/ipban"
@@ -38,6 +39,7 @@ import (
 	"github.com/subculture-collective/zaal/control/card"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/chatgateway"
 	"github.com/subculture-collective/zaal/control/cliproom"
 	"github.com/subculture-collective/zaal/control/delivery"
 	"github.com/subculture-collective/zaal/control/directory"
@@ -378,6 +380,12 @@ func main() {
 		return chat.ActiveBans(ctx, broker, id, since)
 	})
 	evasion.Routes(public, db, broker, service.SessionUser, cfg.Addresses.Recording() && os.Getenv("EVASION_REVIEW") == "true")
+	if remote, err := chatGateways(db, service, cfg.IPBans != nil); err != nil {
+		log.Fatal(err)
+	} else {
+		remote.Routes(public)
+		go remote.Run(ctx)
+	}
 	if cfg.IPBans != nil {
 		gateway, err := cfg.IPBans.Gateway(os.Getenv("IP_BAN_GATEWAY"))
 		if err != nil {
@@ -600,6 +608,31 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 		}
 	}
 	return h, nil
+}
+
+// chatGateways lists the chat gateways on other servers, from CHAT_GATEWAYS_CONFIG, and signs
+// tokens for them with CHAT_REMOTE_KEY. Without the first there are none, and pages use the
+// gateways at home.
+func chatGateways(db *pgxpool.Pool, service *auth.Service, ipBans bool) (*chatgateway.Handler, error) {
+	none := chatgateway.New(chatgateway.Config{}, nil, db, service.SessionUser)
+	path := os.Getenv("CHAT_GATEWAYS_CONFIG")
+	if path == "" {
+		return none, nil
+	}
+	if ipBans {
+		// The check needs controld in front of the gateway (deploy/chat/README.md).
+		log.Print("chat gateways on other servers are not used while IP bans are on")
+		return none, nil
+	}
+	cfg, err := chatgateway.Load(path)
+	if err != nil {
+		return nil, fmt.Errorf("CHAT_GATEWAYS_CONFIG: %w", err)
+	}
+	key, err := chattoken.LoadPrivateKey(os.Getenv("CHAT_REMOTE_KEY"))
+	if err != nil {
+		return nil, fmt.Errorf("CHAT_REMOTE_KEY: %w", err)
+	}
+	return chatgateway.New(cfg, key, db, service.SessionUser), nil
 }
 
 // vodHandler serves past broadcasts from the bucket the recorder writes to,
