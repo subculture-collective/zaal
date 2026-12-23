@@ -88,7 +88,10 @@ picture jumps back by the difference in latency, about 1 to 2 s.
 On LL-HLS for any reason but `unsupported`, the player tries MoQ again the same
 way after 10 s, then 20, 40 and so on up to every 5 minutes. A try that shows no
 picture within 10 s is dropped. `@moq/watch` subscribes at the start of the
-newest group, which is a keyframe.
+newest group, which is a keyframe. LL-HLS stays on screen until then, so the
+picture skips ahead but does not stop: around the change it stood still for
+150 ms at most, in 30 runs on GitHub's runners on 2026-12-23 at 360p, 720p and
+1080p, with the sound on and off.
 
 `make e2e` checks this in
 [web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts) through a proxy in front of
@@ -96,7 +99,7 @@ the relay that can drop all traffic: the player starts on LL-HLS without
 `WebTransport` and without `VideoDecoder`, and when the relay is cut off before
 the start. With the relay cut off mid-stream it switches to LL-HLS (3.9 s after
 the cut on the production server on 2026-12-05, in one run), and back to MoQ at the first retry
-once the relay returns.
+once the relay returns, with the picture moving through that change.
 
 ### When a relay is lost
 
@@ -482,7 +485,8 @@ until the function it returns is called. The watch page calls it right after
   events are the player's own `relay` events; `to` is missing when none took over.
 - `latency` is the latest reading every 5 s while playing, not every reading.
 - A rebuffer counts from when the player notices the stall: on MoQ, after the
-  picture has held for 500 ms, so a 2 s stall reports about 1.5 s.
+  picture has held for 500 ms, so a 2 s stall reports about 1.5 s. One that
+  begins right after a change of tier counts too.
 - Batches go every 10 s, or at once when 50 events have gathered. When the page
   is hidden or closed, what is left goes as a beacon. A batch that fails is
   dropped, and at most 200 events wait.

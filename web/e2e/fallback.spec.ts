@@ -51,6 +51,8 @@ declare global {
     signedPlaylist: (cdn?: string) => Promise<string>;
     /** How long the picture has stood still at most, in milliseconds. */
     longestFreeze: number;
+    /** When the picture on screen changed, and when the player last changed tier. */
+    picture: { changes: number[]; tierAt: number };
     pictureHeld?: boolean;
   }
 }
@@ -261,6 +263,10 @@ test("switches to LL-HLS when the relay is cut off mid-stream, and back once it 
   expect(await page.locator("#probe canvas").count()).toBe(0);
 
   // The player tries MoQ again 10 s after falling back.
+  await page.evaluate(() => {
+    window.fallbackProbe.player.muted = false;
+  });
+  await watchPicture(page);
   proxy.unblock();
   await expect
     .poll(async () => (await tiers(page)).at(-1), { timeout: 30_000 })
@@ -271,6 +277,25 @@ test("switches to LL-HLS when the relay is cut off mid-stream, and back once it 
   );
   const before = await latencies(page);
   await expect.poll(() => latencies(page)).toBeGreaterThan(before + 2);
+
+  // The picture moves on through the change (#881).
+  const picture = () => page.evaluate(() => window.picture);
+  await expect
+    .poll(async () => {
+      const { changes, tierAt } = await picture();
+      return (changes.at(-1) ?? 0) - tierAt;
+    })
+    .toBeGreaterThan(3_000);
+  const { changes, tierAt } = await picture();
+  const stills = changes
+    .map((at, i) => ({ from: changes[i - 1] ?? at, to: at }))
+    .filter(({ from, to }) => to > tierAt - 1_000 && from < tierAt + 3_000)
+    .map(({ from, to }) => to - from);
+  const still = Math.round(Math.max(...stills));
+  const back = `the picture stood still for ${still} ms at most on the way back to MoQ`;
+  test.info().annotations.push({ type: "fallback", description: back });
+  console.log(`fallback: ${back}`);
+  expect(still).toBeLessThan(300);
 });
 
 // The watch page's picture in picture (src/pip.ts) over the same player: the canvas of MoQ and
@@ -709,6 +734,38 @@ function rebuffers(page: Page): Promise<number[]> {
 
 function tiers(page: Page): Promise<TierChange[]> {
   return page.evaluate(() => window.fallbackProbe.tiers);
+}
+
+/** Notes in `window.picture` when the picture on screen changes, and when the tier does. */
+async function watchPicture(page: Page): Promise<void> {
+  await page.evaluate(async (module) => {
+    const { burnedClock }: typeof import("./burned.ts") = await import(module);
+    const container = document.getElementById("probe") as HTMLElement;
+    const noted = { changes: [] as number[], tierAt: 0 };
+    window.picture = noted;
+    window.fallbackProbe.player.on("tier", () => {
+      noted.tierAt = performance.now();
+    });
+    const clocks = new Map<Element, ReturnType<typeof burnedClock>>();
+    let last: number | undefined;
+    const look = () => {
+      requestAnimationFrame(look);
+      // An engine that starts behind the picture is in an invisible layer over it.
+      const shown = [
+        ...container.querySelectorAll<HTMLCanvasElement | HTMLVideoElement>("canvas, video"),
+      ].findLast(
+        ({ parentElement }) => parentElement && getComputedStyle(parentElement).opacity !== "0",
+      );
+      if (!shown) return;
+      const clock = clocks.get(shown) ?? burnedClock(shown, 640, 360);
+      clocks.set(shown, clock);
+      const time = clock();
+      if (time === undefined || time === last) return;
+      last = time;
+      noted.changes.push(performance.now());
+    };
+    look();
+  }, "/e2e/burned.ts");
 }
 
 function latencies(page: Page): Promise<number> {
