@@ -10,8 +10,10 @@
 // To spread a tree over machines, give each the --part of it to run, `home` or a region's
 // id, a copy of the same --tree, a file like tree.example.json with addresses as hosts, and
 // one of the --dir that home made from it, without signing.jwk. Relays on one machine need
-// ports of their own; see `ports` below.
+// ports of their own; see `ports` below. --relay-env NAME=VALUE adds to every relay's
+// environment.
 import { execFileSync, spawn } from "node:child_process";
+import { X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -86,9 +88,12 @@ export function sign(dir, { publish, subscribe, ttl = "6h" }) {
 export class LocalTree {
   #children = new Map();
 
-  /** `prefix(part)` is the command that runs a part's processes, such as nsenter. */
-  constructor(dir, tree, { prefix = () => [] } = {}) {
-    Object.assign(this, { dir, tree, prefix, relays: relays(tree) });
+  /**
+   * `prefix(part)` is the command that runs a part's processes, such as nsenter.
+   * `relayEnv` is more of the relays' environment, over what is set here.
+   */
+  constructor(dir, tree, { prefix = () => [], relayEnv = {} } = {}) {
+    Object.assign(this, { dir, tree, prefix, relayEnv, relays: relays(tree) });
     mkdirSync(path.join(dir, "logs"), { recursive: true });
   }
 
@@ -160,12 +165,18 @@ export class LocalTree {
               MOQ_CLUSTER_TOKEN: this.file("peer.jwt"),
               MOQ_CONNECT_TLS_ROOT: this.file("ca.crt"),
             }),
+        ...this.relayEnv,
       },
     });
     await until(`relay ${id}`, () => {
       const { nodes } = JSON.parse(this.internal(id, "nodes"));
       return nodes.every((node) => node.connections.length > 0);
     });
+  }
+
+  /** The process ID of relay `id`, or of anything else started here by its name. */
+  pid(name) {
+    return this.#children.get(name)?.pid;
   }
 
   /** Stops process `name`, at once with SIGKILL. */
@@ -194,7 +205,11 @@ export class LocalTree {
 
   /** Publishes MPEG-TS from `stdin` to relay `id`, or ends with an error if refused. */
   publisher(name, id, broadcast, token, stdin = "pipe") {
-    const connect = ["--connect", this.url(id), "--connect-tls-root", this.file("ca.crt")];
+    // By its hash and not by our CA: moq watches a CA's file with inotify, and a user has 128
+    // of those watchers, which is fewer than the publishers of a scale test.
+    const pin = new X509Certificate(readFileSync(this.file("relay.crt"))).fingerprint256;
+    const connect = ["--connect", this.url(id)];
+    connect.push("--connect-tls-fingerprint", pin.replaceAll(":", "").toLowerCase());
     const args = [...connect, "--broadcast", broadcast, "import", "ts"];
     const env = { MOQ_CONNECT_TOKEN: token };
     return this.spawn(name, id, [bin("moq"), ...args], { env, stdin });
@@ -250,13 +265,17 @@ async function main() {
       dir: { type: "string", default: path.join(root, ".tools/relay-tree") },
       tree: { type: "string" },
       part: { type: "string", multiple: true },
+      "relay-env": { type: "string", multiple: true, default: [] },
     },
   });
   const tree = values.tree
     ? JSON.parse(readFileSync(values.tree, "utf8"))
     : localTree(Number(values.port));
   prepare(values.dir, tree);
-  const local = new LocalTree(values.dir, tree);
+  const relayEnv = values["relay-env"].map((text) => text.split(/=(.*)/s, 2));
+  const local = new LocalTree(values.dir, tree, {
+    relayEnv: Object.fromEntries(relayEnv),
+  });
   const parts = values.part ?? ["home", ...tree.regions.map((region) => region.id)];
   const stopped = new Promise((resolve) => {
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, resolve);

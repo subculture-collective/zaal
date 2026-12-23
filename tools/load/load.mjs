@@ -200,7 +200,12 @@ async function startStack() {
       MOQ_AUTH_URL: `http://127.0.0.1:${ports.auth}/`,
       MOQ_LISTEN: `${listen}:${ports.relay}`,
       MOQ_WEB_HTTP_LISTEN: `${listen}:${ports.relay}`,
-      ...(values.metrics ? { MOQ_INTERNAL_LISTEN: `127.0.0.1:${ports.relayMetrics}` } : {}),
+      ...(values.metrics
+        ? {
+            MOQ_INTERNAL_LISTEN: `127.0.0.1:${ports.relayMetrics}`,
+            MOQ_STATS_ENABLED: "true",
+          }
+        : {}),
       ...(values["relay-workers"] ? { MOQ_RUNTIME_WORKERS: values["relay-workers"] } : {}),
     },
   });

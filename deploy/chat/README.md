@@ -680,6 +680,8 @@ received. It uses the same ports as the tests (`CHAT_TEST_PORT`).
 | `CHAT_LOAD_MIN_DELAY_MS` | The reconnecting client's shortest wait; the web client uses 2000 | `500` |
 | `CHAT_LOAD_HOSTS` | Other machines that hold part of the connections: `"<ssh host>=<connections> ..."`. The rest are on this one | none |
 | `CHAT_LOAD_LISTEN` | The address the gateways listen on. Other machines must reach it | `127.0.0.1` |
+| `CHAT_LOAD_FRONT` | Puts the web front of [deploy/tv](../tv/README.md#more-chat-gateways) between the viewers and the gateways, with this many open files allowed. Needs `CADDY_BIN` | unset: they connect to the gateways |
+| `CHAT_LOAD_OUT` | A JSON file for the result, which [verdict.mjs](../../tools/load/verdict.mjs) reads | none |
 | `CHAT_LOAD_DIR` | Folder on the other machines for the client program, which the test removes again | `/tmp` |
 
 The test's clients are [chatcrowd](../../control/chat/cmd/chatcrowd), which holds

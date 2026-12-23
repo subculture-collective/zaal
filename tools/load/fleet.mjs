@@ -4,7 +4,7 @@
 //
 // A host needs nothing but a shell: the worker is copied to it for the run, and is
 // gone afterwards. Its stdin, held by this process through SSH, keeps it alive.
-import { spawn } from "node:child_process";
+import { exec, spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -41,6 +41,7 @@ const { values } = parseArgs({
     "give-up": { type: "string", default: "5" },
     retry: { type: "string", default: "1" },
     "per-socket": { type: "string", default: "1" },
+    at: { type: "string", multiple: true, default: [] },
     source: { type: "string", default: "local" },
     "remote-dir": { type: "string", default: "/tmp" },
     worker: {
@@ -79,7 +80,16 @@ function readTargets() {
   const servers = [...new Set(targets.map((t) => `${t.tier} ${new URL(t.url).host}`))];
   for (const target of targets)
     target.group = servers.indexOf(`${target.tier} ${new URL(target.url).host}`);
-  return { targets, servers };
+  return { targets, servers, tlsRoot: listed.tlsRoot };
+}
+
+/** What --at asks for: `<seconds into the measured part>=<shell command>`, each run once. */
+function readEvents() {
+  return values.at.map((text) => {
+    const [, at, command] = /^([\d.]+)=(.+)$/s.exec(text) ?? [];
+    if (!command) throw new Error(`--at: "${text}" is not <seconds>=<command>`);
+    return { at: Number(at), command };
+  });
 }
 
 const quote = (word) => `'${word.replaceAll("'", "'\\''")}'`;
@@ -227,7 +237,8 @@ async function main() {
   });
   if (new Set(hosts.map((h) => h.name)).size < hosts.length)
     throw new Error("a host is listed twice; give it a larger weight instead");
-  const { targets, servers } = readTargets();
+  const { targets, servers, tlsRoot } = readTargets();
+  const events = readEvents();
   const viewers = number("viewers", 1);
   const tiers = new Set(targets.map((t) => t.tier));
   const hlsShare = values["hls-share"]
@@ -266,6 +277,7 @@ async function main() {
         moqBufferMs: bufferMs.moq,
         hlsBufferMs: bufferMs.hls,
         giveUpMs: number("give-up", 0.1) * 1000,
+        ...(tlsRoot ? { tlsRoot } : {}),
         ...(values.retry === "never" ? {} : { retryMs: number("retry", 0) * 1000 }),
       },
     });
@@ -294,6 +306,19 @@ async function main() {
     worker.send({ start: { at: start, rampMs, ...window } });
     worker.closed.then(() => {
       if (!worker.done) failures.push(`lost during the run: ${worker.problem}`);
+    });
+  }
+  for (const event of events) {
+    const due = from + event.at * 1000 - performance.now();
+    sleep(due, undefined, { ref: false }).then(() => {
+      if (interrupted) return;
+      event.at = (performance.now() - from) / 1000;
+      console.log(`fleet: ${event.command}`);
+      exec(event.command, (error) => {
+        if (!error) return;
+        event.failed = true;
+        failures.push(`${event.command}: ${error.message}`);
+      });
     });
   }
   const watching = (async () => {
@@ -325,7 +350,9 @@ async function main() {
   const parts = workers.flatMap((worker, i) => {
     // An arrival by the worker's clock, less what that is ahead of the source's.
     const shift = -Math.round(clocks[i].offset - source.offset);
+    const { before, after } = worker;
     return (worker.last?.groups ?? []).map((stats, group) => {
+      const received = after?.groups[group].bytes - before?.groups[group].bytes;
       const asked = plans[i].filter((target) => targets[target].group === group).length;
       return {
         host: hosts[i].name,
@@ -334,6 +361,7 @@ async function main() {
         asked,
         stats,
         shift,
+        mbps: (received * 8) / 1000 / (after?.at - before?.at) || 0,
       };
     });
   });
@@ -376,6 +404,7 @@ async function main() {
     durationS: Math.max(0, (endedAt - from) / 1000),
     bufferMs,
     source: values.source,
+    events,
     interrupted,
   };
   for (const r of rows.filter((r) => r.total && r.failed > 0))

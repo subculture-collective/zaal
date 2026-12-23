@@ -18,6 +18,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { assign, spread } from "./plan.mjs";
 import { clock, figures, markdown } from "./summary.mjs";
+import { verdict } from "./verdict.mjs";
 
 const count = (list) => {
   const counts = {};
@@ -83,6 +84,8 @@ const stats = (changes = {}) => ({
   stalls: 0,
   stallMs: {},
   stallsPerViewer: {},
+  freezesPerViewer: {},
+  longestFreezeMs: {},
   watchedMs: 0,
   stalledMs: 0,
   skippedMs: 0,
@@ -91,13 +94,21 @@ const stats = (changes = {}) => ({
 });
 
 test("percentiles are of all the samples, each machine's moved to one clock", () => {
-  const quick = stats({ started: 9, latencyMs: { 10: 90 }, stallsPerViewer: { 0: 9 } });
+  const quick = stats({
+    started: 9,
+    latencyMs: { 10: 90 },
+    stallsPerViewer: { 0: 9 },
+    freezesPerViewer: { 0: 7, 1: 2 },
+    longestFreezeMs: { 0: 7, 900: 2 },
+  });
   const slow = stats({
     started: 1,
     // This machine's clock is 1,000 ms ahead of the source's.
     latencyMs: { 1500: 4, 1900: 6 },
     stalls: 2,
     stallsPerViewer: { 2: 1 },
+    freezesPerViewer: { 3: 1 },
+    longestFreezeMs: { 2400: 1 },
     errors: { "failed to connect": 3 },
   });
   const merged = figures([
@@ -107,7 +118,45 @@ test("percentiles are of all the samples, each machine's moved to one clock", ()
   assert.deepEqual(merged.latencyMs, { p50: 10, p95: 900, p99: 900, max: 900 });
   assert.deepEqual([merged.started, merged.failed, merged.samples], [10, 1, 100]);
   assert.deepEqual([merged.stalledViewers, merged.mostStallsOfAViewer], [1, 2]);
+  assert.deepEqual(
+    [merged.freezesPerViewer, merged.longestFreezeMs.max],
+    [{ 0: 7, 1: 2, 3: 1 }, 2_400],
+  );
   assert.deepEqual(merged.errors, [{ message: "failed to connect", count: 3 }]);
+});
+
+test("the verdict names the target that was missed, and prices each tier's bytes", () => {
+  const tier = (name, latency, mediaMbps) => ({
+    name,
+    tier: name,
+    total: true,
+    asked: 100,
+    started: 100,
+    failed: 0,
+    latencyMs: { p95: latency },
+    startupMs: { p95: 100 },
+    mediaMbps,
+  });
+  const report = { viewers: [tier("moq", 999, 300), tier("hls", 4_000, 100)] };
+  const chat = {
+    connections: 10,
+    complete: 10,
+    lost: 0,
+    deliveryMs: { p95: 499 },
+  };
+  const { rows, viewerHour } = verdict({
+    report,
+    chat,
+    relayTb: 2,
+    cdnTb: 5,
+    overhead: 1,
+  });
+  assert.deepEqual(
+    rows.filter(([, , , met]) => !met).map(([what]) => what),
+    ["hls latency, p95"],
+  );
+  // 0.135 TB from relays and 0.045 from the CDN, for 200 viewers.
+  assert.equal(viewerHour.toFixed(6), ((0.135 * 2 + 0.045 * 5) / 200).toFixed(6));
 });
 
 /**
@@ -180,6 +229,22 @@ test("a run ends with a report and nothing left on the host", async (t) => {
   assert.equal(machines[0].cpus, 2);
   assert.match(markdown(run.report()), /\| MoQ \| 5\/5 \| 0 \|/);
   assert.deepEqual([run.alive(), run.left()], [false, []]);
+});
+
+test("a command given with --at runs during the run, and the report says so", async (t) => {
+  const run = fleet(t, "--duration", "1", "--at", "0.2=true", "--at", "0.4=exit 3");
+  assert.equal(await run.closed, 1);
+  const { run: ran, failures } = run.report();
+  assert.deepEqual(
+    ran.events.map((e) => [e.command, e.failed]),
+    [
+      ["true", undefined],
+      ["exit 3", true],
+    ],
+  );
+  // A timer may fire up to a millisecond early, and a busy machine is late with it.
+  assert.ok(ran.events[0].at > 0.19);
+  assert.match(failures[0], /^exit 3: /);
 });
 
 test("Ctrl-C stops the workers and still reports", async (t) => {
