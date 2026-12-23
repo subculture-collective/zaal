@@ -408,7 +408,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
 | `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
 | `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
-| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…[&cdn=ID][&failed_cdn=ID]…[&hls_only=1]` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, `relay` with [several relays](#several-relays) `cdn` with [several CDNs](#several-cdns), and `moq_retry_in` (seconds) while [every relay is full](#a-full-relay); see [Relay sessions](#relay-sessions) |
+| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…[&cdn=ID][&failed_cdn=ID]…[&hls_only=1]` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, `relay` with [several relays](#several-relays), `cdn` with [several CDNs](#several-cdns), and `moq_retry_in` (seconds) while [every relay is full](#a-full-relay); see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
 `email`, `name`, `role`, `email_verified` and `created_at`.
