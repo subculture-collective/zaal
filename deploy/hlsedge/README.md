@@ -107,7 +107,7 @@ A server with a public address and a certificate, for example one that already r
 2. Copy `.tools/bin/hlsedge` there as `/usr/local/lib/switch-tv/bin/hlsedge` (it is static: any x86-64 Linux) and [switch-tv-hlsedge.service](switch-tv-hlsedge.service) to `/etc/systemd/system/`. Write `/etc/switch-tv/hls/edge.env`:
 
    ```sh
-   HLS_EDGE_LISTEN=:8443
+   HLS_EDGE_LISTEN=:8444
    HLS_EDGE_ORIGIN=https://zaal.subcult.tv/hls
    HLS_EDGE_FORWARD_TOKENS=true
    HLS_EDGE_KEYS=<as printed>
@@ -115,9 +115,9 @@ A server with a public address and a certificate, for example one that already r
    HLS_EDGE_TLS_KEY=/var/lib/switch-tv/acme/certificates/<name>.key
    ```
 
-   The relay holds UDP and TCP 443, so the edge takes another port, or an address of its own. The unit runs as a user of its own, which cannot read the relay's certificate: beside a relay, add a drop-in with `DynamicUser=no` and `User=switch-relay`.
-3. Open the port, start the unit and check `https://<name>:8443/healthz`: 200 means that it reaches production's edge through the front.
-4. Send viewers there: `sudo HLS_URL='https://<name>:8443/{token}/{broadcast}/index.m3u8' deploy/hlsedge/install.sh on` on the production server. `HLS_URL=` (empty) brings them back.
+   A [remote relay](../relay/README.md) holds port 443 and, for its health, 8443, so the edge takes 8444, or an address of its own. That relay's firewall (`/etc/switch-tv/relay.nft`) lets in only its own ports: add this one. The unit runs as a user of its own, which cannot read the relay's certificate: beside a relay, add a drop-in with `DynamicUser=no` and `User=switch-relay`.
+3. Open the port, start the unit and check `https://<name>:8444/healthz`: 200 means that it reaches production's edge through the front.
+4. Send viewers there: `sudo HLS_URL='https://<name>:8444/{token}/{broadcast}/index.m3u8' deploy/hlsedge/install.sh on` on the production server. `HLS_URL=` (empty) brings them back.
 
 Every request of the far edge is one stream's file once, whatever its audience: about 12 requests a second and the stream's own bitrate for each rendition someone watches.
 

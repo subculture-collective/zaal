@@ -122,6 +122,208 @@ sudo systemctl restart switch-tv-control.service
 Every relay in the file must accept tokens signed by the key above. To undo it, take
 the line out with the same `systemctl edit` and restart.
 
+## Relays in other regions
+
+Issue #75. One file describes the relays outside the homelab; see
+[tree.example.json](tree.example.json). Each region has an origin relay, which gets every
+broadcast from the home relay, and edge relays below it, which get them from the origin.
+Viewers watch from the edges. A region with one server has only an origin, and viewers
+watch from that.
+
+```sh
+node deploy/relay/tree.mjs tree.json list            # each relay and where its streams come from
+node deploy/relay/tree.mjs tree.json config eu-1     # its relay.toml
+```
+
+The configuration is [tree-relay.toml](tree-relay.toml) with the relay's own settings filled
+in. The home relay's configuration does not change: the others dial it, as viewers do.
+
+- **Who may watch**: the same tokens as at home. Each relay has the public half of the
+  signing key, so a token from the control plane works everywhere, and nothing is anonymous.
+  A viewer sees only the broadcast its token names.
+- **Who may publish**: nobody. A remote relay's copy of the public key carries a scope that
+  refuses every token that publishes, including those the home relay takes. Its own
+  credential, `peer.jwt`, lets it watch everything at home and publish nothing, so someone
+  who takes over a remote relay can watch every broadcast but cannot send one home.
+- **A lost edge**: its viewers have to go to another edge. The relays do not do that for them.
+- **A lost origin**: every edge also has a link to the home relay, which carries nothing
+  while the origin has the broadcast. The edge notices a dead origin after about 1 s and gets
+  the broadcast from home. A subscription that was open does not continue: the viewer's
+  picture stops until it subscribes again. The browser player does that when it tries MoQ
+  again, 10 s after it changed to LL-HLS. While the origin is gone, home sends the broadcast
+  once to each edge of that region instead of once to the region.
+
+### Try it on one machine
+
+```sh
+make relay-tree    # home and two regions of one origin and two edges, until Ctrl-C
+make e2e-tree      # the same tree under test, in about a minute
+```
+
+`make relay-tree` prints a watch command for each relay. Both use ports 4860 to 4886;
+`--port` and `RELAY_TREE_PORT` move them.
+[tree.e2e.mjs](tree.e2e.mjs) publishes one broadcast at home and checks that:
+
+- it plays from all seven relays;
+- each link carries it once, with 1 viewer an edge and with 10;
+- the origin and an edge refuse anonymous viewers, tokens for another broadcast and
+  publishers, and the home relay refuses a publisher with a relay's credential;
+- the viewers of a killed edge move to the region's other edge;
+- the edges of a killed origin serve the broadcast from home.
+
+The viewers are the load test's headless ones with a list of two relays. They leave a relay
+after 2 s without a picture, which is when the browser player gives up on one too. The player
+cannot be given a list of relays yet; #82 has it ask for another.
+
+### Measured
+
+On the production server, 2026-12-23, 720p30 at 3 Mbps.
+
+| Link, streams carried | 1 viewer an edge | 10 viewers an edge |
+| --- | ---: | ---: |
+| Home to both origins | 2.00 | 2.00 |
+| Each origin to its two edges | 2.00 to 2.01 | 2.00 |
+| Each edge to its viewers | 1.00 to 1.01 | 10.05 to 10.07 |
+
+| Killed (`SIGKILL`), 5 viewers | Longest time without a picture |
+| --- | ---: |
+| An edge | 2.0 to 2.1 s |
+| A region's origin, viewers rejoin the same edge | 2.0 s |
+| An edge on a second machine, viewers there | 2.0 s |
+
+All of that is the 2 s a viewer waits before it moves. When the origin came back, viewers saw
+no pause over 75 ms.
+
+Latency added by each hop is the difference between the arrival of the same pictures at two
+viewers, one at each relay ([latency.mjs](latency.mjs), `loopback` and `netem`), in ms:
+
+| Hop | Mean | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| Home to an origin, loopback | 0.6 | 0 | 2 |
+| Origin to an edge, loopback | 0.4 | 0 | 2 |
+| Home to an origin, 30 ms each way | 31.3 | 31 | 34 |
+| Home to an origin, 80 ms each way | 81.8 | 81 | 85 |
+| Origin to an edge below those | 0.4 to 0.6 | 0 | 2 to 3 |
+
+So a hop costs the delay of its link and 1 to 2 ms more. These are 30 s runs on a
+host that was busy with other work (load average 84 for `loopback` and 25 for `netem`, on 24
+threads). `netem` gave each region its own network namespace.
+
+Two machines on one network, joined over the tailnet: home and one region on the first, the
+other region on a 4-core machine from 2011. All viewers ran on the first, so one clock timed
+them all and the figure for the hop to the second machine includes the way back.
+
+| Hop | Mean | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| Home to an origin on the same machine | 0.3 | 0 | 1 |
+| That origin to its edge | 0.4 | 0 | 1 |
+| Home to the origin on the second machine | 2.6 | 2 | 4 |
+| That origin to its edges | 1.0 and 1.2 | 1 | 2 |
+
+Not measured: relays on different networks, where loss and jitter add to the delay.
+
+## A relay on a remote server
+
+Issue #74. One command turns a fresh Debian 13 server into one of the relays above, and the
+same command upgrades it:
+
+```sh
+deploy/relay/remote.sh deploy tree.json eu-1       # over SSH, as root@<the relay's host>
+deploy/relay/remote.sh status tree.json eu-1
+deploy/relay/remote.sh uninstall tree.json eu-1
+```
+
+Run it from the repository root on the production server, which has the signing key, as a
+user who can use `sudo`. Anything after the relay's id goes to `ssh` in place of
+`root@<host>`, such as `-p 2222 root@203.0.113.7`. It refuses a server that has the signing
+key, because `uninstall` there would delete the production server's keys and services.
+
+- **Binaries**: built here by `scripts/install-moq.sh` and copied, because a small server
+  would take far longer to build them. They need an x86-64 server with glibc 2.39 or later,
+  which Debian 13 has, and no newer CPU instructions. `setup.sh` runs each one before it
+  changes anything.
+- **Secrets**: the server gets the public half of the signing key and the credential for its
+  link home. They go through SSH's standard input. The signing key stays here.
+- **The link's credential** lasts a year. `status` shows until when. A deploy replaces it
+  once half of the year is over, so **deploy each relay at least every six months**; a relay
+  whose credential has expired loses its link and reports itself unhealthy. To make a stolen
+  one useless, replace the signing key, which ends every token.
+- **Certificate**: lego gets it from Let's Encrypt through port 80, and a timer checks it
+  twice a day. The relay and the health endpoint take a renewed one without a restart.
+- **Firewall**: an nftables table of its own that lets in the port SSH came in on, 443 on
+  UDP and TCP, 80, 8443 and ICMP. Rules the server already has stay in force.
+- **Metrics**: `ssh root@<host> curl -s http://127.0.0.1:9101/metrics`, on loopback only.
+
+### Health
+
+`https://<host>:8443/health` answers 200 while the relay can serve viewers, and 503 with the
+reason otherwise. [relayhealth](../../control/cmd/relayhealth/main.go) checks that:
+
+- the relay answers on TCP 443 with a certificate that browsers accept;
+- the auth server answers;
+- there is a link to the home relay, or to a region's origin that is healthy itself.
+
+It does not check UDP 443. `/health` on the relay's own port is no substitute: it answers 200
+as long as the process runs.
+
+### Upgrades
+
+A new build, or a changed configuration, starts a second relay that takes over the sockets.
+The old one asks its viewers to reconnect and exits when they have, or after 10 s. Viewers
+join again once. A run that changes nothing restarts nothing.
+
+### Tested
+
+[remote.e2e.mjs](remote.e2e.mjs) deploys to a fresh virtual machine with Debian's cloud image,
+with Pebble in place of Let's Encrypt. CI does not run it. On 2026-12-23, on the production
+server, at a load average of 17 to 68 on 24 threads:
+
+| Step | Result |
+| --- | --- |
+| Fresh machine to a healthy relay | 20, 25 and 68 s in three runs |
+| The same command again, 5 viewers | no restart, nobody rejoined |
+| Upgrade between two builds, 5 viewers | each rejoined once; 0.16, 0.23 and 0.90 s without a picture at most |
+| Renewed certificate | served on both ports, same process |
+| Home relay stopped and started | 503, then 200 |
+| Reboot | healthy again by itself |
+| Uninstall | no file, user, unit or firewall rule left |
+
+The two builds are different binaries of the same moq-dev revision. The viewers are headless;
+how the browser player takes an upgrade is not tested. No relay has run outside the homelab
+yet.
+
+### Add a relay outside the homelab
+
+1. Rent an x86-64 server with Debian 13 and your SSH key for root. A viewer takes about
+   3.5 Mbps, so 1 Gbps carries about 250 and a month of 100 viewers all day is about 110 TB:
+   look at the traffic allowance first.
+2. If the provider has a firewall of its own, open TCP 22, 80, 443 and 8443 and UDP 443.
+3. Point a DNS name at the server, such as `eu-1.relay.subcult.tv`, with an A record and, if
+   it has IPv6, an AAAA record. In Cloudflare set it to **DNS only**: the proxy carries no UDP.
+4. Copy `tree.example.json` to a file outside the repository, with `home` set to
+   `https://relay.subcult.tv` and the server as its region's origin, without `edges`.
+5. `ssh root@<host> true` once, to accept the server's key, then
+   `deploy/relay/remote.sh deploy <tree file> eu-1`. It ends with `health ok`.
+6. From a machine outside the homelab, check `curl https://<host>:8443/health` and play a live
+   broadcast. `test.hang` stands for its name:
+
+   ```sh
+   token=$(sudo /usr/local/lib/switch-tv/bin/moq auth sign \
+     --key /etc/switch-tv/relay-auth/signing.jwk --subscribe test.hang --ttl 10m)   # at home
+   moq --connect "https://<host>/?jwt=$token" --broadcast test.hang export ts | ffplay -
+   ```
+
+7. `node deploy/relay/tree.mjs <tree file> delivery` prints the relays in the form of
+   [DELIVERY_CONFIG](../../control/README.md#several-relays). Fill in each region's countries,
+   save it where controld can read it, name that file in `DELIVERY_CONFIG` and restart
+   controld.
+
+From outside, `relay.subcult.tv` is Cloudflare's tunnel, which carries no UDP. The link home
+then runs over WebSocket, which works but stalls on every lost packet, and every broadcast
+watched in the region passes through the tunnel once. To give the link QUIC, forward UDP 443
+to the production server for the remote relays' addresses only, allow them in its firewall,
+and give those servers the homelab's public address for `relay.subcult.tv` in `/etc/hosts`.
+
 ## Roll back
 
 ```sh
