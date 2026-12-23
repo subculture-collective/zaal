@@ -6,11 +6,21 @@ import { cdnFailed, type HlsAddress, HlsUrls, renewed, SILENT_MS } from "./hlsur
 import { HLS_HOLD, holdRate } from "./latency.ts";
 import type { EngineFactory } from "./player.ts";
 import { retryDelay } from "./renew.ts";
+import { freeze } from "./still.ts";
 
 const LATENCY_INTERVAL_MS = 500;
 // Playback is sped up only with this much media buffered ahead, so catching up does not
 // run the buffer dry.
 const MIN_AHEAD_TO_SPEED_UP_S = 1;
+// How far into the first buffered media playback begins. hls.js skips gaps this far too: browsers
+// round the times.
+const START_PAST_S = 0.05;
+// A restarted packager has the playlist again within about 5 s. After that, ask less often.
+const START_OVER_TRIES = 10;
+const START_OVER_MS = 1_000;
+const START_OVER_LATER_MS = 10_000;
+// Tries this long after the last one are for another failure.
+const START_OVER_FORGET_MS = 30_000;
 
 export const hlsEngine: EngineFactory = (container, options, emit) => {
   const video = document.createElement("video");
@@ -48,7 +58,23 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
     reloadTimer = setTimeout(reload, renewAt - Date.now());
   };
 
-  video.addEventListener("playing", () => options.playback("playing"));
+  let played = false;
+  // The last picture, kept up while the element has none.
+  let still: HTMLCanvasElement | undefined;
+  const hold = () => {
+    if (still || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+    still = freeze(video);
+    // Without a picture an element takes another shape.
+    video.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+  };
+
+  video.addEventListener("playing", () => {
+    played = true;
+    still?.remove();
+    still = undefined;
+    video.style.aspectRatio = "";
+    options.playback("playing");
+  });
   video.addEventListener("waiting", () => options.playback("stalled"));
 
   const play = () => {
@@ -59,6 +85,14 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
       video.muted = true;
       play();
     });
+  };
+
+  // hls.js forgets the rendition when it loads the stream again.
+  let pinned: string | undefined;
+  const pin = () => {
+    if (!hls || pinned === undefined) return;
+    const level = hls.levels.findIndex((level, index) => (level.name || String(index)) === pinned);
+    if (level >= 0) hls.currentLevel = level;
   };
 
   const start = async () => {
@@ -122,8 +156,36 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
         bitrate: rung.bitrate || undefined,
       });
     });
+    // hls.js gave up. A restarted packager is one reason: its playlists are gone for some
+    // seconds, and then have other segments under numbers that hls.js knows. So hls.js loads the
+    // stream again once the playlist answers. Until then it plays what it has buffered.
+    let startingOver = false;
+    let tries = 0;
+    let startedOverAt = 0;
+    const startOver = () => {
+      if (startingOver) return;
+      startingOver = true;
+      if (Date.now() - startedOverAt > START_OVER_FORGET_MS) tries = 0;
+      const wait = tries++ < START_OVER_TRIES ? START_OVER_MS : START_OVER_LATER_MS;
+      // Not every viewer at once.
+      reloadTimer = setTimeout(
+        async () => {
+          const there = await answers(urls, first.url);
+          if (closed || !hls) return;
+          startingOver = false;
+          startedOverAt = Date.now();
+          if (!there) return startOver();
+          hold();
+          if (played && !paused) options.playback("stalled");
+          hls.loadSource(first.url);
+          if (!paused) play();
+        },
+        wait * (0.75 + Math.random() / 2),
+      );
+    };
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       if (hls) chooseCodec(hls, av1);
+      pin();
       emit(
         "rungs",
         hls?.levels.map((level, index) => ({
@@ -134,14 +196,31 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
         })) ?? [],
       );
     });
+    // The playlist of a packager that just started has little media. hls.js may begin before all
+    // of it, and then waits there without loading more.
+    hls.on(Hls.Events.FRAG_BUFFERED, () => {
+      if (played && !still) return;
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return;
+      const { buffered } = video;
+      if (buffered.length === 0 || buffered.start(0) <= video.currentTime) return;
+      video.currentTime = buffered.start(0) + START_PAST_S;
+    });
     hls.on(Hls.Events.ERROR, (_, data) => {
       // hls.js gives up on a CDN before the player does.
       const leaves =
         urls.canLeave &&
         data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+        // This one came with an answer.
+        data.details !== Hls.ErrorDetails.LEVEL_PARSING_ERROR &&
         cdnFailed(data.response?.code ?? 0);
-      const fatal = data.fatal && !leaves;
-      emit("error", { code: "connection", message: `LL-HLS: ${data.details}`, fatal });
+      const gaveUp = data.fatal && !leaves;
+      // Fatal without a picture yet, so that MoQ goes on if it is what plays.
+      emit("error", {
+        code: "connection",
+        message: `LL-HLS: ${data.details}`,
+        fatal: gaveUp && !played,
+      });
+      if (gaveUp && !closed) startOver();
     });
     hls.loadSource(first.url);
     hls.attachMedia(video);
@@ -182,15 +261,9 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
       video.volume = volume;
     },
     setRung: (rung) => {
-      if (!hls) return;
-      if (!rung) {
-        hls.currentLevel = -1;
-        return;
-      }
-      const level = hls.levels.findIndex(
-        (level) => (level.name || String(hls?.levels.indexOf(level))) === rung.id,
-      );
-      if (level >= 0) hls.currentLevel = level;
+      pinned = rung?.id;
+      if (rung) pin();
+      else if (hls) hls.currentLevel = -1;
     },
     setPlaybackRate: (rate) => {
       video.playbackRate = rate;
@@ -205,9 +278,26 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
       video.removeAttribute("src");
       video.load();
       video.remove();
+      still?.remove();
     },
   };
 };
+
+/** Whether the playlist first loaded from `url` is there now. */
+async function answers(urls: HlsUrls, url: string): Promise<boolean> {
+  try {
+    const { ok, status } = await fetch(await urls.current(url), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(SILENT_MS),
+    });
+    if (cdnFailed(status)) urls.failed();
+    else urls.answered();
+    return ok;
+  } catch {
+    urls.failed();
+    return false;
+  }
+}
 
 /** Tells `urls` what becomes of a request that is about to be sent. */
 function watch(xhr: XMLHttpRequest, urls: HlsUrls): void {

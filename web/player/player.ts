@@ -55,7 +55,7 @@ export interface PlayerError {
   /** `unsupported`: this browser cannot play the stream. `connection`: the session failed. */
   code: "unsupported" | "connection";
   message: string;
-  /** Playback will not recover on its own. */
+  /** There is no picture, and the engine may not get one: the player should try another tier. */
   fatal: boolean;
 }
 

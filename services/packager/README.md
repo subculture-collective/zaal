@@ -147,7 +147,9 @@ from the start again, under other segment names. hls.js 1.7.4 does this with it:
   segments under them. That is `levelParsingError` ("media sequence mismatch"). It is
   never retried, and with nowhere to go it is fatal: hls.js stops for good.
 
-A restart of the packager or of MediaMTX still does this, to every rendition at once.
+A restart of the packager or of MediaMTX does this to every rendition at once. The
+[player](../../web/player/README.md#when-the-packager-restarts) then loads the stream
+again itself; another HLS player stops for good.
 
 ### Stream end
 
