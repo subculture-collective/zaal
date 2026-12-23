@@ -93,7 +93,7 @@ await page.evaluate(
       canvas.style.cssText = "width:100%;height:100%";
       player.append(canvas);
       player.setAttribute("muted", "");
-      player.controls.target.update((target) => ({ ...target, name: tile.track }));
+      player.controls.video.target.update((target) => ({ ...target, name: tile.track }));
       player.setAttribute("url", relayUrl);
       player.setAttribute("name", tile.name);
       document.body.append(player);
@@ -148,13 +148,13 @@ console.log("player intake over 200 ms windows, 10 s:");
 for (const [i, tile] of tiles.entries()) {
   const steps = windows
     .slice(1)
-    .map((now, n) => now[i].bytesReceived - windows[n][i].bytesReceived);
+    .map((now, n) => now[i].bytes - windows[n][i].bytes);
   const first = windows[0][i];
   const last = windows.at(-1)[i];
   const seconds = (last.at - first.at) / 1000;
   console.log(
-    `  ${tile.label}: ${((last.frameCount - first.frameCount) / seconds).toFixed(1)} frames/s, ` +
-      `${(((last.bytesReceived - first.bytesReceived) * 8) / seconds / 1e6).toFixed(2)} Mbit/s, ` +
+    `  ${tile.label}: ${((last.frames - first.frames) / seconds).toFixed(1)} frames/s, ` +
+      `${(((last.bytes - first.bytes) * 8) / seconds / 1e6).toFixed(2)} Mbit/s, ` +
       `${steps.filter((bytes) => bytes === 0).length} empty windows of ${steps.length}`,
   );
 }

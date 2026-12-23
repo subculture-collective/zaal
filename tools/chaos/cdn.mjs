@@ -4,11 +4,9 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import { LIMIT_MS, steer } from "../../deploy/hlsedge/steering.mjs";
-import { pictureImpact } from "./impact.mjs";
+import { HLS_BUFFER_MS, pictureImpact } from "./impact.mjs";
 import { serveWeb } from "./web.mjs";
 
-/** How long a player goes on with what it has: HLS_HOLD in web/player, 2.5 s behind live. */
-const BUFFER_MS = 2_500;
 const failures = {
   cdn: {
     failure: "refuse",
@@ -48,7 +46,7 @@ export async function failCdn(name, { players, slow, port, dir }) {
         who: "LL-HLS players in Chromium",
         recoveredMs: impact.map((one) => one.recoveredMs),
         stillMs: impact.map((one) => one.stillMs),
-        limit: { share: 1, recoveredMs: playersMs, stillMs: playersMs - BUFFER_MS },
+        limit: { share: 1, recoveredMs: playersMs, stillMs: playersMs - HLS_BUFFER_MS },
         problems: stayed > 0 ? [`${stayed} of ${players} players did not change CDN`] : [],
         detail: { cdns: seen.map(({ cdns }) => cdns) },
       },

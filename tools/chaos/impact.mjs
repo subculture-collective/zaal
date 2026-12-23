@@ -2,6 +2,9 @@
 // README.md defines each figure.
 import { FREEZE_MS } from "../load/meter.mjs";
 
+/** How long an LL-HLS player goes on with what it has: HLS_HOLD in web/player, 2.5 s behind live. */
+export const HLS_BUFFER_MS = 2_500;
+
 /** The smallest of `values` that at least a share `q` of them do not exceed. */
 export function quantile(values, q) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -68,7 +71,7 @@ const seconds = (ms) => {
   return ms === Infinity ? "never" : `${(ms / 1000).toFixed(1)} s`;
 };
 
-/** The report's table: rows as a failure's code returns them, or only its `failure` and `notYet` or `unmeasured`. */
+/** The report's table: rows as a failure's code returns them, or only its `failure` and `unmeasured`. */
 export function table(rows) {
   const head = [
     "Failure",
@@ -82,9 +85,7 @@ export function table(rows) {
     "Result",
   ];
   const cells = rows.map((row) => {
-    if (row.notYet || row.unmeasured) {
-      return [row.failure, ...Array(7).fill("–"), row.notYet ? "NOT YET" : "FAIL"];
-    }
+    if (row.unmeasured) return [row.failure, ...Array(7).fill("–"), "FAIL"];
     const { recoveredMs, stillMs, limit } = row;
     const spread = [0.5, 0.95, 1].map((q) => seconds(quantile(recoveredMs, q))).join(" / ");
     const within = `${limit.share === 1 ? "all" : `${limit.share * 100}%`} in ${seconds(limit.recoveredMs)}`;

@@ -14,8 +14,7 @@ import { failRelay } from "./relay.mjs";
 import { stopTranscoder } from "./transcoder.mjs";
 
 /**
- * What each failure is run with; `notYet` is why one cannot be, and `byName` why one runs only
- * when it is asked for.
+ * What each failure is run with; `byName` is why one runs only when it is asked for.
  */
 const failures = {
   relay: { run: failRelay },
@@ -26,7 +25,7 @@ const failures = {
   chat: { run: killGateway },
   transcoder: { run: stopTranscoder },
   "transcoder-vanished": { run: stopTranscoder },
-  "transcoder-ll-hls": { notYet: "a standby does not keep LL-HLS viewers playing yet, see #87" },
+  "transcoder-ll-hls": { run: stopTranscoder },
 };
 
 const { values, positionals } = parseArgs({
@@ -72,11 +71,7 @@ mkdirSync(out, { recursive: true });
 const rows = [];
 const reasons = [];
 for (const name of names) {
-  const { run, notYet } = failures[name];
-  if (notYet) {
-    rows.push({ failure: name, notYet });
-    continue;
-  }
+  const { run } = failures[name];
   console.error(`chaos: ${name}, load average ${loadavg()[0].toFixed(0)}`);
   const dir = path.join(out, name);
   mkdirSync(dir, { recursive: true });
@@ -94,7 +89,6 @@ for (const name of names) {
 }
 
 const apart = positionals.length > 0 ? [] : all.filter((name) => failures[name].byName);
-const missing = rows.filter((row) => row.notYet);
 const missed = rows.flatMap((row) => row.detail?.missed ?? []).sort((a, b) => a - b);
 const report = [
   `# Chaos run, ${startedAt}`,
@@ -109,7 +103,6 @@ const report = [
         "",
       ]
     : []),
-  ...missing.map((row) => `- NOT YET, and not a pass: ${row.failure}. ${row.notYet}.`),
   ...apart.map((name) => `- NOT RUN, ask for it by name: ${name}. ${failures[name].byName}.`),
   ...reasons.map((reason) => `- FAIL: ${reason}`),
 ].join("\n");
@@ -119,5 +112,4 @@ const plain = (_, value) => (value === Infinity ? "never" : value);
 writeFileSync(path.join(out, "report.json"), JSON.stringify({ startedAt, options, rows }, plain));
 console.log(report);
 console.error(`\nchaos: report in ${path.relative(process.cwd(), out)}`);
-// A failure asked for by name that cannot be run is an error too.
-process.exit(reasons.length > 0 || missing.length === rows.length ? 1 : 0);
+process.exit(reasons.length > 0 ? 1 : 0);

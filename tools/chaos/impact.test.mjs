@@ -69,8 +69,8 @@ test("lost messages, other problems and an empty run fail too", () => {
   assert.deepEqual(exceeded({ ...row, recoveredMs: [], stillMs: [] }), ["nobody was measured"]);
 });
 
-test("a failure nobody can inject yet is not a pass", () => {
-  assert.match(table([{ failure: "cdn", notYet: "why" }]), /\| NOT YET \|$/m);
+test("a failure that could not be measured is not a pass", () => {
+  assert.match(table([{ failure: "cdn", unmeasured: true }]), /\| FAIL \|$/m);
 });
 
 test("an old picture sent again is not a new one", () => {

@@ -4,7 +4,7 @@ Takes away one part of the platform at a time while people watch or chat, and re
 they noticed against a threshold. It exits with status 1 when a threshold is exceeded.
 
 ```sh
-make chaos                                      # every failure but relay-overloaded, about 8 minutes
+make chaos                                      # every failure but relay-overloaded, about 9 minutes
 make chaos RUN=relay                            # one of them
 make chaos RUN="cdn chat" CHAOS_ARGS="--viewers 1000 --players 5"
 ```
@@ -22,10 +22,7 @@ touches nothing else, so it says nothing about the production servers.
 | `chat`                | One of three chat gateways is killed while 50 messages a second arrive                                  |
 | `transcoder`          | The transcoder is killed, with a standby waiting                                                        |
 | `transcoder-vanished` | Every packet of its machine is dropped, with a standby waiting                                          |
-| `transcoder-ll-hls`   | Not yet: a standby does not keep LL-HLS viewers playing (#87)                                           |
-
-A failure that cannot be run yet is reported as NOT YET. It is not a pass, and asking for
-it alone is an error.
+| `transcoder-ll-hls`   | The transcoder is killed while people watch LL-HLS, with a standby waiting                              |
 
 | `CHAOS_ARGS`    | Default | Meaning                                                                |
 | --------------- | ------- | ---------------------------------------------------------------------- |
@@ -73,7 +70,8 @@ to get back into the chat is an allowance; nothing else sets a limit for it.
 | `cdn-frozen`  | Players               | All in 8 s   | The same, with 3 s of silence before a CDN counts as lost                                                                                                                                         |
 | `cdn*`        | New viewers           | 60 s         | #80: how long controld may go on sending them to a CDN that fails                                                                                                                                 |
 | `chat`        | On the killed gateway | 95% in 6 s   | The client waits 2 to 4 s so that not everybody comes back at once, then has 2 s to connect, subscribe and read the history. No message may be lost                                               |
-| `transcoder*` | All                   | All in 2 s   | #87: one stall of less than 2 s on every rendition, without leaving MoQ                                                                                                                           |
+| `transcoder*` | On MoQ                | All in 2 s   | #87: one stall of less than 2 s on every rendition, without leaving it or MoQ                                                                                                                     |
+| `transcoder*` | On LL-HLS             | All in 4.5 s | #87: the same stall, which begins once the player has played the 2.5 s it holds. The picture may stand still for 2 s                                                                              |
 
 The plan's start times are in [section 1](../../docs/architecture-plan.md#1-goal).
 

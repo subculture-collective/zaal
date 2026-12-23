@@ -22,6 +22,8 @@ pub struct Rendition {
 /// Every track of a stream worth keeping: the source's video and audio, then the
 /// rungs the transcoder lists in `<stream>/transcode.hang`. Entries the ladder
 /// refers back to the source with (a `broadcast` of their own) are the source's.
+/// An AV1 rung is left out: the H.264 one of its size holds the same picture, and
+/// plays everywhere.
 pub fn renditions(stream: &str, source: &Value, ladder: Option<&Value>) -> Vec<Rendition> {
     let mut found = Vec::new();
     for (kind, section, first) in [
@@ -43,7 +45,12 @@ pub fn renditions(stream: &str, source: &Value, ladder: Option<&Value>) -> Vec<R
     }
     if let Some(ladder) = ladder {
         let broadcast = format!("{stream}/transcode.hang");
-        for track in tracks(ladder, "video", |config| config["broadcast"].is_null()) {
+        for track in tracks(ladder, "video", |config| {
+            let av1 = config["codec"]
+                .as_str()
+                .is_some_and(|codec| codec.starts_with("av01"));
+            config["broadcast"].is_null() && !av1
+        }) {
             let mut name = folder(track.rsplit('/').next().unwrap_or(&track));
             while found.iter().any(|r| r.name == name) {
                 name = hashed_folder(&format!("ladder/{track}/{name}"));
@@ -134,7 +141,7 @@ mod tests {
     }
 
     #[test]
-    fn records_the_source_its_sound_and_every_rung() {
+    fn records_the_source_its_sound_and_every_h264_rung() {
         // As the pinned moq CLI and transcode.sh write them.
         let source = json!({
             "video": {"renditions": {"0.avc3": {"codedHeight": 720}}},
@@ -144,7 +151,8 @@ mod tests {
             "video": {"renditions": {
                 "0.avc3": {"broadcast": "."},
                 "video/360p": {},
-                "video/480p": {},
+                "video/480p": {"codec": "avc3.4d001f"},
+                "video/480p-av1": {"codec": "av01.0.08M.08"},
             }},
             "audio": {"renditions": {"1.aac": {"broadcast": "."}}},
         });

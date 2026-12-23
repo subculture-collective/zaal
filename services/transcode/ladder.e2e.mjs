@@ -5,7 +5,7 @@
 // It passes only with a hardware H.264 encoder: in software, OpenH264 skips pictures, so rung
 // groups come up short. Software is the default all the same, because the machine's GPU may be
 // in use by a real transcoder. Where it is not, set TRANSCODE_ENCODER and TRANSCODE_DECODER to
-// hardware.
+// hardware. It also needs SVT-AV1 (Debian 13: libsvtav1enc2) for the AV1 rungs.
 //
 // Environment: TRANSCODE_PORT, the relay's port (default 4500), and whatever
 // transcode.sh reads.
@@ -20,6 +20,8 @@ import { catalog, groupTimestamps, moq, newestGroup, subscribe } from "./subscri
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const port = process.env.TRANSCODE_PORT ?? "4500";
 const relayUrl = `http://127.0.0.1:${port}`;
+// Groups are numbered by their first timestamp, in microseconds, and last 1 s.
+const GROUP = 1_000_000;
 const running = new Set();
 let transcoderLog = "";
 let live;
@@ -35,20 +37,26 @@ before(async () => {
     assert.ok(i < 50, "moq-relay did not start");
     await sleep(200);
   }
+  const settings = {
+    RELAY_URL: relayUrl,
+    TRANSCODE_ENCODER: process.env.TRANSCODE_ENCODER ?? "software",
+    TRANSCODE_DECODER: process.env.TRANSCODE_DECODER ?? "software",
+  };
   const transcoder = start(
     `${root}services/transcode/transcode.sh`,
     ["live.hang", "full.hang", "partner.hang:source-only"],
-    {
-      RELAY_URL: relayUrl,
-      TRANSCODE_ENCODER: process.env.TRANSCODE_ENCODER ?? "software",
-      TRANSCODE_DECODER: process.env.TRANSCODE_DECODER ?? "software",
-    },
+    settings,
   );
-  for (const stream of [transcoder.stdout, transcoder.stderr]) {
+  const av1Transcoder = start(`${root}services/transcode/transcode.sh`, ["av1.hang"], {
+    ...settings,
+    TRANSCODE_AV1: "1",
+  });
+  for (const stream of [transcoder, av1Transcoder].flatMap((t) => [t.stdout, t.stderr])) {
     stream.on("data", (chunk) => (transcoderLog += chunk));
   }
   live = publishPattern("live.hang");
   publishPattern("partner.hang");
+  publishPattern("av1.hang");
   publishFullHd("full.hang");
 });
 
@@ -66,7 +74,7 @@ for (const [stream, heights] of [
     // rendition by its sequence number: group N is the same second everywhere.
     await sleep(6_000);
     const lowest = renditions.at(-1);
-    const sequence = (await newestGroup(relayUrl, lowest.broadcast, lowest.track)) - 1;
+    const sequence = (await newestGroup(relayUrl, lowest.broadcast, lowest.track)) - GROUP;
     const fetched = await Promise.all(
       renditions.map((r) => groupTimestamps(relayUrl, r.broadcast, r.track, sequence)),
     );
@@ -105,6 +113,42 @@ for (const [stream, heights] of [
     );
   });
 }
+
+test("AV1 rungs sit beside the H.264 ones, in the same groups", async () => {
+  // The source, then each size in both codecs; the 720p source needs no H.264 720p.
+  const renditions = await ladder("av1.hang", [720, 720, 480, 480, 360, 360]);
+  const rungs = renditions.filter((r) => r.broadcast.endsWith("/transcode.hang"));
+  assert.deepEqual(rungs.map((r) => r.track).sort(), [
+    "video/360p",
+    "video/360p-av1",
+    "video/480p",
+    "video/480p-av1",
+    "video/720p-av1",
+  ]);
+  const watching = rungs.map((r) => subscribe(relayUrl, r.broadcast, r.track, 10_000));
+  await sleep(6_000);
+  const sequence = (await newestGroup(relayUrl, rungs[0].broadcast, "video/360p")) - GROUP;
+  const groups = await Promise.all(
+    rungs.map((r) => groupTimestamps(relayUrl, r.broadcast, r.track, sequence)),
+  );
+  assert.equal(groups[0].length, 30, `pictures in group ${sequence}`);
+  for (const [i, r] of rungs.entries()) assert.deepEqual(groups[i], groups[0], r.track);
+
+  for (const [i, { media }] of (await Promise.all(watching)).entries()) {
+    if (!rungs[i].track.endsWith("-av1")) continue;
+    const probe = spawnSync(
+      "ffprobe",
+      "-v error -select_streams v -show_entries stream=codec_name:packet=flags -of json -".split(" "),
+      { input: media, encoding: "utf8", maxBuffer: 1 << 24 },
+    );
+    const { streams, packets } = JSON.parse(probe.stdout);
+    assert.equal(streams[0].codec_name, "av1");
+    // One keyframe a second, and nothing between them.
+    const keyframes = packets.flatMap(({ flags }, n) => (flags.startsWith("K") ? [n] : []));
+    assert.ok(keyframes.length >= 5, `${rungs[i].track}: ${keyframes.length} keyframes`);
+    for (const [n, at] of keyframes.entries()) assert.equal(at, n * 30, rungs[i].track);
+  }
+});
 
 test("a source-only stream is published but not transcoded", async () => {
   assert.equal(Object.keys((await catalog(relayUrl, "partner.hang")).video.renditions).length, 1);

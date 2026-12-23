@@ -12,6 +12,8 @@ pub struct Rendition {
     pub track: String,
     /// Whether this rendition's path also carries the stream's sound.
     pub audio: bool,
+    /// Whether it is AV1, which reaches MediaMTX another way.
+    pub av1: bool,
     height: u64,
 }
 
@@ -49,6 +51,9 @@ fn videos(broadcast: &str, catalog: &Value, wanted: fn(&Value) -> bool) -> Vec<R
             broadcast: broadcast.to_owned(),
             track: track.clone(),
             audio: false,
+            av1: config["codec"]
+                .as_str()
+                .is_some_and(|codec| codec.starts_with("av01")),
             height: config["codedHeight"].as_u64().unwrap_or(0),
         })
         .collect()
@@ -110,6 +115,26 @@ mod tests {
             ]
         );
         assert_eq!(audio_bitrate(&source()), 129420);
+    }
+
+    #[test]
+    fn lists_an_av1_rung_after_the_h264_one_of_its_size() {
+        let ladder = json!({"video": {"renditions": {
+            "video/360p": {"codec": "avc3.4d001e", "codedHeight": 360},
+            "video/720p-av1": {"codec": "av01.0.08M.08", "codedHeight": 720},
+            "video/720p": {"codec": "avc3.4d0020", "codedHeight": 720},
+        }}});
+        let found = renditions("a.hang", &source(), Some(&ladder));
+        let names: Vec<_> = found.iter().map(|r| (&*r.name, r.av1)).collect();
+        assert_eq!(
+            names,
+            [
+                ("source", false),
+                ("720p", false),
+                ("720p-av1", true),
+                ("360p", false)
+            ]
+        );
     }
 
     #[test]
