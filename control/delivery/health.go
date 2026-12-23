@@ -29,6 +29,8 @@ type relay struct {
 	// Only the relay's own check loop uses these.
 	checked bool
 	streak  int // checks in a row that disagree with healthy
+	// nil for a relay without a capacity.
+	usage *usage
 
 	// Only for another vendor's relay.
 	published lease
@@ -37,6 +39,9 @@ type relay struct {
 
 func newRelay(r Relay) *relay {
 	out := &relay{Relay: r}
+	if r.Capacity != nil {
+		out.usage = newUsage(r)
+	}
 	out.set(true)
 	return out
 }
@@ -62,13 +67,16 @@ func healthClient(several bool) *http.Client {
 	}
 }
 
-// Run checks every relay and CDN, and rotates the tokens of other vendors' viewers,
-// until ctx ends.
+// Run checks every relay and CDN, reads how busy our relays are, and rotates the tokens of
+// other vendors' viewers, until ctx ends.
 func (b *Broker) Run(ctx context.Context) {
 	var loops sync.WaitGroup
 	for _, r := range b.relays {
 		if r.tokens != nil {
 			loops.Go(func() { r.tokens.run(ctx, b.Rotation) })
+		}
+		if r.usage != nil {
+			loops.Go(func() { b.runUsage(ctx, r) })
 		}
 		// Whether forwardd can publish to it says enough then.
 		if r.HealthURL == "" {

@@ -68,6 +68,7 @@ Each `tier` event gives the reason:
 | `timeout`     | `fallback` | MoQ showed no picture within 1.5 s of the start                                                                                                        |
 | `error`       | `fallback` | The MoQ session failed for good, such as a refused token that cannot be renewed, or its [relay was lost](#when-a-relay-is-lost) and no other took over |
 | `stalls`      | `fallback` | During playback, the MoQ picture stalled three times within 30 s, or once for 2 s                                                                      |
+| `full`        | `fallback` | The session said that [every relay is full](#when-every-relay-is-full)                                                                                 |
 | `retry`       | `live`     | MoQ played again; see below                                                                                                                            |
 | `seat`        | `stage`    | The viewer took a front-row seat and the room showed a picture                                                                                         |
 | `left`        | `live`     | Back from the front row: the viewer left, the room dropped them or the seat lapsed. `fallback` in a browser without MoQ                                |
@@ -144,6 +145,19 @@ WebTransport each time, with no request for LL-HLS. The test also checks that a 
 with no other relay goes to LL-HLS, and that one whose encoder hangs asks for no
 other relay.
 
+### When every relay is full
+
+With [capacities set](../../control/README.md#a-full-relay), the session can answer that no
+relay has room: `moqRetryMs` in the grant. The player then starts on LL-HLS at once and opens no
+connection to the relay. After that time, instead of the 10 s of other reasons, it starts MoQ
+behind the picture as for any retry. That asks the session first, so while the relays are still
+full it ends there, and the player waits as long as the new answer says. The same answer to a
+player that lost its relay brings LL-HLS behind the last frame. Without an LL-HLS playlist the
+player takes the relay it is offered.
+
+`make e2e` checks this in [web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts), with the session
+played by the test.
+
 ### Checking the transport
 
 On the watch page, open **Settings → Stats for nerds**. For the network
@@ -173,6 +187,7 @@ is `webtransport`:
 | `refused`         | The browser reported that the WebTransport connection failed: the network rejects UDP, or what answered does not speak WebTransport                                      |
 | `timeout`         | WebTransport was still connecting when WebSocket connected or the player gave up, as when the network drops UDP. Or MoQ was connected and showed no picture within 1.5 s |
 | `stalls`, `error` | The tier reasons of the same names                                                                                                                                       |
+| `full`            | Every relay was full, so MoQ was not tried                                                                                                                               |
 
 On `ll-hls` after a start with no MoQ session at all, `refused` and `permission`
 stand for WebTransport, and WebSocket had not connected either. The MoQ client

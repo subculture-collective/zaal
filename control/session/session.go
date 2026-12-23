@@ -60,29 +60,36 @@ func LoadSigner(path string) (*Signer, error) {
 // `moq auth generate --algorithm EdDSA` writes, and its key ID. moq writes the
 // JSON base64url-encoded; plain JSON is accepted too.
 func LoadKey(path string) (ed25519.PrivateKey, string, error) {
-	raw, err := os.ReadFile(path)
+	k, err := loadJWK(path)
 	if err != nil {
 		return nil, "", err
-	}
-	text := strings.TrimSpace(string(raw))
-	data := []byte(text)
-	if !strings.HasPrefix(text, "{") {
-		if data, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(text, "=")); err != nil {
-			return nil, "", fmt.Errorf("%s: neither JSON nor base64url JSON", path)
-		}
-	}
-	var k jwk
-	if err := json.Unmarshal(data, &k); err != nil {
-		return nil, "", fmt.Errorf("%s: %w", path, err)
-	}
-	if k.Kty != "OKP" || k.Crv != "Ed25519" {
-		return nil, "", fmt.Errorf("%s: need an Ed25519 key (moq auth generate --algorithm EdDSA)", path)
 	}
 	seed, err := base64.RawURLEncoding.DecodeString(k.D)
 	if err != nil || len(seed) != ed25519.SeedSize {
 		return nil, "", fmt.Errorf("%s: no private key; use the signing key, not public.jwk", path)
 	}
 	return ed25519.NewKeyFromSeed(seed), k.Kid, nil
+}
+
+func loadJWK(path string) (k jwk, err error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return k, err
+	}
+	text := strings.TrimSpace(string(raw))
+	data := []byte(text)
+	if !strings.HasPrefix(text, "{") {
+		if data, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(text, "=")); err != nil {
+			return k, fmt.Errorf("%s: neither JSON nor base64url JSON", path)
+		}
+	}
+	if err := json.Unmarshal(data, &k); err != nil {
+		return k, fmt.Errorf("%s: %w", path, err)
+	}
+	if k.Kty != "OKP" || k.Crv != "Ed25519" {
+		return k, fmt.Errorf("%s: need an Ed25519 key (moq auth generate --algorithm EdDSA)", path)
+	}
+	return k, nil
 }
 
 // Claims are what a token allows. Each entry is a broadcast path; the token
@@ -156,7 +163,8 @@ type Config struct {
 
 // Handler serves GET /api/session?broadcast=<name>. With a Broker, a player also
 // sends relay=<id>, the relay it is on, when it renews, and failed=<id> for each
-// relay it just lost; cdn=<id> and failed_cdn=<id> say the same of CDNs.
+// relay it just lost; cdn=<id> and failed_cdn=<id> say the same of CDNs. With
+// hls_only=1 it asks for hls_url alone and will not connect to the relay.
 type Handler struct {
 	Signer *Signer
 	Config Config
@@ -188,6 +196,10 @@ type Reply struct {
 	Relay string `json:"relay,omitempty"`
 	// CDN is the ID of the CDN in HLSURL, when a Broker picked it.
 	CDN string `json:"cdn,omitempty"`
+	// MoQRetryIn says that every relay this viewer may use is full: play HLSURL,
+	// and ask again after this many seconds. RelayURL still works, for a player that
+	// does not know this field.
+	MoQRetryIn int64 `json:"moq_retry_in,omitempty"`
 }
 
 // A broadcast is one path segment, as auth.Broadcast and the ingest streams
@@ -222,12 +234,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Failed:     query["failed"],
 			CDN:        query.Get("cdn"),
 			FailedCDNs: query["failed_cdn"],
-		}
-		if relay := h.Broker.Choose(r.Context(), viewer); relay.ID != "" {
-			reply.Relay, reply.RelayURL, vendor = relay.ID, relay.URL, relay.Vendor
+			HLSOnly:    query.Get("hls_only") == "1",
 		}
 		if cdn := h.Broker.ChooseCDN(r.Context(), viewer); cdn.ID != "" {
 			reply.CDN, links = cdn.ID, links.For(cdn.URL)
+		}
+		viewer.HLS = links.Template != ""
+		if relay := h.Broker.Choose(r.Context(), viewer); relay.ID != "" {
+			reply.Relay, reply.RelayURL, vendor = relay.ID, relay.URL, relay.Vendor
+			reply.MoQRetryIn = int64(relay.RetryMoQ / time.Second)
 		}
 	}
 	url, expires := links.URL(broadcast, now)

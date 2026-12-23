@@ -48,8 +48,14 @@ type Relay struct {
 	HealthURL string `json:"health_url"`
 	// Weight is the relay's share of new viewers among its equals, 1 if absent.
 	// At 0 the relay keeps the viewers it has and gets new ones only when no
-	// other relay is healthy.
+	// other relay is healthy and has room.
 	Weight *int `json:"weight"`
+	// Capacity is how much the relay carries before new viewers go elsewhere.
+	// Absent: it is never full. Only for our own relays.
+	Capacity *Capacity `json:"capacity"`
+	// UsageURL is where the relay says how much of its capacity is in use: its
+	// metrics page, or /usage of its relayhealth when it is on another machine.
+	UsageURL string `json:"usage_url"`
 	// PublishTokenFile holds the token forwardd publishes to another vendor's relay
 	// with. Only forwardd reads it.
 	PublishTokenFile string `json:"publish_token_file"`
@@ -224,6 +230,9 @@ func (c Config) check() error {
 		}
 		if r.weight() < 0 {
 			return fmt.Errorf("relay %q: weight must be 0 or more", r.ID)
+		}
+		if err := r.checkCapacity(); err != nil {
+			return fmt.Errorf("relay %q: %w", r.ID, err)
 		}
 		ids[r.ID], regions[r.Region] = true, true
 		own = own || r.Vendor == Own

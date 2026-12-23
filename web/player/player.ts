@@ -68,6 +68,7 @@ export interface PlayerError {
  * - `error`: the MoQ session failed and will not recover on its own, or its relay was lost and
  *   no other took over.
  * - `stalls`: the MoQ picture stalled three times within 30 s, or for 2 s at once.
+ * - `full`: every relay the viewer may use is full, as the session said.
  * - `retry`: back on MoQ after a fallback.
  * - `seat`: in the front row, watching the Stage room directly.
  * - `left`: back on MoQ (or LL-HLS without WebTransport) after the front row: the viewer
@@ -79,6 +80,7 @@ export type TierReason =
   | "timeout"
   | "error"
   | "stalls"
+  | "full"
   | "retry"
   | "seat"
   | "left";
@@ -140,6 +142,11 @@ export interface RelayGrant {
   relay?: string;
   /** The ID of the CDN in `hlsUrl`, when there are several to choose from. */
   cdn?: string;
+  /**
+   * Set when every relay is full: play `hlsUrl` and do not connect to `url`, and ask again after
+   * this long.
+   */
+  moqRetryMs?: number;
 }
 
 /** What the player tells the session about relays and CDNs. */
@@ -151,6 +158,8 @@ export interface RelayAsk {
   /** The CDN of its LL-HLS playlist, and those it lost, in the same way. */
   cdn?: string;
   failedCdns?: string[];
+  /** It needs only `hlsUrl`, and will not connect to the relay. */
+  hlsOnly?: boolean;
 }
 
 /** A seat in the front row: a place in the stream's Stage room that only watches. */
@@ -392,7 +401,7 @@ export class Player {
       if (lost) this.#failedCdns.set(lost, Date.now() + FAILED_MS);
       const due = Date.now() >= (this.#hlsRenewAt ?? Number.POSITIVE_INFINITY);
       if (!this.#hlsUrl || due || (lost && lost === this.#cdn)) {
-        await this.#relay(this.#ask()).catch((error: unknown) => {
+        await this.#relay({ ...this.#ask(), hlsOnly: true }).catch((error: unknown) => {
           // The old one is better than none until it runs out.
           if (Date.now() >= (this.#hlsExpiresAt ?? 0)) throw error;
         });
@@ -608,6 +617,10 @@ export class Player {
       {
         relay: async () => {
           const grant = await this.#relay(this.#ask(slot?.relay));
+          if (slot && this.#hlsUrl && grant.moqRetryMs) {
+            await this.#relaysFull(slot, grant.moqRetryMs);
+            throw new Error("every relay is full");
+          }
           if (slot) this.#granted(slot, grant.relay);
           return grant;
         },
@@ -731,6 +744,22 @@ export class Player {
     if (!move.to) slot.engine.changeRelay?.();
   }
 
+  /**
+   * The session sends this slot to LL-HLS. The engine is told only once it no longer matters or
+   * LL-HLS has failed too, so it does not ask again at once and again.
+   */
+  async #relaysFull(slot: Slot, retryMs: number): Promise<void> {
+    if (this.#closed) return;
+    if (slot === this.#trial) this.#endTrial(retryMs);
+    else if (slot === this.#active && !slot.played) this.#fallBack("full", retryMs);
+    else if (slot === this.#active) {
+      // It lost its relay, and there is no room on another.
+      this.#endMove();
+      this.#startTrial("fallback", "full");
+      await new Promise((resolve) => setTimeout(resolve, TRIAL_TIMEOUT_MS));
+    }
+  }
+
   /** No other relay plays, so LL-HLS takes over, behind the last frame if there is one. */
   #noRelay(): void {
     this.#endMove();
@@ -763,7 +792,7 @@ export class Player {
   }
 
   /** Replaces MoQ with LL-HLS at once, for MoQ that has no picture to keep on screen. */
-  #fallBack(reason: TierReason): void {
+  #fallBack(reason: TierReason, retryMs?: number): void {
     clearTimeout(this.#startTimer);
     clearTimeout(this.#stallTimer);
     clearTimeout(this.#trialTimer);
@@ -776,7 +805,7 @@ export class Player {
     this.#active = this.#open("fallback", reason, false);
     this.#reportTransport();
     this.#emit("tier", { tier: "fallback", reason });
-    if (reason !== "unsupported") this.#retryLater();
+    if (reason !== "unsupported") this.#retryLater(retryMs);
     if (trial?.engine.tier === "stage") void this.#pollFrontRow();
   }
 
@@ -824,8 +853,8 @@ export class Player {
     this.#trialTimer = setTimeout(() => this.#endTrial(), TRIAL_TIMEOUT_MS);
   }
 
-  /** Gives up on the trial engine, and keeps the active one. */
-  #endTrial(): void {
+  /** Gives up on the trial engine, and keeps the active one. MoQ is tried again after `retryMs`. */
+  #endTrial(retryMs?: number): void {
     const trial = this.#trial;
     if (!trial) return;
     this.#trial = undefined;
@@ -834,7 +863,7 @@ export class Player {
     if (trial.engine.tier === "stage") {
       void this.#pollFrontRow();
     } else if (trial.engine.tier === "live") {
-      this.#retryLater();
+      this.#retryLater(retryMs);
     } else {
       // LL-HLS did not play either. Count stalls from here.
       this.#stalls = [];
@@ -886,9 +915,12 @@ export class Player {
     this.#stalledAt = undefined;
   }
 
-  /** Tries MoQ again behind LL-HLS: after 10 s, then twice as long each time, up to 5 min. */
-  #retryLater(): void {
-    const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** this.#retries++);
+  /**
+   * Tries MoQ again behind LL-HLS: after 10 s, then twice as long each time, up to 5 min, or
+   * when the session said.
+   */
+  #retryLater(sessionMs?: number): void {
+    const delay = sessionMs ?? Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** this.#retries++);
     const retry = () => {
       if (this.#closed) return;
       if (this.#paused) this.#retryTimer = setTimeout(retry, delay);
@@ -907,7 +939,7 @@ export class Player {
   /** What the move from the active MoQ engine to LL-HLS for `reason` says about MoQ here. */
   #causeOf(reason: TierReason): TransportCause {
     if (reason === "unsupported") return "no-decoder";
-    if (reason === "stalls") return reason;
+    if (reason === "stalls" || reason === "full") return reason;
     // MoQ showed no picture at all. Without a session, what the dials met says why.
     const { engine, transport, played } = this.#active;
     const met = !played && transport === "unknown" ? engine.transportCause?.() : undefined;

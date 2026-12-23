@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Privacy says whether a broadcast is private: not for everyone who has its
@@ -37,6 +38,10 @@ type Broker struct {
 	// Client makes the relays' health checks, CDNClient the CDNs'; tests replace
 	// them.
 	Client, CDNClient *http.Client
+	// UsageClient asks our relays how busy they are, with the token UsageToken
+	// makes for a relay's host. Without UsageToken it sends none.
+	UsageClient *http.Client
+	UsageToken  func(host string) string
 	// PlaylistURL fills in a CDN's URL for a broadcast, with a token if the CDN
 	// needs one. The checks use it.
 	PlaylistURL func(template, broadcast string) string
@@ -59,7 +64,7 @@ func New(c Config) (*Broker, error) {
 		return nil, err
 	}
 	b := &Broker{
-		Client: healthClient(false), CDNClient: healthClient(true),
+		Client: healthClient(false), CDNClient: healthClient(true), UsageClient: healthClient(true),
 		PlaylistURL: func(template, broadcast string) string {
 			return strings.ReplaceAll(template, "{broadcast}", broadcast)
 		},
@@ -97,6 +102,20 @@ type Viewer struct {
 	// CDN and FailedCDNs are the same for CDNs.
 	CDN        string
 	FailedCDNs []string
+	// HLS says that the viewer can watch over LL-HLS instead.
+	HLS bool
+	// HLSOnly says that the viewer asks only for an LL-HLS address and will not
+	// connect to the relay.
+	HLSOnly bool
+}
+
+// Choice is the relay for a viewer.
+type Choice struct {
+	Relay
+	// RetryMoQ is above 0 when every relay the viewer may use is full: they should
+	// start on LL-HLS, and ask again after this long. The relay is still one that
+	// serves them, for a player that knows nothing of this.
+	RetryMoQ time.Duration
 }
 
 // Choose returns the relay for v. It always returns one: when no relay is
@@ -106,9 +125,9 @@ type Viewer struct {
 //
 // Another vendor's relay is a choice only for a public broadcast that forwardd is
 // publishing there, and while there is a token for its viewers.
-func (b *Broker) Choose(ctx context.Context, v Viewer) Relay {
+func (b *Broker) Choose(ctx context.Context, v Viewer) Choice {
 	if len(b.relays) == 0 {
-		return Relay{}
+		return Choice{}
 	}
 	region, ok := b.regions[v.Country]
 	if !ok {
@@ -136,43 +155,66 @@ func (b *Broker) Choose(ctx context.Context, v Viewer) Relay {
 		}
 	}
 	chosen := byWeight(best, b.random)
+	out := Choice{Relay: chosen.Relay}
 	kind := "new"
-	if chosen.ID == v.Relay {
+	switch {
+	// Without LL-HLS a full relay is better than nothing.
+	case bestRank&rankFull != 0 && v.HLS && !v.HLSOnly:
+		kind = "full"
+		out.RetryMoQ = retryMoQ + time.Duration(b.random(int(retryMoQ/time.Second)))*time.Second
+	case chosen.ID == v.Relay:
 		kind = "renewal"
+	case !v.HLSOnly:
+		chosen.usage.hand()
 	}
 	relaySessions.WithLabelValues(chosen.ID, kind).Inc()
-	out := chosen.Relay
 	if token := tokens[chosen]; token != "" {
 		out.URL = out.WithToken(token)
 	}
 	return out
 }
 
-// rank orders the relays for a viewer, the best lowest. Each step outweighs
-// everything below it.
+// What counts against a relay for a viewer. Each outweighs everything above it.
+const (
+	rankMove      = 1 << iota // the viewer is not on it
+	rankRegion                // it is in another region
+	rankVendor                // it is another vendor's
+	rankDrained               // it has weight 0
+	rankLeave                 // the viewer is on it, and it is unhealthy
+	rankFull                  // it is at its capacity
+	rankUnhealthy             // it fails its health checks
+	rankFailed                // the viewer just lost it
+)
+
+// rank orders the relays for a viewer, the best lowest.
 func (r *relay) rank(v Viewer, region string) int {
-	rank := 0
 	failed := slices.Contains(v.Failed, r.ID)
-	if failed {
-		rank += 32
-	}
-	if !r.healthy.Load() {
-		rank += 16
-	}
-	// A renewal stays where it is, so that a viewer is not moved for nothing.
+	healthy := r.healthy.Load()
+	// A renewal stays where it is, full or not, so that a viewer is not moved for
+	// nothing. They leave an unhealthy relay only for one that has room.
 	if r.ID == v.Relay && !failed {
-		return rank
+		if healthy {
+			return 0
+		}
+		return rankLeave
 	}
-	if r.weight() == 0 {
-		rank += 8
+	rank := rankMove
+	for _, against := range []struct {
+		is   bool
+		rank int
+	}{
+		{r.Region != region, rankRegion},
+		{r.Vendor != Own, rankVendor},
+		{r.weight() == 0, rankDrained},
+		{r.usage.isFull(), rankFull},
+		{!healthy, rankUnhealthy},
+		{failed, rankFailed},
+	} {
+		if against.is {
+			rank |= against.rank
+		}
 	}
-	if r.Vendor != Own {
-		rank += 2
-	}
-	if r.Region != region {
-		rank++
-	}
-	return rank + 1
+	return rank
 }
 
 // byWeight picks one of items, each as often as its weight says.

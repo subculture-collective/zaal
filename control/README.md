@@ -408,7 +408,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
 | `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
 | `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
-| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…[&cdn=ID][&failed_cdn=ID]…` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, `relay` with [several relays](#several-relays) and `cdn` with [several CDNs](#several-cdns); see [Relay sessions](#relay-sessions) |
+| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…[&cdn=ID][&failed_cdn=ID]…[&hls_only=1]` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, `relay` with [several relays](#several-relays) `cdn` with [several CDNs](#several-cdns), and `moq_retry_in` (seconds) while [every relay is full](#a-full-relay); see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
 `email`, `name`, `role`, `email_verified` and `created_at`.
@@ -616,7 +616,8 @@ so they are in Postgres only.
 ### QoE report
 
 `controld qoe-report` prints what players measured, from `qoe_events`, as plain
-text: the tier each viewer ended on and why viewers fell back to LL-HLS, the
+text: the tier each viewer ended on and why viewers fell back to LL-HLS (`relays full` is
+those who were told that [no relay had room](#a-full-relay)), the
 transport they ended on (WebTransport, WebSocket or LL-HLS) and what kept them off
 a better one, the relays they left if any, then
 startup, latency, rebuffering and stalls (rebuffers) per viewer-hour per broadcast
@@ -767,15 +768,15 @@ Without it, every viewer gets `RELAY_URL` and the reply has no `relay`.
   [more settings](#another-vendors-relay). At least one relay must be `own`. IDs, regions and vendors are lower-case letters, digits and hyphens.
 - Relays that rank the same share new viewers by `weight`, a whole number, 1 if left out. At 0
   a relay keeps the viewers it has and gets new ones only when no other relay they may use is
-  healthy.
+  healthy and has [room](#a-full-relay).
 - `regions` lists each region's countries as ISO 3166-1 alpha-2 codes. Viewers from other
   countries, or from nowhere known, belong to `default_region`.
 - controld reads the file at start, and refuses to start on a mistake in it, an unknown field
   included. Restart controld after a change.
 
 **The choice.** Healthy relays of our own in the viewer's region come first, then our own in
-other regions, then another vendor's. Relays that are down come after those, and the relays the
-player names in `failed` last. There is always an answer: when every relay looks down, controld's
+other regions, then another vendor's. [Full](#a-full-relay) relays come after those, then
+relays that are down, and the relays the player names in `failed` last. There is always an answer: when every relay looks down, controld's
 own network may be the fault.
 
 **Renewals.** A player sends `relay=ID`, the relay it is on, when it renews its token, and
@@ -805,8 +806,64 @@ At `/metrics` (`METRICS_ADDR`), by relay ID:
 | Metric | Labels | Meaning |
 |---|---|---|
 | `switchtv_relay_healthy` | `relay` | 1 while the relay passes its checks |
-| `switchtv_relay_sessions_total` | `relay`, `kind` | Sessions handed out: `new` to the relay, or `renewal` on it |
+| `switchtv_relay_sessions_total` | `relay`, `kind` | Sessions handed out: `new` to the relay, `renewal` on it, or `full` when the viewer was told to start on LL-HLS |
+| `switchtv_relay_full` | `relay` | 1 while the relay is at its [capacity](#a-full-relay). Only for relays that have one |
+| `switchtv_relay_load_ratio` | `relay` | Share of its capacity in use. Absent while controld cannot read it |
 | `switchtv_relay_viewer_token_expires_timestamp_seconds` | `relay` | When the token that another vendor's viewers get runs out |
+
+#### A full relay
+
+A relay of our own may have a `capacity`, and then a `usage_url` where it says how much of that
+is in use. Without them nothing here applies: the relay is never full.
+
+```json
+{
+  "id": "eu-1", "region": "eu", "vendor": "own",
+  "url": "https://eu-1.example.com", "health_url": "https://eu-1.example.com:8443/health",
+  "capacity": {"mbps": 7000, "sessions": 4000}, "usage_url": "https://eu-1.example.com:8443/usage"
+}
+```
+
+- **`capacity`** is `mbps`, what the relay sends to everyone in Mbit/s, `sessions`, every
+  connection it has, or both. The relay is full at whichever it reaches first. `mbps` protects
+  the network port, and the processor from viewers of high renditions. `sessions` protects the
+  processor from many viewers of low ones, who cost half as much processor as a viewer of a
+  high one for a small part of the bits. Take both from a load test of that server, and leave
+  room below what it managed. `sessions` includes publishers and links to other relays.
+- **`usage_url`** is the relay's own metrics page when it runs on controld's machine,
+  `http://127.0.0.1:9101/metrics`, and `/usage` of its
+  [relayhealth](../deploy/relay/README.md#how-busy-a-relay-is) when it does not. The relay's
+  `[stats]` must be on. With them off it looks empty and is never full; controld says so in its
+  log when it starts reading a relay without sessions.
+
+A new viewer goes to a full relay only when no other relay they may use has room. A drained
+relay, one in another region or another vendor's comes first. When none has room, the reply
+still names a relay, and `moq_retry_in` beside it: play `hls_url`, and ask again after that many
+seconds. A player that does not know the field connects to the relay, as before. Without an
+LL-HLS address the field is left out, because a full relay is better than nothing.
+
+- *Viewers already there stay.* A renewal on a healthy relay is granted however full it is. A
+  viewer on a relay that is down moves only to one with room.
+- *Between readings.* controld reads each relay every 2 s and adds the viewers it has sent there
+  since, at 4 Mbit/s each, so a crowd that arrives within a second does not all go to one relay.
+  It counts those of the last few seconds twice for a moment, and so may find a relay full
+  slightly early while many arrive.
+- *Opening again.* A full relay gets new viewers once its load is at 90 % of its capacity or
+  less, so that it does not open and close with every viewer who leaves.
+- *Asking again.* `moq_retry_in` is random between 2 and 4 minutes: 200,000 viewers on LL-HLS
+  ask about 1,100 times a second. Each who is let in counts at once, so they cannot fill a relay
+  past its capacity.
+- *A relay that cannot be read* keeps its last reading for three tries, 6 s or a little more, and
+  then counts as having room. A broken metric must not send everyone to LL-HLS, and a relay that is
+  really in trouble also fails its health check. `switchtv_relay_load_ratio` is then absent and the log has the
+  reason.
+- *Limits.* Anyone can call `/api/session`, and each call that is given a relay counts as a
+  viewer for up to 6 s. Someone who calls it very often can make the relays look full, and
+  new viewers then start on LL-HLS. Viewers whose player knows nothing of `moq_retry_in` are
+  not held back.
+
+`hls_only=1` in the request says that the player wants only a new `hls_url`, so it takes no
+place on a relay.
 
 #### Another vendor's relay
 

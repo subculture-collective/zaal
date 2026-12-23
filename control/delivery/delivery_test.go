@@ -81,6 +81,11 @@ func TestLoadRefuses(t *testing.T) {
 		"a vendor nobody publishes to": {`"/no/publish"`, `""`, "publish_token_file"},
 		"a vendor without an API":      {`"https://api.example/tokens"`, `""`, "cloudflare_api"},
 		"a vendor without a state":     {`"/no/state"`, `""`, "state_file"},
+		"a capacity nobody reads":      {`"us-1", `, `"us-1", "capacity": {"sessions": 9}, `, "usage_url"},
+		"a usage without a capacity":   {`"us-1", `, `"us-1", "usage_url": "http://127.0.0.1/metrics", `, "usage_url"},
+		"an empty capacity":            {`"us-1", `, `"us-1", "capacity": {}, "usage_url": "http://127.0.0.1/metrics", `, "above 0"},
+		"a negative capacity":          {`"us-1", `, `"us-1", "capacity": {"mbps": 5, "sessions": -1}, "usage_url": "http://127.0.0.1/metrics", `, "above 0"},
+		"a vendor with a capacity":     {`"other-eu", `, `"other-eu", "capacity": {"mbps": 5}, "usage_url": "https://other.example/usage", `, "our own"},
 		"text after the closing mark":  {`"us"` + "\n}", `"us"` + "\n}{}", "after"},
 	} {
 		if _, err := load(t, strings.ReplaceAll(example, tc.old, tc.new)); err == nil || !strings.Contains(err.Error(), tc.want) {

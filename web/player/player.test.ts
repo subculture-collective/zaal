@@ -115,7 +115,7 @@ test("stays on its CDN, and asks for another when it is lost", async (t) => {
   await last().options.relay();
   assert.deepEqual(asks, [{}, { cdn: "one" }]);
   assert.equal((await last().options.hls("one")).url, "https://two/a.m3u8");
-  assert.deepEqual(asks[2], { failedCdns: ["one"] });
+  assert.deepEqual(asks[2], { failedCdns: ["one"], hlsOnly: true });
   // A late report about the one it has left asks for nothing.
   assert.equal((await last().options.hls("one")).cdn, "two");
   assert.equal(asks.length, 3);
@@ -736,6 +736,91 @@ test("reports a move the control plane made, and asks no other when relays have 
   moved.tick(10_000);
   assert.deepEqual(plain.last().calls, []);
   assert.equal(plain.engines.length, 1);
+});
+
+/**
+ * A player whose session says that every relay is full while `full` is set. The grant still
+ * names a relay, as it does for a player that knows nothing of this.
+ */
+function crowded(t: TestContext, hlsUrl: string | undefined = withFallback.hlsUrl) {
+  const tick = clock(t);
+  const state = { full: true };
+  const asks: RelayAsk[] = [];
+  const game = play({
+    relayUrl: undefined,
+    session: async (ask) => {
+      asks.push(ask);
+      const relay = ask.failed?.includes("a") ? "b" : "a";
+      return {
+        url: `https://${relay}.example/`,
+        relay,
+        ...(hlsUrl && { hlsUrl }),
+        ...(state.full && { moqRetryMs: 150_000 }),
+      };
+    },
+  });
+  const deliveries: Delivery[] = [];
+  game.player.on("delivery", (delivery) => deliveries.push(delivery));
+  return { ...game, tick, state, asks, deliveries };
+}
+
+test("starts on LL-HLS when the relays are full, and moves to MoQ once there is room", async (t) => {
+  const { player, engines, tiers, deliveries, tick, state } = crowded(t);
+  // The engine gets no address, so it never connects to the full relay.
+  await assert.rejects(engines[0].options.relay(), /full/);
+  assert.ok(closed(engines[0]));
+  assert.deepEqual(tiers.at(-1), { tier: "fallback", reason: "full" });
+  assert.deepEqual(deliveries, [{ transport: "ll-hls", cause: "full" }]);
+  const hls = engines[1];
+  hls.options.playback("playing");
+
+  // It asks again when it was told to, not after 10 s, and stays when the relays are still full.
+  for (const count of [3, 4]) {
+    tick(149_999);
+    assert.equal(engines.length, count - 1);
+    tick(1);
+    assert.equal(engines.length, count);
+    await assert.rejects(engines[count - 1].options.relay(), /full/);
+    assert.ok(closed(engines[count - 1]));
+  }
+  assert.equal(closed(hls), false);
+  assert.equal(tiers.length, 2);
+
+  state.full = false;
+  tick(150_000);
+  assert.equal((await engines[4].options.relay()).url, "https://a.example/");
+  engines[4].options.playback("playing");
+  assert.equal(player.tier, "live");
+  assert.deepEqual(tiers.at(-1), { tier: "live", reason: "retry" });
+  assert.ok(closed(hls));
+});
+
+test("without an LL-HLS playlist, takes the full relay it is offered", async (t) => {
+  const { engines, tick } = crowded(t, "");
+  assert.equal((await engines[0].options.relay()).url, "https://a.example/");
+  tick(5_000);
+  assert.equal(engines.length, 1);
+});
+
+test("goes to LL-HLS behind the last frame when its relay is lost and the others are full", async (t) => {
+  const { engines, tiers, asks, tick, state } = crowded(t);
+  state.full = false;
+  t.mock.method(Math, "random", () => 0);
+  const moq = engines[0];
+  await moq.options.relay();
+  moq.options.playback("playing");
+  moq.options.playback("stalled");
+  state.full = true;
+  moq.options.lost("closed");
+  tick(0);
+  await settle();
+  assert.equal(asked(moq), 1);
+  assert.equal(engines.length, 2);
+  assert.equal(closed(moq), false);
+  engines[1].options.playback("playing");
+  assert.deepEqual(tiers.at(-1), { tier: "fallback", reason: "full" });
+  assert.ok(closed(moq));
+  assert.equal(asks.length, 2);
 });
 
 /** A front row with `free` seats that records what happens to them. */

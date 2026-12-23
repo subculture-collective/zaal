@@ -584,6 +584,9 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 		if check := cfg.CDNCheck; check != nil && check.Broadcast != "" && !session.ValidBroadcast(check.Broadcast) {
 			return nil, fmt.Errorf("DELIVERY_CONFIG: cdn_check: broadcast %q: need a name such as probe.hang", check.Broadcast)
 		}
+		if h.Signer != nil {
+			h.Broker.UsageToken = h.Signer.UsageToken
+		}
 		h.Broker.PlaylistURL = func(template, broadcast string) string {
 			url, _ := links.For(template).URL(broadcast, time.Now())
 			return url

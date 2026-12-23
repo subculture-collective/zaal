@@ -32,15 +32,21 @@ const (
 	hlsToken = "{token}"
 )
 
-// The first line keeps a token apart from anything else its key may sign.
-func hlsMessage(broadcast string, expires int64) []byte {
-	return fmt.Appendf(nil, "zaal-hls-1\n%s\n%d", broadcast, expires)
+const hlsPurpose = "zaal-hls-1"
+
+// The purpose keeps a token apart from anything else its key may sign.
+func nameMessage(purpose, name string, expires int64) []byte {
+	return fmt.Appendf(nil, "%s\n%s\n%d", purpose, name, expires)
+}
+
+func signName(key ed25519.PrivateKey, purpose, name string, expires time.Time) string {
+	unix := expires.Unix()
+	return strconv.FormatInt(unix, 10) + "." + b64(ed25519.Sign(key, nameMessage(purpose, name, unix)))
 }
 
 // SignHLS returns the token for one broadcast.
 func SignHLS(key ed25519.PrivateKey, broadcast string, expires time.Time) string {
-	unix := expires.Unix()
-	return strconv.FormatInt(unix, 10) + "." + b64(ed25519.Sign(key, hlsMessage(broadcast, unix)))
+	return signName(key, hlsPurpose, broadcast, expires)
 }
 
 var (
@@ -51,6 +57,10 @@ var (
 // VerifyHLS checks a token against each of keys, so that a new key can be
 // accepted before the old one is dropped, and returns when it expires.
 func VerifyHLS(keys []ed25519.PublicKey, token, broadcast string, now time.Time) (time.Time, error) {
+	return verifyName(keys, hlsPurpose, token, broadcast, now)
+}
+
+func verifyName(keys []ed25519.PublicKey, purpose, token, name string, now time.Time) (time.Time, error) {
 	text, signature, _ := strings.Cut(token, ".")
 	unix, err := strconv.ParseInt(text, 10, 64)
 	// One spelling only: +1 or 01 would be a second URL for the same token.
@@ -62,7 +72,7 @@ func VerifyHLS(keys []ed25519.PublicKey, token, broadcast string, now time.Time)
 		return time.Time{}, ErrHLSToken
 	}
 	for _, key := range keys {
-		if !ed25519.Verify(key, hlsMessage(broadcast, unix), raw) {
+		if !ed25519.Verify(key, nameMessage(purpose, name, unix), raw) {
 			continue
 		}
 		expires := time.Unix(unix, 0)

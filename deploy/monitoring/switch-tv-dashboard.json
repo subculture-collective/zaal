@@ -380,7 +380,7 @@
         "displayMode": "basic",
         "showUnfilled": true
       },
-      "description": "Players that moved to LL-HLS, by why: unsupported (no WebTransport), timeout, error, stalls; start means the player began there."
+      "description": "Players that moved to LL-HLS, by why: unsupported (no WebTransport), timeout, error, stalls, full (no relay had room); start means the player began there."
     },
     {
       "id": 6,

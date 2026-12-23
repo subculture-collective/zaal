@@ -50,11 +50,13 @@ reasons AS (
     count(DISTINCT session) FILTER (WHERE reason = 'unsupported') AS unsupported,
     count(DISTINCT session) FILTER (WHERE reason = 'timeout') AS timeout,
     count(DISTINCT session) FILTER (WHERE reason = 'error') AS error,
-    count(DISTINCT session) FILTER (WHERE reason = 'stalls') AS stalls
+    count(DISTINCT session) FILTER (WHERE reason = 'stalls') AS stalls,
+    count(DISTINCT session) FILTER (WHERE reason = 'full') AS relays_full
   FROM events WHERE type = 'tier' AND tier = 'fallback' GROUP BY broadcast
 )
 SELECT broadcast, viewers, on_moq, on_hls, on_stage, on_moq::float8 / viewers,
-  coalesce(unsupported, 0), coalesce(timeout, 0), coalesce(error, 0), coalesce(stalls, 0)
+  coalesce(unsupported, 0), coalesce(timeout, 0), coalesce(error, 0), coalesce(stalls, 0),
+  coalesce(relays_full, 0)
 FROM shares LEFT JOIN reasons USING (broadcast)
 ORDER BY viewers DESC, broadcast`
 
@@ -203,10 +205,10 @@ func WriteReport(ctx context.Context, pool *pgxpool.Pool, w io.Writer, o ReportO
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprint(tw, "\nViewers by the tier they ended on, and why they fell back to LL-HLS\n")
-	fmt.Fprint(tw, "broadcast\tviewers\tMoQ\tLL-HLS\tStage\tMoQ share\tunsupported\ttimeout\terror\tstalls\n")
+	fmt.Fprint(tw, "broadcast\tviewers\tMoQ\tLL-HLS\tStage\tMoQ share\tunsupported\ttimeout\terror\tstalls\trelays full\n")
 	for _, t := range tiers {
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\n", t.broadcast, t.viewers,
-			t.moq, t.hls, t.stage, percent(&t.share), t.unsupported, t.timeout, t.errored, t.stalls)
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\t%d\n", t.broadcast, t.viewers,
+			t.moq, t.hls, t.stage, percent(&t.share), t.unsupported, t.timeout, t.errored, t.stalls, t.full)
 	}
 
 	if err := writeTransports(ctx, pool, tw, args); err != nil {
@@ -350,10 +352,10 @@ func writeRelays(ctx context.Context, pool *pgxpool.Pool, w io.Writer, args []an
 
 // tierRow is one broadcast's row of reportTiers.
 type tierRow struct {
-	broadcast                             string
-	viewers, moq, hls, stage              int64
-	share                                 float64
-	unsupported, timeout, errored, stalls int64
+	broadcast                                   string
+	viewers, moq, hls, stage                    int64
+	share                                       float64
+	unsupported, timeout, errored, stalls, full int64
 }
 
 func tierShares(ctx context.Context, pool *pgxpool.Pool, args []any) ([]tierRow, error) {
@@ -365,7 +367,7 @@ func tierShares(ctx context.Context, pool *pgxpool.Pool, args []any) ([]tierRow,
 	err = forEach(rows, func(row pgx.Rows) error {
 		var t tierRow
 		if err := row.Scan(&t.broadcast, &t.viewers, &t.moq, &t.hls, &t.stage, &t.share,
-			&t.unsupported, &t.timeout, &t.errored, &t.stalls); err != nil {
+			&t.unsupported, &t.timeout, &t.errored, &t.stalls, &t.full); err != nil {
 			return err
 		}
 		out = append(out, t)
