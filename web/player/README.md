@@ -239,6 +239,33 @@ clock readings; this is untested.
   the page gets the video muted, and sound comes on with the next `muted = false`
   after a click.
 
+#### When the packager restarts
+
+A restart of the [packager](../../services/packager/README.md#when-a-transcoder-fails) or
+of MediaMTX takes every playlist away for some seconds, and then numbers other segments
+like the old ones. hls.js gives up on either. The engine then
+
+1. plays what it has buffered, about 2.5 s;
+2. asks for the playlist about once a second (0.75–1.25 s, so that viewers do not come all
+   at once), and after ten tries every 10 s;
+3. loads the stream again in the same video element once the playlist answers, behind a
+   copy of the last picture. A rendition the viewer chose is chosen again.
+
+A stream that ended looks the same, so it asks then as well, until the page closes the
+player. The viewer sees one rebuffer. The `error` events are not fatal, unless the engine
+never had a picture.
+
+A new playlist has little media, and hls.js may set the position before all of it. It then
+loads nothing for about 5 s. So until there is a picture, the engine moves to the first
+media buffered.
+
+Measured on 2026-12-23 in Chromium, with the packager stopped for 1 s under a player of a
+stream with its full ladder, on a machine shared with other work: the picture moved again
+4.2–5.3 s after the stop, with a rebuffer of 1.9–2.9 s, in six runs. Most of that is the
+packager's own start: its playlist was back after about 4 s.
+[web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts) restarts the packager under one player
+and kills MediaMTX under another, and allows 10 s.
+
 ## Relay tokens
 
 The managed relay serves only viewers with a token (#26). Instead of `relayUrl`,
