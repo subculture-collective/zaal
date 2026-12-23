@@ -18,6 +18,9 @@ die() {
   exit 1
 }
 [[ $EUID -eq 0 ]] || die "needs root"
+# The production server keeps its keys and services in the same folders.
+[[ ! -e "$etc/relay-auth/signing.jwk" ]] ||
+  die "this server has the signing key, so it is the home relay's; nothing was changed"
 
 # health: prints ok, or why the relay cannot serve viewers.
 health() {

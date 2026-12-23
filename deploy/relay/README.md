@@ -235,7 +235,8 @@ deploy/relay/remote.sh uninstall tree.json eu-1
 
 Run it from the repository root on the production server, which has the signing key, as a
 user who can use `sudo`. Anything after the relay's id goes to `ssh` in place of
-`root@<host>`, such as `-p 2222 root@203.0.113.7`.
+`root@<host>`, such as `-p 2222 root@203.0.113.7`. It refuses a server that has the signing
+key, because `uninstall` there would delete the production server's keys and services.
 
 - **Binaries**: built here by `scripts/install-moq.sh` and copied, because a small server
   would take far longer to build them. They need an x86-64 server with glibc 2.39 or later,
