@@ -437,7 +437,9 @@ deleted can show the line when nothing was missed. The overlay leaves the line o
 
 A client that loses its connection waits a random 2 to 4 seconds before it tries again,
 because a gateway that stops drops thousands of viewers at once
-([deploy/chat](../../deploy/chat/README.md#when-a-gateway-stops)). If history then fails, it
+([deploy/chat](../../deploy/chat/README.md#when-a-gateway-stops)). On a
+[gateway on another server](../../deploy/chat/README.md#gateways-on-other-servers) it waits 1.5
+to 3 seconds and tries the next one. If history then fails, it
 asks again after 2 to 4 seconds, and less often after each failure, up to 20 seconds apart.
 
 ## Overlay for OBS

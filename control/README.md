@@ -365,6 +365,15 @@ role, so at least one admin remains.
 chat gateways, with their account ID, name and current role. It lasts 5 minutes.
 See [deploy/chat](../deploy/chat/README.md#identity).
 
+`GET /api/chat/gateways?channel=chat:<name>` lists the
+[chat gateways on other servers](../deploy/chat/README.md#gateways-on-other-servers) a page
+should try, in order, before the one at home. A signed-in viewer also gets a token that those
+gateways take, for that channel only. The list is empty without `CHAT_GATEWAYS_CONFIG`, for
+whoever moderates the channel, and while IP bans are on. The file is
+`{"gateways": [{"id": "chat-1", "url": "wss://chat-1.example.com/connection/websocket", "weight": 1}]}`,
+which `deploy/chat/remote.sh use` writes. controld asks each gateway every 5 seconds and lists
+those that answer; `switchtv_chat_gateway_healthy` at `/metrics`, by `gateway`, says which.
+
 ## API
 
 All bodies are JSON. Errors are `{"error": "…"}`.
@@ -389,6 +398,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `POST /api/me/two-factor/backup-codes` | `code` | 200 `backup_codes`, replacing the old ones |
 | `POST /api/me/two-factor/disable` | `password`, `code` | 204 |
 | `GET /api/chat/token` | | `token`, `name`, `expires_at`; 503 without `CHAT_TOKEN_SECRET` |
+| `GET /api/chat/gateways?channel=chat:<name>` | | `gateways`, `token` for a signed-in viewer; 503 if the database does not answer |
 | `GET /api/passkeys` | | `passkeys` |
 | `POST /api/passkeys/register/begin` | | `challenge_id`, `options` for `navigator.credentials.create` |
 | `POST /api/passkeys/register/finish` | `challenge_id`, `credential`, `name` | 201 passkey |
@@ -2001,6 +2011,8 @@ that fetches the picture much later than the page shows none.
 | `VIEWER_HEARTBEAT` | How often players report that they are watching; a Go duration of 1s or more | `30s` |
 | `SESSION_TTL` | Session lifetime, a Go duration | `336h` |
 | `CHAT_TOKEN_SECRET` | Signs chat tokens; at least 32 bytes, shared with the chat gateways | no chat tokens (`make control` makes one) |
+| `CHAT_GATEWAYS_CONFIG` | File that lists the [chat gateways on other servers](#chat) | none, so chat stays on the gateways at home |
+| `CHAT_REMOTE_KEY` | File with the Ed25519 private key that signs tokens for them; required with `CHAT_GATEWAYS_CONFIG` | none |
 | `TWO_FACTOR_KEY` | Seals authenticator-app secrets: 32 bytes as 64 hex characters, such as `od -An -tx1 -N32 /dev/urandom \| tr -d ' \n'`. Changing it makes enrolled authenticator apps stop working (backup codes still do) | two-factor cannot be turned on |
 | `TRUST_PROXY` | Rate-limit by the last `X-Forwarded-For` entry, and take a viewer's [region](#several-relays) from `CF-IPCountry`; set only behind a proxy that appends the first and sets the second | `false` |
 | `ADDRESS_PROXY_PEER` | Exact immediate HTTP peer IP | unset |

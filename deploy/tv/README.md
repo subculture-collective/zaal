@@ -105,6 +105,7 @@ Qualify both paths independently on a disposable stack.
 | `switch-tv-chat` | `127.0.0.1:4706` | The chat service |
 | `switch-tv-chat-gateway` | `127.0.0.1:4705` | Centrifugo; accepts the site's origin and the mixer's page only |
 | `switch-tv-chat-gateway@<port>` | `127.0.0.1:4761` to `4767` | [More chat gateways](#more-chat-gateways), none by default |
+| `switch-tv-chat-link@<id>` | none | The tunnel to a [chat gateway on another server](../chat/README.md#gateways-on-other-servers). None by default. With it on, NATS also listens on `127.0.0.1:4768` and the chat service on `127.0.0.1:4769` |
 | `switch-tv-ingest` | per streamer, below | `ingest.sh` and `ingestd`; checks stream keys with controld |
 | `switch-tv-transcode` | none | `moq transcode` with VA-API, as user `switchtv`. One transcoder, with no [standby](../../services/transcode/README.md#standby); to have one, run a second elsewhere and set `TRANSCODE_STANDBY=1` for both |
 | `switch-tv-packager` | `127.0.0.1:4707`, MediaMTX on `127.0.0.1:4708` and 4709/udp | LL-HLS of each streamer, and of `probe.hang` so the default watch page has a fallback |
@@ -298,7 +299,9 @@ proportion, because all connections still pass through one Caddy on each server:
   and the front has as many to each gateway.
 
 Past that, raise `LimitNOFILE` in `switch-tv-web.service` and
-`net.ipv4.ip_local_port_range` on both servers, or add fronts.
+`net.ipv4.ip_local_port_range` on both servers, add fronts, or
+[put gateways on other servers](../chat/README.md#gateways-on-other-servers), which viewers
+reach without passing either.
 
 The test of these rules runs the real front in front of real gateways, adds one,
 and kills one. Run it after changing `front.Caddyfile` or `chat-gateways.caddy`:

@@ -100,9 +100,13 @@ type rpcRequest struct {
 	// are empty for a guest.
 	User string `json:"user"`
 	// Client is the connection, which tells guests apart.
-	Client string             `json:"client"`
-	Meta   chattoken.Identity `json:"meta"`
-	Method string             `json:"method"`
+	Client string `json:"client"`
+	Meta   struct {
+		chattoken.Identity
+		// Proof is all that a remote gateway's word is taken for; see RemoteHandler.
+		Proof string `json:"proof"`
+	} `json:"meta"`
+	Method string `json:"method"`
 	Data   struct {
 		moderation
 		Commands *commands `json:"commands"`
@@ -139,7 +143,9 @@ type caller struct {
 	// checked is whether controld answered for this call; verified, whether the
 	// account's email address is confirmed.
 	checked, verified bool
-	ruleID            string // Set only by SendAutomation, never from gateway metadata.
+	// remote marks a call through a remote gateway, which moderates nothing.
+	remote bool
+	ruleID string // Set only by SendAutomation, never from gateway metadata.
 }
 
 func (c caller) moderator() bool {
@@ -194,19 +200,32 @@ func (s *Service) Handler() http.Handler {
 
 // rpc handles the calls clients make over their WebSocket.
 func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
+	s.serveRPC(w, r, func(req *rpcRequest) (caller, error) {
+		from := caller{id: req.User, name: req.Meta.Name, role: req.Meta.Role}
+		if from.name == "" {
+			from = caller{}
+		}
+		return from, nil
+	})
+}
+
+// serveRPC carries out a call for whoever identify says made it.
+func (s *Service) serveRPC(w http.ResponseWriter, r *http.Request, identify func(*rpcRequest) (caller, error)) {
 	receivedAt := time.Now()
 	var req rpcRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBytes)).Decode(&req); err != nil {
 		reply(w, proxyReply{Error: &proxyError{codeBadRequest, "invalid request"}})
 		return
 	}
-	from := caller{id: req.User, name: req.Meta.Name, role: req.Meta.Role}
-	if from.name == "" {
-		from = caller{}
+	from, err := identify(&req)
+	var refused *refusal
+	if errors.As(err, &refused) {
+		countCall(req.Method, strconv.Itoa(refused.code))
+		reply(w, proxyReply{Error: &proxyError{refused.code, refused.reason}})
+		return
 	}
 
 	var data any
-	var err error
 	method := methods[req.Method]
 	if method == methodSend && s.checkSend != nil {
 		switch s.checkSend(r) {
@@ -282,7 +301,6 @@ func (s *Service) rpc(w http.ResponseWriter, r *http.Request) {
 		err = &refusal{codeBadRequest, "unknown method"}
 	}
 
-	var refused *refusal
 	switch {
 	case errors.As(err, &refused):
 		countCall(req.Method, strconv.Itoa(refused.code))
@@ -310,7 +328,7 @@ func (s *Service) grantRoom(ctx context.Context, from *caller, channel string) {
 	from.createdMS = result.CreatedMS
 	from.vip = err == nil && result.VIP
 	from.checked, from.verified = err == nil, result.Verified
-	if err == nil && result.Allowed {
+	if err == nil && result.Allowed && !from.remote {
 		from.roomGrant = channel
 	}
 }

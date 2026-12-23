@@ -22,6 +22,12 @@ systemctl disable --now switch-tv-forward.service 2>/dev/null || true
 for port in {4761..4767}; do
   systemctl disable --now "switch-tv-chat-gateway@$port.service" 2>/dev/null || true
 done
+# The tunnels to chat gateways on other servers (deploy/chat/remote-home.sh).
+systemctl stop 'switch-tv-chat-link@*.service' 2>/dev/null || true
+rm -f /etc/systemd/system/multi-user.target.wants/switch-tv-chat-link@*.service \
+  /etc/systemd/system/switch-tv-chat-link@.service \
+  /etc/systemd/system/switch-tv-{nats,chat,control}.service.d/50-chat-remote.conf
+userdel switch-chat-link 2>/dev/null || true
 rm -f /etc/systemd/system/switch-tv-forward.service /etc/systemd/system/switch-tv-chat-gateway@.service
 systemctl disable --now "${units[@]}" 2>/dev/null || true
 for unit in "${units[@]}"; do rm -f "/etc/systemd/system/$unit"; done

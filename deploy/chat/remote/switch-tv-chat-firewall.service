@@ -1,0 +1,17 @@
+[Unit]
+Description=Firewall and kernel limits of the chat gateway
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/switch-tv/chat.nft
+# Here and not in sysctl.d: the connection table's size can be set only once nft has loaded it.
+ExecStart=/usr/sbin/sysctl -q --load /etc/switch-tv/chat.sysctl
+ExecStop=/usr/sbin/nft delete table inet switch_tv_chat
+
+[Install]
+WantedBy=sysinit.target
