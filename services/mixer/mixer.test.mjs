@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { pageUrl, parseStream, Whip } from "./mixer.mjs";
+import { pageUrl, parseStream, redact, Whip } from "./mixer.mjs";
 
 test("a stream names its broadcast, mix port and room", () => {
   assert.deepEqual(parseStream("alice.hang:4605"), {
@@ -25,6 +25,30 @@ test("the join token goes in the hash", () => {
   assert.equal(hash.get("url"), "ws://lk:1");
   assert.equal(hash.get("token"), "t.k");
   assert.equal(hash.get("clock"), "1");
+});
+
+test("a failed connection is logged without the join token", () => {
+  const token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtaXgifQ.c2ln-bmF0_dXJl";
+  assert.equal(
+    redact(
+      `WebSocket connection to 'ws://lk:7880/rtc/v1?access_token=${token}&sdk=js' failed: 401`,
+    ),
+    "WebSocket connection to 'ws://lk:7880/rtc/v1?access_token=[hidden]&sdk=js' failed: 401",
+  );
+  // Chromium cuts the middle out of a long address.
+  assert.equal(
+    redact("'ws://lk/rtc?access_token=eyJhbG...c2ln' failed"),
+    "'ws://lk/rtc?access_token=[hidden]' failed",
+  );
+  const page = pageUrl("http://h/compositor.html", { url: "ws://lk:1", token });
+  assert.equal(
+    redact(`page.goto: net::ERR_CONNECTION_REFUSED at ${page}`),
+    "page.goto: net::ERR_CONNECTION_REFUSED at http://h/compositor.html#url=ws%3A%2F%2Flk%3A1&token=[hidden]",
+  );
+  assert.equal(
+    redact(`invalid token: ${token}, error: expired`),
+    "invalid token: [hidden], error: expired",
+  );
 });
 
 test("a WHIP session is ended with DELETE, once, and a new offer ends the one before", async () => {

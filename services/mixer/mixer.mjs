@@ -45,7 +45,17 @@ export function pageUrl(page, join, clock) {
   return `${page}#${hash}`;
 }
 
-const log = (stream, message) => console.log(`mixer: ${stream.broadcast} ${message}`);
+/**
+ * Leaves join tokens out of a message. The browser's errors repeat whole addresses: LiveKit's,
+ * with the token as a parameter, and the page's own, with it in the hash.
+ */
+export function redact(message) {
+  return message
+    .replace(/(token=)[^&\s"']+/g, "$1[hidden]")
+    .replace(/\beyJ[\w-]+(\.[\w-]+)+/g, "[hidden]");
+}
+
+const log = (stream, message) => console.log(`mixer: ${stream.broadcast} ${redact(message)}`);
 
 /** A compositor join token for the stream's room, from controld. */
 async function compositorToken(controlUrl, room) {
