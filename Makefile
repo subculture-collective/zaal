@@ -169,7 +169,8 @@ load-chat:
 	scripts/install-chat.sh
 	cd control && CHAT_LOAD=1 go test -count=1 -run '^TestLoad$$' -v ./chat
 
-# The real ladder, checked through the moq CLI. Needs a hardware H.264 encoder.
+# The real ladder, checked through the moq CLI. Passes only with TRANSCODE_ENCODER=hardware
+# and TRANSCODE_DECODER=hardware, on a machine whose GPU is free.
 e2e-transcode:
 	scripts/install-moq.sh
 	node --test services/transcode/ladder.e2e.mjs

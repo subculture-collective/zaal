@@ -2,8 +2,10 @@
 // as a `moq` CLI subscriber sees it. `make e2e-transcode` builds what it needs.
 // It is not part of `make e2e`: the transcoder takes a source build of moq.
 //
-// It needs a hardware H.264 encoder (VA-API on the production server): in software, OpenH264
-// skips pictures, so rung groups come up short.
+// It passes only with a hardware H.264 encoder: in software, OpenH264 skips pictures, so rung
+// groups come up short. Software is the default all the same, because the machine's GPU may be
+// in use by a real transcoder. Where it is not, set TRANSCODE_ENCODER and TRANSCODE_DECODER to
+// hardware.
 //
 // Environment: TRANSCODE_PORT, the relay's port (default 4500), and whatever
 // transcode.sh reads.
@@ -36,7 +38,11 @@ before(async () => {
   const transcoder = start(
     `${root}services/transcode/transcode.sh`,
     ["live.hang", "full.hang", "partner.hang:source-only"],
-    { RELAY_URL: relayUrl },
+    {
+      RELAY_URL: relayUrl,
+      TRANSCODE_ENCODER: process.env.TRANSCODE_ENCODER ?? "software",
+      TRANSCODE_DECODER: process.env.TRANSCODE_DECODER ?? "software",
+    },
   );
   for (const stream of [transcoder.stdout, transcoder.stderr]) {
     stream.on("data", (chunk) => (transcoderLog += chunk));

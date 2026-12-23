@@ -178,9 +178,10 @@ ingest clock fixes.
 - `make e2e-transcode` runs [ladder.e2e.mjs](ladder.e2e.mjs) against a real
   relay with a 720p and a 1080p source: the catalogs, group boundaries by
   sequence number and live, 30 frames and one IDR per 1 s group, I and P
-  pictures only, source-only, and a stream that ends and returns. It needs a
-  hardware encoder, so GitHub Actions does not run it. Its relay uses port
-  `TRANSCODE_PORT` (4500).
+  pictures only, source-only, and a stream that ends and returns. It passes only
+  with a hardware encoder, so GitHub Actions does not run it, and that has to be
+  asked for, because the machine's GPU may be in use: set `TRANSCODE_ENCODER` and
+  `TRANSCODE_DECODER` to `hardware`. Its relay uses port `TRANSCODE_PORT` (4500).
 - `make e2e-failover` runs [failover.e2e.mjs](failover.e2e.mjs): with a standby, it
   kills the active transcoder, or cuts it off from the relay, while a player in
   Chromium watches each rendition over MoQ. Each may stall once, for less than 2 s, and

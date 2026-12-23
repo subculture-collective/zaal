@@ -95,7 +95,12 @@ async function record() {
   const publisher = start(`${root}scripts/publish-test-pattern.sh`, [relayUrl, stream], {
     MOQ_BIN: `${root}.tools/bin/moq`,
   });
-  start(`${root}services/transcode/transcode.sh`, [stream], { RELAY_URL: relayUrl });
+  start(`${root}services/transcode/transcode.sh`, [stream], {
+    RELAY_URL: relayUrl,
+    // This machine's GPU may be in use by a real transcoder.
+    TRANSCODE_ENCODER: process.env.TRANSCODE_ENCODER ?? "software",
+    TRANSCODE_DECODER: process.env.TRANSCODE_DECODER ?? "software",
+  });
   let recorder = startRecorder();
   await until(
     () => recorder.folders.size === renditions.length,

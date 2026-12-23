@@ -143,7 +143,7 @@ make check   # format check, lint and tests: Rust, Go, TypeScript, the load test
 make e2e     # starts the stack, ingest and chat; checks them in headless Chromium
 make e2e-light       # viewer pages with made-up data, in Chromium, Firefox and WebKit
 make e2e-visual      # screenshots of the main pages against reviewed ones; needs Docker
-make e2e-transcode   # checks the rendition ladder; needs a hardware H.264 encoder
+make e2e-transcode   # checks the rendition ladder; needs a hardware H.264 encoder, asked for in TRANSCODE_ENCODER and _DECODER
 make e2e-failover    # fails a transcoder while players watch, with a standby to take over
 make e2e-forward     # public streams on a second local relay standing in for another vendor's
 make load            # 10 streams and 1,000 synthetic viewers on MoQ and LL-HLS, with a report
