@@ -46,6 +46,8 @@ const QUIET_MS = 15_000;
  *   `missing` answers 404 to all, for a stream the other CDN has.
  * - `threshold`: max_error_percent.
  * - `recover`: undoes the failure and waits until `one` gets new viewers again.
+ * - `alongside`: is called once the stack serves, with where controld and the stream are and
+ *   a promise of the end, for viewers who stay. What it resolves to is returned.
  */
 export async function steer({
   failure = "refuse",
@@ -53,6 +55,7 @@ export async function steer({
   threshold = 10,
   recover = false,
   port = Number(process.env.STEERING_PORT ?? 4650),
+  alongside = async () => undefined,
 } = {}) {
   assert.ok(["refuse", "hang", "errors", "missing"].includes(failure), `no failure ${failure}`);
   const dir = mkdtempSync(path.join(tmpdir(), "zaal-steering-"));
@@ -73,6 +76,8 @@ export async function steer({
     return child;
   };
   let faults;
+  const over = Promise.withResolvers();
+  let others;
   try {
     const key = (name) => {
       const file = path.join(dir, `${name}.jwk`);
@@ -164,6 +169,9 @@ export async function steer({
       two: seen.filter((viewer) => viewer.cdn === "two").length,
     });
 
+    others = alongside({ control, stream, over: over.promise });
+    // It may fail long before it is awaited below.
+    others.catch(() => {});
     // Longer than the 30 s an error rate is taken over: a full window hides a fault longest.
     const before = await viewers((seen) => seen.length >= 400);
     const kept = (await session("&cdn=two")).cdn;
@@ -187,6 +195,9 @@ export async function steer({
     const played = await answer(after.at(-1).hls_url);
     const origin = await answer(playlist);
 
+    over.resolve();
+    const stayed = await others;
+
     let recoveredMs;
     if (recover) {
       if (failure === "refuse") first = edge(4);
@@ -201,6 +212,8 @@ export async function steer({
     const metrics = await (await fetch(`http://${local(10)}/metrics`)).text();
     return {
       load,
+      failedAt,
+      alongside: stayed,
       before: count(before),
       steeredMs: steeredAt - failedAt,
       meanwhile: count(after.filter((viewer) => viewer.at <= steeredAt)),
@@ -217,6 +230,8 @@ export async function steer({
     error.message += `\n${tail(log)}`;
     throw error;
   } finally {
+    over.resolve();
+    await others?.catch(() => {});
     // The relay last: it waits for its sessions to end.
     const [relay, ...rest] = running;
     await Promise.all(rest.map((child) => stop(child)));
@@ -304,7 +319,7 @@ if (import.meta.main) {
   for (const name of ["share", "threshold"]) {
     if (options[name]) options[name] = Number(options[name]);
   }
-  const { log, metrics, ...result } = await steer(options);
+  const { log, metrics, failedAt, ...result } = await steer(options);
   if (printLog) console.log(`${log()}\n${metrics.join("\n")}`);
   console.log(JSON.stringify({ ...options, ...result }));
 }

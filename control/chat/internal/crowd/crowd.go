@@ -63,8 +63,10 @@ type Report struct {
 	Lost    int64 `json:"lost"`
 	Refused int64 `json:"refused"`
 	// Back is from losing a gateway to having the history from another, History one successful
-	// read of it, HistoryFailed the reads that failed and were tried again.
+	// read of it, HistoryFailed the reads that failed and were tried again. Gap is from the last
+	// message a connection had before that to the oldest its history gave it, 0 when the two meet.
 	Back          Histogram `json:"back"`
+	Gap           Histogram `json:"gap"`
 	History       Histogram `json:"history"`
 	HistoryFailed int64     `json:"history_failed"`
 	// FirstError is one reason for the failures above.
@@ -79,6 +81,7 @@ func (r *Report) Add(o Report) {
 	r.Open += o.Open
 	r.Latency.Add(o.Latency)
 	r.Back.Add(o.Back)
+	r.Gap.Add(o.Gap)
 	r.History.Add(o.History)
 	if r.Totals == nil {
 		r.Totals, r.Streams = map[int]int{}, map[string]int{}
@@ -117,7 +120,7 @@ type Crowd struct {
 	// offset turns this machine's clock into the sender's.
 	offset atomic.Int64
 
-	latency, back, history       recorder
+	latency, back, gap, history  recorder
 	frames, bytes                atomic.Int64
 	lost, refused, historyFailed atomic.Int64
 	open                         atomic.Int64
@@ -169,7 +172,7 @@ func (c *Crowd) SetOffset(d time.Duration) { c.offset.Store(int64(d)) }
 
 // Start measures from now on. Nothing may be on its way to the connections.
 func (c *Crowd) Start() {
-	for _, r := range []*recorder{&c.latency, &c.back, &c.history} {
+	for _, r := range []*recorder{&c.latency, &c.back, &c.gap, &c.history} {
 		r.reset()
 	}
 	for _, n := range []*atomic.Int64{&c.frames, &c.bytes, &c.lost, &c.refused, &c.historyFailed} {
@@ -187,7 +190,7 @@ func (c *Crowd) Start() {
 func (c *Crowd) Report() Report {
 	r := Report{
 		Connections: len(c.members), Open: c.Joined(),
-		Latency: c.latency.read(), Back: c.back.read(), History: c.history.read(),
+		Latency: c.latency.read(), Back: c.back.read(), Gap: c.gap.read(), History: c.history.read(),
 		Totals: map[int]int{}, Streams: map[string]int{},
 		Frames: c.frames.Load(), Bytes: c.bytes.Load(),
 		Lost: c.lost.Load(), Refused: c.refused.Load(), HistoryFailed: c.historyFailed.Load(),
@@ -286,6 +289,8 @@ type member struct {
 	joined    bool
 	asked     time.Time
 	lostAt    time.Time
+	newest    int64 // of the messages it had, Unix nanoseconds; lastSeen before it was lost.
+	lastSeen  int64
 	retryAt   time.Time // When to ask for the history again; zero if not waiting to.
 	requestID int
 }
@@ -308,7 +313,7 @@ func (m *member) run() {
 		}
 		c.failed(err)
 		if m.joined {
-			m.joined, attempt, m.lostAt = false, 0, time.Now()
+			m.joined, attempt, m.lostAt, m.lastSeen = false, 0, time.Now(), m.newest
 			c.open.Add(-1)
 			c.lost.Add(1)
 		} else {
@@ -490,6 +495,7 @@ func (m *member) handle(line []byte, at time.Time) error {
 		now := at.UnixNano() + c.offset.Load()
 		for _, sent := range b.sent {
 			c.latency.add(m.number, time.Duration(now-sent))
+			m.newest = max(m.newest, sent)
 		}
 		return nil
 	}
@@ -524,9 +530,20 @@ func (m *member) handle(line []byte, at time.Time) error {
 	c.history.add(m.number, at.Sub(m.asked))
 	if !m.lostAt.IsZero() {
 		c.back.add(m.number, at.Sub(m.lostAt))
+		if oldest := firstSent(line); oldest > 0 && m.lastSeen > 0 {
+			c.gap.add(m.number, time.Duration(max(0, oldest-m.lastSeen)))
+		}
 	}
 	m.retryAt = time.Time{}
 	return nil
+}
+
+// firstSent is the time in the first message of a history, which lists the oldest first, or 0.
+func firstSent(history []byte) int64 {
+	_, text, _ := bytes.Cut(history, []byte(`"text":"`))
+	digits, _, _ := bytes.Cut(text, []byte(`"`))
+	sent, _ := strconv.ParseInt(string(digits), 10, 64)
+	return sent
 }
 
 func (m *member) askHistory(at time.Time) error {

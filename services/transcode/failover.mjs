@@ -39,16 +39,22 @@ const STALL_MS = 500;
  * - `standby`: transcode.sh's TRANSCODE_STANDBY. 1 runs a second transcode.sh.
  * - `failure`: `kill` is SIGKILL. `vanish` drops every packet to and from the
  *   transcoder, as when its machine loses power. `hang` is SIGSTOP.
+ * - `restart`: false takes what restarts a killed transcoder down with it.
  * - `tier`: `live` plays MoQ, `fallback` LL-HLS.
+ * - `alongside`: is called once the players play, with the relay's URL, the ladder's
+ *   name and when the measurement will be over, for more viewers. What it resolves to
+ *   is returned under the same name.
  */
 export async function failTranscoder({
   standby = 1,
   failure = "kill",
+  restart = true,
   tier = "live",
   source = 720,
   encoder = "auto",
   seconds = 20,
   port = Number(process.env.FAILOVER_PORT ?? 4640),
+  alongside = async () => undefined,
 } = {}) {
   const relayUrl = `http://127.0.0.1:${port}`;
   const webUrl = `http://127.0.0.1:${port + 1}`;
@@ -142,6 +148,14 @@ export async function failTranscoder({
         const state = await page.evaluate(() => window.viewers.map((v) => v.report()));
         throw new Error(`${error.message}\n${JSON.stringify(state)}\n${tail(log)}`);
       });
+    const others = alongside({
+      relayUrl,
+      broadcast: derivative,
+      // The wait below, a second to find the transcoder, and some to spare on a busy machine.
+      until: Date.now() + (5 + 1 + seconds + 4) * 1_000,
+    });
+    // It may fail long before it is awaited below.
+    others.catch(() => {});
     // Past the players' start, which moves the latency about.
     await sleep(5_000);
 
@@ -152,8 +166,12 @@ export async function failTranscoder({
     }
     const load = loadavg()[0];
     const failedAt = Date.now();
-    if (failure === "kill") process.kill(active, "SIGKILL");
-    else if (failure === "hang") process.kill(active, "SIGSTOP");
+    if (failure === "kill") {
+      const script = transcoders.find(({ pid }) => descendants(pid).includes(active));
+      // Parents first, so that nothing is started again.
+      const all = [script.pid, ...descendants(script.pid)];
+      for (const pid of restart ? [active] : all) process.kill(pid, "SIGKILL");
+    } else if (failure === "hang") process.kill(active, "SIGSTOP");
     else proxy.block();
 
     // While every rung is still watched: group N must be the same second in each.
@@ -169,6 +187,8 @@ export async function failTranscoder({
     return {
       load,
       failedAt,
+      endedAt,
+      alongside: await others,
       groups,
       viewers: viewers.map(({ times, ...viewer }) => ({
         ...viewer,

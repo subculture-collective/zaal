@@ -10,7 +10,7 @@ RECORD_STREAMS ?= $(TRANSCODE_STREAMS)
 # mix port as the fifth field in STREAMS.
 MIX_STREAMS ?= live.hang:4478
 
-.PHONY: dev ingest chat control stage mix transcode packager hls-edge record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay check-forward e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-failover e2e-record e2e-tree e2e-cdn e2e-forward relay-tree load load-fleet load-chat probe-alert fmt
+.PHONY: dev ingest chat control stage mix transcode packager hls-edge record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay check-forward e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-failover e2e-record e2e-tree e2e-cdn e2e-forward relay-tree load load-fleet load-chat chaos probe-alert fmt
 
 # Web dependencies, reinstalled when the lockfile changes.
 web_deps = web/node_modules/.package-lock.json
@@ -101,8 +101,8 @@ check-web: $(web_deps)
 	cd web && npm run budget
 
 check-load: $(web_deps)
-	cd web && npx --no-install biome ci ../tools/load ../deploy/probe ../deploy/hlsedge/*.mjs ../deploy/hlsedge/cdn
-	node --test tools/load/load.test.mjs tools/load/fleet.test.mjs deploy/probe/probe.test.mjs deploy/hlsedge/cdn/token.test.mjs
+	cd web && npx --no-install biome ci ../tools/load ../tools/chaos ../deploy/probe ../deploy/hlsedge/*.mjs ../deploy/hlsedge/cdn
+	node --test tools/load/load.test.mjs tools/load/fleet.test.mjs tools/chaos/impact.test.mjs deploy/probe/probe.test.mjs deploy/hlsedge/cdn/token.test.mjs
 	cd tools/load/viewer && cargo fmt --check
 	cd tools/load/viewer && cargo clippy --all-targets --locked -- -D warnings
 	cd tools/load/viewer && cargo test --locked
@@ -169,6 +169,19 @@ load-chat:
 	scripts/install-chat.sh
 	cd control && CHAT_LOAD=1 go test -count=1 -run '^TestLoad$$' -v ./chat
 
+# Relays, CDNs, chat gateways and transcoders that fail while people watch, each against a
+# threshold; RUN names one or more of them. See tools/chaos/README.md.
+RUN ?=
+CHAOS_ARGS ?=
+chaos: $(web_deps)
+	scripts/install-moq.sh
+	scripts/install-mediamtx.sh
+	scripts/install-chat.sh
+	cd services && cargo build --release --locked -p switch-tv-packager
+	cd web && npx --no-install playwright install chromium
+	cd tools/load/viewer && cargo build --release --locked
+	node tools/chaos/chaos.mjs $(CHAOS_ARGS) $(RUN)
+
 # The real ladder, checked through the moq CLI. Passes only with TRANSCODE_ENCODER=hardware
 # and TRANSCODE_DECODER=hardware, on a machine whose GPU is free.
 e2e-transcode:
@@ -219,4 +232,4 @@ fmt: $(web_deps)
 	cd tools/load/viewer && cargo fmt
 	cd services/forward && cargo fmt
 	cd control && gofmt -w .
-	cd web && npm run format && npx --no-install biome check --write ../tools/load ../deploy/probe ../deploy/hlsedge/*.mjs ../deploy/hlsedge/cdn ../deploy/relay/*.mjs ../deploy/relay/*.json
+	cd web && npm run format && npx --no-install biome check --write ../tools/load ../tools/chaos ../deploy/probe ../deploy/hlsedge/*.mjs ../deploy/hlsedge/cdn ../deploy/relay/*.mjs ../deploy/relay/*.json

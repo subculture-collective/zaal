@@ -30,6 +30,7 @@ stream's picture while guests are on.
 | `deploy/hlsedge/` | The [LL-HLS edge](deploy/hlsedge/README.md) that checks signed URLs and spares the packager the crowd (off by default), and the CDN script |
 | `deploy/stage/` | [Stage rooms](deploy/stage/README.md): LiveKit config, unit and install script for the production server, local runner |
 | `tools/load/` | [Load test](tools/load/README.md): synthetic viewers on both tiers, with a report |
+| `tools/chaos/` | [Chaos suite](tools/chaos/README.md): relays, CDNs, chat gateways and transcoders that fail while people watch, each against a threshold |
 | `deploy/probe/` | The [probe](deploy/monitoring/README.md#probes-and-alerts) that plays a test stream all day, for the alerts |
 | `scripts/`, `dev/` | Local stack: tool installer, test publisher, relay config |
 | `spikes/` | Time-boxed experiments |
@@ -148,6 +149,7 @@ make e2e-failover    # fails a transcoder while players watch, with a standby to
 make e2e-forward     # public streams on a second local relay standing in for another vendor's
 make load            # 10 streams and 1,000 synthetic viewers on MoQ and LL-HLS, with a report
 make load-fleet      # viewers from several machines over SSH; tools/load/README.md
+make chaos           # what each failure does to viewers, against thresholds; tools/chaos/README.md
 make load-chat       # 50 chat messages a second to 1,000 connections, for a minute; more with settings
 make probe-alert     # stops a test stream and waits for the probe's alert; needs Docker
 make fmt     # apply formatters

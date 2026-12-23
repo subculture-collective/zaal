@@ -168,6 +168,10 @@ export class LocalTree {
     });
   }
 
+  pid(name) {
+    return this.#children.get(name).pid;
+  }
+
   /** Stops process `name`, at once with SIGKILL. */
   async stop(name, signal = "SIGKILL") {
     const child = this.#children.get(name);

@@ -75,7 +75,9 @@ pub async fn watch(
         // The first catalogs of a new broadcast can be missing renditions or the clock.
         loop {
             let catalog = catalogs.next().await?.context("the catalog ended")?.value;
-            let video = catalog.video.renditions.iter().next();
+            // A ladder's catalog also names what its source publishes, as the source's.
+            let mut videos = catalog.video.renditions.iter();
+            let video = videos.find(|(_, config)| config.broadcast.is_none());
             let (Some((video, config)), Some(clock)) = (video, catalog.sync.clock) else {
                 continue;
             };
@@ -83,7 +85,10 @@ pub async fn watch(
                 config.container == Container::Legacy,
                 "only the legacy container is read"
             );
-            let audio = catalog.audio.renditions.keys().next().cloned();
+            let mut sounds = catalog.audio.renditions.iter();
+            let audio = sounds
+                .find(|(_, config)| config.broadcast.is_none())
+                .map(|(track, _)| track.clone());
             return Ok((broadcast, video.clone(), audio, clock));
         }
     })
