@@ -324,7 +324,7 @@ Full ladders on the production server's encoder: see [200 streams](#200-streams)
 
 - In the last run everyone was found a new relay, but the machine was so full that viewers of untouched relays froze repeatedly too. So it says nothing about "once each". The 5.6 s after the vendor's death are two waits: the next relay those viewers tried was the dead region's.
 - The browsers went to LL-HLS first, because the broker still offered the dead region's other relay; it takes up to 18 s to notice. Now it [checks the region as soon as a viewer reports a loss](../control/README.md#several-relays) (#880). These runs were before the player could move between CDNs and before relays had a capacity.
-- They tried MoQ again about ten seconds later, and the picture stood still a second time, for 0.5 to 1 s, which the player does not count as a rebuffer.
+- They went back to MoQ about ten seconds later. The drill reported a second still picture then, of 0.5 to 1 s. That was its own mistake: it looked at MoQ's picture while that was still hidden behind LL-HLS. The picture people see stood still for 150 ms at most in 30 runs ([player](../web/player/README.md), #881).
 
 The drill with browsers was repeated for #880 on GitHub's runners (4 cores, load average up to 3.2), five times with four pages, at 360p:
 

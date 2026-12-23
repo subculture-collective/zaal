@@ -84,7 +84,10 @@ async function play({ broadcast }) {
   let changedAt;
   const sample = () => {
     requestAnimationFrame(sample);
-    const picture = [...container.querySelectorAll("canvas, video")].at(-1);
+    // An engine that starts behind the picture is in an invisible layer over it.
+    const picture = [...container.querySelectorAll("canvas, video")]
+      .filter(({ parentElement }) => getComputedStyle(parentElement).opacity !== "0")
+      .at(-1);
     if (!picture || (picture.tagName === "VIDEO" && picture.readyState < 2)) return;
     surface.drawImage(picture, 0, 0, 64, 36);
     const { data } = surface.getImageData(0, 0, 64, 36);
