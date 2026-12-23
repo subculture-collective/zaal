@@ -323,7 +323,17 @@ Full ladders on the production server's encoder: see [200 streams](#200-streams)
 | 1,000 viewers, all on one machine's relays; region, then vendor | 200 on MoQ and 250 on LL-HLS; then 100 | cannot be told | 3.8 s; then 5.6 s | 55–77 |
 
 - In the last run everyone was found a new relay, but the machine was so full that viewers of untouched relays froze repeatedly too. So it says nothing about "once each". The 5.6 s after the vendor's death are two waits: the next relay those viewers tried was the dead region's.
-- The browsers went to LL-HLS first, because the broker still offered the dead region's other relay; it takes up to 18 s to notice. They tried MoQ again about ten seconds later, and the picture stood still a second time, for 0.5 to 1 s, which the player does not count as a rebuffer. These runs were before the player could move between CDNs and before relays had a capacity.
+- The browsers went to LL-HLS first, because the broker still offered the dead region's other relay; it takes up to 18 s to notice. Now it [checks the region as soon as a viewer reports a loss](../control/README.md#several-relays) (#880). These runs were before the player could move between CDNs and before relays had a capacity.
+- They tried MoQ again about ten seconds later, and the picture stood still a second time, for 0.5 to 1 s, which the player does not count as a rebuffer.
+
+The drill with browsers was repeated for #880 on GitHub's runners (4 cores, load average up to 3.2), five times with four pages, at 360p:
+
+| Broker | Went to | Rebuffers each | Picture still |
+|---|---|---|---|
+| Before #880 | LL-HLS, 20 of 20 | 1 | 1.4 to 4.1 s, half under 3.1 s |
+| With #880 | a relay outside the region, 20 of 20 | 1 | 1.2 to 3.7 s, half under 2.8 s |
+
+Up to 3 s of that is the player's random wait, which keeps a dead relay's viewers from all asking at once.
 
 ### Chat
 
@@ -367,5 +377,4 @@ The machine froze at 10:35 UTC, and these had not started:
 ### Not tried
 
 - Anything on rented servers, over a real distance, or with a CDN.
-- `region-drill.mjs` on a bare server.
 - The small stream of #93 with more than six viewers.
