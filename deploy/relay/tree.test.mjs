@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { relayConfig, relays, watchOnly } from "./tree.mjs";
+import { delivery, relayConfig, relayEnv, relays, watchOnly } from "./tree.mjs";
 
 const example = () =>
   JSON.parse(readFileSync(new URL("tree.example.json", import.meta.url), "utf8"));
@@ -38,6 +38,7 @@ test("a mistake in the description is refused", () => {
     [(tree) => (tree.regions[0].origin.host = "a.example/b"), /not a host name/],
     [(tree) => (tree.regions[0].id = "EU"), /lower-case/],
     [(tree) => (tree.regions[1].id = tree.regions[0].id), /same id/],
+    [(tree) => (tree.regions[1].origin.id = "home"), /home relay's id/],
     [(tree) => (tree.regions[1].origin.id = tree.regions[0].origin.id), /two relays have the id/],
     [(tree) => (tree.regions[1].origin.host = tree.regions[0].origin.host), /have the host/],
   ];
@@ -56,4 +57,22 @@ test("the remote copy of the public key admits no publisher, in either of moq's 
   }
   const secret = JSON.stringify({ ...JSON.parse(jwk), d: "secret" });
   assert.throws(() => watchOnly(secret), /private/);
+});
+
+test("viewers get the edges, or the origin of a region that has none", () => {
+  const { relays: serving, default_region } = delivery(example());
+  assert.deepEqual(
+    serving.map(({ id, region }) => `${region}/${id}`),
+    ["home/home", "eu/eu-1", "eu/eu-2", "us/us-1"],
+  );
+  assert.equal(default_region, "home");
+  assert.equal(serving[1].url, "https://eu-1.relay.example.com");
+  assert.equal(serving[1].health_url, "https://eu-1.relay.example.com:8443/health");
+});
+
+test("only an edge asks its region's origin for its health", () => {
+  const [origin, edge] = relays(example());
+  assert.match(relayEnv(example(), origin), /^RELAY_ORIGIN_HEALTH=$/m);
+  const health = "https://eu-origin.relay.example.com:8443/health";
+  assert.ok(relayEnv(example(), edge).includes(`RELAY_ORIGIN_HEALTH=${health}\n`));
 });

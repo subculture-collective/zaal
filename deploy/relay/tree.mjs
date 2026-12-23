@@ -3,11 +3,15 @@
 //
 //   node deploy/relay/tree.mjs <tree.json> list
 //   node deploy/relay/tree.mjs <tree.json> config <relay id>
+//   node deploy/relay/tree.mjs <tree.json> env <relay id>
+//   node deploy/relay/tree.mjs <tree.json> delivery
 //   node deploy/relay/tree.mjs <public.jwk> key
 //
 // `list` prints each relay with where it gets its streams. `config` prints a relay's
-// relay.toml, which is tree-relay.toml with that relay's settings filled in. `key` prints
-// the copy of the home relay's public key that goes with it.
+// relay.toml, which is tree-relay.toml with that relay's settings filled in. `env`
+// prints what its other units need. `key` prints the copy of the home relay's public key
+// that goes with it. remote.sh sends all three to the relay's server. `delivery` prints the
+// relays that viewers watch from, as a start for the control plane's DELIVERY_CONFIG.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +19,9 @@ import { fileURLToPath } from "node:url";
  * region's origin: more than any way through the origin, so it carries nothing until the
  * origin is lost. */
 const BACKUP_COST = 10;
+
+/** Where a remote relay's relayhealth answers (remote/switch-tv-relay-health.service). */
+const healthUrl = (relay) => `https://${relay.host}:8443/health`;
 
 const ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
@@ -64,6 +71,9 @@ export function relays(tree) {
   for (const id of [...tree.regions, ...all].map((named) => named.id)) {
     if (!ID.test(id)) throw new Error(`"${id}": need lower-case letters, digits and hyphens`);
   }
+  if ([...tree.regions, ...all].some(({ id }) => id === "home")) {
+    throw new Error('"home" is the home relay\'s id');
+  }
   for (const key of ["id", "host"]) {
     const seen = all.map((relay) => relay[key]);
     const twice = seen.find((value, i) => seen.indexOf(value) !== i);
@@ -88,6 +98,41 @@ export function relayConfig(relay) {
   return template.replace(/\{([A-Z_]+)\}/g, (_, name) => settings[name]);
 }
 
+/** The environment file of a relay's other units. */
+export function relayEnv(tree, relay) {
+  const origin = relays(tree).find(
+    ({ region, role }) => region === relay.region && role === "origin",
+  );
+  return [
+    `RELAY_HOST=${relay.host}`,
+    `RELAY_HOME=${new URL(tree.home).href}`,
+    `RELAY_ORIGIN_HEALTH=${relay.role === "edge" ? healthUrl(origin) : ""}`,
+    "",
+  ].join("\n");
+}
+
+/**
+ * The relays that viewers watch from, in the form of DELIVERY_CONFIG: the home relay, and
+ * each region's edges, or its origin if it has none.
+ */
+export function delivery(tree) {
+  const relay = (id, region, url, health_url) => ({ id, region, vendor: "own", url, health_url });
+  const home = new URL(tree.home);
+  const all = relays(tree);
+  const serving = all.filter(
+    ({ role, region }) =>
+      role === "edge" || !all.some((other) => other.region === region && other.role === "edge"),
+  );
+  return {
+    relays: [
+      relay("home", "home", home.origin, new URL("health", home).href),
+      ...serving.map((one) => relay(one.id, one.region, new URL(one.url).origin, healthUrl(one))),
+    ],
+    regions: tree.regions.map(({ id }) => ({ id, countries: [] })),
+    default_region: "home",
+  };
+}
+
 /**
  * A copy of a public key that admits no token to publish with, for a relay where nobody
  * publishes. moq calls this the key's scope.
@@ -105,7 +150,8 @@ function main([file, command, id]) {
     process.stdout.write(watchOnly(readFileSync(file, "utf8")));
     return;
   }
-  const all = relays(JSON.parse(readFileSync(file, "utf8")));
+  const tree = JSON.parse(readFileSync(file, "utf8"));
+  const all = relays(tree);
   if (command === "list") {
     for (const relay of all) {
       const from = relay.upstreams.map((up) => new URL(up.url).host).join(", or ");
@@ -113,10 +159,16 @@ function main([file, command, id]) {
     }
     return;
   }
+  if (command === "delivery") {
+    console.log(JSON.stringify(delivery(tree), null, 2));
+    return;
+  }
+  if (command !== "config" && command !== "env") {
+    throw new Error("usage: tree.mjs <file> list | config <id> | env <id> | delivery | key");
+  }
   const relay = all.find((candidate) => candidate.id === id);
-  if (command !== "config") throw new Error("usage: tree.mjs <tree.json> list | config <relay id>");
   if (!relay) throw new Error(`${file} has no relay "${id}"`);
-  process.stdout.write(relayConfig(relay));
+  process.stdout.write(command === "env" ? relayEnv(tree, relay) : relayConfig(relay));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
