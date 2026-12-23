@@ -435,6 +435,11 @@ missed" marks the place, before the first message from history ([gaps.ts](gaps.t
 Messages deleted or cleared meanwhile count towards full, so a channel where many were
 deleted can show the line when nothing was missed. The overlay leaves the line out.
 
+A client that loses its connection waits a random 2 to 4 seconds before it tries again,
+because a gateway that stops drops thousands of viewers at once
+([deploy/chat](../../deploy/chat/README.md#when-a-gateway-stops)). If history then fails, it
+asks again after 2 to 4 seconds, and less often after each failure, up to 20 seconds apart.
+
 ## Overlay for OBS
 
 `overlay.html?broadcast=<name>.hang` ([src/overlay.ts](../src/overlay.ts)) shows a stream's

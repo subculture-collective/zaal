@@ -1,0 +1,11 @@
+# More chat gateways behind the web front, installed as /etc/switch-tv/web/chat-gateways.caddy
+# when CHAT_GATEWAYS is above 1 (install.sh). It names every switch-tv-chat-gateway@<port> there
+# may be, running or not, so that starting one more needs no restart of this Caddy, which would
+# end every chat connection.
+to 127.0.0.1:4761-4767
+# A new connection goes to the gateway with the fewest. A gateway that is not running has none,
+# so it is tried first, refuses, and is left alone for a while.
+lb_policy least_conn
+lb_try_duration 2s
+lb_try_interval 50ms
+fail_duration 5s

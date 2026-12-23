@@ -1,6 +1,7 @@
 package qoe
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"fmt"
@@ -58,6 +59,7 @@ func NewDB(pool *pgxpool.Pool) *DB {
 var columns = []string{
 	"sent_at", "session", "broadcast", "type", "tier", "ms", "target_ms", "reason",
 	"rung", "width", "height", "bitrate", "code", "message", "fatal", "transport", "cause",
+	"relay", "relay_from",
 }
 
 // Save implements Store.
@@ -68,6 +70,7 @@ func (d *DB) Save(ctx context.Context, b Batch) error {
 			time.UnixMilli(e.T), b.Session, b.Broadcast, e.Type, e.Tier, e.Ms, e.TargetMs,
 			null(e.Reason), null(e.Rung), nullInt(e.Width), nullInt(e.Height), nullInt(e.Bitrate),
 			null(e.Code), null(e.Message), e.Fatal, null(e.Transport), null(e.Cause),
+			null(cmp.Or(e.Relay, e.To)), null(e.From),
 		}
 	}
 	_, err := d.pool.CopyFrom(ctx, pgx.Identifier{"qoe_events"}, columns, pgx.CopyFromRows(rows))

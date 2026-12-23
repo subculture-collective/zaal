@@ -147,7 +147,8 @@ make e2e-transcode   # checks the rendition ladder; needs a hardware H.264 encod
 make e2e-failover    # fails a transcoder while players watch, with a standby to take over
 make e2e-forward     # public streams on a second local relay standing in for another vendor's
 make load            # 10 streams and 1,000 synthetic viewers on MoQ and LL-HLS, with a report
-make load-chat       # 50 chat messages a second to 1,000 connections, for a minute
+make load-fleet      # viewers from several machines over SSH; tools/load/README.md
+make load-chat       # 50 chat messages a second to 1,000 connections, for a minute; more with settings
 make probe-alert     # stops a test stream and waits for the probe's alert; needs Docker
 make fmt     # apply formatters
 ```
