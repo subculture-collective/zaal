@@ -12,6 +12,8 @@
 #   RELAY_URL          relay to read from and publish to   default http://127.0.0.1:4480
 #   TRANSCODE_ENCODER  auto (hardware first, else OpenH264 in software),
 #                      hardware, software, vaapi, ...      default auto
+#   TRANSCODE_DECODER  the same for the decoder. Both must be software to leave
+#                      the GPU alone                       default auto
 #   TRANSCODE_STANDBY  1 when a second transcode.sh, best on another machine, is
 #                      given the same streams and this setting too: the one that
 #                      started first serves, and the other takes over when it
@@ -32,6 +34,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 relay_url="${RELAY_URL:-http://127.0.0.1:4480}"
 encoder="${TRANSCODE_ENCODER:-auto}"
+decoder="${TRANSCODE_DECODER:-auto}"
 moq="${MOQ_BIN:-$root/.tools/bin/moq}"
 # Newer builds of the CLI reject MOQ_ variables they do not know.
 unset MOQ_BIN
@@ -154,7 +157,7 @@ transcode_stream() {
     ((standby)) && cost=(--cost "$(date +%s%3N)")
     env "${token[@]}" "$moq" --connect "$relay_url" --connect-websocket-enabled=false \
       "${session[@]}" --broadcast "$1" \
-      transcode "${ladder[@]}" --encoder "$encoder" "${cost[@]}" || status=$?
+      transcode "${ladder[@]}" --encoder "$encoder" --decoder "$decoder" "${cost[@]}" || status=$?
     if ((status)); then
       failures=$((failures + 1))
       echo "transcode: $1 failed with status $status" >&2

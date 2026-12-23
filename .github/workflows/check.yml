@@ -40,8 +40,8 @@ jobs:
   e2e:
     runs-on: ubuntu-24.04
     # The tests take about 35 minutes. The rest is for building the pinned moq-dev
-    # revision on a cache miss, or a slow package mirror.
-    timeout-minutes: 60
+    # revision on a cache miss (15 minutes), or a slow package mirror (27 minutes once).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - name: Restore the moq and moq-relay build
@@ -119,7 +119,8 @@ jobs:
   # The viewer flows that need no media stack, in each engine. See web/e2e-light/README.md.
   browsers:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Installing the browser and its packages once took all of 10 minutes.
+    timeout-minutes: 20
     strategy:
       # One engine failing says nothing about the others.
       fail-fast: false

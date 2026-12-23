@@ -837,6 +837,7 @@ received. It uses the same ports as the tests (`CHAT_TEST_PORT`).
 | `CHAT_LOAD_JOIN_RATE` | Connections opened a second | `2000` |
 | `CHAT_LOAD_SIGNED_IN` | How many of them have an account; each also gets its [account's own channel](#private-warnings), as a signed-in page does | `0` |
 | `CHAT_LOAD_KILL` | Set to kill one gateway afterwards, while messages go on, and time its connections' return | unset |
+| `CHAT_LOAD_REPORT` | A file for what `CHAT_LOAD_KILL` measured, as JSON, for [`make chaos`](../../tools/chaos/README.md) | unset |
 | `CHAT_LOAD_MIN_DELAY_MS` | The reconnecting client's shortest wait; the web client uses 2000 | `500` |
 | `CHAT_LOAD_HOSTS` | Other machines that hold part of the connections: `"<ssh host>=<connections> ..."`. The rest are on this one | none |
 | `CHAT_LOAD_LISTEN` | The address the gateways listen on. Other machines must reach it | `127.0.0.1` |

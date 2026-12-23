@@ -10,7 +10,7 @@ for (const [name, options] of [
   ["answers three requests in ten with 503", { failure: "errors", share: 0.3 }],
 ]) {
   test(`new viewers leave a CDN that ${name}`, async (t) => {
-    const { log, metrics, ...result } = await steer(options);
+    const { log, metrics, failedAt, ...result } = await steer(options);
     t.diagnostic(JSON.stringify(result));
     try {
       // Three to one, within what chance does to 400 viewers: 5 standard deviations.

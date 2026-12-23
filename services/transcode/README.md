@@ -27,6 +27,7 @@ make transcode TRANSCODE_STREAMS="alice.hang partner.hang:source-only"
 | ------------------- | ------------------------------------------------------- |
 | `RELAY_URL`         | `http://127.0.0.1:4480`                                 |
 | `TRANSCODE_ENCODER` | `auto`: hardware first (VA-API on the production server), else OpenH264 |
+| `TRANSCODE_DECODER` | `auto`, chosen the same way; only with both on `software` is the GPU left alone |
 | `TRANSCODE_AV1`     | unset; `1` adds [AV1 rungs](#av1)                       |
 | `MOQ_BIN`           | `.tools/bin/moq`                                        |
 | `TRANSCODE_STANDBY` | `0`; `1` for each of two transcoders of the same streams, see [Standby](#standby) |
@@ -135,8 +136,8 @@ over the second, which is the length of a group and of a segment:
 
 With the packager's part no request of any viewer failed in the 28 failures whose requests
 were logged. Before, each failure began with 404s. The last row has few failures because the
-series was cut short. This runs it, on a new stream for each kill. It opens the GPU for
-decoding where there is one, so do not run it beside production:
+series was cut short. This runs it, on a new stream for each kill, with software for
+decoding too:
 
 ```sh
 for offset in $(seq 0 83 913); do
@@ -239,9 +240,10 @@ ingest clock fixes.
   relay with a 720p and a 1080p source: the catalogs, group boundaries by
   sequence number and live, 30 frames and one IDR per 1 s group, I and P
   pictures only, source-only, a stream that ends and returns, and AV1 rungs in
-  the same groups as the H.264 ones. It needs a hardware encoder and SVT-AV1, so
-  GitHub Actions does not run it. Its relay uses port
-  `TRANSCODE_PORT` (4500).
+  the same groups as the H.264 ones. It passes only with a hardware encoder and
+  SVT-AV1, so GitHub Actions does not run it, and the hardware has to be asked
+  for, because the machine's GPU may be in use: set `TRANSCODE_ENCODER` and
+  `TRANSCODE_DECODER` to `hardware`. Its relay uses port `TRANSCODE_PORT` (4500).
 - `make e2e-failover` runs [failover.e2e.mjs](failover.e2e.mjs): with a standby, it
   kills the active transcoder, or cuts it off from the relay, while a player in
   Chromium watches each rendition, over MoQ and then LL-HLS. Each may stall once, for

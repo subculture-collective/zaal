@@ -57,3 +57,17 @@ func TestTakeSplitFrames(t *testing.T) {
 		}
 	}
 }
+
+// What a returning viewer's history leaves out is timed from the last message seen before the loss,
+// not from one that arrived ahead of the history.
+func TestGap(t *testing.T) {
+	c := &Crowd{pushPrefix: []byte(`{"push"`)}
+	m := &member{crowd: c, lostAt: time.UnixMilli(1), lastSeen: 2e6, newest: 90e6}
+	history := `{"id":3,"rpc":{"data":{"messages":[{"id":"a","text":"52000000"},{"id":"b","text":"72000000"}],"deleted":[]}}}`
+	if err := m.handle([]byte(history), time.UnixMilli(9)); err != nil {
+		t.Fatal(err)
+	}
+	if gap := c.gap.read(); gap[50] != 1 || c.back.read()[8] != 1 {
+		t.Errorf("gap %v, back %v; want 50 and 8 ms", gap, c.back.read())
+	}
+}

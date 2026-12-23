@@ -51,6 +51,9 @@ test("a live stream plays as LL-HLS with every rendition, dated by MoQ's capture
   const publisher = publish();
   start("../../services/transcode/transcode.sh", [hls.stream], {
     MOQ_CONNECT_TOKEN: relayToken({ subscribe: [hls.stream], publish: [ladder] }),
+    // This machine's GPU may be in use by a real transcoder.
+    TRANSCODE_ENCODER: "software",
+    TRANSCODE_DECODER: "software",
   });
   // The packager signs its own.
   start("../../services/packager/packager.sh", [hls.stream], {

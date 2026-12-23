@@ -45,7 +45,11 @@ export async function failTranscoder(options) {
  * - `standby`: transcode.sh's TRANSCODE_STANDBY. 1 runs a second transcode.sh.
  * - `failure`: `kill` is SIGKILL. `vanish` drops every packet to and from the
  *   transcoder, as when its machine loses power. `hang` is SIGSTOP.
+ * - `restart`: false takes what restarts a killed transcoder down with it.
  * - `tier`: `live` plays MoQ, `fallback` LL-HLS.
+ * - `alongside`: is called once the players play, with the relay's URL, the ladder's
+ *   name and when the measurement will be over, for more viewers. What it resolves to
+ *   is yielded under the same name.
  * - `rounds`, `offset`: how many failures, the first `offset` ms into the wall clock's
  *   second and each other `1000 / rounds` ms further into it. Groups and segments are a
  *   second long, so together the rounds fail it at every point of them.
@@ -53,6 +57,7 @@ export async function failTranscoder(options) {
 export async function* failures({
   standby = 1,
   failure = "kill",
+  restart = true,
   tier = "live",
   source = 720,
   encoder = "auto",
@@ -60,8 +65,10 @@ export async function* failures({
   rounds = 1,
   offset = 0,
   port = Number(process.env.FAILOVER_PORT ?? 4640),
+  alongside = async () => undefined,
 } = {}) {
   assert.ok(rounds === 1 || failure === "kill", "only a killed transcoder comes back");
+  assert.ok(rounds === 1 || restart, "without a restart nothing comes back");
   const relayUrl = `http://127.0.0.1:${port}`;
   const webUrl = `http://127.0.0.1:${port + 1}`;
   const hlsUrl = `http://127.0.0.1:${port + 2}/${stream}/index.m3u8`;
@@ -90,7 +97,12 @@ export async function* failures({
       proxy = await relayProxy(port + 5, port);
       transcoderUrl = `http://127.0.0.1:${port + 5}`;
     }
-    const settings = { TRANSCODE_ENCODER: encoder, TRANSCODE_STANDBY: String(standby) };
+    const settings = {
+      TRANSCODE_ENCODER: encoder,
+      // Decoding opens the GPU as well.
+      TRANSCODE_DECODER: encoder === "software" ? "software" : "auto",
+      TRANSCODE_STANDBY: String(standby),
+    };
     const transcoders = [
       run(`${root}services/transcode/transcode.sh`, [stream], {
         ...settings,
@@ -162,6 +174,15 @@ export async function* failures({
           const state = await page.evaluate(() => window.viewers.map((v) => v.report()));
           throw new Error(`${error.message}\n${JSON.stringify(state)}\n${tail(log)}`);
         });
+      const others = alongside({
+        relayUrl,
+        broadcast: derivative,
+        // The waits below, one to find the transcoder and one for the point in the second, and
+        // some to spare on a busy machine.
+        until: Date.now() + (5 + 1 + 1 + seconds + 4) * 1_000,
+      });
+      // It may fail long before it is awaited below.
+      others.catch(() => {});
       // Past the players' start, which moves the latency about.
       await sleep(5_000);
 
@@ -174,8 +195,11 @@ export async function* failures({
       const into = offset + (round * 1_000) / rounds;
       await sleep((into - (Date.now() % 1_000) + 1_000) % 1_000);
       const failedAt = Date.now();
-      if (failure === "kill") process.kill(active, "SIGKILL");
-      else if (failure === "hang") process.kill(active, "SIGSTOP");
+      if (failure === "kill") {
+        for (const pid of restart ? [active] : wholeScript(transcoders, active)) {
+          process.kill(pid, "SIGKILL");
+        }
+      } else if (failure === "hang") process.kill(active, "SIGSTOP");
       else proxy.block();
 
       // While every rung is still watched: group N must be the same second in each.
@@ -191,6 +215,8 @@ export async function* failures({
       yield {
         load,
         failedAt,
+        endedAt,
+        alongside: await others,
         groups,
         viewers: viewers.map(({ times, ...viewer }) => ({
           ...viewer,
@@ -363,6 +389,12 @@ async function busiest(scripts) {
   await sleep(1_000);
   const used = pids.map((pid, i) => ticks(pid) - before[i]);
   return pids[used.indexOf(Math.max(...used))];
+}
+
+/** The script that runs process `pid` and all it runs, parents first: nothing is started again. */
+function wholeScript(scripts, pid) {
+  const script = scripts.find((one) => descendants(one.pid).includes(pid));
+  return [script.pid, ...descendants(script.pid)];
 }
 
 function descendants(pid) {

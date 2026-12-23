@@ -324,9 +324,23 @@ func TestLoad(t *testing.T) {
 	t.Logf("a gateway died: %d connections lost, %d attempts refused, %d histories failed (%s)", r.Lost, r.Refused, r.HistoryFailed, r.FirstError)
 	t.Logf("%d of %d messages were not sent (%v)", failed, rate*30, reason)
 	t.Logf("back with history on another gateway: %s", percentiles(r.Back))
+	t.Logf("from the last message seen to the oldest in that history: %s", percentiles(r.Gap))
 	t.Logf("history call: %s", percentiles(r.History))
 	t.Logf("chat service to NATS: %d messages out, %d in", sent.OutMsgs-calls.OutMsgs, sent.InMsgs-calls.InMsgs)
 	t.Logf("delivery meanwhile, %d samples: %s", r.Latency.Count(), percentiles(r.Latency))
+	if path := os.Getenv("CHAT_LOAD_REPORT"); path != "" {
+		// tools/chaos reads it.
+		report, err := json.Marshal(map[string]any{
+			"connections": r.Connections, "open": r.Open, "lost": r.Lost, "back": r.Back, "gap": r.Gap,
+			"unsent": failed, "streams": len(r.Streams),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, report, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if len(r.Streams) != 1 {
 		t.Errorf("the connections that stayed received %d different streams: %v", len(r.Streams), r.Streams)
 	}

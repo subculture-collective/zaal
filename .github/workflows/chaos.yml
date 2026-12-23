@@ -1,0 +1,68 @@
+# The chaos suite, by hand: what each failure does to viewers, against thresholds. It is not a
+# check of a pull request, because a runner's other work shows in the figures. See
+# tools/chaos/README.md.
+name: chaos
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Failures to run, separated by spaces; empty for all
+        default: ""
+      args:
+        description: More arguments
+        default: "--viewers 50 --players 1 --connections 1000"
+
+permissions:
+  contents: read
+
+jobs:
+  chaos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Restore the moq and moq-relay build
+        uses: actions/cache@v6
+        with:
+          path: |
+            .tools/bin
+            .tools/moq-rev
+          key: moq-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/install-moq.sh', 'scripts/moq-*.patch') }}
+      - name: Install the pinned Rust toolchains
+        run: |
+          (cd services && rustup toolchain install)
+          (cd tools/load/viewer && rustup toolchain install)
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: control/go.mod
+          cache-dependency-path: control/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+      - name: Install web dependencies and Chromium
+        working-directory: web
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Start a systemd user session, which relay-overloaded needs
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: make chaos RUN="$RUN" CHAOS_ARGS="--out $PWD/.tools/chaos/ci $ARGS"
+        env:
+          RUN: ${{ inputs.run }}
+          ARGS: ${{ inputs.args }}
+      - name: Show the report
+        if: always()
+        run: cat .tools/chaos/ci/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: chaos
+          path: |
+            .tools/chaos/ci/report.*
+            .tools/chaos/ci/**/*.log
+            .tools/chaos/ci/**/error.txt

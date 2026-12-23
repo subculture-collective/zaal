@@ -37,6 +37,9 @@ async function colouredShare(page: Page): Promise<number> {
 export async function checkPhoneControls(page: Page) {
   const bar = page.getByRole("toolbar", { name: "Player controls" });
   await expect(bar.getByRole("button", { name: "Full screen" })).toBeInViewport({ ratio: 1 });
+  // It appears once there is a video, right of Settings, and moves that: a tap aimed before then
+  // lands on this one.
+  await expect(bar.getByRole("button", { name: "Picture in picture" })).toBeVisible();
   await bar.getByRole("button", { name: "Settings", exact: true }).tap();
   const menu = bar.getByRole("group", { name: "Player settings" });
   await expect(page.locator(".player-frame")).not.toHaveAttribute("data-idle");

@@ -108,6 +108,12 @@ time, which is the capture time [web/player/clock.ts](../../web/player/clock.ts)
 computes for the MoQ player. A rendition is served only after this, and it is
 done again when MediaMTX restarts its muxer.
 
+A still picture gives several identical keyframes, so the part's date has to fit the
+keyframe's capture time: at most 0.5 s before it or 1.5 s after. The clock of a
+publisher whose first frame was late runs ahead for the whole stream, so there no
+date fits. Then a keyframe found in one part alone is used, once a second one gives
+the same difference. That takes one or two seconds longer.
+
 If a publisher gives no clock, or one more than an hour from now (WHIP from
 OBS 33, see [ingest](../ingest/README.md#capture-wall-clock-time)), the dates
 stay MediaMTX's arrival times.
