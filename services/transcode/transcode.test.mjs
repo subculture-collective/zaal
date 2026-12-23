@@ -60,6 +60,37 @@ test("each other stream is transcoded again whenever its transcoder exits", asyn
   }
 });
 
+test("with a standby, a transcoder is priced by its start, so one that restarts comes second", async () => {
+  const moq = fakeMoq("[[ $* == *--help* ]] && echo --cost; exit 0");
+  const before = Date.now();
+  const child = spawn(script, ["a.hang"], {
+    env: { ...moq.env, TRANSCODE_STANDBY: "1" },
+    stdio: "ignore",
+  });
+  const runs = () => moq.calls().filter((call) => !call.includes("--help"));
+  try {
+    for (let i = 0; i < 100 && runs().length < 2; i++) await sleep(100);
+  } finally {
+    const exited = once(child, "exit");
+    child.kill("SIGTERM");
+    await exited;
+  }
+  const [first, second] = runs().map((call) => {
+    // The relay learns within a second that this transcoder died.
+    assert.match(call, /--quic-idle-timeout 1s --broadcast a\.hang transcode /);
+    return Number(/ --cost (\d+)$/.exec(call)?.[1]);
+  });
+  assert.ok(first >= before && second >= first + 1_000, `costs ${first} and ${second}`);
+});
+
+test("a standby is refused with a moq that cannot price its ladder", () => {
+  const moq = fakeMoq("exit 0");
+  const env = { ...moq.env, TRANSCODE_STANDBY: "1" };
+  const run = spawnSync(script, ["a.hang"], { env, encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /no transcode --cost/);
+});
+
 test("with the relay's signing key, each transcoder gets a token for its own stream", async () => {
   const moq = fakeMoq('[[ "$1" == auth ]] && echo signed-token\n[[ -z "${MOQ_CONNECT_TOKEN:-}" ]] || echo "token=$MOQ_CONNECT_TOKEN" >>"${0%/moq}/calls"');
   const child = spawn(script, ["a.hang"], {

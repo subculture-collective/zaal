@@ -17,6 +17,8 @@ const controlPort = port("E2E_CONTROL_PORT", 4502);
 // Seven ports from here up: the packager's origin and MediaMTX's HLS and SRT (UDP) for
 // hls.spec.ts, the same for fallback.spec.ts, and fallback.spec.ts's relay proxy (UDP and TCP).
 const hlsPort = port("E2E_HLS_PORT", controlPort + 8);
+// The edge in front of fallback.spec.ts's packager.
+const hlsEdgePort = port("E2E_HLS_EDGE_PORT", controlPort + 27);
 // The RTMP port of the stream streamkey.spec.ts uses, above the packagers' ports.
 const rtmpPort = port("E2E_RTMP_PORT", controlPort + 15);
 // Two ports from here up: LiveKit's signalling (TCP) and its WebRTC media (UDP), for stage.spec.ts.
@@ -26,6 +28,9 @@ const stagePort = port("E2E_STAGE_PORT", controlPort + 16);
 const mixPort = port("E2E_MIX_PORT", controlPort + 18);
 // Two ports from here up: Garage's S3 API and its RPC, the store vod.spec.ts records to.
 const recordPort = port("E2E_RECORD_S3_PORT", controlPort + 21);
+
+// The relay failover.spec.ts runs beside the stack's own, above the raid streams' ports.
+export const edgeRelayPort = port("E2E_EDGE_RELAY_PORT", controlPort + 27);
 
 export const relayUrl = `http://127.0.0.1:${relayPort}`;
 export const webUrl = `http://127.0.0.1:${webPort}`;
@@ -94,6 +99,24 @@ function packaged(stream: string, firstPort: number) {
 export const hls = packaged("hls.hang", hlsPort);
 // The one the fallback tests publish and package, without a ladder.
 export const fallback = { ...packaged("fallback.hang", hlsPort + 3), proxyPort: hlsPort + 6 };
+
+// The LL-HLS edge (deploy/hlsedge/dev.sh) in front of that packager, which serves viewers with
+// a token only. The relay's key stands in for a key of its own.
+export const hlsEdge = {
+  url: `http://127.0.0.1:${hlsEdgePort}`,
+  env: {
+    HLS_EDGE_LISTEN: `127.0.0.1:${hlsEdgePort}`,
+    HLS_EDGE_ORIGIN: new URL(fallback.url).origin,
+  },
+  bin: path.resolve(import.meta.dirname, `../../.tools/bin/hlsedge-${hlsEdgePort}`),
+};
+
+/** A stream's playlist at the edge, with a token that lasts `ttlSeconds`. */
+export function hlsEdgeUrl(stream: string, ttlSeconds: number): string {
+  const args = ["sign", "-key", relayAuth.signingKey, "-ttl", `${ttlSeconds}s`, stream];
+  const token = execFileSync(hlsEdge.bin, args, { encoding: "utf8" }).trim();
+  return `${hlsEdge.url}/${token}/${stream}/index.m3u8`;
+}
 
 function stream(name: string, index: number, base = ingestPort) {
   const srtPort = base + 2 * index;

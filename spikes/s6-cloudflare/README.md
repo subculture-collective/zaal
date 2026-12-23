@@ -143,7 +143,7 @@ On loopback against Cloudflare's relay, each time the last viewer had been gone 
 2. within 1 ms the publisher logs `subscribe stream error err=invalid value`, then `session error err=protocol violation`, and closes the session;
 3. it reconnects about 1 s later, and later viewers play.
 
-This happened all three times a long enough gap followed a viewer (two 60 s gaps, then the 45 s one at the end of the committed `joins.sh`), and `draft-18-interop` showed the same publisher error three times in one series. A viewer joining around the drop has its catalog subscribe cancelled and waits for the reconnect, which is where the 10 s startups come from. With our relay the publisher kept one session throughout. Whether the relay sends something invalid or `moq` misreads it is open.
+This happened all three times a long enough gap followed a viewer (two 60 s gaps, then the 45 s one at the end of the committed `joins.sh`), and `draft-18-interop` showed the same publisher error three times in one series. A viewer joining around the drop has its catalog subscribe cancelled and waits for the reconnect, which is where the 10 s startups come from. With our relay the publisher kept one session throughout. The relay is what sends something invalid (found 2026-12-23, in #79): to release a track it sends an UNSUBSCRIBE message (`0x0A`) on the subscription's stream. Draft 18 has no such message; a subscriber cancels with STOP_SENDING, and an endpoint must close the session on an unknown message type (section 10). The 30 s count for each track, so one abandoned rung ends the session while others still watch.
 
 ### Three viewers at once, 60 s
 

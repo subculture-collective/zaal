@@ -10,7 +10,7 @@ RECORD_STREAMS ?= $(TRANSCODE_STREAMS)
 # mix port as the fifth field in STREAMS.
 MIX_STREAMS ?= live.hang:4478
 
-.PHONY: dev ingest chat control stage mix transcode packager record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-record e2e-tree relay-tree load load-chat probe-alert fmt
+.PHONY: dev ingest chat control stage mix transcode packager hls-edge record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay check-forward e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-failover e2e-record e2e-tree e2e-forward relay-tree load load-chat probe-alert fmt
 
 # Web dependencies, reinstalled when the lockfile changes.
 web_deps = web/node_modules/.package-lock.json
@@ -57,13 +57,18 @@ packager:
 	scripts/install-mediamtx.sh
 	services/packager/packager.sh $(HLS_STREAMS)
 
+# The packager's LL-HLS for viewers with a token only. See deploy/hlsedge/README.md.
+hls-edge:
+	scripts/install-moq.sh
+	deploy/hlsedge/dev.sh
+
 # Every rendition to an S3-compatible bucket; needs RECORD_S3_* set. See
 # services/recorder/README.md.
 record:
 	scripts/install-moq.sh
 	services/recorder/recorder.sh $(RECORD_STREAMS)
 
-check: check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay
+check: check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay check-forward
 
 check-rust:
 	cd services && cargo fmt --all --check
@@ -96,8 +101,8 @@ check-web: $(web_deps)
 	cd web && npm run budget
 
 check-load: $(web_deps)
-	cd web && npx --no-install biome ci ../tools/load ../deploy/probe
-	node --test tools/load/load.test.mjs deploy/probe/probe.test.mjs
+	cd web && npx --no-install biome ci ../tools/load ../deploy/probe ../deploy/hlsedge/cdn
+	node --test tools/load/load.test.mjs deploy/probe/probe.test.mjs deploy/hlsedge/cdn/token.test.mjs
 	cd tools/load/viewer && cargo fmt --check
 	cd tools/load/viewer && cargo clippy --all-targets --locked -- -D warnings
 	cd tools/load/viewer && cargo test --locked
@@ -105,6 +110,12 @@ check-load: $(web_deps)
 check-relay: $(web_deps)
 	cd web && npx --no-install biome ci ../deploy/relay/*.mjs ../deploy/relay/*.json
 	node --test deploy/relay/tree.test.mjs
+
+# In the viewer's target directory, which has the same moq-dev crates built.
+check-forward:
+	cd services/forward && cargo fmt --check
+	cd services/forward && CARGO_TARGET_DIR=../../tools/load/viewer/target cargo clippy --all-targets --locked -- -D warnings
+	cd services/forward && CARGO_TARGET_DIR=../../tools/load/viewer/target cargo test --locked
 
 e2e: $(web_deps)
 	scripts/install-moq.sh
@@ -156,6 +167,14 @@ e2e-transcode:
 	scripts/install-moq.sh
 	node --test services/transcode/ladder.e2e.mjs
 
+# Transcoders that fail while players watch the ladder. See services/transcode/README.md.
+e2e-failover: $(web_deps)
+	scripts/install-moq.sh
+	scripts/install-mediamtx.sh
+	cd services && cargo build --release --locked -p switch-tv-packager
+	cd web && npx --no-install playwright install chromium
+	node --test services/transcode/failover.e2e.mjs
+
 # A 60 s broadcast recorded to a local Garage through two recorder restarts.
 e2e-record:
 	scripts/install-moq.sh
@@ -173,8 +192,16 @@ relay-tree:
 	scripts/install-moq.sh
 	node deploy/relay/local-tree.mjs
 
+# Public streams on a second relay that stands in for another vendor's, through restarts,
+# a privacy change and token rotation (about 2 minutes). See services/forward/README.md.
+e2e-forward:
+	scripts/install-moq.sh
+	cd services/forward && cargo build --release --locked
+	cd control && FORWARD_E2E=1 go test -count=1 -run '^TestVendorRelay$$' -v ./forward
+
 fmt: $(web_deps)
 	cd services && cargo fmt --all
 	cd tools/load/viewer && cargo fmt
+	cd services/forward && cargo fmt
 	cd control && gofmt -w .
-	cd web && npm run format && npx --no-install biome check --write ../tools/load ../deploy/probe ../deploy/relay/*.mjs ../deploy/relay/*.json
+	cd web && npm run format && npx --no-install biome check --write ../tools/load ../deploy/probe ../deploy/hlsedge/cdn ../deploy/relay/*.mjs ../deploy/relay/*.json

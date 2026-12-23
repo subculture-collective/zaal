@@ -46,6 +46,8 @@ tailnet's access policy decides which devices reach the probe.
 | Control plane | `METRICS_ADDR` | `127.0.0.1:9102` | Player QoE: `switchtv_qoe_*` ([control](../../control/README.md#player-qoe)); with several relays, `switchtv_relay_*` ([control](../../control/README.md#several-relays)) |
 | Ingest gateway | `INGEST_METRICS_ADDR` (`ingestd -metrics`) | `127.0.0.1:9103` | `switchtv_ingest_*`: admissions by stream key outcome, SRT callers, SRT and RTMP bytes and drops. controld reads the bytes for the producer desk |
 | Packager | `MEDIAMTX_METRICS_ADDR` | `127.0.0.1:9104` | MediaMTX's own: HLS muxers and sessions, paths, SRT |
+| LL-HLS edge, where it is on | `METRICS_ADDR` ([deploy/hlsedge](../hlsedge/README.md)) | `127.0.0.1:9108` | `switchtv_hlsedge_*`: requests, refused tokens, requests to the packager, bytes |
+| Forwarder to another vendor's relay, where it is on | `METRICS_ADDR` ([services/forward](../../services/forward/README.md)) | `127.0.0.1:9109` | `switchtv_forward_*`: broadcasts on offer there, processes started and failed |
 | Chat gateway | `CHAT_GATEWAY_METRICS_ADDR` (Centrifugo's internal port) | `127.0.0.1:9105` | Centrifugo's own: clients, subscriptions, proxy calls. [More gateways](../tv/README.md#more-chat-gateways) serve theirs on their client port, `127.0.0.1:4761` and up |
 | Chat service | `CHAT_METRICS_ADDR` | `127.0.0.1:9106` | `switchtv_chat_calls_total` by method and result |
 | Transcoder | `TRANSCODE_METRICS_DIR` | node-exporter's textfile directory, `/var/lib/node-exporter-textfile` on the production server | `switchtv_transcode_up`, `_starts_total`, `_failures_total` per stream |

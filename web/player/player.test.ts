@@ -8,6 +8,8 @@ import {
   type EngineOptions,
   Player,
   type PlayerOptions,
+  type RelayAsk,
+  type RelaySwitch,
   type StageSeat,
   type Tier,
   type TierChange,
@@ -61,7 +63,13 @@ function play(options: Partial<PlayerOptions> = {}, liveSupported = true) {
         setAudio: (muted, volume) => calls.push(["audio", muted, volume]),
         setRung: (rung) => calls.push(["rung", rung]),
         setPlaybackRate: (rate) => calls.push(["rate", rate]),
-        ...(tier === "live" && { transportCause: () => fake.cause }),
+        ...(tier === "live" && {
+          transportCause: () => fake.cause,
+          changeRelay: () => {
+            calls.push(["changeRelay"]);
+            void engineOptions.relay().catch(() => {});
+          },
+        }),
         wallClock: () => 1_733_270_400_000,
         close: () => calls.push(["close"]),
       };
@@ -94,7 +102,7 @@ const closed = (engine: Fake) => engine.calls.some(([call]) => call === "close")
 
 test("starts the engine unmuted at full volume unless told otherwise", async () => {
   const { last } = play();
-  const { relay, hls, playback, ...rest } = last().options;
+  const { relay, hls, playback, lost, ...rest } = last().options;
   assert.deepEqual(rest, { broadcast: "a.hang", muted: false, volume: 1 });
   assert.deepEqual(await relay(), { url: "http://127.0.0.1:1" });
   assert.equal(play({ muted: true, volume: 7 }).last().options.volume, 1);
@@ -104,14 +112,49 @@ test("hands the engine the session's tokens and LL-HLS playlist", async () => {
   const grant = { url: "https://relay.example/?jwt=t", ttlMs: 60_000, hlsUrl: "https://h/a.m3u8" };
   const session = play({ relayUrl: undefined, session: async () => grant });
   assert.deepEqual(await session.last().options.relay(), grant);
-  assert.equal(await session.last().options.hls(), "https://h/a.m3u8");
+  assert.equal((await session.last().options.hls()).url, "https://h/a.m3u8");
   // An hlsUrl option wins over the session's.
   const own = play({ relayUrl: undefined, session: async () => grant, ...withFallback });
-  assert.equal(await own.last().options.hls(), withFallback.hlsUrl);
+  assert.equal((await own.last().options.hls()).url, withFallback.hlsUrl);
   const none = play();
   await assert.rejects(none.last().options.hls(), /no LL-HLS playlist/);
   for (const { player } of [session, own, none]) player.close();
   assert.throws(() => play({ relayUrl: undefined }), /relayUrl or session/);
+});
+
+test("asks the session for another LL-HLS playlist when the last one is due", async (t) => {
+  const tick = clock(t);
+  let asked = 0;
+  let down = false;
+  const { player, last } = play({
+    relayUrl: undefined,
+    session: async () => {
+      if (down) throw new Error("down");
+      return {
+        url: "https://relay.example",
+        hlsUrl: `https://h/${++asked}/a.m3u8`,
+        hlsTtlMs: 100_000,
+      };
+    },
+  });
+  const first = { url: "https://h/1/a.m3u8", renewAt: 75_000, expiresAt: 100_000 };
+  assert.deepEqual(await last().options.hls(), first);
+  tick(74_999);
+  assert.deepEqual(await last().options.hls(), first);
+  // As for a viewer who watched MoQ in the front row for an hour and then falls back.
+  tick(1);
+  assert.equal((await last().options.hls()).url, "https://h/2/a.m3u8");
+  // The control plane is down: the old one serves until it runs out.
+  tick(75_000);
+  down = true;
+  assert.equal((await last().options.hls()).url, "https://h/2/a.m3u8");
+  tick(25_000);
+  await assert.rejects(last().options.hls(), /down/);
+  down = false;
+  // A new relay token brings a new playlist too.
+  await last().options.relay();
+  assert.equal((await last().options.hls()).url, "https://h/3/a.m3u8");
+  player.close();
 });
 
 test("passes play and pause on once per change", () => {
@@ -467,6 +510,206 @@ test("ends startup and a stall with the switch to LL-HLS", (t) => {
   assert.deepEqual(rebuffers, []);
   stalled.engines[1].options.playback("playing");
   assert.deepEqual(rebuffers, [2_900]);
+});
+
+/**
+ * A player whose session names its relays: the first in `relays` that has not failed, or the
+ * first of all when each has, as the control plane does. Its engine has asked for one.
+ */
+async function named(
+  t: TestContext,
+  relays: string[],
+  fallback: { hlsUrl?: string } = withFallback,
+) {
+  const tick = clock(t);
+  t.mock.method(Math, "random", () => 0.5);
+  const asks: RelayAsk[] = [];
+  const game = play({
+    relayUrl: undefined,
+    session: async (ask) => {
+      asks.push(ask);
+      const kept = relays.find((id) => id === ask.relay);
+      const relay = kept ?? relays.find((id) => !ask.failed?.includes(id)) ?? relays[0];
+      return { url: `https://${relay}.example/`, ttlMs: 60_000, relay, ...fallback };
+    },
+  });
+  const switches: RelaySwitch[] = [];
+  game.player.on("relay", (change) => switches.push(change));
+  await game.engines[0].options.relay();
+  return { ...game, tick, asks, switches, moq: game.engines[0] };
+}
+
+const asked = (engine: Fake) => engine.calls.filter(([call]) => call === "changeRelay").length;
+
+test("moves to another relay when its own is lost, without LL-HLS", async (t) => {
+  const { player, engines, tiers, moq, tick, asks, switches } = await named(t, ["a", "b"]);
+  const rebuffers: number[] = [];
+  player.on("rebuffer", ({ ms }) => rebuffers.push(ms));
+  const deliveries: Delivery[] = [];
+  player.on("delivery", (delivery) => deliveries.push(delivery));
+  moq.emit("transport", "webtransport");
+  moq.options.playback("playing");
+  assert.deepEqual(deliveries, [{ transport: "webtransport", relay: "a" }]);
+  moq.options.playback("stalled");
+  tick(1_000);
+  moq.options.lost("unreachable");
+  // Half of the 3 s over which a dead relay's viewers spread, past the 2 s limit of a stall.
+  tick(1_499);
+  assert.equal(asked(moq), 0);
+  tick(1);
+  assert.equal(asked(moq), 1);
+  await settle();
+  assert.deepEqual(asks, [{}, { failed: ["a"] }]);
+  tick(500);
+  moq.options.playback("playing");
+  assert.deepEqual(switches, [{ from: "a", to: "b", cause: "unreachable" }]);
+  assert.deepEqual(rebuffers, [3_000]);
+  assert.deepEqual(tiers, [{ tier: "live", reason: "start" }]);
+  assert.equal(engines.length, 1);
+
+  // A renewal stays on the new one, and the lost one is avoided for three minutes only.
+  await moq.options.relay();
+  assert.deepEqual(asks.at(-1), { relay: "b", failed: ["a"] });
+  tick(180_000);
+  await moq.options.relay();
+  assert.deepEqual(asks.at(-1), { relay: "b" });
+  assert.equal(switches.length, 1);
+  // Nothing is left running that would bring LL-HLS.
+  assert.equal(engines.length, 1);
+});
+
+test("goes to LL-HLS when there is no other relay, or the next is lost too", async (t) => {
+  // The control plane has one relay, and names it again.
+  const one = await named(t, ["a"]);
+  one.moq.options.playback("playing");
+  one.moq.options.playback("stalled");
+  one.moq.options.lost("closed");
+  one.tick(1_500);
+  await settle();
+  // LL-HLS starts behind the last frame.
+  assert.equal(one.last().tier, "fallback");
+  assert.equal(closed(one.moq), false);
+  one.last().options.playback("playing");
+  assert.deepEqual(one.tiers.at(-1), { tier: "fallback", reason: "error" });
+  assert.deepEqual(one.switches, [{ from: "a", cause: "closed" }]);
+  // The retry on MoQ asks for another.
+  one.tick(10_000);
+  await one.last().options.relay();
+  assert.deepEqual(one.asks.at(-1), { failed: ["a"] });
+  one.player.close();
+  t.mock.reset();
+
+  const two = await named(t, ["a", "b"]);
+  two.moq.options.playback("playing");
+  two.moq.options.lost("closed");
+  two.tick(1_500);
+  await settle();
+  assert.equal(two.engines.length, 1);
+  two.moq.options.lost("unreachable");
+  assert.equal(two.last().tier, "fallback");
+  assert.deepEqual(two.switches, [{ from: "a", cause: "closed" }]);
+  two.player.close();
+  t.mock.reset();
+
+  // The next one answers and shows nothing.
+  const silent = await named(t, ["a", "b"]);
+  silent.moq.options.playback("playing");
+  silent.moq.options.lost("closed");
+  silent.tick(1_500);
+  await settle();
+  silent.tick(2_999);
+  assert.equal(silent.engines.length, 1);
+  silent.tick(1);
+  assert.equal(silent.last().tier, "fallback");
+});
+
+test("moves to another relay without an LL-HLS playlist too", async (t) => {
+  const { engines, moq, tick, switches } = await named(t, ["a", "b"], {});
+  moq.options.playback("playing");
+  moq.options.playback("stalled");
+  moq.options.lost("unreachable");
+  tick(1_500);
+  await settle();
+  moq.options.playback("playing");
+  tick(10_000);
+  assert.deepEqual(switches, [{ from: "a", to: "b", cause: "unreachable" }]);
+  assert.equal(engines.length, 1);
+});
+
+test("a lost relay that comes back in time is kept", async (t) => {
+  const { engines, moq, tick, asks, switches } = await named(t, ["a", "b"]);
+  moq.options.playback("playing");
+  moq.options.playback("stalled");
+  moq.options.lost("unreachable");
+  tick(500);
+  moq.options.playback("playing");
+  tick(10_000);
+  assert.equal(asked(moq), 0);
+  assert.equal(engines.length, 1);
+  await moq.options.relay();
+  assert.deepEqual(asks.at(-1), { relay: "a" });
+  assert.deepEqual(switches, []);
+});
+
+test("stalls on a relay that answers lead to LL-HLS as ever", async (t) => {
+  const { engines, moq, tick, asks } = await named(t, ["a", "b"]);
+  moq.options.playback("playing");
+  moq.options.playback("stalled");
+  tick(2_000);
+  assert.equal(engines.at(-1)?.tier, "fallback");
+  // Losing it now changes nothing: LL-HLS is on its way.
+  moq.options.lost("unreachable");
+  tick(5_000);
+  assert.equal(asked(moq), 0);
+  assert.equal(asks.length, 1);
+});
+
+test("asks at once for another relay at the start, within the same 1.5 s", async (t) => {
+  const { player, engines, tiers, moq, tick, switches } = await named(t, ["a", "b"]);
+  tick(600);
+  moq.options.lost("unreachable");
+  tick(0);
+  assert.equal(asked(moq), 1);
+  await settle();
+  tick(400);
+  moq.options.playback("playing");
+  assert.deepEqual(switches, [{ from: "a", to: "b", cause: "unreachable" }]);
+  tick(5_000);
+  assert.equal(player.tier, "live");
+  assert.equal(engines.length, 1);
+  player.close();
+  t.mock.reset();
+
+  // Neither relay can be reached: LL-HLS, for what the dials met.
+  const blocked = await named(t, ["a", "b"]);
+  const deliveries: Delivery[] = [];
+  blocked.player.on("delivery", (delivery) => deliveries.push(delivery));
+  blocked.moq.cause = "refused";
+  blocked.moq.options.lost("unreachable");
+  blocked.tick(0);
+  await settle();
+  blocked.moq.options.lost("unreachable");
+  assert.deepEqual(blocked.tiers.at(-1), { tier: "fallback", reason: "error" });
+  assert.deepEqual(deliveries, [{ transport: "ll-hls", cause: "refused" }]);
+  assert.ok(closed(blocked.moq));
+  assert.deepEqual(tiers.length, 1);
+});
+
+test("reports a move the control plane made, and asks no other when relays have no names", async (t) => {
+  const relays = ["a"];
+  const moved = await named(t, relays);
+  moved.moq.options.playback("playing");
+  relays[0] = "b";
+  await moved.moq.options.relay();
+  assert.deepEqual(moved.switches, [{ from: "a", to: "b", cause: "moved" }]);
+  moved.player.close();
+
+  const plain = play(withFallback);
+  plain.last().options.playback("playing");
+  plain.last().options.lost("closed");
+  moved.tick(10_000);
+  assert.deepEqual(plain.last().calls, []);
+  assert.equal(plain.engines.length, 1);
 });
 
 /** A front row with `free` seats that records what happens to them. */

@@ -15,4 +15,8 @@ var (
 		Name: "switchtv_relay_sessions_total",
 		Help: "Relay sessions handed out: new to the relay, or a renewal on it.",
 	}, []string{"relay", "kind"})
+	relayTokenExpires = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "switchtv_relay_viewer_token_expires_timestamp_seconds",
+		Help: "When the token handed to viewers of another vendor's relay runs out.",
+	}, []string{"relay"})
 )

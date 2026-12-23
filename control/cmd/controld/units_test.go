@@ -37,6 +37,11 @@ func TestUnitsAgree(t *testing.T) {
 		}
 	}
 
+	internal := "http://" + find("switch-tv-control.service", `^Environment=INTERNAL_ADDR=(\S+)$`)
+	if got := find("switch-tv-forward.service", `^Environment=CONTROL_INTERNAL_URL=(\S+)$`); got != internal {
+		t.Errorf("switch-tv-forward.service: CONTROL_INTERNAL_URL = %q, want %q", got, internal)
+	}
+
 	// The mixer's page connects to the chat gateway from its own address.
 	mixer := find("switch-tv-mixer.service", `^Environment=MIXER_PAGE_URL=(https?://[^/]+)/`)
 	origins := find("switch-tv-chat-gateway.service", `^Environment="CENTRIFUGO_CLIENT_ALLOWED_ORIGINS=([^"]+)"$`)

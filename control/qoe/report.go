@@ -140,6 +140,12 @@ FROM ended GROUP BY transport, cause
 ORDER BY array_position(ARRAY['webtransport', 'websocket', 'll-hls', 'stage', 'unknown'], transport),
   count(*) DESC, cause`
 
+// The relays players left, over every broadcast in the report.
+const reportRelays = `WITH ` + reportEvents + `
+SELECT relay_from, coalesce(relay, ''), cause, count(*), count(DISTINCT session)
+FROM events WHERE type = 'relay' GROUP BY relay_from, relay, cause
+ORDER BY count(*) DESC, relay_from, relay, cause`
+
 // Per interval of $4: viewers by the transport they were on at its end, or when
 // they left.
 const reportTransportsOverTime = `WITH ` + reportEvents + `,
@@ -176,8 +182,8 @@ func tierName(tier string) string {
 
 // WriteReport writes a plain-text report of what players measured in the
 // window: the tier each viewer ended on and why they fell back, the transport
-// they ended on and what kept them off a better one, then startup, latency and
-// rebuffering per broadcast and tier, and with Every the same over time. It reads the stored events only, so it covers QOE_RETENTION at most.
+// they ended on and what kept them off a better one, the relays they left if any,
+// then startup, latency and rebuffering per broadcast and tier, and with Every the same over time. It reads the stored events only, so it covers QOE_RETENTION at most.
 func WriteReport(ctx context.Context, pool *pgxpool.Pool, w io.Writer, o ReportOptions) error {
 	which := "every broadcast"
 	if o.Broadcast != "" {
@@ -204,6 +210,10 @@ func WriteReport(ctx context.Context, pool *pgxpool.Pool, w io.Writer, o ReportO
 	}
 
 	if err := writeTransports(ctx, pool, tw, args); err != nil {
+		return err
+	}
+
+	if err := writeRelays(ctx, pool, tw, args); err != nil {
 		return err
 	}
 
@@ -314,6 +324,26 @@ func writeTransports(ctx context.Context, pool *pgxpool.Pool, w io.Writer, args 
 		}
 		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\n", cmp.Or(transportNames[transport], transport),
 			cmp.Or(cause, "-"), viewers, percent(&share), inSeconds(startup50))
+		return nil
+	})
+}
+
+// writeRelays writes the relays players left and where they went, or nothing
+// when none did, as with a single relay.
+func writeRelays(ctx context.Context, pool *pgxpool.Pool, w io.Writer, args []any) error {
+	rows, err := pool.Query(ctx, reportRelays, args...)
+	if err != nil {
+		return err
+	}
+	header := "\nRelays that viewers left\nfrom\tto\tbecause\ttimes\tviewers\n"
+	return forEach(rows, func(row pgx.Rows) error {
+		var from, to, cause string
+		var times, viewers int64
+		if err := row.Scan(&from, &to, &cause, &times, &viewers); err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "%s%s\t%s\t%s\t%d\t%d\n", header, from, cmp.Or(to, "-"), cause, times, viewers)
+		header = ""
 		return nil
 	})
 }

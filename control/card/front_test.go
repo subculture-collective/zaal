@@ -1,6 +1,7 @@
 package card
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -48,6 +49,11 @@ func TestFront(t *testing.T) {
 		}
 	}))
 	defer controld.Close()
+	// LL-HLS, from the edge that deploy/hlsedge puts in the packager's place.
+	hls := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, r.URL.RequestURI())
+	}))
+	defer hls.Close()
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -69,7 +75,7 @@ func TestFront(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(caddy, "run", "--config", file, "--adapter", "caddyfile")
-	cmd.Env = []string{"HOME=" + dir}
+	cmd.Env = []string{"HOME=" + dir, "HLS_UPSTREAM=" + strings.TrimPrefix(hls.URL, "http://")}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +137,10 @@ func TestFront(t *testing.T) {
 	}
 	if resp, _ := getURL(t, http.MethodPost, front+"/watch/alice", nil); resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("POST: %d", resp.StatusCode)
+	}
+
+	if resp, body := getURL(t, http.MethodGet, front+"/hls/1.x/alice.hang/source/v.m3u8?_HLS_msn=4", nil); resp.StatusCode != http.StatusOK || body != "/1.x/alice.hang/source/v.m3u8?_HLS_msn=4" {
+		t.Errorf("/hls: %d %q", resp.StatusCode, body)
 	}
 
 	// Without controld the plain entry opens, whatever the browser kept from before.

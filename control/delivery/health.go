@@ -29,6 +29,10 @@ type relay struct {
 	// Only the relay's own check loop uses these.
 	checked bool
 	streak  int // checks in a row that disagree with healthy
+
+	// Only for another vendor's relay.
+	published lease
+	tokens    *viewerTokens
 }
 
 func newRelay(r Relay) *relay {
@@ -57,10 +61,18 @@ func healthClient() *http.Client {
 	}
 }
 
-// Run checks every relay until ctx ends.
+// Run checks every relay, and rotates the tokens of other vendors' viewers, until
+// ctx ends.
 func (b *Broker) Run(ctx context.Context) {
 	var loops sync.WaitGroup
 	for _, r := range b.relays {
+		if r.tokens != nil {
+			loops.Go(func() { r.tokens.run(ctx, b.Rotation) })
+		}
+		// Whether forwardd can publish to it says enough then.
+		if r.HealthURL == "" {
+			continue
+		}
 		loops.Go(func() {
 			ticker := time.NewTicker(checkEvery)
 			defer ticker.Stop()

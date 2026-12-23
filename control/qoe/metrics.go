@@ -36,6 +36,10 @@ var (
 		Name: "switchtv_qoe_transports_total",
 		Help: "Players that settled on or moved to a transport, by what kept them off a better one (none on webtransport).",
 	}, []string{"transport", "cause"})
+	relaySwitches = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "switchtv_qoe_relay_switches_total",
+		Help: "Relays players lost or were moved from, by cause and by what took over: relay or none.",
+	}, []string{"cause", "to"})
 	playerErrors = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "switchtv_qoe_errors_total",
 		Help: "Errors players reported.",
@@ -59,6 +63,12 @@ func observe(b Batch) {
 			tierChanges.WithLabelValues(e.Tier, e.Reason).Inc()
 		case "transport":
 			transportChanges.WithLabelValues(e.Transport, cmp.Or(e.Cause, "none")).Inc()
+		case "relay":
+			to := "relay"
+			if e.To == "" {
+				to = "none"
+			}
+			relaySwitches.WithLabelValues(e.Cause, to).Inc()
 		case "error":
 			playerErrors.WithLabelValues(e.Tier, e.Code, strconv.FormatBool(*e.Fatal)).Inc()
 		}
@@ -83,6 +93,10 @@ func init() {
 		}
 	}
 	transportChanges.WithLabelValues("webtransport", "none")
+	for cause := range relayCauses {
+		relaySwitches.WithLabelValues(cause, "relay")
+		relaySwitches.WithLabelValues(cause, "none")
+	}
 	for cause := range causes {
 		transportChanges.WithLabelValues("websocket", cause)
 		transportChanges.WithLabelValues("ll-hls", cause)

@@ -1,6 +1,6 @@
 // Sends a player's quality-of-experience events to the control plane's collector in batches.
 // See README.md for the format.
-import type { Delivery, Player, PlayerEvents, Tier } from "./player.ts";
+import type { Delivery, Player, PlayerEvents, RelaySwitch, Tier } from "./player.ts";
 
 export interface QoEOptions {
   /** The collector, `/api/qoe` on the control plane. */
@@ -18,6 +18,7 @@ export interface QoEOptions {
  */
 export type QoEEvent = { t: number; transport?: Delivery["transport"] } & (
   | ({ type: "transport"; tier: Tier } & Delivery)
+  | ({ type: "relay"; tier: Tier } & RelaySwitch)
   | { type: "startup"; ms: number; tier: Tier }
   | { type: "rebuffer"; ms: number; tier: Tier }
   | { type: "latency"; ms: number; target_ms: number; tier: Tier }
@@ -46,8 +47,8 @@ const FRESH_MS = 2_000;
 export type QoESource = Pick<Player, "on" | "tier" | "paused">;
 
 /**
- * Reports `player`'s startup time, rebuffers, latency, tiers, transports, rungs and errors to
- * the collector until the returned function is called, which sends what is left.
+ * Reports `player`'s startup time, rebuffers, latency, tiers, transports, relay switches,
+ * rungs and errors to the collector until the returned function is called, which sends what is left.
  */
 export function reportQoE(player: QoESource, options: QoEOptions): () => void {
   const session = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
@@ -98,6 +99,9 @@ export function reportQoE(player: QoESource, options: QoEOptions): () => void {
       transport = delivery.transport;
       add({ t: Date.now(), type: "transport", tier: player.tier, ...delivery });
     }),
+    player.on("relay", (change) =>
+      add({ t: Date.now(), type: "relay", tier: player.tier, ...change }),
+    ),
     player.on("rung", ({ id, width, height, bitrate }) =>
       add({ t: Date.now(), type: "rung", tier: player.tier, rung: id, width, height, bitrate }),
     ),

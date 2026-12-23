@@ -22,11 +22,12 @@ stream's picture while guests are on.
 
 | Directory | Contents |
 |---|---|
-| `services/` | Rust workspace for the media services, the [ingest gateway](services/ingest/README.md), the [transcoder](services/transcode/README.md), the [LL-HLS packager](services/packager/README.md) and the [recorder](services/recorder/README.md); the [Stage mixer](services/mixer/README.md) is Node |
+| `services/` | Rust workspace for the media services, the [ingest gateway](services/ingest/README.md), the [transcoder](services/transcode/README.md), the [LL-HLS packager](services/packager/README.md) and the [recorder](services/recorder/README.md); the [forwarder](services/forward/README.md) to other vendors' relays is a crate of its own, and off; the [Stage mixer](services/mixer/README.md) is Node |
 | `control/` | Go module for the control plane ([accounts, stream keys and the directory](control/README.md)), the ingest gateway's key check and the chat service |
 | `web/` | TypeScript web app (watch, directory, account and chat pages), the [player component](web/player/README.md) and the [chat panel](web/chat/README.md) |
 | `deploy/chat/` | [Chat](deploy/chat/README.md): Centrifugo gateway and NATS config, local runner |
 | `deploy/control/` | Local runner for Postgres and `controld` |
+| `deploy/hlsedge/` | The [LL-HLS edge](deploy/hlsedge/README.md) that checks signed URLs and spares the packager the crowd (off by default), and the CDN script |
 | `deploy/stage/` | [Stage rooms](deploy/stage/README.md): LiveKit config, unit and install script for the production server, local runner |
 | `tools/load/` | [Load test](tools/load/README.md): synthetic viewers on both tiers, with a report |
 | `deploy/probe/` | The [probe](deploy/monitoring/README.md#probes-and-alerts) that plays a test stream all day, for the alerts |
@@ -143,6 +144,8 @@ make e2e     # starts the stack, ingest and chat; checks them in headless Chromi
 make e2e-light       # viewer pages with made-up data, in Chromium, Firefox and WebKit
 make e2e-visual      # screenshots of the main pages against reviewed ones; needs Docker
 make e2e-transcode   # checks the rendition ladder; needs a hardware H.264 encoder
+make e2e-failover    # fails a transcoder while players watch, with a standby to take over
+make e2e-forward     # public streams on a second local relay standing in for another vendor's
 make load            # 10 streams and 1,000 synthetic viewers on MoQ and LL-HLS, with a report
 make load-chat       # 50 chat messages a second to 1,000 connections, for a minute; more with settings
 make probe-alert     # stops a test stream and waits for the probe's alert; needs Docker
@@ -168,8 +171,8 @@ accessibility checks, and the light tests' README says what they leave to a pers
 
 | Component | Version | Pinned in |
 |---|---|---|
-| moq-relay, built from source | moq-dev `650aae7` (unreleased, 2026-12-04) plus two patches | `scripts/install-moq.sh` |
-| moq-cli, the `moq` command, built from source with `transcode` | moq-dev `650aae7` plus two patches | `scripts/install-moq.sh` |
+| moq-relay, built from source | moq-dev `650aae7` (unreleased, 2026-12-04) plus five patches | `scripts/install-moq.sh` |
+| moq-cli, the `moq` command, built from source with `transcode` | moq-dev `650aae7` plus five patches | `scripts/install-moq.sh` |
 | `moq-net`, `moq-tokio`, `hang`, in the load test's viewer | moq-dev `650aae7` | `tools/load/viewer/Cargo.toml` |
 | `@moq/watch` (player) | 0.6.6, the latest release | `web/package.json` |
 | `@moq/hang`, `@moq/net` (via `@moq/watch`) | 0.5.4, 0.4.8 | `web/package-lock.json` |
