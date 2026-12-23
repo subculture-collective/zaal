@@ -44,6 +44,26 @@ pub fn shift(media: &mut [u8], delta: i64) {
     }
 }
 
+/// Whether the first sample is a sync sample. moq writes a keyframe's flags as the
+/// first sample's, or in its entry.
+pub fn starts_with_keyframe(media: &[u8]) -> bool {
+    let read = || {
+        let run = find(media, &[b"moof", b"traf", b"trun"])
+            .into_iter()
+            .next()?;
+        let flags = u32_at(media, run.start)?;
+        let has = |present: u32| 4 * (flags & present != 0) as usize;
+        let first = run.start + 8 + has(0x1);
+        match (has(0x4), has(0x400)) {
+            (0, 0) => None,
+            (0, _) => u32_at(media, first + has(0x100) + has(0x200)),
+            _ => u32_at(media, first),
+        }
+    };
+    // sample_is_non_sync_sample
+    read().is_some_and(|flags| flags & 0x0001_0000 == 0)
+}
+
 /// The presentation time of the first sample, in the track's timescale.
 pub fn start_of_presentation(media: &[u8]) -> Option<i64> {
     presentation_time(media, |_| true)
@@ -120,13 +140,23 @@ pub(crate) mod tests {
         for (duration, composition, bytes) in samples {
             trun.extend(duration.to_be_bytes());
             trun.extend((bytes.len() as u32).to_be_bytes());
-            trun.extend(0u32.to_be_bytes());
+            trun.extend(0x0001_0000u32.to_be_bytes());
             trun.extend(composition.to_be_bytes());
             data.extend_from_slice(bytes);
         }
         let traf = [atom(b"tfdt", &tfdt), atom(b"trun", &trun)].concat();
         let moof = atom(b"moof", &atom(b"traf", &traf));
         [moof, atom(b"mdat", &data)].concat()
+    }
+
+    /// A fragment as moq writes a keyframe: the flags are the first sample's.
+    pub(crate) fn keyframe(decode_time: u64) -> Vec<u8> {
+        let mut tfdt = vec![1, 0, 0, 0];
+        tfdt.extend(decode_time.to_be_bytes());
+        let trun = [0x0100_0305u32, 1, 0, 0x0200_0000, 1_000, 1].map(u32::to_be_bytes);
+        let traf = [atom(b"tfdt", &tfdt), atom(b"trun", &trun.concat())].concat();
+        let moof = atom(b"moof", &atom(b"traf", &traf));
+        [moof, atom(b"mdat", b"k")].concat()
     }
 
     pub(crate) fn init(timescale: u32) -> Vec<u8> {
@@ -173,10 +203,18 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn tells_keyframes_apart() {
+        assert!(starts_with_keyframe(&keyframe(0)));
+        assert!(!starts_with_keyframe(&fragment(0, &[(3000, 0, b"p")])));
+        assert!(!starts_with_keyframe(b"junk"));
+    }
+
+    #[test]
     fn survives_truncated_input() {
         let media = fragment(1, &[(1, 0, b"abc")]);
         for end in 0..media.len() {
             presentation_time_of(&media[..end], b"abc");
+            starts_with_keyframe(&media[..end]);
             timescale(&media[..end]);
         }
     }

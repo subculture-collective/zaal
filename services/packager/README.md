@@ -63,7 +63,7 @@ them, so the listen address and the firewall decide who can. See [deploy/monitor
 For each rendition of a live stream:
 
 ```
-relay ── moq export fmp4 ── ffmpeg -c copy ──SRT──▶ MediaMTX ──▶ packager ──▶ player
+relay ── moq export fmp4 ── packager ── ffmpeg -c copy ──SRT──▶ MediaMTX ──▶ packager ──▶ player
 ```
 
 - The packager reads the stream's catalog and `<name>/transcode.hang`, and keeps
@@ -101,10 +101,42 @@ If a publisher gives no clock, or one more than an hour from now (WHIP from
 OBS 33, see [ingest](../ingest/README.md#capture-wall-clock-time)), the dates
 stay MediaMTX's arrival times.
 
+### When a transcoder fails
+
+`moq export` ends with the publisher it reads, even when a
+[standby](../transcode/README.md#standby) carries the same rung on. The packager
+then keeps that rung's copy into MediaMTX open and starts another export for it. The
+copy goes on at the first keyframe it does not have yet, with nothing in between: at
+most about 1.2 s of the rung is missing, and its playlist, segment names and times
+continue. A player only sees new parts come late.
+
+Three cases still end the copy and start a new one, as every failure did before:
+
+- No transcoder has a new keyframe within 3 s of the export's end.
+- The new export's header differs, for example because the standby uses another
+  encoder. Its pictures may not decode after the old ones.
+- More than 5 s of the rung are missing. That is the case without a standby, where the
+  relay takes 10 s to give up the failed transcoder.
+
+**A new copy is hard on players.** Its playlist answers 404 for 3–5 s and then counts
+from the start again, under other segment names. hls.js 1.7.4 does this with it:
+
+- On a 404 it moves to another rendition, but only to one with no error since that
+  rendition last played. Everyone who joins in a stream's first seconds gives them all
+  one: MediaMTX fills a young playlist with `EXT-X-GAP` segments, hls.js reports each as
+  `fragGap`, and by default these marks never expire. So when both rungs end, a viewer
+  who joined early has nowhere to go, although the source rendition is fine.
+- It then asks for the rungs again, and finds segment numbers that it knows with other
+  segments under them. That is `levelParsingError` ("media sequence mismatch"). It is
+  never retried, and with nowhere to go it is fatal: hls.js stops for good.
+
+A restart of the packager or of MediaMTX still does this, to every rendition at once.
+
 ### Stream end
 
-The playlist returns 404 within a second of the publisher leaving. The ingest
-gateway withdraws the broadcast at once. A publisher that keeps its finished
+The multivariant playlist returns 404 within a second of the publisher leaving, and a
+rung's own up to 3 s later, because at first that looks like a failed transcoder. The
+ingest gateway withdraws the broadcast at once. A publisher that keeps its finished
 broadcast readable (`moq import srt` does for 30 s without `--linger 0s`) makes
 the packager try it again about every 4 s, logging a start and a stop each time,
 until it goes.

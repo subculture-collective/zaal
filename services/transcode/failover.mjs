@@ -1,10 +1,10 @@
 // Kills the transcoder that is serving a stream while players watch every
 // rendition of it, and measures what each viewer sees. failover.e2e.mjs asserts
-// on it. By hand, for a measurement in one line of JSON per viewer:
+// on it. By hand, for a measurement in one line of JSON per viewer and failure:
 //
 //   node services/transcode/failover.mjs [--standby 0|1]
 //     [--failure kill|vanish|hang] [--tier live|fallback] [--source 720|1080]
-//     [--encoder auto|software] [--seconds 20]
+//     [--encoder auto|software] [--seconds 20] [--rounds 1] [--offset 0]
 //
 // Needs what scripts/install-moq.sh builds, `npm ci` and Playwright's Chromium in
 // web/, and for `--tier fallback` MediaMTX and the packager (`make e2e` gets them).
@@ -31,25 +31,37 @@ const derivative = `${stream}/transcode.hang`;
 // The player calls a picture that has not moved for this long stalled (web/player/moq.ts).
 const STALL_MS = 500;
 
+/** What `failures` returns for the first failure. */
+export async function failTranscoder(options) {
+  for await (const result of failures(options)) return result;
+}
+
 /**
  * Runs a stack of its own, fails the active transcoder once every viewer is
- * playing its rendition, and returns what each viewer saw from that moment and
- * the groups each rendition carried after it.
+ * playing its rendition, and yields what each viewer saw from that moment and
+ * the groups each rendition carried after it. Then again with new viewers, for
+ * `rounds` failures.
  *
  * - `standby`: transcode.sh's TRANSCODE_STANDBY. 1 runs a second transcode.sh.
  * - `failure`: `kill` is SIGKILL. `vanish` drops every packet to and from the
  *   transcoder, as when its machine loses power. `hang` is SIGSTOP.
  * - `tier`: `live` plays MoQ, `fallback` LL-HLS.
+ * - `rounds`, `offset`: how many failures, the first `offset` ms into the wall clock's
+ *   second and each other `1000 / rounds` ms further into it. Groups and segments are a
+ *   second long, so together the rounds fail it at every point of them.
  */
-export async function failTranscoder({
+export async function* failures({
   standby = 1,
   failure = "kill",
   tier = "live",
   source = 720,
   encoder = "auto",
   seconds = 20,
+  rounds = 1,
+  offset = 0,
   port = Number(process.env.FAILOVER_PORT ?? 4640),
 } = {}) {
+  assert.ok(rounds === 1 || failure === "kill", "only a killed transcoder comes back");
   const relayUrl = `http://127.0.0.1:${port}`;
   const webUrl = `http://127.0.0.1:${port + 1}`;
   const hlsUrl = `http://127.0.0.1:${port + 2}/${stream}/index.m3u8`;
@@ -108,14 +120,16 @@ export async function failTranscoder({
         MEDIAMTX_HLS_PORT: String(port + 3),
         MEDIAMTX_SRT_PORT: String(port + 4),
       });
-      await until(() => answers(hlsUrl), "the LL-HLS playlist", log, 90_000);
     }
 
     const { chromium } = createRequire(`${root}web/package.json`)("@playwright/test");
     browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     page.on("pageerror", (error) => log.push(`[page] ${error.message}\n`));
-    await page.goto(`${webUrl}/e2e/blank.html`);
+    page.on("response", (response) => {
+      if (response.status() < 400) return;
+      log.push(`${new Date().toISOString()} [page] ${response.status()} ${response.url()}\n`);
+    });
     const heights = renditions.map((r) => r.height);
     const mount = () =>
       page.evaluate(mountViewers, {
@@ -124,53 +138,67 @@ export async function failTranscoder({
         options: { relayUrl, broadcast: derivative, muted: true },
         hlsUrl: tier === "fallback" ? hlsUrl : undefined,
       });
-    // Vite reloads the page when it first has to bundle the player's imports.
-    await mount().catch(async () => {
-      await page.waitForLoadState();
-      await mount();
-    });
-    await page
-      .waitForFunction(() => window.viewers.every((v) => v.settled()), undefined, {
-        timeout: 60_000,
-      })
-      .catch(async (error) => {
-        const state = await page.evaluate(() => window.viewers.map((v) => v.report()));
-        throw new Error(`${error.message}\n${JSON.stringify(state)}\n${tail(log)}`);
-      });
-    // Past the players' start, which moves the latency about.
-    await sleep(5_000);
-
-    const active = await busiest(transcoders);
-    if (proxy) {
-      const [first] = transcoders;
-      assert.ok(descendants(first.pid).includes(active), "the proxied transcoder is not serving");
-    }
-    const load = loadavg()[0];
-    const failedAt = Date.now();
-    if (failure === "kill") process.kill(active, "SIGKILL");
-    else if (failure === "hang") process.kill(active, "SIGSTOP");
-    else proxy.block();
-
-    // While every rung is still watched: group N must be the same second in each.
-    await sleep(6_000);
-    const groups = await groupsSince(relayUrl, renditions, failedAt);
-    await sleep(Math.max(0, failedAt + seconds * 1_000 - Date.now()));
-    const viewers = await page.evaluate(
-      (from) => window.viewers.map((v) => v.report(from)),
-      failedAt,
-    );
-    const endedAt = Date.now();
-    if (failure === "hang") process.kill(active, "SIGCONT");
-    return {
-      load,
-      failedAt,
-      groups,
-      viewers: viewers.map(({ times, ...viewer }) => ({
-        ...viewer,
-        ...stalls([...times, endedAt], failedAt),
-      })),
-      log: () => log.join(""),
+    // Players read this playlist once, and it does not wait for slow rungs for ever.
+    const listed = async () => {
+      const playlist = await fetch(hlsUrl).then((response) => response.text());
+      return playlist.split("#EXT-X-STREAM-INF").length > heights.length;
     };
+    for (let round = 0; round < rounds; round++) {
+      if (tier === "fallback") {
+        const whole = () => listed().catch(() => false);
+        await until(whole, "the LL-HLS playlist of every rendition", log, 90_000);
+      }
+      await page.goto(`${webUrl}/e2e/blank.html`);
+      // Vite reloads the page when it first has to bundle the player's imports.
+      await mount().catch(async () => {
+        await page.waitForLoadState();
+        await mount();
+      });
+      await page
+        .waitForFunction(() => window.viewers.every((v) => v.settled()), undefined, {
+          timeout: 60_000,
+        })
+        .catch(async (error) => {
+          const state = await page.evaluate(() => window.viewers.map((v) => v.report()));
+          throw new Error(`${error.message}\n${JSON.stringify(state)}\n${tail(log)}`);
+        });
+      // Past the players' start, which moves the latency about.
+      await sleep(5_000);
+
+      const active = await busiest(transcoders);
+      if (proxy) {
+        const [first] = transcoders;
+        assert.ok(descendants(first.pid).includes(active), "the proxied transcoder is not serving");
+      }
+      const load = loadavg()[0];
+      const into = offset + (round * 1_000) / rounds;
+      await sleep((into - (Date.now() % 1_000) + 1_000) % 1_000);
+      const failedAt = Date.now();
+      if (failure === "kill") process.kill(active, "SIGKILL");
+      else if (failure === "hang") process.kill(active, "SIGSTOP");
+      else proxy.block();
+
+      // While every rung is still watched: group N must be the same second in each.
+      await sleep(6_000);
+      const groups = await groupsSince(relayUrl, renditions, failedAt);
+      await sleep(Math.max(0, failedAt + seconds * 1_000 - Date.now()));
+      const viewers = await page.evaluate(
+        (from) => window.viewers.map((v) => v.report(from)),
+        failedAt,
+      );
+      const endedAt = Date.now();
+      if (failure === "hang") process.kill(active, "SIGCONT");
+      yield {
+        load,
+        failedAt,
+        groups,
+        viewers: viewers.map(({ times, ...viewer }) => ({
+          ...viewer,
+          ...stalls([...times, endedAt], failedAt),
+        })),
+        log: () => log.join(""),
+      };
+    }
   } catch (error) {
     error.message += `\n${tail(log)}`;
     throw error;
@@ -441,21 +469,26 @@ if (import.meta.main) {
       source: text,
       encoder: text,
       seconds: text,
+      rounds: text,
+      offset: text,
       log: { type: "boolean" },
     },
   });
   const { log: printLog, ...options } = values;
-  for (const name of ["standby", "source", "seconds"]) {
+  for (const name of ["standby", "source", "seconds", "rounds", "offset"]) {
     if (options[name]) options[name] = Number(options[name]);
   }
-  const { load, failedAt, groups, viewers, log } = await failTranscoder(options);
-  if (printLog) console.log(`${log()}\nfailed at ${new Date(failedAt).toISOString()}`);
-  console.log(JSON.stringify({ ...options, load }));
-  for (const viewer of viewers) console.log(JSON.stringify(viewer));
-  for (const { sequence, renditions } of groups) {
-    const starts = renditions.map(
-      (r) => `${r.height}p ${r.timestamps[0]} (${r.timestamps.length})`,
-    );
-    console.log(`group ${sequence} starts at ${starts.join(", ")}`);
+  let print = () => "";
+  for await (const { load, failedAt, groups, viewers, log } of failures(options)) {
+    print = log;
+    console.log(JSON.stringify({ ...options, load, failedAt: new Date(failedAt).toISOString() }));
+    for (const viewer of viewers) console.log(JSON.stringify(viewer));
+    for (const { sequence, renditions } of groups) {
+      const starts = renditions.map(
+        (r) => `${r.height}p ${r.timestamps[0]} (${r.timestamps.length})`,
+      );
+      console.log(`group ${sequence} starts at ${starts.join(", ")}`);
+    }
   }
+  if (printLog) console.log(print());
 }

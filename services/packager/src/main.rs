@@ -7,6 +7,7 @@ mod hls;
 mod mp4;
 mod origin;
 mod pipeline;
+mod splice;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

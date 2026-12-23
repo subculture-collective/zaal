@@ -7,13 +7,14 @@ use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use serde_json::Value;
-use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::task::JoinHandle;
-use tokio::time::{sleep, timeout};
+use tokio::time::{sleep, timeout, timeout_at};
 
 use crate::catalog::{self, Rendition};
 use crate::origin::{App, Calibration, Served, Status, ticks};
+use crate::splice::{self, Splice};
 use crate::{hls, mp4};
 
 /// How long a segment's date, which MediaMTX takes from the media's arrival, may
@@ -27,6 +28,11 @@ const LATE: Duration = Duration::from_millis(1500);
 /// srt` does for 30 s unless given `--linger 0s`, as services/ingest gives it),
 /// and a copy of it ends at once.
 const RETRY: Duration = Duration::from_secs(3);
+
+/// How long a rung whose transcoder failed waits for another to carry it on. With a
+/// standby the next export starts when the last one ends and has a picture within a
+/// group, 1 s; without one, a player's 2 s or so of buffer are gone by then anyway.
+const TAKEOVER: Duration = Duration::from_secs(3);
 
 /// Keeps the renditions of one configured stream flowing into MediaMTX.
 pub async fn supervise(app: Arc<App>, index: usize) {
@@ -99,8 +105,8 @@ async fn pipeline(app: Arc<App>, stream: String, rendition: Rendition) {
     let path = format!("{stream}/{}", rendition.name);
     // Withdraws the rendition however this task ends, an abort included.
     let _withdraw = Withdraw(&app, &path);
-    let (mut export, mut copy) = match start_copy(&app, &path, &rendition) {
-        Ok(children) => children,
+    let (mut copy, input) = match start_copy(&app, &path) {
+        Ok(started) => started,
         Err(error) => {
             eprintln!("packager: {path}: {error}");
             return;
@@ -110,11 +116,16 @@ async fn pipeline(app: Arc<App>, stream: String, rendition: Rendition) {
         "packager: {path} <- {} {}",
         rendition.broadcast, rendition.track
     );
+    // Only a rung can have two publishers of the same groups.
+    let rung = rendition.broadcast != stream;
     let finished = tokio::select! {
-        status = export.wait() => {
+        fed = feed(&app, &path, &rendition, rung, input) => {
             // Let ffmpeg pass on what it still holds.
             let _ = timeout(Duration::from_secs(2), copy.wait()).await;
-            status.is_ok_and(|status| status.success())
+            fed.unwrap_or_else(|error| {
+                eprintln!("packager: {path}: {error}");
+                false
+            })
         }
         _ = copy.wait() => false,
         () = keep_calibrated(&app, &stream, &path, &rendition) => false,
@@ -135,11 +146,58 @@ impl Drop for Withdraw<'_> {
     }
 }
 
-/// `moq export` of one video rendition, with the sound if it carries it,
-/// remuxed by ffmpeg (no re-encode) into MediaMTX over SRT. Spike S3 exported
-/// MPEG-TS, but `export ts` cannot select a rendition, and the ladder's catalog
-/// lists several.
-fn start_copy(app: &App, path: &str, rendition: &Rendition) -> Result<(Child, Child), String> {
+/// Passes a rendition from the relay to its copy until its broadcast ends, and says
+/// whether it finished rather than failed. A rung whose transcoder failed goes on in
+/// the same copy once another transcoder has it, so its playlist never ends.
+async fn feed(
+    app: &App,
+    path: &str,
+    rendition: &Rendition,
+    rung: bool,
+    mut copy: ChildStdin,
+) -> Result<bool, String> {
+    let mut splice = Splice::default();
+    let mut deadline = None;
+    loop {
+        let (mut export, mut media) = start_export(app, rendition)?;
+        loop {
+            let next = splice::piece(&mut media);
+            let piece = match deadline {
+                Some(deadline) => timeout_at(deadline, next)
+                    .await
+                    .map_err(|_| "the rung ended, and no other transcoder took it over")?,
+                None => next.await,
+            };
+            let Some(piece) = piece else { break };
+            if splice.takes(&piece)? {
+                copy.write_all(&piece)
+                    .await
+                    .map_err(|e| format!("write to ffmpeg: {e}"))?;
+                if deadline.take().is_some() {
+                    println!("packager: {path} goes on from another transcoder");
+                }
+            }
+        }
+        let finished = export.wait().await.is_ok_and(|status| status.success());
+        if finished || !rung {
+            return Ok(finished);
+        }
+        splice.interrupt();
+        match deadline {
+            None => deadline = Some(tokio::time::Instant::now() + TAKEOVER),
+            // Not again at once: nobody has the rung.
+            Some(_) => sleep(Duration::from_millis(100)).await,
+        }
+    }
+}
+
+/// `moq export` of one video rendition, with the sound if it carries it. Spike S3
+/// exported MPEG-TS, but `export ts` cannot select a rendition, and the ladder's
+/// catalog lists several.
+fn start_export(
+    app: &App,
+    rendition: &Rendition,
+) -> Result<(Child, BufReader<ChildStdout>), String> {
     let mut export = app.moq(&rendition.broadcast);
     export.args(["export", "--video-name", &rendition.track]);
     if !rendition.audio {
@@ -151,13 +209,13 @@ fn start_copy(app: &App, path: &str, rendition: &Rendition) -> Result<(Child, Ch
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| format!("start moq: {e}"))?;
-    let media: Stdio = export
-        .stdout
-        .take()
-        .ok_or("moq has no output")?
-        .try_into()
-        .map_err(|e| format!("pipe moq into ffmpeg: {e}"))?;
-    let copy = Command::new("ffmpeg")
+    let media = export.stdout.take().ok_or("moq has no output")?;
+    Ok((export, BufReader::new(media)))
+}
+
+/// ffmpeg, which remuxes what it is given (no re-encode) into MediaMTX over SRT.
+fn start_copy(app: &App, path: &str) -> Result<(Child, ChildStdin), String> {
+    let mut copy = Command::new("ffmpeg")
         // Errors only: the bitstream filter warns about the empty parameter sets
         // of an `avc3` rendition, which carries them in the stream instead.
         .args(["-hide_banner", "-loglevel", "error", "-fflags", "nobuffer"])
@@ -169,11 +227,12 @@ fn start_copy(app: &App, path: &str, rendition: &Rendition) -> Result<(Child, Ch
             "srt://127.0.0.1:{}?streamid=publish:{path}&latency=120000",
             app.config.mediamtx_srt
         ))
-        .stdin(media)
+        .stdin(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| format!("start ffmpeg: {e}"))?;
-    Ok((export, copy))
+    let input = copy.stdin.take().ok_or("ffmpeg has no input")?;
+    Ok((copy, input))
 }
 
 /// Calibrates a rendition, and again whenever MediaMTX starts cutting it anew.
