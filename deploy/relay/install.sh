@@ -9,9 +9,6 @@
 # and (re)starts the services. Firewall, Caddy and DNS steps are in README.md.
 set -euo pipefail
 
-lego_version=5.7.0
-lego_sha=ffc7f0d75810a70affffb10fc20a8db4d6dd4917f8f88cda9b54fb08c82a1967
-
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$root/deploy/relay"
 lib=/usr/local/lib/switch-tv/bin
@@ -30,15 +27,7 @@ install -d -m 750 -o switch-relay -g switch-relay /var/lib/switch-tv /var/lib/sw
 # Binaries: copy, so a later rebuild in the checkout does not change the service.
 install -m 755 "$root/.tools/bin/moq-relay" "$lib/moq-relay"
 install -m 755 "$root/.tools/bin/moq" "$lib/moq"
-if [[ ! -x "$lib/lego" || "$("$lib/lego" --version)" != *"$lego_version"* ]]; then
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
-  curl -fsSL -o "$tmp/lego.tar.gz" \
-    "https://github.com/go-acme/lego/releases/download/v$lego_version/lego_v${lego_version}_linux_amd64.tar.gz"
-  echo "$lego_sha  $tmp/lego.tar.gz" | sha256sum -c --quiet
-  tar -xzf "$tmp/lego.tar.gz" -C "$tmp" lego
-  install -m 755 "$tmp/lego" "$lib/lego"
-fi
+"$here/lego.sh" "$lib/lego"
 
 # Signing key for every relay token: publishers' and, through the control
 # plane's session endpoint, viewers'. The private half stays root-only; the auth

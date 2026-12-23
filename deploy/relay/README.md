@@ -222,6 +222,108 @@ them all and the figure for the hop to the second machine includes the way back.
 
 Not measured: relays on different networks, where loss and jitter add to the delay.
 
+## A relay on a remote server
+
+Issue #74. One command turns a fresh Debian 13 server into one of the relays above, and the
+same command upgrades it:
+
+```sh
+deploy/relay/remote.sh deploy tree.json eu-1       # over SSH, as root@<the relay's host>
+deploy/relay/remote.sh status tree.json eu-1
+deploy/relay/remote.sh uninstall tree.json eu-1
+```
+
+Run it from the repository root on the production server, which has the signing key, as a
+user who can use `sudo`. Anything after the relay's id goes to `ssh` in place of
+`root@<host>`, such as `-p 2222 root@203.0.113.7`. It refuses a server that has the signing
+key, because `uninstall` there would delete the production server's keys and services.
+
+- **Binaries**: built here by `scripts/install-moq.sh` and copied, because a small server
+  would take far longer to build them. They need an x86-64 server with glibc 2.39 or later,
+  which Debian 13 has, and no newer CPU instructions. `setup.sh` runs each one before it
+  changes anything.
+- **Secrets**: the server gets the public half of the signing key and the credential for its
+  link home. They go through SSH's standard input. The signing key stays here.
+- **The link's credential** lasts a year. `status` shows until when. A deploy replaces it
+  once half of the year is over, so **deploy each relay at least every six months**; a relay
+  whose credential has expired loses its link and reports itself unhealthy. To make a stolen
+  one useless, replace the signing key, which ends every token.
+- **Certificate**: lego gets it from Let's Encrypt through port 80, and a timer checks it
+  twice a day. The relay and the health endpoint take a renewed one without a restart.
+- **Firewall**: an nftables table of its own that lets in the port SSH came in on, 443 on
+  UDP and TCP, 80, 8443 and ICMP. Rules the server already has stay in force.
+- **Metrics**: `ssh root@<host> curl -s http://127.0.0.1:9101/metrics`, on loopback only.
+
+### Health
+
+`https://<host>:8443/health` answers 200 while the relay can serve viewers, and 503 with the
+reason otherwise. [relayhealth](../../control/cmd/relayhealth/main.go) checks that:
+
+- the relay answers on TCP 443 with a certificate that browsers accept;
+- the auth server answers;
+- there is a link to the home relay, or to a region's origin that is healthy itself.
+
+It does not check UDP 443. `/health` on the relay's own port is no substitute: it answers 200
+as long as the process runs.
+
+### Upgrades
+
+A new build, or a changed configuration, starts a second relay that takes over the sockets.
+The old one asks its viewers to reconnect and exits when they have, or after 10 s. Viewers
+join again once. A run that changes nothing restarts nothing.
+
+### Tested
+
+[remote.e2e.mjs](remote.e2e.mjs) deploys to a fresh virtual machine with Debian's cloud image,
+with Pebble in place of Let's Encrypt. CI does not run it. On 2026-12-23, on the production
+server, at a load average of 17 to 68 on 24 threads:
+
+| Step | Result |
+| --- | --- |
+| Fresh machine to a healthy relay | 20, 25 and 68 s in three runs |
+| The same command again, 5 viewers | no restart, nobody rejoined |
+| Upgrade between two builds, 5 viewers | each rejoined once; 0.16, 0.23 and 0.90 s without a picture at most |
+| Renewed certificate | served on both ports, same process |
+| Home relay stopped and started | 503, then 200 |
+| Reboot | healthy again by itself |
+| Uninstall | no file, user, unit or firewall rule left |
+
+The two builds are different binaries of the same moq-dev revision. The viewers are headless;
+how the browser player takes an upgrade is not tested. No relay has run outside the homelab
+yet.
+
+### Add a relay outside the homelab
+
+1. Rent an x86-64 server with Debian 13 and your SSH key for root. A viewer takes about
+   3.5 Mbps, so 1 Gbps carries about 250 and a month of 100 viewers all day is about 110 TB:
+   look at the traffic allowance first.
+2. If the provider has a firewall of its own, open TCP 22, 80, 443 and 8443 and UDP 443.
+3. Point a DNS name at the server, such as `eu-1.relay.subcult.tv`, with an A record and, if
+   it has IPv6, an AAAA record. In Cloudflare set it to **DNS only**: the proxy carries no UDP.
+4. Copy `tree.example.json` to a file outside the repository, with `home` set to
+   `https://relay.subcult.tv` and the server as its region's origin, without `edges`.
+5. `ssh root@<host> true` once, to accept the server's key, then
+   `deploy/relay/remote.sh deploy <tree file> eu-1`. It ends with `health ok`.
+6. From a machine outside the homelab, check `curl https://<host>:8443/health` and play a live
+   broadcast. `test.hang` stands for its name:
+
+   ```sh
+   token=$(sudo /usr/local/lib/switch-tv/bin/moq auth sign \
+     --key /etc/switch-tv/relay-auth/signing.jwk --subscribe test.hang --ttl 10m)   # at home
+   moq --connect "https://<host>/?jwt=$token" --broadcast test.hang export ts | ffplay -
+   ```
+
+7. `node deploy/relay/tree.mjs <tree file> delivery` prints the relays in the form of
+   [DELIVERY_CONFIG](../../control/README.md#several-relays). Fill in each region's countries,
+   save it where controld can read it, name that file in `DELIVERY_CONFIG` and restart
+   controld.
+
+From outside, `relay.subcult.tv` is Cloudflare's tunnel, which carries no UDP. The link home
+then runs over WebSocket, which works but stalls on every lost packet, and every broadcast
+watched in the region passes through the tunnel once. To give the link QUIC, forward UDP 443
+to the production server for the remote relays' addresses only, allow them in its firewall,
+and give those servers the homelab's public address for `relay.subcult.tv` in `/etc/hosts`.
+
 ## Roll back
 
 ```sh
