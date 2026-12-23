@@ -109,7 +109,7 @@ never paused for more than 0.3 s.
 | Failure | Viewers | One transcoder | With a standby |
 | ------- | ------- | -------------- | -------------- |
 | Killed (SIGKILL) | MoQ | 1.10–1.15 s, once, same rung (load average 16, 27) | 0.42–0.70 s, once, same rung (26, 43) |
-| Killed (SIGKILL) | LL-HLS | 8.2–8.3 s, then the source rendition (19, 23) | 0.07–0.12 s, but moved to the source rendition after 2.1–2.4 s (20, 20) |
+| Killed (SIGKILL) | LL-HLS | 8.2–8.3 s, then the source rendition (19, 23) | 0.07–0.12 s, but moved to the source rendition after 2.1–2.4 s (20, 20); **12.4–12.5 s** on GitHub's runner (0.4) |
 | Every packet dropped, as when its machine is lost | MoQ | no picture again in the 25 s watched (18) | 0.60–0.89 s, once, same rung (17, 21) |
 | Process stopped (SIGSTOP) | MoQ | not measured | 0.62–0.68 s, once, same rung (18) |
 
@@ -118,6 +118,11 @@ the rungs. With LL-HLS viewers alone two were, because nobody asked for the rung
 the packager did. After that every rendition had the same groups, 30 pictures each.
 A transcoder killed on its own is back after 1 s, so MoQ viewers barely need the
 standby for that; it matters for LL-HLS and for a lost machine.
+
+**The standby does not reliably help LL-HLS viewers yet.** In the runs on the production
+server hls.js left the rung for the source rendition at once. On GitHub's runner two of three
+viewers stayed on the rung and stood still for 12.4 s, longer than without a standby. What
+decides between the two is not known yet (#87).
 
 An LL-HLS viewer leaves the rung because the [packager](../packager/README.md) copies
 each rung with `moq export`, which ends with the publisher it was reading. The
@@ -177,10 +182,10 @@ ingest clock fixes.
   `TRANSCODE_PORT` (4500).
 - `make e2e-failover` runs [failover.e2e.mjs](failover.e2e.mjs): with a standby, it
   kills the active transcoder, or cuts it off from the relay, while a player in
-  Chromium watches each rendition, over MoQ and then LL-HLS. Each may stall once, for
-  less than 2 s, MoQ viewers must keep their rung, and the groups afterwards must line
-  up. It encodes in software, and GitHub Actions runs it. It uses six ports from
-  `FAILOVER_PORT` (4640), and Vite refuses to start it beside `make dev`.
+  Chromium watches each rendition over MoQ. Each may stall once, for less than 2 s, and
+  must keep its rung, and the groups afterwards must line up. It encodes in software,
+  and GitHub Actions runs it. It uses six ports from `FAILOVER_PORT` (4640), and Vite
+  refuses to start it beside `make dev`.
   [failover.mjs](failover.mjs) runs one such failure by hand and prints what each
   viewer saw, on MoQ or LL-HLS.
 
