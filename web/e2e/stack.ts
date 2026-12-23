@@ -17,8 +17,8 @@ const controlPort = port("E2E_CONTROL_PORT", 4502);
 // Seven ports from here up: the packager's origin and MediaMTX's HLS and SRT (UDP) for
 // hls.spec.ts, the same for fallback.spec.ts, and fallback.spec.ts's relay proxy (UDP and TCP).
 const hlsPort = port("E2E_HLS_PORT", controlPort + 8);
-// The edge in front of fallback.spec.ts's packager.
-const hlsEdgePort = port("E2E_HLS_EDGE_PORT", controlPort + 27);
+// Two ports from here up: the edges in front of fallback.spec.ts's packager.
+const hlsEdgePort = port("E2E_HLS_EDGE_PORT", controlPort + 28);
 // The RTMP port of the stream streamkey.spec.ts uses, above the packagers' ports.
 const rtmpPort = port("E2E_RTMP_PORT", controlPort + 15);
 // Two ports from here up: LiveKit's signalling (TCP) and its WebRTC media (UDP), for stage.spec.ts.
@@ -100,22 +100,28 @@ export const hls = packaged("hls.hang", hlsPort);
 // The one the fallback tests publish and package, without a ladder.
 export const fallback = { ...packaged("fallback.hang", hlsPort + 3), proxyPort: hlsPort + 6 };
 
-// The LL-HLS edge (deploy/hlsedge/dev.sh) in front of that packager, which serves viewers with
-// a token only. The relay's key stands in for a key of its own.
-export const hlsEdge = {
-  url: `http://127.0.0.1:${hlsEdgePort}`,
-  env: {
-    HLS_EDGE_LISTEN: `127.0.0.1:${hlsEdgePort}`,
-    HLS_EDGE_ORIGIN: new URL(fallback.url).origin,
-  },
-  bin: path.resolve(import.meta.dirname, `../../.tools/bin/hlsedge-${hlsEdgePort}`),
-};
+/** An LL-HLS edge (deploy/hlsedge/dev.sh) in front of that packager. */
+function edge(listenPort: number) {
+  return {
+    url: `http://127.0.0.1:${listenPort}`,
+    env: {
+      HLS_EDGE_LISTEN: `127.0.0.1:${listenPort}`,
+      HLS_EDGE_ORIGIN: new URL(fallback.url).origin,
+    },
+    bin: path.resolve(import.meta.dirname, `../../.tools/bin/hlsedge-${listenPort}`),
+  };
+}
 
-/** A stream's playlist at the edge, with a token that lasts `ttlSeconds`. */
-export function hlsEdgeUrl(stream: string, ttlSeconds: number): string {
+// They serve viewers with a token only. The relay's key stands in for a key of their own. The
+// second is the other CDN.
+export const hlsEdge = edge(hlsEdgePort);
+export const otherHlsEdge = edge(hlsEdgePort + 1);
+
+/** A stream's playlist at an edge, with a token that lasts `ttlSeconds`. */
+export function hlsEdgeUrl(stream: string, ttlSeconds: number, { bin, url } = hlsEdge): string {
   const args = ["sign", "-key", relayAuth.signingKey, "-ttl", `${ttlSeconds}s`, stream];
-  const token = execFileSync(hlsEdge.bin, args, { encoding: "utf8" }).trim();
-  return `${hlsEdge.url}/${token}/${stream}/index.m3u8`;
+  const token = execFileSync(bin, args, { encoding: "utf8" }).trim();
+  return `${url}/${token}/${stream}/index.m3u8`;
 }
 
 function stream(name: string, index: number, base = ingestPort) {

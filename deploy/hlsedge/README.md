@@ -139,6 +139,76 @@ What the owner does, for Bunny:
    - [latency.mjs](../../services/packager/latency.mjs) stays under 4 s. Bunny does not document LL-HLS, so this decides.
 7. Send viewers there: `sudo HLS_URL='https://hls.subcult.tv/{token}/{broadcast}/index.m3u8' deploy/hlsedge/install.sh on`.
 
+## Two CDNs
+
+controld can split viewers between several CDNs by weight, and moves new ones off a CDN that
+fails ([control](../../control/README.md#several-cdns) has the rules and the file's format). It is
+off until `DELIVERY_CONFIG` names a file with `cdns` in it.
+
+What the owner does, once the first CDN has passed the checks above:
+
+1. Open an account with a second vendor, on another network than the first. The comparison
+   recommends CloudFront.
+2. Set it up as the first: the same origin, with playlist queries in the cache key, a name of its
+   own in DNS with a certificate, and our token checked before the cache.
+   [cdn/token.mjs](cdn/token.mjs) does that where scripts have Ed25519. CloudFront Functions do
+   not, and nothing here is written for them yet. A CDN can also do without a script if the token
+   stays in its cache key: production's edge then still refuses a bad one. But viewers share a
+   token only within a minute, so each location may fetch a file up to 60 times instead of once.
+   Neither way has been tried.
+3. Run the checks of step 6 above against its name.
+4. Write `/etc/switch-tv/delivery.json`, readable by the `switchtv` user, or add `cdns` to the one
+   that is there. Start the second CDN small, and list production's own edge with weight 0: it
+   takes private streams, and everyone if both CDNs fail while it does not.
+
+   ```json
+   {
+     "cdns": [
+       {"id": "bunny", "vendor": "bunny", "url": "https://hls.subcult.tv/{token}/{broadcast}/index.m3u8", "weight": 19},
+       {"id": "cloudfront", "vendor": "cloudfront", "url": "https://hls2.subcult.tv/{token}/{broadcast}/index.m3u8", "weight": 1},
+       {"id": "edge", "vendor": "own", "url": "https://zaal.subcult.tv/hls/{token}/{broadcast}/index.m3u8", "weight": 0}
+     ]
+   }
+   ```
+
+5. `sudo systemctl edit switch-tv-control.service`, add `[Service]` and
+   `Environment=DELIVERY_CONFIG=/etc/switch-tv/delivery.json`, and restart it. controld refuses to
+   start on a mistake in the file (`journalctl -u switch-tv-control`).
+6. `curl -s http://127.0.0.1:9102/metrics | grep switchtv_cdn_` must show every CDN healthy, with
+   `ok` counting up and no `offline`: that would mean `probe.hang` is not on the air. Then raise
+   the second CDN's weight.
+
+To empty a CDN, give it weight 0 and restart controld. The last viewers leave within an hour, when
+their URLs run out. To undo all of it, take the line out again.
+
+**Proved** with two edges in place of two CDNs, in front of a real packager:
+
+```sh
+make e2e-cdn                                                    # two failures, asserted
+node deploy/hlsedge/steering.mjs --failure errors --share 0.2   # one, by hand
+```
+
+[steering.mjs](steering.mjs) lets ten viewers a second arrive, three quarters of them for the first
+CDN, makes that one fail and reports how long it still gets new ones.
+
+On one machine shared with other work (load average 19 to 98 on 24 CPUs), on 2026-12-23:
+
+| The first CDN | Threshold | It still got new viewers for | Runs |
+| --- | --- | --- | --- |
+| refuses connections | 10 % | 6 to 8 s | 3 |
+| takes requests and never answers | 10 % | 14 s | 1 |
+| answers 404 for a stream the other has | 10 % | 10 s | 1 |
+| answers 20 % of requests with 503 | 10 % | 22 s | 1 |
+| answers 30 % of requests with 503 | 10 % | 8 to 22 s | 7 |
+| answers 50 % of requests with 503 | 10 % | 12 s | 1 |
+| refuses connections | 50 % | 22 s | 1 |
+| takes requests and never answers | 50 % | 26 s | 1 |
+
+It got new viewers again 85 s after it was started again (2 runs). In one of the seven runs at 30 %
+a single request for the playlist through the other CDN failed afterwards. The script did not record
+the answer then, and it did not happen again in five more runs, so the cause is not known. It now
+prints the answer of the CDN (`played`) and of the packager (`origin`).
+
 ## Check in Safari
 
 Playwright's WebKit is not Safari, and no Mac runs these tests, so the owner checks this once signed URLs are on. While a stream is live, or with `probe.hang`:

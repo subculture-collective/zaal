@@ -82,9 +82,9 @@ func TestReport(t *testing.T) {
 	got = strings.ReplaceAll(got, now.Add(-time.Hour).UTC().Format("2006-01-02 15:04"), "START")
 	for _, want := range []string{`
 Viewers by the tier they ended on, and why they fell back to LL-HLS
-broadcast  viewers  MoQ  LL-HLS  Stage  MoQ share  unsupported  timeout  error  stalls
-a.hang     3        1    1       1      33.3%      0            1        0      0
-b.hang     2        1    1       0      50.0%      1            0        0      1
+broadcast  viewers  MoQ  LL-HLS  Stage  MoQ share  unsupported  timeout  error  stalls  relays full
+a.hang     3        1    1       1      33.3%      0            1        0      0       0
+b.hang     2        1    1       0      50.0%      1            0        0      1       0
 `, `
 Viewers by the transport they ended on
 broadcast  viewers  WebTransport  WebSocket  LL-HLS  Stage  unknown
@@ -183,6 +183,35 @@ func TestShortDuration(t *testing.T) {
 	} {
 		if got := shortDuration(d); got != want {
 			t.Errorf("%v: %q, want %q", d, got, want)
+		}
+	}
+}
+
+// A player that was told every relay is full is a cause of its own in the report.
+func TestReportRelaysFull(t *testing.T) {
+	pool := testPool(t)
+	now := time.Now()
+	batch := Batch{Session: strings.Repeat("a", 32), Broadcast: "c.hang", Events: []Event{
+		{T: now.UnixMilli(), Type: "tier", Tier: "live", Reason: "start"},
+		{T: now.UnixMilli() + 1, Type: "transport", Tier: "fallback", Transport: "ll-hls", Cause: "full"},
+		{T: now.UnixMilli() + 2, Type: "tier", Tier: "fallback", Transport: "ll-hls", Reason: "full"},
+	}}
+	if err := batch.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewDB(pool).Save(context.Background(), batch); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := WriteReport(context.Background(), pool, &out, ReportOptions{From: now.Add(-time.Hour), To: now.Add(time.Minute), Every: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"stalls  relays full\nc.hang     1        0    1       0      0.0%       0            0        0      0       1\n",
+		"LL-HLS     full     1        100.0%",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
 		}
 	}
 }

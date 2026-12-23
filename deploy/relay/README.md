@@ -102,7 +102,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://relay.subcult.tv/health   # 200
 
 - Give the public HTTPS name that viewers use, so that the check also covers DNS, the
   certificate and the listener. controld connects anew each time.
-- Do not use the `[internal]` listener's `/health`, `/metrics` or `/nodes`: it has no
+- Do not use the `[internal]` listener's `/health`, `/metrics` or `/nodes` here: it has no
   authentication and must stay on loopback. `/announced` needs a token, and
   `/certificate.sha256` is for self-signed development certificates.
 
@@ -122,6 +122,31 @@ sudo systemctl restart switch-tv-control.service
 Every relay of our own in the file must accept tokens signed by the key above. Another
 vendor's relay takes [more steps](../tv/README.md#another-vendors-relay). To undo it, take
 the line out with the same `systemctl edit` and restart.
+
+## How busy a relay is
+
+With a [`capacity`](../../control/README.md#a-full-relay) in `DELIVERY_CONFIG`, controld sends
+new viewers elsewhere once the relay is full. It reads two of the relay's metrics for that, the
+connected sessions and the bytes sent, which moq-relay counts only with its `[stats]` on.
+
+- **On controld's machine**, `usage_url` is `http://127.0.0.1:9101/metrics`, the internal
+  listener, which stays on loopback. The home relay's [relay.toml](relay.toml) has no `[stats]`,
+  so turn them on in a drop-in and restart the relay, which drops its viewers and publishers for
+  a moment:
+
+  ```sh
+  sudo systemctl edit switch-tv-relay.service   # [Service], Environment=MOQ_STATS_ENABLED=true and Environment=MOQ_STATS_NODE=home
+  sudo systemctl restart switch-tv-relay.service
+  ```
+
+- **On another machine**, it is `https://<host>:8443/usage`, from the relayhealth that also
+  answers `/health`. It passes on those two metrics and nothing else, and only to controld:
+  how full we are would tell an attacker how much is left to fill. controld sends a token that
+  is good for one host and one minute, signed with the relay's signing key, and relayhealth
+  checks it against the public key the relay already has, so there is no new secret and no
+  new port. Everyone else gets 401, viewers with their own tokens included. Those relays have
+  their `[stats]` on ([tree-relay.toml](tree-relay.toml)). One set up before `/usage` existed
+  needs `remote.sh` run again.
 
 ## Relays in other regions
 

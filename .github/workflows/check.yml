@@ -39,8 +39,9 @@ jobs:
 
   e2e:
     runs-on: ubuntu-24.04
-    # Building the pinned moq-dev revision takes most of this on a cache miss.
-    timeout-minutes: 45
+    # The tests take about 35 minutes. The rest is for building the pinned moq-dev
+    # revision on a cache miss, or a slow package mirror.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Restore the moq and moq-relay build
@@ -83,6 +84,8 @@ jobs:
         run: make e2e-record
       - name: Replace a failed transcoder while players watch
         run: make e2e-failover
+      - name: Steer viewers off a failing CDN
+        run: make e2e-cdn
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

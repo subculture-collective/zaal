@@ -1,9 +1,11 @@
 // Package delivery picks the relay each viewer watches from, by the viewer's
-// region and by which relays pass their health checks. The relays are listed in
-// one JSON file (control/README.md#several-relays).
+// region and by which relays pass their health checks, and the CDN that carries
+// their LL-HLS, by weight and error rate. Both are listed in one JSON file
+// (control/README.md#several-relays, #several-cdns).
 package delivery
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,16 +17,20 @@ import (
 	"strings"
 )
 
-// Own is the vendor of the relays we run. Private streams go to no other.
+// Own is the vendor of the relays and edges we run. Private streams go to no
+// other.
 const Own = "own"
 
-// Config is the delivery file.
+// Config is the delivery file. It lists relays, CDNs or both.
 type Config struct {
 	Relays []Relay `json:"relays"`
 	// Regions says which countries' viewers belong to a region. Everyone else
 	// belongs to DefaultRegion.
 	Regions       []Region `json:"regions"`
 	DefaultRegion string   `json:"default_region"`
+	CDNs          []CDN    `json:"cdns"`
+	// CDNCheck says how the CDNs are checked. Absent: the defaults.
+	CDNCheck *CDNCheck `json:"cdn_check"`
 }
 
 // Relay is a relay viewers can be sent to.
@@ -42,8 +48,14 @@ type Relay struct {
 	HealthURL string `json:"health_url"`
 	// Weight is the relay's share of new viewers among its equals, 1 if absent.
 	// At 0 the relay keeps the viewers it has and gets new ones only when no
-	// other relay is healthy.
+	// other relay is healthy and has room.
 	Weight *int `json:"weight"`
+	// Capacity is how much the relay carries before new viewers go elsewhere.
+	// Absent: it is never full. Only for our own relays.
+	Capacity *Capacity `json:"capacity"`
+	// UsageURL is where the relay says how much of its capacity is in use: its
+	// metrics page, or /usage of its relayhealth when it is on another machine.
+	UsageURL string `json:"usage_url"`
 	// PublishTokenFile holds the token forwardd publishes to another vendor's relay
 	// with. Only forwardd reads it.
 	PublishTokenFile string `json:"publish_token_file"`
@@ -77,6 +89,56 @@ func (r Relay) weight() int {
 		return 1
 	}
 	return *r.Weight
+}
+
+// CDN is a way for LL-HLS to reach viewers: a vendor's network or an edge of ours.
+type CDN struct {
+	// ID names the CDN in replies, requests and metrics.
+	ID string `json:"id"`
+	// Vendor is Own or the name of whoever runs the CDN.
+	Vendor string `json:"vendor"`
+	// URL is the playlist's, with {broadcast} and, where URLs are signed, {token},
+	// as in HLS_URL.
+	URL string `json:"url"`
+	// Weight is the CDN's share of new viewers, 1 if absent; it is how the owner
+	// expresses cost. At 0 the CDN gets viewers only when no other is healthy.
+	Weight *int `json:"weight"`
+}
+
+func (c CDN) weight() int {
+	if c.Weight == nil {
+		return 1
+	}
+	return *c.Weight
+}
+
+// CDNCheck is what controld asks each CDN for, and how much of it may fail.
+type CDNCheck struct {
+	// Broadcast is a stream that is always on, DefaultCheckBroadcast if empty.
+	Broadcast string `json:"broadcast"`
+	// MaxErrorPercent is the highest error rate at which a CDN still gets new
+	// viewers, DefaultMaxErrorPercent if 0.
+	MaxErrorPercent int `json:"max_error_percent"`
+}
+
+const (
+	DefaultCheckBroadcast  = "probe.hang"
+	DefaultMaxErrorPercent = 10
+	// Lower, and the few failures of a CDN that is fine would put it out now and
+	// then: a rate is taken over some 45 requests.
+	minMaxErrorPercent = 10
+	maxMaxErrorPercent = 50
+)
+
+// cdnCheck returns the settings with their defaults filled in.
+func (c Config) cdnCheck() CDNCheck {
+	var check CDNCheck
+	if c.CDNCheck != nil {
+		check = *c.CDNCheck
+	}
+	check.Broadcast = cmp.Or(check.Broadcast, DefaultCheckBroadcast)
+	check.MaxErrorPercent = cmp.Or(check.MaxErrorPercent, DefaultMaxErrorPercent)
+	return check
 }
 
 // Region is the countries served from the relays of one region.
@@ -141,6 +203,13 @@ func (r Relay) checkTokens() error {
 }
 
 func (c Config) check() error {
+	if err := c.checkCDNs(); err != nil {
+		return err
+	}
+	// CDNs alone: every viewer gets the one relay in RELAY_URL.
+	if len(c.CDNs) > 0 && len(c.Relays) == 0 && len(c.Regions) == 0 && c.DefaultRegion == "" {
+		return nil
+	}
 	ids, regions := map[string]bool{}, map[string]bool{}
 	own := false
 	for _, r := range c.Relays {
@@ -161,6 +230,9 @@ func (c Config) check() error {
 		}
 		if r.weight() < 0 {
 			return fmt.Errorf("relay %q: weight must be 0 or more", r.ID)
+		}
+		if err := r.checkCapacity(); err != nil {
+			return fmt.Errorf("relay %q: %w", r.ID, err)
 		}
 		ids[r.ID], regions[r.Region] = true, true
 		own = own || r.Vendor == Own
@@ -185,6 +257,43 @@ func (c Config) check() error {
 			}
 			seen = append(seen, country)
 		}
+	}
+	return nil
+}
+
+func (c Config) checkCDNs() error {
+	if len(c.CDNs) == 0 {
+		if c.CDNCheck != nil {
+			return errors.New("cdn_check needs cdns")
+		}
+		return nil
+	}
+	ids := map[string]bool{}
+	own := false
+	for _, cdn := range c.CDNs {
+		for _, name := range []string{cdn.ID, cdn.Vendor} {
+			if !idPattern.MatchString(name) {
+				return fmt.Errorf("cdn %q: id and vendor need lower-case letters, digits and hyphens, at most 32", cdn.ID)
+			}
+		}
+		if ids[cdn.ID] {
+			return fmt.Errorf("cdn %q is listed twice", cdn.ID)
+		}
+		// Absolute, because controld checks the address that viewers get.
+		if u, err := url.Parse(cdn.URL); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || !strings.Contains(u.Path, "/{broadcast}/") {
+			return fmt.Errorf("cdn %q: url needs an http or https URL with /{broadcast}/ in it", cdn.ID)
+		}
+		if cdn.weight() < 0 {
+			return fmt.Errorf("cdn %q: weight must be 0 or more", cdn.ID)
+		}
+		ids[cdn.ID] = true
+		own = own || cdn.Vendor == Own
+	}
+	if !own {
+		return errors.New(`need at least one cdn with vendor "own", for private streams`)
+	}
+	if limit := c.cdnCheck().MaxErrorPercent; limit < minMaxErrorPercent || limit > maxMaxErrorPercent {
+		return fmt.Errorf("cdn_check: max_error_percent must be %d to %d, not %d", minMaxErrorPercent, maxMaxErrorPercent, limit)
 	}
 	return nil
 }
