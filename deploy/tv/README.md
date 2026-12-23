@@ -299,28 +299,54 @@ curl -s http://127.0.0.1:4762/health
 
 The front finds it within 5 seconds. Connections that are already open stay where
 they are. Set `CHAT_GATEWAYS` to the new number too, or the next install stops it.
+Until that install the new gateway takes as many viewers as each of the others, on
+top of the [limit](#how-many-can-chat).
 To stop one, use `systemctl disable --now` on its unit and lower the number; its
 viewers reconnect to the others. To go back to one, remove the setting and
 install.
 
-More gateways on this server do not raise how many viewers can chat in the same
-proportion, because all connections still pass through one Caddy on each server:
+### How many can chat
 
-- The front's file limit (65,536) gives about 32,000 chat connections, two files
-  each.
-- The edge server has about 28,000 ports for connections to `$LAN_ADDRESS:4700`,
-  and the front has as many to each gateway.
+**20,000 viewers at once**, all gateways together. The next one is refused, reads
+"Chat is not available right now. Trying again." and joins when somebody leaves; the
+picture and the rest of the site do not notice. A viewer with two pages open counts
+twice. The front cannot tell who is asking, so a moderator, the producer desk or an
+alert box that connects while chat is full waits like everyone else.
 
-Past that, raise `LimitNOFILE` in `switch-tv-web.service` and
-`net.ipv4.ip_local_port_range` on both servers, add fronts, or
-[put gateways on other servers](../chat/README.md#gateways-on-other-servers), which viewers
-reach without passing either.
+The limit protects the site. Chat and the pages reach the front by the same path, and
+without a limit a full chat takes all of it. More gateways on this server do not widen
+the path:
 
-The test of these rules runs the real front in front of real gateways, adds one,
-and kills one. Run it after changing `front.Caddyfile` or `chat-gateways.caddy`:
+| Part of the path | Holds | What else needs it |
+|---|---|---|
+| The tunnel to the edge server's Caddy | 28,232 connections (`net.ipv4.ip_local_port_range`) | every site on the edge server |
+| The edge server's Caddy to `$LAN_ADDRESS:4700` | the same number | pages, `/api`, and one or two for each LL-HLS viewer |
+| The front to each gateway | the same number, for each | nothing |
+
+These are worked out from the settings, not measured. The front's files are no longer a
+limit: it may open 1,048,576, and a viewer takes two.
+
+To let more in, widen the path first and then raise the limit:
+
+1. On both servers, set `net.ipv4.ip_local_port_range` in a file in `/etc/sysctl.d`,
+   for example to `16384 65535`, which holds 49,152. Services that listen on a port in
+   that range go into `net.ipv4.ip_local_reserved_ports`. A Caddy or tunnel in a
+   container has settings of its own.
+2. Set `CHAT_CONNECTIONS` in `/etc/switch-tv/site.env`, about 8,000 below that
+   number, and install. Every gateway gets an equal share, so when one of several
+   stops, the others have room for their own shares only.
+
+Past about 40,000, [put gateways on other servers](../chat/README.md#gateways-on-other-servers),
+which viewers reach without passing the edge server or the front.
+
+### Test the front
+
+Two tests run the real front in front of real gateways. One adds a gateway and kills
+one. The other fills chat and visits the site. Run them after changing `front.Caddyfile`
+or `chat-gateways.caddy`:
 
 ```sh
-cd control && CADDY_BIN=/usr/local/lib/switch-tv/bin/caddy go test -count=1 ./chat -run '^TestFrontSpreadsChat$'
+cd control && CADDY_BIN=/usr/local/lib/switch-tv/bin/caddy go test -count=1 ./chat -run '^TestFront'
 ```
 
 ## Check

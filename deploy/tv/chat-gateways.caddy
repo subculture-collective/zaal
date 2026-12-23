@@ -4,8 +4,8 @@
 # end every chat connection.
 to 127.0.0.1:4761-4767
 # A new connection goes to the gateway with the fewest. A gateway that is not running has none,
-# so it is tried first, refuses, and is left alone for a while.
+# so it is tried first, refuses, and is left alone for a while. This tries as often as there are
+# gateways, and does not wait in between: when all are full, a viewer is refused at once.
 lb_policy least_conn
-lb_try_duration 2s
-lb_try_interval 50ms
+lb_retries 8
 fail_duration 5s

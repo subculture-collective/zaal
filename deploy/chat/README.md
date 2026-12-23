@@ -938,7 +938,7 @@ batches and one deletion, each published once, and kills the third to see its
 viewers come back. They use free ports, or five from `CHAT_TEST_PORT` up.
 `TestRemoteGateway` and `TestStolenGateway` check a gateway on another server: the same chat as
 at home, and what a stolen one is refused.
-`TestFrontSpreadsChat` needs Caddy, which CI does not have
+`TestFrontSpreadsChat` and `TestFrontStaysUpWhenChatIsFull` need Caddy, which CI does not have
 ([deploy/tv](../tv/README.md#more-chat-gateways)). `make e2e` signs up accounts and repeats the two-browser case, a guest and a
 deletion on the chat page, with the chat stack on ports 4499–4501
 (`E2E_CHAT_PORT`). Its console test takes each action from the console, checks

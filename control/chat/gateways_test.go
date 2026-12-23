@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -162,7 +163,7 @@ func TestFrontSpreadsChat(t *testing.T) {
 
 	front := s.slots[3]
 	// The third gateway is not running yet.
-	startFront(ctx, t, front, s.slots[:3], caddy)
+	startFront(ctx, t, front, s.slots[:3], nil, caddy)
 
 	const channel = "chat:front.hang"
 	watch := func(connections int) *crowd.Crowd {
@@ -177,28 +178,36 @@ func TestFrontSpreadsChat(t *testing.T) {
 		joined(ctx, t, viewers, connections)
 		return viewers
 	}
-	// The gateways count their clients every ten seconds.
-	even := func() {
+	// spread waits until every viewer is counted, and says how many each gateway has: 20, or a few
+	// more or less, because viewers who come at the same moment do not see each other. The gateways
+	// count their clients every ten seconds.
+	spread := func() []int {
 		t.Helper()
-		waitFor(ctx, t, "20 viewers on each gateway", func() error {
+		var on []int
+		waitFor(ctx, t, "about 20 viewers on each gateway", func() error {
+			on = nil
+			total := 0
 			for i := range s.gateways {
-				if n := metric(t, "http://"+gateway(i)+"/metrics", "centrifugo_node_num_clients"); n != 20 {
-					return fmt.Errorf("gateway %d has %d", i+1, n)
-				}
+				on = append(on, metric(t, "http://"+gateway(i)+"/metrics", "centrifugo_node_num_clients"))
+				total += on[i]
+			}
+			if total != 20*len(on) || slices.Min(on) < 15 {
+				return fmt.Errorf("they have %d", on)
 			}
 			return nil
 		})
+		return on
 	}
 
 	first := watch(40)
 	if refused := first.Report().Refused; refused > 0 {
 		t.Errorf("%d connections were refused with one gateway missing", refused)
 	}
-	even()
+	spread()
 	s.addGateway()
 	time.Sleep(5 * time.Second) // The front leaves a gateway that refused alone for that long.
-	watch(20)
-	even()
+	second := watch(20)
+	dying := int64(spread()[1])
 	if lost := first.Report().Lost; lost > 0 {
 		t.Errorf("%d viewers lost their connection when a gateway was added", lost)
 	}
@@ -207,14 +216,83 @@ func TestFrontSpreadsChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(ctx, t, "viewers of the dead gateway", func() error {
-		if back := first.Report().Back.Count(); back != 20 {
-			return fmt.Errorf("%d are back, want 20", back)
+		if back := first.Report().Back.Count() + second.Report().Back.Count(); back != dying {
+			return fmt.Errorf("%d are back, want %d", back, dying)
 		}
 		return nil
 	})
-	if refused := first.Report().Refused; refused > 0 {
+	if refused := first.Report().Refused + second.Report().Refused; refused > 0 {
 		t.Errorf("%d connections were refused after a gateway died", refused)
 	}
+}
+
+// TestFrontStaysUpWhenChatIsFull fills chat behind a front that may open few files, and visits the
+// site.
+func TestFrontStaysUpWhenChatIsFull(t *testing.T) {
+	caddy := os.Getenv("CADDY_BIN")
+	if caddy == "" {
+		t.Skip("set CADDY_BIN to check the web front")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	s := startStackOn(ctx, t, unlimited, "127.0.0.1", 2, 3)
+	front := s.slots[2]
+	// Two gateways with room for 40 each take 160 files. All 240 viewers would take 480.
+	startFront(ctx, t, front, s.slots[:2], []string{"CHAT_SHARE=40"}, "prlimit", "--nofile=400:400", caddy)
+
+	watch := func(connections int) *crowd.Crowd {
+		viewers, err := crowd.Open(crowd.Options{
+			Gateways: []string{front}, Channel: "chat:full.hang", Connections: connections, JoinRate: 400,
+			MinDelay: 100 * time.Millisecond, MaxDelay: time.Second,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return viewers
+	}
+	first := watch(80)
+	joined(ctx, t, first, 80)
+	second := watch(160)
+	t.Cleanup(second.Close)
+	waitFor(ctx, t, "viewers without a place", func() error {
+		if refused := second.Report().Refused; refused < 320 {
+			return fmt.Errorf("%d attempts were refused", refused)
+		}
+		return nil
+	})
+	if n := second.Joined(); n > 0 {
+		t.Errorf("%d viewers joined a full chat", n)
+	}
+	if got := second.Report().FirstError; !strings.Contains(got, "503") {
+		t.Errorf("a viewer without a place got %q", got)
+	}
+
+	// A new visitor, each time on a connection of their own.
+	visitor := http.Client{Timeout: time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	for range 20 {
+		for _, path := range []string{"/browse", "/api/directory", "/hls/full.hang/index.m3u8"} {
+			res, err := visitor.Get("http://" + front + path)
+			if err != nil {
+				t.Fatalf("with chat full: %v", err)
+			}
+			_ = res.Body.Close()
+			if res.StatusCode != http.StatusOK {
+				t.Fatalf("with chat full, %s answers %d", path, res.StatusCode)
+			}
+		}
+	}
+	if lost := first.Report().Lost; lost > 0 {
+		t.Errorf("%d viewers lost their place", lost)
+	}
+
+	// The places go to those who wait once they are free.
+	first.Close()
+	waitFor(ctx, t, "the viewers who waited", func() error {
+		if n := second.Joined(); n < 80 {
+			return fmt.Errorf("%d joined, want 80", n)
+		}
+		return nil
+	})
 }
 
 // metric reads one gauge from a gateway.
@@ -243,10 +321,20 @@ func metric(t *testing.T, url, name string) int {
 }
 
 // startFront runs the web front as deploy/tv installs it on the address front, before these chat
-// gateways. command is Caddy, or something that runs it.
-func startFront(ctx context.Context, t *testing.T, front string, gateways []string, command ...string) *exec.Cmd {
+// gateways, a page, and something that answers for controld and the packager. env is what the
+// front's unit would set. command is Caddy, or something that runs it.
+func startFront(ctx context.Context, t *testing.T, front string, gateways, env []string, command ...string) *exec.Cmd {
 	t.Helper()
 	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "dist"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dist/index.html"), []byte("the app"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	others := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(others.Close)
+	rest := strings.TrimPrefix(others.URL, "http://")
 	host, _, err := net.SplitHostPort(front)
 	if err != nil {
 		t.Fatal(err)
@@ -255,6 +343,7 @@ func startFront(ctx context.Context, t *testing.T, front string, gateways []stri
 		"front.Caddyfile": {
 			"http://:4700", "http://:" + port(front), "bind @LAN_ADDRESS@", "bind " + host,
 			"127.0.0.1:4705", gateways[0], "/etc/switch-tv/web/", dir + "/",
+			"127.0.0.1:4701", rest, "/usr/local/lib/switch-tv/web", dir,
 		},
 	}
 	if len(gateways) > 1 {
@@ -275,7 +364,7 @@ func startFront(ctx context.Context, t *testing.T, front string, gateways []stri
 		}
 	}
 	args := append(slices.Clone(command[1:]), "run", "--config", filepath.Join(dir, "front.Caddyfile"), "--adapter", "caddyfile")
-	process := start(t, command[0], []string{"HOME=" + dir}, args...)
+	process := start(t, command[0], append([]string{"HOME=" + dir, "HLS_UPSTREAM=" + rest}, env...), args...)
 	waitFor(ctx, t, "the front", func() error {
 		conn, err := net.Dial("tcp", front)
 		if err == nil {

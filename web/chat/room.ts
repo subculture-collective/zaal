@@ -273,7 +273,12 @@ export class ChatRoom {
       this.#set({ status: `${what}: ${event.error.message}` });
     };
     client.on("disconnected", (event) => this.#set({ status: `disconnected: ${event.reason}` }));
-    client.on("error", report("connection error"));
+    client.on("error", (event) => {
+      // No gateway took the connection: all are full or gone. The client keeps trying.
+      if (event.type === "transport") {
+        this.#set({ status: "Chat is not available right now. Trying again." });
+      } else report("connection error")(event);
+    });
     // The gateway sends this to the account's own channel, on every page it has open.
     client.on("publication", ({ data }) => {
       if (data.type === "warning" && data.channel === channel) void this.#readWarning();

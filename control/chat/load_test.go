@@ -65,7 +65,9 @@ func TestLoad(t *testing.T) {
 		if caddy == "" {
 			t.Fatal("CHAT_LOAD_FRONT needs CADDY_BIN")
 		}
-		front = startFront(ctx, t, s.slots[gateways], addrs, "prlimit", fmt.Sprintf("--nofile=%d:%d", files, files), caddy)
+		// Room for everyone, because this measures what the front can carry.
+		room := []string{fmt.Sprintf("CHAT_SHARE=%d", connections)}
+		front = startFront(ctx, t, s.slots[gateways], addrs, room, "prlimit", fmt.Sprintf("--nofile=%d:%d", files, files), caddy)
 		addrs = s.slots[gateways:]
 	}
 

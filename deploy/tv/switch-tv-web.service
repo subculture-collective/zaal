@@ -9,10 +9,12 @@ StateDirectory=switch-tv-web
 Environment=HOME=%S/switch-tv-web
 Environment=XDG_DATA_HOME=%S/switch-tv-web
 Environment=XDG_CONFIG_HOME=%S/switch-tv-web
+# CHAT_SHARE, from install.sh.
+EnvironmentFile=-/etc/switch-tv/web/chat.env
 ExecStart=/usr/local/lib/switch-tv/bin/caddy run --config /etc/switch-tv/web/Caddyfile --adapter caddyfile
 Restart=always
 RestartSec=2
-LimitNOFILE=65536
+LimitNOFILE=1048576
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

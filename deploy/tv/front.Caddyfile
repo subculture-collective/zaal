@@ -30,8 +30,13 @@ http://:4700 {
 
 	# Chat: the Centrifugo gateway's WebSocket. With CHAT_GATEWAYS above 1 the
 	# imported file adds more gateways; without it, it does not exist.
+	#
+	# Chat reaches this server over the same connections as the pages, so it may not
+	# use up the ports for them: past this many on each gateway a viewer gets 503, and
+	# the page says that chat is not available (README.md#how-many-can-chat).
 	handle /connection/websocket {
 		reverse_proxy 127.0.0.1:4705 {
+			unhealthy_request_count {$CHAT_SHARE:20000}
 			import /etc/switch-tv/web/chat-gateways*.caddy
 		}
 	}
