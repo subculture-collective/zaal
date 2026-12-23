@@ -111,9 +111,10 @@ Qualify both paths independently on a disposable stack.
 | `switch-tv-recorder` | none | Every rendition to R2, from `/etc/switch-tv/recorder/r2.env` |
 | `switch-tv-mixer` | none | One headless Chromium a streamer on `http://$LAN_ADDRESS:4700/compositor.html`, mixing their Stage room into their broadcast |
 | `switch-tv-backup.timer` | none | The nightly [backup](#backup) |
+| `switch-tv-forward` | none | `forwardd`, public streams to another vendor's relay. Installed and **not enabled** ([below](#another-vendors-relay)) |
 | `switch-tv-probe`, `-probe-stream`, `-probe-packager` | `$TAILNET_ADDRESS:9107`, `$LAN_ADDRESS:4463` | The test stream `probe.hang` and the production server's probe, from [deploy/probe](../probe/install.sh) ([monitoring](../monitoring/README.md#probes-and-alerts)) |
 
-Every service that signs relay tokens (controld, ingest, transcoder, packager, recorder) gets `/etc/switch-tv/relay-auth/signing.jwk` as a systemd credential; the key stays root-only. Metrics are on loopback, as [deploy/monitoring](../monitoring/README.md#what-each-component-serves) lists: 9102 controld, 9103 ingest, 9104 MediaMTX, 9105 Centrifugo, 9106 chat, and 9101 the relay. Nothing scrapes them. The probe's (9107) is on the tailnet address, for Uptime Kuma on the monitoring host.
+Every service that signs relay tokens (controld, ingest, transcoder, packager, recorder) gets `/etc/switch-tv/relay-auth/signing.jwk` as a systemd credential; the key stays root-only. Metrics are on loopback, as [deploy/monitoring](../monitoring/README.md#what-each-component-serves) lists: 9102 controld, 9103 ingest, 9104 MediaMTX, 9105 Centrifugo, 9106 chat, and 9101 the relay; when they are on, 9108 is the LL-HLS edge and 9109 `forwardd`. Nothing scrapes them. The probe's (9107) is on the tailnet address, for Uptime Kuma on the monitoring host.
 
 ### Streamers and their ports
 
@@ -311,6 +312,51 @@ The test of these rules runs the real front, and needs the Caddy that `install.s
 ```sh
 cd control && CADDY_BIN=/usr/local/lib/switch-tv/bin/caddy go test -count=1 ./card -run '^TestFront$'
 ```
+
+## Another vendor's relay
+
+`switch-tv-forward` publishes live public streams to a MoQ relay that someone else runs, and
+controld sends viewers there ([how it works](../../services/forward/README.md)). It is off, and
+for Cloudflare it should stay off until S6's late joins work
+([why](../../services/forward/README.md#cloudflare)). To turn it on for a Cloudflare relay with
+the ID `cloudflare-eu`:
+
+1. In the Cloudflare account, make a relay for this purpose alone. Keep one of its tokens that
+   can publish and revoke the others.
+2. Make an API token with the MoQ edit permission for that account and nothing else.
+3. Put both on the server. `sudoedit` keeps them out of the shell's history:
+
+   ```sh
+   sudo install -d -m 700 /etc/switch-tv/vendors /etc/switch-tv/vendors/publish
+   sudoedit /etc/switch-tv/vendors/publish/cloudflare-eu   # the publish token
+   sudoedit /etc/switch-tv/vendors/cloudflare-api          # the API token
+   sudo chmod 600 /etc/switch-tv/vendors/publish/cloudflare-eu /etc/switch-tv/vendors/cloudflare-api
+   ```
+
+4. Write `/etc/switch-tv/delivery.json` (mode 644, no secrets) with our own relay and
+   [the vendor's](../../control/README.md#another-vendors-relay), at weight 0.
+5. Run `sudo systemctl edit switch-tv-control.service` and add these lines, then restart
+   controld:
+
+   ```ini
+   [Service]
+   Environment=DELIVERY_CONFIG=/etc/switch-tv/delivery.json
+   LoadCredential=cloudflare-api:/etc/switch-tv/vendors/cloudflare-api
+   ```
+
+6. Run `sudo systemctl enable --now switch-tv-forward.service`.
+7. With a stream live, check that `switchtv_forward_broadcasts` is 1 at
+   `http://127.0.0.1:9109/metrics` and that
+   `switchtv_relay_viewer_token_expires_timestamp_seconds` is there at
+   `http://127.0.0.1:9102/metrics`. Watch the stream on the vendor's relay itself.
+8. Our own relays always come first, so even now viewers go to the vendor when ours are down
+   or failed them, and at weight 0 only when no other relay is healthy. To send new viewers
+   there while ours are healthy, give the vendor's relay a weight above 0 and ours 0.
+
+To undo it, run `sudo systemctl disable --now switch-tv-forward.service`, which withdraws the
+streams. New viewers stop going there within 3 seconds, and players leave at their next
+renewal. Then take the relay out of `delivery.json`, restart controld, and revoke the relay's
+tokens and the API token in the Cloudflare account.
 
 ## Analytics
 

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -43,11 +45,19 @@ func TestUnhealthyRelay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The vendor's viewer token, as a restart finds it. Nothing answers for a new one.
+		state := filepath.Join(t.TempDir(), "state.json")
+		text := fmt.Sprintf(`{"current":{"id":"1","secret":"shared","created":%q,"expires":%q}}`,
+			time.Now().Format(time.RFC3339), time.Now().Add(time.Hour).Format(time.RFC3339))
+		if err := os.WriteFile(state, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		broker, err := delivery.New(delivery.Config{
 			Relays: []delivery.Relay{
 				{ID: "eu", Region: "eu", Vendor: delivery.Own, URL: "https://eu.example", HealthURL: "https://eu.example/health"},
 				{ID: "us", Region: "us", Vendor: delivery.Own, URL: "https://us.example", HealthURL: "https://us.example/health"},
-				{ID: "other", Region: "eu", Vendor: "other", URL: "https://other.example", HealthURL: "https://other.example/health"},
+				{ID: "other", Region: "eu", Vendor: "other", URL: "https://other.example/{token}", HealthURL: "https://other.example/health",
+					PublishTokenFile: "/no/publish", ViewerTokens: &delivery.ViewerTokens{CloudflareAPI: "https://api.example/tokens", APITokenFile: "/no/api", StateFile: state}},
 			},
 			Regions:       []delivery.Region{{ID: "eu", Countries: []string{"DE"}}},
 			DefaultRegion: "us",
@@ -70,9 +80,23 @@ func TestUnhealthyRelay(t *testing.T) {
 		h := &Handler{Signer: signer, Config: Config{RelayURL: "https://relay.example", TTL: time.Minute}, Broker: broker, TrustProxy: true}
 		expect := func(when, query, country, want string) {
 			t.Helper()
-			reply, _ := get(t, h, query, country)
-			if reply.Relay != want || reply.RelayURL != "https://"+want+".example" || reply.Token == "" {
+			// forwardd reports the stream at the vendor's relay all the time.
+			report := httptest.NewRequest(http.MethodPost, "/internal/delivery", strings.NewReader(`{"published":{"other":["alice.hang"]}}`))
+			broker.Sync(func(context.Context) ([]string, error) { return nil, nil })(httptest.NewRecorder(), report)
+			reply, body := get(t, h, query, country)
+			address := "https://" + want + ".example"
+			if want == "other" {
+				address += "/shared"
+			}
+			if reply.Relay != want || reply.RelayURL != address {
 				t.Errorf("%s: relay %q at %s, want %s", when, reply.Relay, reply.RelayURL, want)
+			}
+			// Our token is for our relays, and the vendor's for the vendor's.
+			if (reply.Token == "") != (want == "other") || strings.Contains(body, "shared") != (want == "other") {
+				t.Errorf("%s: the wrong token for %s: %s", when, want, body)
+			}
+			if reply.ExpiresIn != 60 {
+				t.Errorf("%s: renew in %d s", when, reply.ExpiresIn)
 			}
 		}
 
@@ -103,6 +127,20 @@ func TestUnhealthyRelay(t *testing.T) {
 		h.TrustProxy = false
 		expect("a header from nobody we trust", "", "DE", "us")
 	})
+}
+
+// A player must have come back for the next token before its vendor's is revoked.
+func TestOverlapOutlastsASession(t *testing.T) {
+	broker, err := delivery.New(delivery.Config{
+		Relays:        []delivery.Relay{{ID: "eu", Region: "eu", Vendor: delivery.Own, URL: "https://eu.example", HealthURL: "https://eu.example"}},
+		DefaultRegion: "eu",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := broker.Rotation; r.Overlap <= MaxTTL || r.Life <= r.Every+r.Overlap {
+		t.Errorf("rotation %+v with sessions of up to %v", r, MaxTTL)
+	}
 }
 
 // Without a broker the reply is what it was before there were several relays.

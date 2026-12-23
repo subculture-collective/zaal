@@ -22,7 +22,7 @@ stream's picture while guests are on.
 
 | Directory | Contents |
 |---|---|
-| `services/` | Rust workspace for the media services, the [ingest gateway](services/ingest/README.md), the [transcoder](services/transcode/README.md), the [LL-HLS packager](services/packager/README.md) and the [recorder](services/recorder/README.md); the [Stage mixer](services/mixer/README.md) is Node |
+| `services/` | Rust workspace for the media services, the [ingest gateway](services/ingest/README.md), the [transcoder](services/transcode/README.md), the [LL-HLS packager](services/packager/README.md) and the [recorder](services/recorder/README.md); the [forwarder](services/forward/README.md) to other vendors' relays is a crate of its own, and off; the [Stage mixer](services/mixer/README.md) is Node |
 | `control/` | Go module for the control plane ([accounts, stream keys and the directory](control/README.md)), the ingest gateway's key check and the chat service |
 | `web/` | TypeScript web app (watch, directory, account and chat pages), the [player component](web/player/README.md) and the [chat panel](web/chat/README.md) |
 | `deploy/chat/` | [Chat](deploy/chat/README.md): Centrifugo gateway and NATS config, local runner |
@@ -145,6 +145,7 @@ make e2e-light       # viewer pages with made-up data, in Chromium, Firefox and 
 make e2e-visual      # screenshots of the main pages against reviewed ones; needs Docker
 make e2e-transcode   # checks the rendition ladder; needs a hardware H.264 encoder
 make e2e-failover    # fails a transcoder while players watch, with a standby to take over
+make e2e-forward     # public streams on a second local relay standing in for another vendor's
 make load            # 10 streams and 1,000 synthetic viewers on MoQ and LL-HLS, with a report
 make load-chat       # 50 chat messages a second to 1,000 connections, for a minute
 make probe-alert     # stops a test stream and waits for the probe's alert; needs Docker

@@ -438,6 +438,7 @@ never route it through the public proxy.
 |---|---|---|
 | `POST /internal/ingest/authorize` | `key` | 200 `user_id`, `name`, `broadcast`; 403 for a missing, unknown or replaced key, or a user who is no longer a streamer or admin |
 | `POST /internal/stage/compositor` | `room` | 200 `room`, `url`, `token`, `identity`, `expires_at`: a `compositor` token for that room; 400 for a room name that is not a lower-case display name; 503 without LiveKit |
+| `POST /internal/delivery` | `published`: broadcasts on offer, by relay ID | 200 `broadcasts`, the live streams that may be published to [other vendors](#another-vendors-relay); 502 if they cannot be listed. Only there when `DELIVERY_CONFIG` has such a relay |
 | `GET /internal/emotes/{channel}` | | 200 `emotes`, as `GET /api/channels/{channel}/emotes` lists them; 404 for no such channel |
 | `GET /internal/follows/{channel}/{user ID}` | | 200 `followed_at`, when the user followed the channel, where `{channel}` is the lowercase channel name; 404 if the user does not follow it or either identifier is invalid |
 | `GET /healthz` | | 200 |
@@ -757,8 +758,8 @@ Without it, every viewer gets `RELAY_URL` and the reply has no `relay`.
 }
 ```
 
-- `vendor` is `own` for our relays and the vendor's name for any other. At least one relay
-  must be `own`. IDs, regions and vendors are lower-case letters, digits and hyphens.
+- `vendor` is `own` for our relays and the vendor's name for any other, which needs
+  [more settings](#another-vendors-relay). At least one relay must be `own`. IDs, regions and vendors are lower-case letters, digits and hyphens.
 - Relays that rank the same share new viewers by `weight`, a whole number, 1 if left out. At 0
   a relay keeps the viewers it has and gets new ones only when no other relay they may use is
   healthy.
@@ -800,6 +801,52 @@ At `/metrics` (`METRICS_ADDR`), by relay ID:
 |---|---|---|
 | `switchtv_relay_healthy` | `relay` | 1 while the relay passes its checks |
 | `switchtv_relay_sessions_total` | `relay`, `kind` | Sessions handed out: `new` to the relay, or `renewal` on it |
+| `switchtv_relay_viewer_token_expires_timestamp_seconds` | `relay` | When the token that another vendor's viewers get runs out |
+
+#### Another vendor's relay
+
+A relay that someone else runs takes the vendor's tokens, not ours, and has only the streams
+that [forwardd](../services/forward/README.md) publishes to it:
+
+```json
+{
+  "id": "cloudflare-eu", "region": "eu", "vendor": "cloudflare", "weight": 0,
+  "url": "https://draft-18.cloudflare.mediaoverquic.com/{token}",
+  "publish_token_file": "/run/credentials/switch-tv-forward.service/publish_cloudflare-eu",
+  "viewer_tokens": {
+    "cloudflare_api": "https://api.cloudflare.com/client/v4/accounts/ACCOUNT/moq/relays/RELAY/tokens",
+    "api_token_file": "/run/credentials/switch-tv-control.service/cloudflare-api",
+    "state_file": "/var/lib/switch-tv-control/viewer-tokens-cloudflare-eu.json"
+  }
+}
+```
+
+- `{token}` in `url` is where the token goes. The file names the files that hold secrets and
+  holds none itself. controld reads `api_token_file`, and only forwardd reads
+  `publish_token_file`.
+- `health_url` may be left out, as Cloudflare documents none. The relay then counts as healthy,
+  and forwardd's reports are the check.
+- **Who is sent there.** Viewers of a stream that is public and on offer there now, by the
+  choice above. forwardd reports what is on offer over `POST /internal/delivery` about twice a
+  second, and a report counts for 3 seconds, so if forwardd stops, new viewers stop going there.
+- **The reply.** `relay_url` already holds the vendor's token and `token` is empty: a token
+  that controld signs never goes to another vendor. `expires_in` is as for our own relays, so
+  that players come back in time for the next token.
+- **The viewers' token** can only subscribe, covers the vendor's whole relay and is shared by
+  every viewer. controld makes a new one each day, and revokes the old one 30 minutes after
+  the last viewer got it; players renew after 10 minutes at most. A token also runs out by
+  itself after 3 days, which is how long the vendor's API may be down, less a day and the
+  overlap. Without a token that is good for longer than the overlap, no viewer is sent there.
+- **`state_file`** keeps the current token over a restart. It is a secret, mode 0600. To
+  replace the token at once, stop controld, delete the file and start it: controld then
+  revokes every token in the vendor's list that it labelled `zaal viewers ID`. Sessions already
+  open keep playing on Cloudflare.
+- Only one controld may use a vendor's relay ID, because each revokes the tokens it does not
+  know. Cloudflare allows 10 tokens on a relay; this uses 2, and 1 for forwardd.
+
+The client for Cloudflare's token API (`control/delivery/cloudflare.go`) was written from its
+documentation as of 2026-12-23 and has only been run against a fake of it
+(`control/internal/vendortest`).
 
 ## Stage
 
