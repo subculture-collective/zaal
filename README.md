@@ -27,6 +27,7 @@ stream's picture while guests are on.
 | `web/` | TypeScript web app (watch, directory, account and chat pages), the [player component](web/player/README.md) and the [chat panel](web/chat/README.md) |
 | `deploy/chat/` | [Chat](deploy/chat/README.md): Centrifugo gateway and NATS config, local runner |
 | `deploy/control/` | Local runner for Postgres and `controld` |
+| `deploy/hlsedge/` | The [LL-HLS edge](deploy/hlsedge/README.md) that checks signed URLs and spares the packager the crowd (off by default), and the CDN script |
 | `deploy/stage/` | [Stage rooms](deploy/stage/README.md): LiveKit config, unit and install script for the production server, local runner |
 | `tools/load/` | [Load test](tools/load/README.md): synthetic viewers on both tiers, with a report |
 | `deploy/probe/` | The [probe](deploy/monitoring/README.md#probes-and-alerts) that plays a test stream all day, for the alerts |

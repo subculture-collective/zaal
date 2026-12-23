@@ -91,14 +91,49 @@ test("hands the engine the session's tokens and LL-HLS playlist", async () => {
   const grant = { url: "https://relay.example/?jwt=t", ttlMs: 60_000, hlsUrl: "https://h/a.m3u8" };
   const session = play({ relayUrl: undefined, session: async () => grant });
   assert.deepEqual(await session.last().options.relay(), grant);
-  assert.equal(await session.last().options.hls(), "https://h/a.m3u8");
+  assert.equal((await session.last().options.hls()).url, "https://h/a.m3u8");
   // An hlsUrl option wins over the session's.
   const own = play({ relayUrl: undefined, session: async () => grant, ...withFallback });
-  assert.equal(await own.last().options.hls(), withFallback.hlsUrl);
+  assert.equal((await own.last().options.hls()).url, withFallback.hlsUrl);
   const none = play();
   await assert.rejects(none.last().options.hls(), /no LL-HLS playlist/);
   for (const { player } of [session, own, none]) player.close();
   assert.throws(() => play({ relayUrl: undefined }), /relayUrl or session/);
+});
+
+test("asks the session for another LL-HLS playlist when the last one is due", async (t) => {
+  const tick = clock(t);
+  let asked = 0;
+  let down = false;
+  const { player, last } = play({
+    relayUrl: undefined,
+    session: async () => {
+      if (down) throw new Error("down");
+      return {
+        url: "https://relay.example",
+        hlsUrl: `https://h/${++asked}/a.m3u8`,
+        hlsTtlMs: 100_000,
+      };
+    },
+  });
+  const first = { url: "https://h/1/a.m3u8", renewAt: 75_000, expiresAt: 100_000 };
+  assert.deepEqual(await last().options.hls(), first);
+  tick(74_999);
+  assert.deepEqual(await last().options.hls(), first);
+  // As for a viewer who watched MoQ in the front row for an hour and then falls back.
+  tick(1);
+  assert.equal((await last().options.hls()).url, "https://h/2/a.m3u8");
+  // The control plane is down: the old one serves until it runs out.
+  tick(75_000);
+  down = true;
+  assert.equal((await last().options.hls()).url, "https://h/2/a.m3u8");
+  tick(25_000);
+  await assert.rejects(last().options.hls(), /down/);
+  down = false;
+  // A new relay token brings a new playlist too.
+  await last().options.relay();
+  assert.equal((await last().options.hls()).url, "https://h/3/a.m3u8");
+  player.close();
 });
 
 test("passes play and pause on once per change", () => {

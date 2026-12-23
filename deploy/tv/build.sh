@@ -26,6 +26,8 @@ scripts/install-mediamtx.sh
   go build -o ../.tools/bin/controld ./cmd/controld
   go build -o ../.tools/bin/ingestd ./cmd/ingestd
   go build -o ../.tools/bin/chatd ./chat/cmd/chatd
+  # Static, so that it also runs on a server with another libc.
+  CGO_ENABLED=0 go build -trimpath -o ../.tools/bin/hlsedge ./cmd/hlsedge
 )
 (cd services && cargo build --release --locked -p switch-tv-packager -p switch-tv-recorder)
 (cd tools/load/viewer && cargo build --release --locked)

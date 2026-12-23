@@ -12,6 +12,8 @@ import { HLS_HOLD } from "../player/latency.ts";
 import { barcodeArgs } from "./publish-barcode.ts";
 import {
   fallback,
+  hlsEdge,
+  hlsEdgeUrl,
   moq,
   moqEnv,
   ports,
@@ -35,6 +37,7 @@ declare global {
     fallbackProbe: FallbackProbe;
     pip: ReturnType<typeof import("../src/pip.ts").pictureInPicture>;
     floatingNow: boolean;
+    signedPlaylist: () => Promise<string>;
   }
 }
 
@@ -46,7 +49,7 @@ const children: ChildProcess[] = [];
 let proxy: ReturnType<typeof relayProxy>;
 
 test.beforeAll(async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   proxy = relayProxy(fallback.proxyPort, ports.relay);
   publish();
   // Source only: no ladder to transcode, so less load beside hls.spec.ts.
@@ -65,6 +68,19 @@ test.beforeAll(async () => {
   await expect
     .poll(async () => (await fetch(fallback.url).catch(() => undefined))?.status, {
       timeout: 90_000,
+    })
+    .toBe(200);
+  const edge = fileURLToPath(new URL("../../deploy/hlsedge/dev.sh", import.meta.url));
+  children.push(
+    spawn(edge, {
+      env: { ...process.env, HLS_SIGNING_KEY: relayAuth.signingKey, ...hlsEdge.env },
+      stdio: ["ignore", "inherit", "inherit"],
+    }),
+  );
+  // The first run compiles it.
+  await expect
+    .poll(async () => (await fetch(`${hlsEdge.url}/healthz`).catch(() => undefined))?.status, {
+      timeout: 60_000,
     })
     .toBe(200);
 });
@@ -196,17 +212,27 @@ test("a floating picture is left when the tier changes", async ({ page }) => {
 
 /**
  * Adds a player on the stream to a blank page, through the proxy, and records its events. It
- * reports QoE to the control plane every second. Without `hls` it stays on MoQ.
+ * reports QoE to the control plane every second. Without `hls` it stays on MoQ. With `signed` it
+ * gets its playlists from the page's `signedPlaylist`, each good for 12 s, as from a session.
  */
-async function mount(page: Page, { hls = true } = {}): Promise<void> {
+async function mount(page: Page, { hls = true, signed = false } = {}): Promise<void> {
   const relay = new URL(subscribeUrl(fallback.stream));
   relay.port = String(fallback.proxyPort);
   await page.goto("/e2e/blank.html");
   await page.evaluate(
-    async ({ module, relayUrl, hlsUrl, broadcast }) => {
+    async ({ module, relayUrl, hlsUrl, signed, broadcast }) => {
       const { createPlayer, reportQoE }: typeof import("../player/index.ts") = await import(module);
       const container = document.getElementById("probe") as HTMLElement;
-      const player = createPlayer(container, { relayUrl, hlsUrl, broadcast, muted: true });
+      const source = signed
+        ? {
+            session: async () => ({
+              url: relayUrl,
+              hlsUrl: await window.signedPlaylist(),
+              hlsTtlMs: 12_000,
+            }),
+          }
+        : { relayUrl, hlsUrl };
+      const player = createPlayer(container, { ...source, broadcast, muted: true });
       reportQoE(player, { url: "/api/qoe", broadcast, flushMs: 1_000, latencyMs: 1_000 });
       const probe: FallbackProbe = { player, tiers: [], latencies: [], rebuffers: [], rates: [] };
       player.on("tier", (change) => probe.tiers.push(change));
@@ -222,6 +248,7 @@ async function mount(page: Page, { hls = true } = {}): Promise<void> {
       module: "/player/index.ts",
       relayUrl: relay.href,
       hlsUrl: hls ? fallback.url : undefined,
+      signed,
       broadcast: fallback.stream,
     },
   );
@@ -312,6 +339,50 @@ test("holds LL-HLS 2.5 s behind by changing the rate at most 5%, back after a 2 
     .poll(() => kinds(batches.accepted), { timeout: 10_000 })
     .toEqual(expect.arrayContaining(["tier", "startup", "latency", "rebuffer"]));
   expect(batches.refused).toEqual([]);
+});
+
+// The edge of issue #77 with tokens that last 12 s, where production's last an hour: the player
+// must move to a new one every 9 s, and the picture must not show it.
+test("plays through the edge past the life of its tokens, without a stall", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>).WebTransport;
+  });
+  const urls: string[] = [];
+  await page.exposeFunction("signedPlaylist", () => {
+    urls.push(hlsEdgeUrl(fallback.stream, 12));
+    return urls.at(-1);
+  });
+  const statuses = new Map<string, Set<number>>();
+  page.on("response", (response) => {
+    if (!response.url().startsWith(hlsEdge.url)) return;
+    const token = response.url().split("/")[3];
+    statuses.set(token, (statuses.get(token) ?? new Set()).add(response.status()));
+  });
+  await mount(page, { signed: true });
+  await expectHlsPlaying(page);
+  await expectNear(page, HLS_HOLD.targetMs, 500, 30_000);
+  const position = () =>
+    page.locator("#probe video").evaluate((v: HTMLVideoElement) => v.currentTime);
+  const [from, since] = [await position(), Date.now()];
+  await page.waitForTimeout(30_000);
+  const played = (await position()) - from;
+  expect(played).toBeGreaterThan(((Date.now() - since) / 1000) * 0.9);
+  expect(await rebuffers(page)).toEqual([]);
+  // At least three renewals in that time, each in use, and nothing refused on the way.
+  expect(statuses.size).toBeGreaterThanOrEqual(4);
+  expect([...new Set([...statuses.values()].flatMap((s) => [...s]))]).toEqual([200]);
+  const readings = (await page.evaluate(() => window.fallbackProbe.latencies)).slice(-60);
+  const summary = `through the edge: ${Math.min(...readings)} to ${Math.max(...readings)} ms behind live over 30 s, ${statuses.size} tokens`;
+  test.info().annotations.push({ type: "latency", description: summary });
+  console.log(`latency: ${summary}`);
+  expect(Math.max(...readings)).toBeLessThanOrEqual(4_000);
+
+  const status = async (url: string) => (await fetch(url)).status;
+  expect(await status(urls[0]), "an expired token").toBe(403);
+  expect(await status(`${hlsEdge.url}/${fallback.stream}/index.m3u8`), "no token").toBe(403);
+  const other = hlsEdgeUrl(fallback.stream, 60).replace(fallback.stream, "other.hang");
+  expect(await status(other), "another broadcast").toBe(403);
 });
 
 test("LL-HLS stops reporting picture latency when only metadata is available", async ({ page }) => {

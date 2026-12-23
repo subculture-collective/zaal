@@ -12,7 +12,7 @@ browser ── Cloudflare tunnel ── the edge server's Caddy ── $LAN_ADDR
                                                   ├── /@…, /watch/…, /clips/… the same entry with a link preview, from controld
                                                   ├── /api/…                controld 127.0.0.1:4701 (VOD and clips too)
                                                   ├── /connection/websocket Centrifugo 127.0.0.1:4705
-                                                  └── /hls/…                packager 127.0.0.1:4707
+                                                  └── /hls/…                packager 127.0.0.1:4707, or the edge in front of it (deploy/hlsedge)
 browser ── relay.subcult.tv (MoQ) and stage.subcult.tv (LiveKit), as before
 streamer on the LAN ── SRT or RTMP ── ingest on $LAN_ADDRESS ── relay
 ```
@@ -107,6 +107,7 @@ Qualify both paths independently on a disposable stack.
 | `switch-tv-ingest` | per streamer, below | `ingest.sh` and `ingestd`; checks stream keys with controld |
 | `switch-tv-transcode` | none | `moq transcode` with VA-API, as user `switchtv` |
 | `switch-tv-packager` | `127.0.0.1:4707`, MediaMTX on `127.0.0.1:4708` and 4709/udp | LL-HLS of each streamer, and of `probe.hang` so the default watch page has a fallback |
+| `switch-tv-hlsedge` | `127.0.0.1:4717` | Off by default. With [signed LL-HLS URLs](../hlsedge/README.md) on, the web front's `/hls/` goes here instead of to the packager |
 | `switch-tv-recorder` | none | Every rendition to R2, from `/etc/switch-tv/recorder/r2.env` |
 | `switch-tv-mixer` | none | One headless Chromium a streamer on `http://$LAN_ADDRESS:4700/compositor.html`, mixing their Stage room into their broadcast |
 | `switch-tv-backup.timer` | none | The nightly [backup](#backup) |
@@ -273,7 +274,7 @@ curl -s http://$TAILNET_ADDRESS:9107/metrics | grep '^switchtv_probe_up'      # 
 curl -s https://zaal.subcult.tv/api/directory                             # through the tunnel, once the edge server serves it
 ```
 
-While a streamer is live, `http://$LAN_ADDRESS:4700/hls/<name>.hang/index.m3u8` lists the source, 720p, 480p and 360p, and after they stop, `/api/vods?broadcast=<name>.hang` lists the recording.
+While a streamer is live, `http://$LAN_ADDRESS:4700/hls/<name>.hang/index.m3u8` lists the source, 720p, 480p and 360p (with [signed URLs](../hlsedge/README.md) on it answers 403; ask the packager itself, `http://127.0.0.1:4707/<name>.hang/index.m3u8`), and after they stop, `/api/vods?broadcast=<name>.hang` lists the recording.
 
 What was checked on the production server on 2026-12-05, with a test streamer publishing an ffmpeg test pattern over SRT from the production server to `$LAN_ADDRESS:4710`:
 
