@@ -94,6 +94,12 @@ type HLSLinks struct {
 	TTL time.Duration
 }
 
+// For returns l with another template: a CDN's.
+func (l HLSLinks) For(template string) HLSLinks {
+	l.Template = template
+	return l
+}
+
 // Check reports a key without a place for its tokens, which would leave the
 // stream open, or the reverse, which no edge would serve.
 func (l HLSLinks) Check() error {

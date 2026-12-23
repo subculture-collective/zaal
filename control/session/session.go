@@ -145,7 +145,7 @@ func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 // Config is what the session endpoint hands out.
 type Config struct {
 	// RelayURL is the relay viewers connect to, such as https://relay.subcult.tv,
-	// unless the Handler has a Broker.
+	// unless the Handler's Broker has relays.
 	RelayURL string
 	// TTL is how long a viewer's token lasts, at most MaxTTL.
 	TTL time.Duration
@@ -156,11 +156,12 @@ type Config struct {
 
 // Handler serves GET /api/session?broadcast=<name>. With a Broker, a player also
 // sends relay=<id>, the relay it is on, when it renews, and failed=<id> for each
-// relay it just lost.
+// relay it just lost; cdn=<id> and failed_cdn=<id> say the same of CDNs.
 type Handler struct {
 	Signer *Signer
 	Config Config
-	// Broker picks the relay. nil hands out Config.RelayURL.
+	// Broker picks the relay and the CDN. nil hands out Config.RelayURL and
+	// Config.HLS, and so does a Broker that has none of the one or the other.
 	Broker *delivery.Broker
 	// TrustProxy takes the viewer's country from CF-IPCountry. Set it only behind
 	// a proxy that sets or removes that header.
@@ -185,6 +186,8 @@ type Reply struct {
 	HLSExpiresIn int64 `json:"hls_expires_in,omitempty"`
 	// Relay is the ID of the relay at RelayURL, when a Broker picked it.
 	Relay string `json:"relay,omitempty"`
+	// CDN is the ID of the CDN in HLSURL, when a Broker picked it.
+	CDN string `json:"cdn,omitempty"`
 }
 
 // A broadcast is one path segment, as auth.Broadcast and the ingest streams
@@ -210,20 +213,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	now := h.Signer.Now()
 	reply := Reply{Broadcast: broadcast, RelayURL: h.Config.RelayURL}
-	url, expires := h.Config.HLS.URL(broadcast, now)
+	links, vendor := h.Config.HLS, delivery.Own
+	if h.Broker != nil {
+		viewer := delivery.Viewer{
+			Broadcast:  broadcast,
+			Country:    h.country(r),
+			Relay:      query.Get("relay"),
+			Failed:     query["failed"],
+			CDN:        query.Get("cdn"),
+			FailedCDNs: query["failed_cdn"],
+		}
+		if relay := h.Broker.Choose(r.Context(), viewer); relay.ID != "" {
+			reply.Relay, reply.RelayURL, vendor = relay.ID, relay.URL, relay.Vendor
+		}
+		if cdn := h.Broker.ChooseCDN(r.Context(), viewer); cdn.ID != "" {
+			reply.CDN, links = cdn.ID, links.For(cdn.URL)
+		}
+	}
+	url, expires := links.URL(broadcast, now)
 	reply.HLSURL = url
 	if !expires.IsZero() {
 		reply.HLSExpiresIn = int64(expires.Sub(now) / time.Second)
-	}
-	vendor := delivery.Own
-	if h.Broker != nil {
-		relay := h.Broker.Choose(r.Context(), delivery.Viewer{
-			Broadcast: broadcast,
-			Country:   h.country(r),
-			Relay:     query.Get("relay"),
-			Failed:    query["failed"],
-		})
-		reply.Relay, reply.RelayURL, vendor = relay.ID, relay.URL, relay.Vendor
 	}
 	// The player comes back as often on another vendor's relay, which is how it gets
 	// the vendor's next token before this one is revoked.

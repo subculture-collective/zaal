@@ -531,7 +531,7 @@ func newDirectory(service *auth.Service, db *pgxpool.Pool, stills *still.Worker,
 
 // sessionHandler serves viewers' relay tokens. Without RELAY_SIGNING_KEY it
 // answers 503, for a relay that needs no tokens. DELIVERY_CONFIG lists several
-// relays to pick from in place of RELAY_URL.
+// relays to pick from in place of RELAY_URL, and CDNs in place of HLS_URL.
 func sessionHandler(trustProxy bool) (*session.Handler, error) {
 	h := &session.Handler{TrustProxy: trustProxy, Config: session.Config{
 		RelayURL: cmp.Or(os.Getenv("RELAY_URL"), "http://127.0.0.1:4480"),
@@ -560,9 +560,6 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 		}
 		links.TTL = d
 	}
-	if err := links.Check(); err != nil {
-		return nil, fmt.Errorf("HLS_URL: %w", err)
-	}
 	if path := os.Getenv("RELAY_SIGNING_KEY"); path != "" {
 		signer, err := session.LoadSigner(path)
 		if err != nil {
@@ -570,6 +567,7 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 		}
 		h.Signer = signer
 	}
+	cdns := false
 	if path := os.Getenv("DELIVERY_CONFIG"); path != "" {
 		cfg, err := delivery.Load(path)
 		if err != nil {
@@ -577,6 +575,25 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 		}
 		if h.Broker, err = delivery.New(cfg); err != nil {
 			return nil, fmt.Errorf("DELIVERY_CONFIG: %w", err)
+		}
+		for _, cdn := range cfg.CDNs {
+			if err := links.For(cdn.URL).Check(); err != nil {
+				return nil, fmt.Errorf("DELIVERY_CONFIG: cdn %q: %w", cdn.ID, err)
+			}
+		}
+		if check := cfg.CDNCheck; check != nil && check.Broadcast != "" && !session.ValidBroadcast(check.Broadcast) {
+			return nil, fmt.Errorf("DELIVERY_CONFIG: cdn_check: broadcast %q: need a name such as probe.hang", check.Broadcast)
+		}
+		h.Broker.PlaylistURL = func(template, broadcast string) string {
+			url, _ := links.For(template).URL(broadcast, time.Now())
+			return url
+		}
+		cdns = len(cfg.CDNs) > 0
+	}
+	// CDNs take the place of HLS_URL, which may then be left out.
+	if links.Template != "" || !cdns {
+		if err := links.Check(); err != nil {
+			return nil, fmt.Errorf("HLS_URL: %w", err)
 		}
 	}
 	return h, nil

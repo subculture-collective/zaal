@@ -408,7 +408,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
 | `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
 | `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
-| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, and `relay` with [several relays](#several-relays); see [Relay sessions](#relay-sessions) |
+| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…[&cdn=ID][&failed_cdn=ID]…` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, `relay` with [several relays](#several-relays) and `cdn` with [several CDNs](#several-cdns); see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
 `email`, `name`, `role`, `email_verified` and `created_at`.
@@ -847,6 +847,79 @@ that [forwardd](../services/forward/README.md) publishes to it:
 The client for Cloudflare's token API (`control/delivery/cloudflare.go`) was written from its
 documentation as of 2026-12-23 and has only been run against a fake of it
 (`control/internal/vendortest`).
+
+### Several CDNs
+
+`cdns` in the same file (`DELIVERY_CONFIG`) lists the ways LL-HLS reaches viewers, in place of
+`HLS_URL`. Each reply then has one CDN's address in `hls_url` and its ID in `cdn`. Without
+`cdns` nothing changes. The file may list relays, CDNs or both; what it leaves out comes from
+`RELAY_URL` or `HLS_URL`.
+
+```json
+{
+  "cdns": [
+    {"id": "bunny", "vendor": "bunny", "url": "https://hls.example.com/{token}/{broadcast}/index.m3u8", "weight": 9},
+    {"id": "cloudfront", "vendor": "cloudfront", "url": "https://hls2.example.com/{token}/{broadcast}/index.m3u8", "weight": 1},
+    {"id": "edge", "vendor": "own", "url": "https://zaal.example.com/hls/{token}/{broadcast}/index.m3u8", "weight": 0}
+  ],
+  "cdn_check": {"broadcast": "probe.hang", "max_error_percent": 10}
+}
+```
+
+- `vendor` is `own` for an [edge of ours](../deploy/hlsedge/README.md). At least one CDN must be
+  `own`: private streams go to no other, by the same rule as for relays.
+- `url` is what `HLS_URL` would be, and absolute, because controld checks the address viewers get.
+- `weight`, a whole number, 1 if left out, is the CDN's share of new viewers. It is where cost
+  comes in: controld knows no prices. At 0 a CDN gets viewers only when no other is healthy.
+- `cdn_check` may be left out; its values above are the defaults. `broadcast` is a stream that is
+  always on. `max_error_percent` is 10 to 50.
+
+**The choice.** New viewers are split between the healthy CDNs by weight. A player that sends
+`cdn=ID`, the CDN it is on, stays there while that is healthy and its weight is not 0. A relay
+with weight 0 keeps its viewers; a CDN does not, because a player changes CDN between two
+requests without a pause, so a drained CDN is empty once the last URL has run out
+(`HLS_TOKEN_TTL`). `failed_cdn=ID`, once for each, names CDNs the player just lost, and wins over
+`cdn`. The web player sends neither yet, so its renewals are new choices.
+
+**Errors.** Every 2 s controld plays a moment of the check stream through every CDN, as a new
+viewer would: the playlist, the smallest rendition's playlist and its newest part, on a new
+connection and within 3 s. A CDN whose requests fail more often than `max_error_percent` over the
+last 30 s, and at least three times, gets no new viewers. It comes back once its error rate has
+been at half of that or less for a minute, about 90 s after a failure ends. A CDN that fails the
+first check after a start is out at once.
+
+- *Limits.* One that fails altogether is out within 33 s at any threshold. One that fails now and
+  then is a matter of chance, over some 45 requests. At the default threshold of 10 %, 999 in
+  1,000 are out within 60 s if they fail 20 % of requests, 97 in 100 at 15 %, and 8 in 10 at
+  10 % itself.
+- *A stream that is not live* is a 404 from every CDN, and no error. A 404 from one while another
+  plays the stream is one.
+- *Not seen:* a fault in a place controld's requests do not pass, since a CDN answers from the
+  location nearest to it, and a playlist that no longer moves on while its parts still load.
+  `failed_cdn` is what helps the viewers there.
+- *Viewers' reports are not used.* Anyone can send QoE events and `failed_cdn` without signing
+  in, so counting them would let anyone switch a CDN off. `failed_cdn` changes only the answer to
+  the request it is in.
+- *Cost.* With `probe.hang`, which is 3 Mbps and has one rendition, about 5 GB and 130,000
+  requests a day for each CDN.
+
+**When every CDN is out,** viewers get the ones with the fewest errors, by weight among those
+within ten points of the best, and stay where they are on a renewal. The fault is then most
+likely the origin or controld's own network, which no choice avoids. `HLS_URL` is not a way out:
+it has the same origin, and one server of ours could not carry the viewers of every CDN. To have
+such a last resort anyway, list it with weight 0, as above.
+
+At `/metrics`, by CDN ID:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `switchtv_cdn_healthy` | `cdn` | 1 while it gets new viewers |
+| `switchtv_cdn_check_error_ratio` | `cdn` | Share of the check's requests that failed in the last 30 s |
+| `switchtv_cdn_check_requests_total` | `cdn`, `result` | The check's requests: `ok`, `error`, or `offline` when no CDN has the stream |
+| `switchtv_cdn_sessions_total` | `cdn`, `kind` | Addresses handed out: `new` to the CDN, or `renewal` on it. Every session gets one, also of viewers who watch over a relay |
+
+[deploy/hlsedge](../deploy/hlsedge/README.md#two-cdns) has the steps to add a second CDN and a
+test in which one of two fails.
 
 ## Stage
 
@@ -2010,10 +2083,10 @@ that fetches the picture much later than the page shows none.
 | `BREVO_BASE_URL` | Brevo API root | `https://api.brevo.com/v3` |
 | `MAIL_DIR` | Writes emails to files instead; for development | |
 | `RELAY_SIGNING_KEY` | The relay's private signing key (`moq auth generate --algorithm EdDSA`), for viewer tokens | |
-| `RELAY_URL` | The relay URL handed to viewers, without `DELIVERY_CONFIG` | `http://127.0.0.1:4480` |
-| `DELIVERY_CONFIG` | JSON file of [several relays](#several-relays) to pick from | every viewer gets `RELAY_URL` |
+| `RELAY_URL` | The relay URL handed to viewers, without relays in `DELIVERY_CONFIG` | `http://127.0.0.1:4480` |
+| `DELIVERY_CONFIG` | JSON file of [several relays](#several-relays) and [several CDNs](#several-cdns) to pick from | every viewer gets `RELAY_URL` and `HLS_URL` |
 | `RELAY_TOKEN_TTL` | Viewer token lifetime, a Go duration up to `10m` | `5m` |
-| `HLS_URL` | LL-HLS playlist URL, with `{broadcast}` for the broadcast name and, with a key, `{token}` before it | |
+| `HLS_URL` | LL-HLS playlist URL, without CDNs in `DELIVERY_CONFIG`, with `{broadcast}` for the broadcast name and, with a key, `{token}` before it | |
 | `HLS_SIGNING_KEY` | Private key that signs [LL-HLS URLs](#ll-hls-urls) | unsigned URLs |
 | `HLS_TOKEN_TTL` | How long a signed LL-HLS URL works, a Go duration from `5m` to `24h` | `1h` |
 | `QOE_RETENTION` | How long player QoE events are kept, a Go duration of 1h or more | `336h` |
