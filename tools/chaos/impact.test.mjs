@@ -15,6 +15,11 @@ test("a viewer recovers when the last stall ends", () => {
   const two = pictureImpact(pictures(10_000, [1_000, 3_000], [5_000, 5_700]), 1_000, 10_000);
   assert.ok(two.recoveredMs >= 4_700 && two.recoveredMs < 4_740, `${two.recoveredMs}`);
   assert.equal(two.stillMs, one.stillMs);
+  const late = pictureImpact(pictures(10_000, [4_000, 5_000], [6_000, 7_000]), 1_000, 10_000);
+  assert.equal(late.stalls.length, 2);
+  const [first] = late.stalls;
+  assert.ok(first.after > 2_960 && first.after <= 3_000, `${first.after}`);
+  assert.ok(first.ms >= 1_000 && first.ms < 1_080, `${first.ms}`);
 });
 
 test("a pause too short to be a stall is not one, and one before the failure does not count", () => {
@@ -22,7 +27,7 @@ test("a pause too short to be a stall is not one, and one before the failure doe
   assert.equal(short.recoveredMs, 0);
   assert.ok(short.stillMs >= 300);
   const before = pictureImpact(pictures(10_000, [1_000, 3_000]), 5_000, 10_000);
-  assert.deepEqual(before, { stillMs: 33, recoveredMs: 0 });
+  assert.deepEqual(before, { stillMs: 33, recoveredMs: 0, stalls: [] });
 });
 
 test("a picture that stands still at the end never recovered", () => {

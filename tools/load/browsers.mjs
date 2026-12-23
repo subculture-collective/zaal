@@ -11,9 +11,10 @@ const web = new URL("../../web/", import.meta.url);
  * on MoQ optionally hlsUrl, qoe, relays and moveMs }) and watches until `until`. With
  * `hlsUrl` the player may fall back to LL-HLS; with `qoe` it reports QoE to that path
  * of the web server. With `relays` ({ relay, url } each) instead of `url` it is on the
- * first of them it has not lost, and hears of another `moveMs` after it asks. Returns,
- * in the same order, what meter.mjs's browserViewer takes, the player's tier and relay
- * changes, and when it asked for the playlist at `hlsUrl`. `args` are Chromium's.
+ * first of them it has not lost, and hears of another `moveMs` after it asks for one, also
+ * when its own is only slow. Returns, in the same order, what meter.mjs's browserViewer
+ * takes, the player's tier and relay changes, and when it asked for the playlist at
+ * `hlsUrl`. `args` are Chromium's.
  */
 export async function watchInBrowsers(webUrl, views, { from, until, args }) {
   if (views.length === 0) return [];
@@ -77,9 +78,10 @@ async function play({ tier, url, relays, moveMs = 0, broadcast, hlsUrl, qoe, fro
   if (tier === "moq") {
     const { createPlayer, reportQoE } = await import(modules.player);
     // What the control plane answers: control/delivery.
-    const session = async ({ failed = [] }) => {
-      if (failed.length > 0) await new Promise((resolve) => setTimeout(resolve, moveMs));
-      return relays.find(({ relay }) => !failed.includes(relay)) ?? relays[0];
+    const session = async ({ relay: on, failed = [], slow }) => {
+      const avoid = slow ? [...failed, on] : failed;
+      if (avoid.length > 0) await new Promise((resolve) => setTimeout(resolve, moveMs));
+      return relays.find(({ relay }) => !avoid.includes(relay)) ?? relays[0];
     };
     const source = relays ? { session } : { relayUrl: url };
     const player = createPlayer(container, { ...source, broadcast, hlsUrl, muted: true });
