@@ -35,10 +35,8 @@ type Options struct {
 	Connections int      `json:"connections"`
 	// JoinRate is how many connect each second.
 	JoinRate int `json:"join_rate"`
-	// Tokens sign the first connections in; the others are guests. As the web client does, a
-	// signed-in connection asks for a pending warning every WarningPoll.
-	Tokens      []string      `json:"tokens"`
-	WarningPoll time.Duration `json:"warning_poll"`
+	// Tokens sign the first connections in; the others are guests.
+	Tokens []string `json:"tokens"`
 	// MinDelay and MaxDelay bound the wait before connecting again, as in centrifuge-js.
 	MinDelay time.Duration `json:"min_delay"`
 	MaxDelay time.Duration `json:"max_delay"`
@@ -288,7 +286,7 @@ type member struct {
 	joined    bool
 	asked     time.Time
 	lostAt    time.Time
-	nextPoll  time.Time
+	retryAt   time.Time // When to ask for the history again; zero if not waiting to.
 	requestID int
 }
 
@@ -296,7 +294,7 @@ type member struct {
 const (
 	connectID = iota + 1
 	subscribeID
-	firstID // of the history and the polls
+	firstID // of the history calls
 )
 
 func (m *member) run() {
@@ -364,7 +362,7 @@ func (m *member) stay() error {
 	if err := handshake(conn, addr); err != nil {
 		return err
 	}
-	m.partial, m.requestID, m.nextPoll = nil, firstID, time.Time{}
+	m.partial, m.requestID, m.retryAt = nil, firstID, time.Time{}
 	connect := map[string]any{}
 	if m.token != "" {
 		connect["token"] = m.token
@@ -378,14 +376,14 @@ func (m *member) stay() error {
 	}
 	for {
 		deadline := time.Now().Add(silence)
-		if !m.nextPoll.IsZero() && m.nextPoll.Before(deadline) {
-			deadline = m.nextPoll
+		if !m.retryAt.IsZero() && m.retryAt.Before(deadline) {
+			deadline = m.retryAt
 		}
 		_ = conn.SetReadDeadline(deadline)
 		buffer, n, err := m.read(raw)
 		at := time.Now()
-		if errors.Is(err, os.ErrDeadlineExceeded) && !m.nextPoll.IsZero() && !at.Before(m.nextPoll) {
-			if err := m.poll(at); err != nil {
+		if errors.Is(err, os.ErrDeadlineExceeded) && !m.retryAt.IsZero() && !at.Before(m.retryAt) {
+			if err := m.askHistory(at); err != nil {
 				return err
 			}
 			continue
@@ -514,13 +512,11 @@ func (m *member) handle(line []byte, at time.Time) error {
 		return m.send(map[string]any{"id": subscribeID, "subscribe": map[string]any{"channel": c.options.Channel}})
 	case id == subscribeID:
 		return m.askHistory(at)
-	case m.joined: // A poll's reply.
-		return nil
 	case failed:
 		// As the web client does.
 		c.historyFailed.Add(1)
 		c.failed(fmt.Errorf("history: %s", line))
-		m.nextPoll = at.Add(backoff(0, c.options.MinDelay, c.options.MaxDelay))
+		m.retryAt = at.Add(backoff(0, c.options.MinDelay, c.options.MaxDelay))
 		return nil
 	}
 	m.joined = true
@@ -529,31 +525,15 @@ func (m *member) handle(line []byte, at time.Time) error {
 	if !m.lostAt.IsZero() {
 		c.back.add(m.number, at.Sub(m.lostAt))
 	}
-	m.nextPoll = time.Time{}
-	if m.token != "" && c.options.WarningPoll > 0 {
-		m.nextPoll = at.Add(rand.N(c.options.WarningPoll))
-	}
+	m.retryAt = time.Time{}
 	return nil
 }
 
-// poll runs when nextPoll comes: another try at the history, or a look for a warning.
-func (m *member) poll(at time.Time) error {
-	if !m.joined {
-		return m.askHistory(at)
-	}
-	m.nextPoll = at.Add(m.crowd.options.WarningPoll)
-	return m.call("chat:warning")
-}
-
 func (m *member) askHistory(at time.Time) error {
-	m.asked, m.nextPoll = at, time.Time{}
-	return m.call("chat:history")
-}
-
-func (m *member) call(method string) error {
+	m.asked, m.retryAt = at, time.Time{}
 	m.requestID++
 	return m.send(map[string]any{"id": m.requestID, "rpc": map[string]any{
-		"method": method, "data": map[string]any{"channel": m.crowd.options.Channel},
+		"method": "chat:history", "data": map[string]any{"channel": m.crowd.options.Channel},
 	}})
 }
 

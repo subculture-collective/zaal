@@ -17,7 +17,11 @@
   },
   "client": {
     "allowed_origins": ["http://127.0.0.1:5180", "http://localhost:5180"],
-    "allow_anonymous_connect_without_token": true
+    "allow_anonymous_connect_without_token": true,
+    "subscribe_to_user_personal_channel": {
+      "enabled": true,
+      "personal_channel_namespace": "personal"
+    }
   },
   "channel": {
     "namespaces": [
@@ -38,6 +42,10 @@
         "allow_subscribe_for_client": true,
         "allow_subscribe_for_anonymous": true,
         "channel_regex": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$",
+        "publication_data_format": "json_object"
+      },
+      {
+        "name": "personal",
         "publication_data_format": "json_object"
       }
     ],

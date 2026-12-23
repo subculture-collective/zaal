@@ -116,7 +116,8 @@ against `ws://<gateway>/connection/websocket`.
    how many milliseconds ago they followed (0 when that does not matter).
    `emote_only` is [emote-only chat](#emote-only-chat), `delay_seconds` the
    [chat delay](#chat-delay), and `vip` whether the caller is one of the
-   channel's [VIPs](#vips).
+   channel's [VIPs](#vips). `room` also has `warning` while the caller has a
+   [warning](#private-warnings) to acknowledge.
 4. Send with `chat:send` and `{"channel": "chat:test.hang", "text": "hi"}`. Text
    is one line of 1 to 500 characters. The reply is the stored message; show it
    from there, as a busy channel's batch may leave it out. To
@@ -674,7 +675,7 @@ received. It uses the same ports as the tests (`CHAT_TEST_PORT`).
 | `CHAT_LOAD_GATEWAYS` | Gateways they are spread over | `2` |
 | `CHAT_LOAD_RATE`, `CHAT_LOAD_SECONDS` | Messages a second, and for how long | `50`, `60` |
 | `CHAT_LOAD_JOIN_RATE` | Connections opened a second | `2000` |
-| `CHAT_LOAD_SIGNED_IN` | How many of them have an account; those ask for `chat:warning` every 5 seconds, as the web client does | `0` |
+| `CHAT_LOAD_SIGNED_IN` | How many of them have an account; each also gets its [account's own channel](#private-warnings), as a signed-in page does | `0` |
 | `CHAT_LOAD_KILL` | Set to kill one gateway afterwards, while messages go on, and time its connections' return | unset |
 | `CHAT_LOAD_MIN_DELAY_MS` | The reconnecting client's shortest wait; the web client uses 2000 | `500` |
 | `CHAT_LOAD_HOSTS` | Other machines that hold part of the connections: `"<ssh host>=<connections> ..."`. The rest are on this one | none |
@@ -876,11 +877,30 @@ rejected send after reservation can lose that post. It is never retried.
 ### Private warnings
 
 Use `/warn name reason` in chat. A viewer can have one pending warning per
-channel. Only that viewer can retrieve the reason with `chat:warning`. Signed-in
-clients check on join, every five seconds and after a send refusal (431).
-Chatd refuses messages until `chat:ack` names the pending warning ID. The
-warning survives reconnects. The audit log records both actions with the same
-ID and omits the private text.
+channel. Only that viewer can retrieve the reason with `chat:warning`. Chatd
+refuses messages until `chat:ack` names the pending warning ID. The warning
+survives reconnects. The audit log records both actions with the same ID and
+omits the private text.
+
+Clients do not poll. The history reply carries a pending warning in
+`room.warning` (`{"id", "reason"}`), so one made while the viewer was away shows
+when they join. While they are connected, chatd publishes
+`{"type": "warning", "channel": "chat:<stream>"}` to their account's own channel,
+`personal:#<user id>` (NATS subject `personal.#<user id>`), whenever the warning
+is made or acknowledged, and each of their pages then asks `chat:warning`. The
+push holds neither the warning nor its reason.
+
+The gateway subscribes every signed-in connection to its own account's channel
+(`client.subscribe_to_user_personal_channel` in
+[centrifugo.json](centrifugo.json)). No client may subscribe to one, so nobody
+else can tell who was warned; guests get none. A push lost while a gateway is
+cut off from NATS is made up when the viewer joins again, or tries to send and
+is refused (431).
+
+A page from before this change still asks `chat:warning` every five seconds,
+which keeps working. The other way round, a new page needs the new chatd and
+gateway configuration to show a warning before a send is refused, so deploy them
+with the web app or before it (`deploy/tv/install.sh` does).
 
 ### Private records on user cards
 

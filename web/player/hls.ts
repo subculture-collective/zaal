@@ -1,7 +1,7 @@
 // The LL-HLS engine, for the fallback tier. It loads hls.js
 // only when a viewer needs it. See README.md.
 import type Hls from "hls.js";
-import { type HlsAddress, HlsUrls, renewed } from "./hlsurl.ts";
+import { cdnFailed, type HlsAddress, HlsUrls, renewed, SILENT_MS } from "./hlsurl.ts";
 import { HLS_HOLD, holdRate } from "./latency.ts";
 import type { EngineFactory } from "./player.ts";
 import { retryDelay } from "./renew.ts";
@@ -25,8 +25,8 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
   let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 
   // The session endpoint may give a path of this site's own.
-  const address = async (): Promise<HlsAddress> => {
-    const next = await options.hls();
+  const address = async (lost?: string): Promise<HlsAddress> => {
+    const next = await options.hls(lost);
     return { ...next, url: new URL(next.url, location.href).href };
   };
 
@@ -88,11 +88,18 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
     // The player holds the target itself (see the latency timer), so hls.js's own rate
     // control, which only speeds up, stays off. hls.js starts and resumes at the target, and
     // does not raise it after a stall.
-    const urls = new HlsUrls(first, address);
+    const urls = new HlsUrls(first, address, () => {
+      if (closed || !hls) return;
+      // Goes on from where the picture is. Without a playlist yet there is nothing to go on with.
+      if (hls.levels.length === 0) return hls.loadSource(first.url);
+      hls.stopLoad();
+      hls.startLoad();
+    });
     hls = new Hls({
-      ...(first.renewAt !== undefined && {
+      ...((first.renewAt !== undefined || urls.canLeave) && {
         xhrSetup: async (xhr: XMLHttpRequest, url: string) => {
           xhr.open("GET", await urls.current(url), true);
+          if (urls.canLeave) watch(xhr, urls);
         },
       }),
       lowLatencyMode: true,
@@ -122,7 +129,13 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
       );
     });
     hls.on(Hls.Events.ERROR, (_, data) => {
-      emit("error", { code: "connection", message: `LL-HLS: ${data.details}`, fatal: data.fatal });
+      // hls.js gives up on a CDN before the player does.
+      const leaves =
+        urls.canLeave &&
+        data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+        cdnFailed(data.response?.code ?? 0);
+      const fatal = data.fatal && !leaves;
+      emit("error", { code: "connection", message: `LL-HLS: ${data.details}`, fatal });
     });
     hls.loadSource(first.url);
     hls.attachMedia(video);
@@ -189,6 +202,29 @@ export const hlsEngine: EngineFactory = (container, options, emit) => {
     },
   };
 };
+
+/** Tells `urls` what becomes of a request that is about to be sent. */
+function watch(xhr: XMLHttpRequest, urls: HlsUrls): void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    const since = Date.now();
+    timer = setTimeout(() => urls.failed(since), SILENT_MS);
+  };
+  xhr.addEventListener("loadstart", wait);
+  xhr.addEventListener("progress", () => {
+    if (cdnFailed(xhr.status)) return;
+    urls.answered();
+    wait();
+  });
+  xhr.addEventListener("load", () => {
+    if (cdnFailed(xhr.status)) urls.failed();
+    else urls.answered();
+  });
+  xhr.addEventListener("error", () => urls.failed());
+  // Also after hls.js gave up the request itself.
+  xhr.addEventListener("loadend", () => clearTimeout(timer));
+}
 
 /** Seconds of media buffered past the playback position. */
 function bufferedAhead(video: HTMLVideoElement): number {

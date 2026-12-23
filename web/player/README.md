@@ -68,6 +68,7 @@ Each `tier` event gives the reason:
 | `timeout`     | `fallback` | MoQ showed no picture within 1.5 s of the start                                                                                                        |
 | `error`       | `fallback` | The MoQ session failed for good, such as a refused token that cannot be renewed, or its [relay was lost](#when-a-relay-is-lost) and no other took over |
 | `stalls`      | `fallback` | During playback, the MoQ picture stalled three times within 30 s, or once for 2 s                                                                      |
+| `full`        | `fallback` | The session said that [every relay is full](#when-every-relay-is-full)                                                                                 |
 | `retry`       | `live`     | MoQ played again; see below                                                                                                                            |
 | `seat`        | `stage`    | The viewer took a front-row seat and the room showed a picture                                                                                         |
 | `left`        | `live`     | Back from the front row: the viewer left, the room dropped them or the seat lapsed. `fallback` in a browser without MoQ                                |
@@ -144,6 +145,19 @@ WebTransport each time, with no request for LL-HLS. The test also checks that a 
 with no other relay goes to LL-HLS, and that one whose encoder hangs asks for no
 other relay.
 
+### When every relay is full
+
+With [capacities set](../../control/README.md#a-full-relay), the session can answer that no
+relay has room: `moqRetryMs` in the grant. The player then starts on LL-HLS at once and opens no
+connection to the relay. After that time, instead of the 10 s of other reasons, it starts MoQ
+behind the picture as for any retry. That asks the session first, so while the relays are still
+full it ends there, and the player waits as long as the new answer says. The same answer to a
+player that lost its relay brings LL-HLS behind the last frame. Without an LL-HLS playlist the
+player takes the relay it is offered.
+
+`make e2e` checks this in [web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts), with the session
+played by the test.
+
 ### Checking the transport
 
 On the watch page, open **Settings → Stats for nerds**. For the network
@@ -173,6 +187,7 @@ is `webtransport`:
 | `refused`         | The browser reported that the WebTransport connection failed: the network rejects UDP, or what answered does not speak WebTransport                                      |
 | `timeout`         | WebTransport was still connecting when WebSocket connected or the player gave up, as when the network drops UDP. Or MoQ was connected and showed no picture within 1.5 s |
 | `stalls`, `error` | The tier reasons of the same names                                                                                                                                       |
+| `full`            | Every relay was full, so MoQ was not tried                                                                                                                               |
 
 On `ll-hls` after a start with no MoQ session at all, `refused` and `permission`
 stand for WebTransport, and WebSocket had not connected either. The MoQ client
@@ -260,6 +275,42 @@ every 10 s. After a laptop slept past the end, requests wait for the new URL. In
 A browser's own HLS player cannot be redirected like this. It is loaded again at
 the same moment, a short stall about every 45 minutes; only iPhones too old for
 Media Source play that way. Without `hlsTtlMs` nothing changes.
+
+### When a CDN is lost
+
+With several CDNs ([control](../../control/README.md#several-cdns)) the session
+names the one in `hlsUrl`, as `cdn`. Only then does the player look for another when
+its CDN stops serving it; without the name nothing changes. A CDN is lost when
+
+- requests fail for half a second or more with no answer in between. hls.js tries
+  again after a second, so that is the second failure;
+- three requests fail within 10 s, whatever the others do; or
+- a request has had nothing for 3 s, and no other got anything meanwhile.
+
+A failure is no answer, a server error or a refused token (403). A file that is not
+there (404) is not one: the stream has ended, or the part is not out yet.
+
+The player then calls `session` with `failedCdns`, the CDNs it lost in the last three
+minutes, after a random wait of up to 2 s, which keeps 10,000 viewers of a dead CDN
+to about 5,000 requests a second. It sends hls.js's requests to the new address and
+has it load on from where the picture is, in the same video element. The buffer
+holds about 2 s, so the picture stands still for what the rest takes, and playback
+then catches up by [playing faster](#latency). If the next one fails as well, or
+there is no other, the player asks again after 1, 2, 4, 8 and then every 10 s, and
+plays on when one answers.
+
+`make e2e` takes the first of two edges away under a player in
+[web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts), on 2026-12-23 on a machine shared
+with other work:
+
+| The first edge  | On the other after | The picture stood still for | Runs |
+| --------------- | ------------------ | --------------------------- | ---- |
+| is killed       | 1.2–2.6 s          | 0–0.2 s                     | 9    |
+| stops answering | 4.3–5.9 s          | 1.7–3.2 s                   | 10   |
+
+Not covered: a browser's own HLS player, which changes CDN only when its URL is
+renewed, and a CDN whose playlists load while its parts hang, which hls.js gives up
+on after 10 s each.
 
 ## Latency
 

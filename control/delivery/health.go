@@ -29,6 +29,8 @@ type relay struct {
 	// Only the relay's own check loop uses these.
 	checked bool
 	streak  int // checks in a row that disagree with healthy
+	// nil for a relay without a capacity.
+	usage *usage
 
 	// Only for another vendor's relay.
 	published lease
@@ -37,6 +39,9 @@ type relay struct {
 
 func newRelay(r Relay) *relay {
 	out := &relay{Relay: r}
+	if r.Capacity != nil {
+		out.usage = newUsage(r)
+	}
 	out.set(true)
 	return out
 }
@@ -51,23 +56,27 @@ func (r *relay) set(healthy bool) {
 }
 
 // healthClient connects anew for every check, as a new viewer does. A connection
-// kept open would hide an expired certificate or a relay that accepts no more.
-func healthClient() *http.Client {
+// kept open would hide an expired certificate or a relay that accepts no more. A
+// check of several requests keeps its connection until it is done.
+func healthClient(several bool) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.DisableKeepAlives = true
+	transport.DisableKeepAlives = !several
 	return &http.Client{
 		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
-// Run checks every relay, and rotates the tokens of other vendors' viewers, until
-// ctx ends.
+// Run checks every relay and CDN, reads how busy our relays are, and rotates the tokens of
+// other vendors' viewers, until ctx ends.
 func (b *Broker) Run(ctx context.Context) {
 	var loops sync.WaitGroup
 	for _, r := range b.relays {
 		if r.tokens != nil {
 			loops.Go(func() { r.tokens.run(ctx, b.Rotation) })
+		}
+		if r.usage != nil {
+			loops.Go(func() { b.runUsage(ctx, r) })
 		}
 		// Whether forwardd can publish to it says enough then.
 		if r.HealthURL == "" {
@@ -90,6 +99,9 @@ func (b *Broker) Run(ctx context.Context) {
 			}
 		})
 	}
+	if len(b.cdns) > 0 {
+		loops.Go(func() { b.runCDNs(ctx) })
+	}
 	loops.Wait()
 }
 
@@ -102,18 +114,22 @@ func (b *Broker) check(ctx context.Context, address string) error {
 	}
 	res, err := b.Client.Do(req)
 	if err != nil {
-		// Without the URL, which may hold a token.
-		var failed *url.Error
-		if errors.As(err, &failed) {
-			err = failed.Err
-		}
-		return err
+		return withoutURL(err)
 	}
 	_ = res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode > 299 {
 		return fmt.Errorf("status %d", res.StatusCode)
 	}
 	return nil
+}
+
+// withoutURL leaves the URL, which may hold a token, out of a request's error.
+func withoutURL(err error) error {
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		return failed.Err
+	}
+	return err
 }
 
 // observe takes the result of one check. The first one counts at once, so a

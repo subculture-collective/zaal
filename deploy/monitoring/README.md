@@ -97,7 +97,7 @@ Player QoE, from the control plane's metrics:
 - **Tier share**: the share of viewing time on each tier, from the latency
   readings that playing players send every 5 s.
 - **Fallback reasons and rate**: moves to LL-HLS by reason (`unsupported`,
-  `timeout`, `error`, `stalls`), and those moves per player that started.
+  `timeout`, `error`, `stalls`, `full`), and those moves per player that started.
 - Startup p95, rebuffers, player errors and the QoE batches the control plane took.
 
 Server health: whether each target is up, ingest bitrate and admissions,

@@ -107,7 +107,7 @@ func TestLoad(t *testing.T) {
 		m.cmd.Stderr = os.Stderr
 		options := crowd.Options{
 			Gateways: addrs, Channel: channel, Connections: m.count, JoinRate: max(1, joinRate*m.count/connections),
-			MinDelay: minDelay, MaxDelay: 20 * time.Second, WarningPoll: 5 * time.Second,
+			MinDelay: minDelay, MaxDelay: 20 * time.Second,
 		}
 		for n := range signedIn * m.count / connections {
 			name := fmt.Sprintf("viewer%d-%d", i, n)

@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -154,11 +155,67 @@ func TestReplyWithoutBroker(t *testing.T) {
 	h := &Handler{Signer: signer, TrustProxy: true, Config: Config{
 		RelayURL: "https://relay.example", TTL: 5 * time.Minute, HLS: HLSLinks{Template: "/hls/{broadcast}/index.m3u8"},
 	}}
-	for _, query := range []string{"", "&relay=eu&failed=us"} {
+	for _, query := range []string{"", "&relay=eu&failed=us&cdn=one&failed_cdn=two"} {
 		reply, body := get(t, h, query, "DE")
 		want := fmt.Sprintf(`{"broadcast":"alice.hang","relay_url":"https://relay.example","token":%q,"expires_at":"2027-01-15T08:05:00Z","expires_in":300,"hls_url":"/hls/alice.hang/index.m3u8"}`+"\n", reply.Token)
 		if body != want {
 			t.Errorf("reply %s, want %s", body, want)
 		}
+	}
+}
+
+// A delivery file without CDNs changes nothing about LL-HLS, and one without
+// relays nothing about the relay.
+func TestReplyWithCDNs(t *testing.T) {
+	path, _ := testKey(t)
+	signer, err := LoadSigner(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	signer.Now = func() time.Time { return now }
+	pub, key, _ := ed25519.GenerateKey(nil)
+	h := &Handler{Signer: signer, Config: Config{
+		RelayURL: "https://relay.example", TTL: 5 * time.Minute,
+		HLS: HLSLinks{Template: "/hls/{token}/{broadcast}/index.m3u8", Key: key, TTL: time.Hour},
+	}}
+	token := SignHLS(key, "alice.hang", now.Add(time.Hour))
+	for _, tc := range []struct {
+		config                    delivery.Config
+		query, relay, hls, choice string
+	}{
+		{
+			config: delivery.Config{DefaultRegion: "eu", Relays: []delivery.Relay{
+				{ID: "eu", Region: "eu", Vendor: delivery.Own, URL: "https://eu.example", HealthURL: "https://eu.example/health"},
+			}},
+			query: "&cdn=one&failed_cdn=two", relay: "https://eu.example", hls: "/hls/", choice: `,"relay":"eu"`,
+		},
+		{
+			config: delivery.Config{CDNs: []delivery.CDN{
+				{ID: "one", Vendor: "one", URL: "https://one.example/{token}/{broadcast}/index.m3u8", Weight: new(1000)},
+				{ID: "two", Vendor: delivery.Own, URL: "https://two.example/{token}/{broadcast}/index.m3u8", Weight: new(0)},
+			}},
+			query: "", relay: "https://relay.example", hls: "https://one.example/", choice: `,"cdn":"one"`,
+		},
+		{
+			config: delivery.Config{CDNs: []delivery.CDN{
+				{ID: "one", Vendor: "one", URL: "https://one.example/{token}/{broadcast}/index.m3u8"},
+				{ID: "two", Vendor: delivery.Own, URL: "https://two.example/{token}/{broadcast}/index.m3u8"},
+			}},
+			query: "&cdn=one&failed_cdn=one", relay: "https://relay.example", hls: "https://two.example/", choice: `,"cdn":"two"`,
+		},
+	} {
+		if h.Broker, err = delivery.New(tc.config); err != nil {
+			t.Fatal(err)
+		}
+		reply, body := get(t, h, tc.query, "")
+		want := fmt.Sprintf(`{"broadcast":"alice.hang","relay_url":%q,"token":%q,"expires_at":"2027-01-15T08:05:00Z","expires_in":300,"hls_url":"%s%s/alice.hang/index.m3u8","hls_expires_in":3600%s}`+"\n",
+			tc.relay, reply.Token, tc.hls, token, tc.choice)
+		if body != want {
+			t.Errorf("reply %s, want %s", body, want)
+		}
+	}
+	if _, err := VerifyHLS([]ed25519.PublicKey{pub}, token, "alice.hang", now); err != nil {
+		t.Error(err)
 	}
 }
