@@ -27,6 +27,7 @@ make transcode TRANSCODE_STREAMS="alice.hang partner.hang:source-only"
 | ------------------- | ------------------------------------------------------- |
 | `RELAY_URL`         | `http://127.0.0.1:4480`                                 |
 | `TRANSCODE_ENCODER` | `auto`: hardware first (VA-API on the production server), else OpenH264 |
+| `TRANSCODE_DECODER` | `auto`, chosen the same way; only with both on `software` is the GPU left alone |
 | `MOQ_BIN`           | `.tools/bin/moq`                                        |
 | `TRANSCODE_STANDBY` | `0`; `1` for each of two transcoders of the same streams, see [Standby](#standby) |
 | `TRANSCODE_METRICS_DIR` | unset: no metrics                                   |

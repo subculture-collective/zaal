@@ -78,7 +78,12 @@ export async function failTranscoder({
       proxy = await relayProxy(port + 5, port);
       transcoderUrl = `http://127.0.0.1:${port + 5}`;
     }
-    const settings = { TRANSCODE_ENCODER: encoder, TRANSCODE_STANDBY: String(standby) };
+    const settings = {
+      TRANSCODE_ENCODER: encoder,
+      // Decoding opens the GPU as well.
+      TRANSCODE_DECODER: encoder === "software" ? "software" : "auto",
+      TRANSCODE_STANDBY: String(standby),
+    };
     const transcoders = [
       run(`${root}services/transcode/transcode.sh`, [stream], {
         ...settings,

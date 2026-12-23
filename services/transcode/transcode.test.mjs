@@ -55,7 +55,7 @@ test("each other stream is transcoded again whenever its transcoder exits", asyn
       call,
       "--connect http://127.0.0.1:4480 --connect-websocket-enabled=false " +
         "--broadcast a.hang transcode " +
-        "--rung 720:3500000 --rung 480:1500000 --rung 360:800000 --encoder auto",
+        "--rung 720:3500000 --rung 480:1500000 --rung 360:800000 --encoder auto --decoder auto",
     );
   }
 });
@@ -81,6 +81,23 @@ test("with a standby, a transcoder is priced by its start, so one that restarts 
     return Number(/ --cost (\d+)$/.exec(call)?.[1]);
   });
   assert.ok(first >= before && second >= first + 1_000, `costs ${first} and ${second}`);
+});
+
+test("the encoder and the decoder can both be kept off the GPU", async () => {
+  const moq = fakeMoq("exit 0");
+  const child = spawn(script, ["a.hang"], {
+    env: { ...moq.env, TRANSCODE_ENCODER: "software", TRANSCODE_DECODER: "software" },
+    stdio: "ignore",
+  });
+  const runs = () => moq.calls().filter((call) => !call.includes("--help"));
+  try {
+    for (let i = 0; i < 100 && runs().length < 1; i++) await sleep(100);
+  } finally {
+    const exited = once(child, "exit");
+    child.kill("SIGTERM");
+    await exited;
+  }
+  assert.match(runs()[0], / --encoder software --decoder software$/);
 });
 
 test("a standby is refused with a moq that cannot price its ladder", () => {
