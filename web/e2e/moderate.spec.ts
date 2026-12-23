@@ -801,7 +801,20 @@ test("a streamer's VIP is badged and skips slow mode, without moderating", async
   await viewer.context().close();
 });
 
+/** The chat calls a page makes, by method. Call it before the page opens its socket. */
+function chatCalls(page: Page): string[] {
+  const calls: string[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      for (const [, method] of String(payload).matchAll(/"method":"(chat:\w+)"/g))
+        calls.push(method ?? "");
+    }),
+  );
+  return calls;
+}
+
 test("a private warning blocks chat until acknowledged", async ({ browser }) => {
+  test.slow();
   const run = unique(),
     broadcast = `warn-${run}.hang`,
     channel = `chat:${broadcast}`;
@@ -809,20 +822,46 @@ test("a private warning blocks chat until acknowledged", async ({ browser }) => 
     viewerName = `viewer_${run}`;
   const mod = await account(browser, modName, "moderator");
   const viewer = await account(browser, viewerName);
+  const otherTab = await viewer.context().newPage();
+  const calls = chatCalls(viewer);
   await join(mod, broadcast, modName);
   await join(viewer, broadcast, viewerName);
+  await join(otherTab, broadcast, viewerName);
+
+  // Nobody has warned them, so their page asks the chat service nothing while they only watch.
+  const joining = calls.length;
+  await viewer.waitForTimeout(11_000);
+  expect(calls.slice(joining)).toEqual([]);
+  expect(calls).not.toContain("chat:warning");
+
   await send(viewer, "hello");
   await expect(mod.locator("#log li")).toHaveCount(1);
   await send(mod, `/warn ${viewerName} no spoilers`);
   const ack = viewer.getByRole("button", { name: "Acknowledge warning" });
-  await expect(ack).toBeVisible({ timeout: 15000 });
+  const otherAck = otherTab.getByRole("button", { name: "Acknowledge warning" });
+  await expect(ack).toBeVisible({ timeout: 5000 });
+  await expect(otherAck).toBeVisible({ timeout: 5000 });
   await expect(viewer.getByText(/Private warning: no spoilers/)).toBeVisible();
   await expect(mod.getByText(/Private warning/)).toHaveCount(0);
   expect(await callAs(viewer, "chat:send", { channel, text: "blocked" })).toBe(431);
   await ack.click();
   await expect(ack).toBeHidden();
+  await expect(otherAck).toBeHidden({ timeout: 5000 });
   await send(viewer, "thanks");
   await expect(mod.locator("#log li")).toHaveCount(2);
+
+  // Warned while away, they find it on coming back.
+  await otherTab.close();
+  await viewer.goto(control.accountUrl);
+  await send(mod, `/warn ${viewerName} read the rules`);
+  await expect.poll(() => callAs(viewer, "chat:send", { channel, text: "blocked" })).toBe(431);
+  const away = calls.length;
+  await join(viewer, broadcast, viewerName);
+  await expect(viewer.getByText(/Private warning: read the rules/)).toBeVisible({ timeout: 5000 });
+  // The history reply carried it, so the page did not have to ask.
+  expect(calls.slice(away)).not.toContain("chat:warning");
+  await ack.click();
+  await expect(ack).toBeHidden();
   await mod.context().close();
   await viewer.context().close();
 });

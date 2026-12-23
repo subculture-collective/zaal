@@ -436,6 +436,9 @@ func (s *Service) room(ctx context.Context, stream string, room Room, from calle
 		return room, nil
 	}
 	var err error
+	if room.Warning, _, err = s.pendingWarning(ctx, stream, from.id); err != nil {
+		return Room{}, err
+	}
 	if _, room.Banned, err = s.get(ctx, banKey(stream, from.id)); err != nil {
 		return Room{}, err
 	}
