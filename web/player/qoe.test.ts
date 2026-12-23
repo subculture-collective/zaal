@@ -101,7 +101,9 @@ test("says what carried the picture on every event once that settled", (t) => {
   emit("tier", { tier: "stage", reason: "seat" });
   player.tier = "live";
   emit("tier", { tier: "live", reason: "left" });
-  emit("delivery", { transport: "webtransport" });
+  emit("delivery", { transport: "webtransport", relay: "eu-1" });
+  emit("relay", { from: "eu-1", to: "us-1", cause: "closed" });
+  emit("relay", { from: "us-1", cause: "unreachable" });
   stop();
   const t0 = 1_000_000;
   assert.deepEqual(sent[0].events, [
@@ -110,7 +112,24 @@ test("says what carried the picture on every event once that settled", (t) => {
     { t: t0, type: "startup", ms: 900, tier: "live", transport: "websocket" },
     { t: t0, type: "tier", tier: "stage", reason: "seat" },
     { t: t0, type: "tier", tier: "live", reason: "left" },
-    { t: t0, type: "transport", tier: "live", transport: "webtransport" },
+    { t: t0, type: "transport", tier: "live", transport: "webtransport", relay: "eu-1" },
+    {
+      t: t0,
+      type: "relay",
+      tier: "live",
+      transport: "webtransport",
+      from: "eu-1",
+      to: "us-1",
+      cause: "closed",
+    },
+    {
+      t: t0,
+      type: "relay",
+      tier: "live",
+      transport: "webtransport",
+      from: "us-1",
+      cause: "unreachable",
+    },
   ]);
 });
 

@@ -3,7 +3,7 @@
 import * as Watch from "@moq/watch";
 import { frameWallClock } from "./clock.ts";
 import { dialCause, permissionDenied, watchDials, watchPermission } from "./dial.ts";
-import type { EngineFactory, RelayGrant, Rung } from "./player.ts";
+import type { EngineFactory, RelayGrant, RelayLoss, Rung } from "./player.ts";
 import { renewDelay, retryDelay } from "./renew.ts";
 import { overdueDownswitch, shownRung } from "./rungs.ts";
 
@@ -15,6 +15,9 @@ const VISIBLE_MARGIN = "20%";
 const STALL_MS = 500;
 // How long a renewed connection may take to see the broadcast before the player switches anyway.
 const HANDOVER_TIMEOUT_MS = 5000;
+// How long a relay that stopped sending has to answer a new connection. A dead one says nothing
+// for about 10 s, until QUIC's idle timeout, and the player starts LL-HLS 2 s into a stall.
+const ANSWER_MS = 1500;
 
 export const moqEngine: EngineFactory = (container, options, emit) => {
   const { Effect, Signal } = Watch.Signals;
@@ -100,6 +103,11 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     renewTimer = setTimeout(() => void renew(), ms);
   };
   let renewing = false;
+  // Counts the changes of relay, each of which overtakes the renewal under way.
+  let changes = 0;
+  // A lost relay is being replaced: there is no good connection to keep.
+  let replacing = false;
+  let fetchedAt = 0;
   // A new connection loads the broadcast again. For a moment it has no catalog and, while
   // playing, no frame, so the canvas goes black. The clock stays on the last frame meanwhile,
   // so a clip made then still gets a time.
@@ -120,34 +128,43 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     // One renewal at a time; the one running schedules the next.
     if (renewing) return;
     renewing = true;
+    const change = changes;
     try {
-      await switchRelay();
+      await switchRelay(change);
     } finally {
-      renewing = false;
+      if (change === changes) renewing = false;
     }
   };
-  const switchRelay = async () => {
+  const switchRelay = async (change: number) => {
     let next: RelayGrant;
     try {
       next = await options.relay();
     } catch (error) {
-      if (closed) return;
+      if (closed || change !== changes) return;
       failures++;
       const message = `no relay token: ${error instanceof Error ? error.message : String(error)}`;
       emit("error", { code: "connection", message, fatal: false });
       renewLater(retryDelay(failures));
       return;
     }
-    if (closed) return;
+    if (closed || change !== changes) return;
     dialing = { url: next.url, since: Date.now() };
     const connection = new Watch.Net.Connection({ url: new URL(next.url), enabled: true });
     const previous = active.peek();
-    if (previous) await sees(connection, options.broadcast, HANDOVER_TIMEOUT_MS);
-    if (closed) {
+    if (previous) {
+      const seen = sees(connection, options.broadcast, HANDOVER_TIMEOUT_MS);
+      // A next relay that fails too is reported at once, by the watch on `error` below.
+      await (replacing ? Promise.race([seen, connection.error.changed()]) : seen);
+    }
+    if (closed || change !== changes) {
       connection.close();
       return;
     }
     grant = next;
+    fetchedAt = Date.now();
+    // The last frame stays up until the next relay's first.
+    if (replacing) hold();
+    replacing = false;
     if (previous) handoverUntil = performance.now() + HANDOVER_TIMEOUT_MS;
     active.set(connection);
     previous?.close();
@@ -155,6 +172,44 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     if (renewIn !== undefined) renewLater(renewIn);
   };
   void renew();
+
+  // The last frame, kept up while a lost relay is replaced: the engine paints its canvas black as
+  // soon as the session ends or the connection changes.
+  let still: HTMLCanvasElement | undefined;
+  const hold = () => {
+    if (still) return;
+    still = document.createElement("canvas");
+    still.width = canvas.width;
+    still.height = canvas.height;
+    still.style.cssText = "position: absolute; inset: 0; width: 100%; height: 100%";
+    still.getContext("2d")?.drawImage(canvas, 0, 0);
+    canvas.after(still);
+  };
+  const letGo = () => {
+    still?.remove();
+    still = undefined;
+  };
+
+  // Whether a relay is lost or its link is slow. Only for a relay that was granted by name: there
+  // is another to ask for then.
+  let checking: RelayGrant | undefined;
+  const checkRelay = async (cause: RelayLoss) => {
+    const relay = grant;
+    if (!relay?.relay || checking === relay) return;
+    // A relay is right to close a session whose token ran out, as while a laptop slept.
+    if (relay.ttlMs !== undefined && Date.now() - fetchedAt > relay.ttlMs) return;
+    checking = relay;
+    const answered = await answers(relay.url);
+    if (closed || checking !== relay) return;
+    checking = undefined;
+    if (!answered && grant === relay && (!moving || still)) lose(cause);
+  };
+  const lose = (cause: RelayLoss) => {
+    // The player counts the stall from here if it has not noticed one yet.
+    if (moving) options.playback("stalled");
+    moving = false;
+    options.lost(cause);
+  };
 
   // A relay that cannot be reached is retried forever; only a refusal stops it.
   let status = "disconnected";
@@ -168,6 +223,10 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     if (next === "connected") failures = 0;
     if (next === "disconnected" && status !== next) {
       emit("error", { code: "connection", message: "no session with the relay", fatal: false });
+    }
+    if (status === "connected" && next !== status && grant?.relay && showing()) {
+      hold();
+      void checkRelay("closed");
     }
     status = next;
   });
@@ -183,6 +242,8 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       failures++;
       renewLater(retryDelay(failures));
     }
+    // The first connection to this relay failed, so it is not there.
+    if (grant?.relay) lose("unreachable");
   });
 
   // The engine picks a rendition and keeps the old one on screen until the new
@@ -226,12 +287,14 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   let lastShown: number | undefined;
   let movedAt = 0;
   let moving = false;
+  const showing = () => moving && !paused.peek() && player.renderer.out.visible.peek();
   const playbackTimer = setInterval(() => {
     const now = performance.now();
     const shown = player.renderer.out.timestamp.peek()?.asMicros();
     if (shown !== undefined && shown !== lastShown) {
       lastShown = shown;
       movedAt = now;
+      letGo();
       if (!moving) options.playback("playing");
       moving = true;
     } else if (paused.peek() || !player.renderer.out.visible.peek()) {
@@ -239,6 +302,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     } else if (moving && now - movedAt > STALL_MS) {
       moving = false;
       options.playback("stalled");
+      void checkRelay(status === "connected" ? "unreachable" : "closed");
     }
   }, RUNG_INTERVAL_MS);
 
@@ -280,6 +344,12 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       keepDrawing = keep;
       visible.set(visibility());
     },
+    changeRelay: () => {
+      changes++;
+      renewing = false;
+      replacing = true;
+      void renew();
+    },
     transportCause: () => {
       if (!Watch.Net.Connection.isWebTransportSupported()) return "no-webtransport";
       if (permissionDenied()) return "permission";
@@ -302,6 +372,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       signals.close();
       player.close();
       active.peek()?.close();
+      letGo();
       canvas.remove();
     },
   };
@@ -317,6 +388,20 @@ function toRung(
     height: config.codedHeight,
     bitrate: config.bitrate,
   } satisfies Rung;
+}
+
+/** Whether the relay at `url` takes a new connection in time. */
+async function answers(url: string): Promise<boolean> {
+  try {
+    const session = await Watch.Net.Connection.connect({
+      url: new URL(url),
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    session.close();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Resolves once `connection` sees `broadcast` announced, or after `timeoutMs`. */
