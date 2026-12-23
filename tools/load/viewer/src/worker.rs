@@ -12,6 +12,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -39,10 +40,13 @@ struct Plan {
     per_socket: usize,
     moq_buffer_ms: f64,
     hls_buffer_ms: f64,
-    /// A viewer whose media has stopped for this long joins again.
+    /// A viewer who has had media and has been without it for this long joins again.
     give_up_ms: f64,
     /// The wait before joining again, or none to stay away.
     retry_ms: Option<u64>,
+    /// The only authority to trust for `https://` relays, in PEM, where they have a
+    /// test certificate.
+    tls_root: Option<String>,
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq)]
@@ -182,6 +186,8 @@ struct Shared {
     /// Which relay serves each target.
     relay_of: Vec<Option<usize>>,
     http: reqwest::Client,
+    /// `Plan::tls_root` in a file.
+    root: Option<PathBuf>,
     tls: Option<rustls::ClientConfig>,
     stats: Vec<Mutex<Stats>>,
     /// When each viewer last got media, in Unix milliseconds.
@@ -222,8 +228,15 @@ impl Shared {
         let secure = |t: &Target| t.tier == Tier::Hls && t.url.scheme() == "https";
         let tls = plan.targets.iter().any(secure).then(hls::tls);
         let groups = plan.targets.iter().map(|t| t.group + 1).max().unwrap_or(0);
+        // Beside this program, in the directory that goes with it after the run.
+        let root = plan.tls_root.as_ref().map(|pem| -> anyhow::Result<_> {
+            let file = std::env::current_exe()?.with_file_name("root.pem");
+            std::fs::write(&file, pem)?;
+            Ok(file)
+        });
         Ok(Self {
             places,
+            root: root.transpose()?,
             relays,
             relay_of,
             http: hls::client(None)?,
@@ -266,7 +279,8 @@ impl Shared {
         }
         let socket = nth / self.plan.per_socket;
         if !clients.made.contains_key(&socket) {
-            let new = moq::client(None, token.as_deref(), clients.fingerprint.clone(), None)?;
+            let root = self.root.clone().filter(|_| !named).map(Into::into);
+            let new = moq::client(None, token.as_deref(), clients.fingerprint.clone(), root)?;
             clients.made.insert(socket, new);
         }
         let mut url = url.clone();
@@ -347,8 +361,16 @@ impl Shared {
                 loop {
                     tokio::time::sleep(Duration::from_millis(500)).await;
                     let last = last_media.load(Ordering::Relaxed);
-                    if last >= joined_at && now() - last as f64 > self.plan.give_up_ms {
+                    if now() - last.max(joined_at) as f64 <= self.plan.give_up_ms {
+                        continue;
+                    }
+                    if last >= joined_at {
                         return anyhow::anyhow!("the media stopped");
+                    }
+                    // One who had a picture does not wait `JOIN_TIMEOUT` for a relay that
+                    // is dead too, as nothing answers there at all.
+                    if last > 0 {
+                        return anyhow::anyhow!("no media after joining again");
                     }
                 }
             };

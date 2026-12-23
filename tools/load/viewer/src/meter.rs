@@ -9,6 +9,8 @@ use serde::Serialize;
 
 /// A jump forward in capture time larger than this is media the viewer never got.
 const SKIP_MS: f64 = 100.0;
+/// A picture that stands still for longer than this is a freeze.
+const FREEZE_MS: f64 = 200.0;
 
 /// Counts of whole-millisecond samples. Histograms of several machines add up to
 /// the histogram of all of them, which percentiles do not.
@@ -41,6 +43,9 @@ pub struct Stats {
     pub stall_ms: Histogram,
     /// Viewers by how often they stalled, known once they have finished.
     pub stalls_per_viewer: BTreeMap<u64, u64>,
+    /// Viewers by how often their picture froze, and the longest freeze of each.
+    pub freezes_per_viewer: BTreeMap<u64, u64>,
+    pub longest_freeze_ms: Histogram,
     pub watched_ms: f64,
     pub stalled_ms: f64,
     pub skipped_ms: f64,
@@ -73,6 +78,10 @@ pub struct Meter {
     stalls: u64,
     stalled_ms: f64,
     skipped_ms: f64,
+    /// When the picture on the screen was due to give way to the next one.
+    shown_until: Option<f64>,
+    freezes: u64,
+    longest_freeze_ms: f64,
 }
 
 impl Meter {
@@ -87,7 +96,23 @@ impl Meter {
             stalls: 0,
             stalled_ms: 0.0,
             skipped_ms: 0.0,
+            shown_until: None,
+            freezes: 0,
+            longest_freeze_ms: 0.0,
         }
+    }
+
+    /// What the viewer sees. A stall is media that came late; a viewer who joins again
+    /// at the live edge gets the next picture in time and has none, but was without a
+    /// picture for as long as the media it missed.
+    fn picture(&mut self, from: f64, until: f64) {
+        if let Some(due) = self.shown_until
+            && from - due > FREEZE_MS
+        {
+            self.freezes += 1;
+            self.longest_freeze_ms = self.longest_freeze_ms.max(from - due);
+        }
+        self.shown_until = Some(self.shown_until.unwrap_or(0.0).max(until));
     }
 
     /// Media captured at `capture`, `duration` long (0 for one frame), arrived at
@@ -121,6 +146,8 @@ impl Meter {
             stats.stalls += 1;
             stats.stall_ms.add(stalled);
         }
+        let shown = capture + *delay;
+        self.picture(shown, shown + duration);
         if let Some(end) = self.end
             && capture - end > SKIP_MS
         {
@@ -152,7 +179,11 @@ impl Meter {
             stats.stalls += 1;
             stats.stall_ms.add(until - dry);
         }
+        self.shown_until.get_or_insert(self.window.from);
+        self.picture(until, until);
         *stats.stalls_per_viewer.entry(self.stalls).or_default() += 1;
+        *stats.freezes_per_viewer.entry(self.freezes).or_default() += 1;
+        stats.longest_freeze_ms.add(self.longest_freeze_ms);
         stats.watched_ms += watched;
         stats.stalled_ms += self.stalled_ms.min(watched);
         stats.skipped_ms += self.skipped_ms.min(watched);
@@ -194,6 +225,7 @@ mod tests {
         assert_eq!(stats.latency_ms.0.keys().collect::<Vec<_>>(), [&50]);
         assert_eq!(stats.watched_ms, 10_000.0);
         assert_eq!(stats.bytes, 1_800);
+        assert_eq!(stats.freezes_per_viewer, BTreeMap::from([(0, 1)]));
     }
 
     #[test]
@@ -203,6 +235,7 @@ mod tests {
             |c| if c < 15_000.0 { 50.0 } else { 550.0 },
         );
         assert_eq!((stats.stalls, stats.stalled_ms), (1, 500.0));
+        assert_eq!(stats.freezes_per_viewer, BTreeMap::from([(1, 1)]));
         assert_eq!(stats.stall_ms.0, BTreeMap::from([(500, 1)]));
         assert_eq!(stats.stalls_per_viewer, BTreeMap::from([(1, 1)]));
     }
@@ -211,12 +244,17 @@ mod tests {
     fn media_that_stops_stalls_the_rest_of_the_window() {
         let stats = feed(&[(10_000, 14_000)], |_| 50.0);
         assert_eq!((stats.stalls, stats.stalled_ms), (1, 20_000.0 - 14_350.0));
+        assert_eq!(stats.freezes_per_viewer, BTreeMap::from([(1, 1)]));
+        assert_eq!(stats.longest_freeze_ms.0, BTreeMap::from([(5_650, 1)]));
     }
 
     #[test]
     fn a_hole_in_capture_time_is_skipped_media() {
         let stats = feed(&[(10_000, 13_000), (14_000, 20_000)], |_| 50.0);
         assert_eq!((stats.stalls, stats.skipped_ms), (0, 1_000.0));
+        // It is no stall, but the picture stood still.
+        assert_eq!(stats.freezes_per_viewer, BTreeMap::from([(1, 1)]));
+        assert_eq!(stats.longest_freeze_ms.0, BTreeMap::from([(1_000, 1)]));
     }
 
     #[test]
