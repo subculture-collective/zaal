@@ -98,7 +98,7 @@ var (
 
 	transports  = set("webtransport", "websocket", "ll-hls")
 	causes      = set("no-webtransport", "no-decoder", "permission", "refused", "timeout", "stalls", "error", "full")
-	relayCauses = set("closed", "unreachable", "moved")
+	relayCauses = set("closed", "unreachable", "slow", "moved")
 )
 
 func set(values ...string) map[string]bool {

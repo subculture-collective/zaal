@@ -64,6 +64,7 @@ var small = map[string]Capacity{"eu-1": {Sessions: 10}, "eu-2": {Sessions: 10}, 
 func TestChooseWithCapacity(t *testing.T) {
 	german := Viewer{Broadcast: "alice.hang", Country: "DE", HLS: true}
 	on := func(relay string) Viewer { v := german; v.Relay = relay; return v }
+	slow := func(relay string) Viewer { v := on(relay); v.Slow = true; return v }
 	lost := func(relay string) Viewer { v := on(relay); v.Failed = []string{relay}; return v }
 	for name, tc := range map[string]struct {
 		full, down, drained []string
@@ -85,6 +86,15 @@ func TestChooseWithCapacity(t *testing.T) {
 		"on a full one, and all are":            {full: []string{"eu-1", "eu-2", "us-1"}, viewer: on("us-1"), private: true, want: "us-1"},
 		"on one that is down, the rest full":    {full: []string{"eu-2", "us-1"}, down: []string{"eu-1"}, viewer: on("eu-1"), private: true, want: "eu-1"},
 		"on one that is down, one with room":    {full: []string{"eu-2"}, down: []string{"eu-1"}, viewer: on("eu-1"), private: true, want: "us-1"},
+		"on a slow one":                         {viewer: slow("eu-1"), want: "eu-2"},
+		"on a slow one that is full too":        {full: []string{"eu-1"}, viewer: slow("eu-1"), want: "eu-2"},
+		"on a slow one, room elsewhere":         {full: []string{"eu-2"}, viewer: slow("eu-1"), private: true, want: "us-1"},
+		"on a slow one, the rest full":          {full: []string{"eu-2", "us-1"}, viewer: slow("eu-1"), private: true, want: "eu-1"},
+		"on a slow one, the rest down":          {down: []string{"eu-2", "us-1"}, viewer: slow("eu-1"), private: true, want: "eu-1"},
+		"on a slow one, the rest drained":       {drained: []string{"eu-2", "us-1"}, viewer: slow("eu-1"), private: true, want: "eu-1"},
+		"on a slow one that is down":            {down: []string{"eu-1"}, viewer: slow("eu-1"), want: "eu-2"},
+		"slow, and on none":                     {viewer: slow(""), want: "eu-1"},
+		"slow, and on one that is gone":         {viewer: slow("gone"), want: "eu-1"},
 		"just lost, the rest full":              {full: []string{"eu-2", "us-1"}, viewer: lost("eu-1"), private: true, want: "eu-2", retry: true},
 		"just lost a full one, another is free": {full: []string{"eu-1", "eu-2"}, viewer: lost("eu-1"), private: true, want: "us-1"},
 	} {
@@ -301,4 +311,56 @@ moq_relay_sessions_connected{tier="",state="active"} 2
 	if out.String() != want {
 		t.Errorf("got %s", out.String())
 	}
+}
+
+// A crowd on a slow relay moves to the next one a few at a time, and only while that has room.
+func TestLeavingASlowRelay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := limited(t, map[string]Capacity{"eu-1": {Sessions: 5000}, "eu-2": {Sessions: 1000}})
+		b.Privacy = func(context.Context, string) (bool, error) { return true, nil }
+		b.relay("us-1").set(false)
+		sessions := map[string]float64{"eu-1": 3000}
+		read := func() {
+			for id, n := range sessions {
+				b.relay(id).usage.observe(reading{at: time.Now(), sessions: n}, nil)
+			}
+		}
+		read()
+		// Everyone on eu-1 asks in every second.
+		second := func() (left int) {
+			for range 3000 {
+				if b.Choose(t.Context(), Viewer{Country: "DE", Relay: "eu-1", Slow: true, HLS: true}).ID == "eu-2" {
+					left++
+				}
+			}
+			time.Sleep(time.Second)
+			return left
+		}
+		counted := testutil.ToFloat64(relaySessions.WithLabelValues("eu-2", "slow"))
+		if got := second(); got != 30 {
+			t.Errorf("%d of 3000 left in the first second", got)
+		}
+		if got := second(); got != 30 {
+			t.Errorf("%d of 3000 left in the next", got)
+		}
+		if got := testutil.ToFloat64(relaySessions.WithLabelValues("eu-2", "slow")) - counted; got != 60 {
+			t.Errorf("%v counted as slow", got)
+		}
+
+		sessions["eu-2"] = 990
+		read()
+		if got := second(); got != 10 {
+			t.Errorf("%d went to a relay with room for 10", got)
+		}
+
+		// Nothing says how many it has.
+		sessions["eu-2"] = 0
+		read()
+		for range usageFailures {
+			b.relay("eu-1").usage.observe(reading{}, errors.New("no answer"))
+		}
+		if got := second(); got != leaveLeast {
+			t.Errorf("%d left a relay of unknown size", got)
+		}
+	})
 }

@@ -48,6 +48,11 @@ type relay struct {
 	recheckAt time.Time
 	rechecked chan struct{} // closed once the latest one is done
 
+	// How many viewers have left it for being slow since leavingSince.
+	leaveMu      sync.Mutex
+	leavingSince time.Time
+	leaving      int
+
 	// Only for another vendor's relay.
 	published lease
 	tokens    *viewerTokens

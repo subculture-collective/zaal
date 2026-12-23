@@ -162,7 +162,8 @@ type Config struct {
 }
 
 // Handler serves GET /api/session?broadcast=<name>. With a Broker, a player also
-// sends relay=<id>, the relay it is on, when it renews, and failed=<id> for each
+// sends relay=<id>, the relay it is on, when it renews, with slow=1 when it would
+// rather have another because the picture stutters, and failed=<id> for each
 // relay it just lost; cdn=<id> and failed_cdn=<id> say the same of CDNs. With
 // hls_only=1 it asks for hls_url alone and will not connect to the relay.
 type Handler struct {
@@ -231,6 +232,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Broadcast:  broadcast,
 			Country:    h.country(r),
 			Relay:      query.Get("relay"),
+			Slow:       query.Get("slow") == "1",
 			Failed:     query["failed"],
 			CDN:        query.Get("cdn"),
 			FailedCDNs: query["failed_cdn"],

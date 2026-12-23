@@ -46,9 +46,10 @@ export function relaySession(
   endpoint: string,
   broadcast: string,
 ): (ask?: RelayAsk) => Promise<RelayGrant> {
-  return async ({ relay, failed = [], cdn, failedCdns = [], hlsOnly } = {}) => {
+  return async ({ relay, slow, failed = [], cdn, failedCdns = [], hlsOnly } = {}) => {
     const query = new URLSearchParams({ broadcast });
     if (relay) query.set("relay", relay);
+    if (slow) query.set("slow", "1");
     for (const id of failed) query.append("failed", id);
     if (cdn) query.set("cdn", cdn);
     for (const id of failedCdns) query.append("failed_cdn", id);

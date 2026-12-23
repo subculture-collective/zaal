@@ -107,6 +107,7 @@ func TestUnhealthyRelay(t *testing.T) {
 		expect("just lost", "&failed=eu", "DE", "us")
 		expect("both lost", "&failed=eu&failed=us", "DE", "other")
 		expect("renewal", "&relay=us", "DE", "us")
+		expect("slow", "&relay=eu&slow=1", "DE", "us")
 
 		down.Store("eu.example")
 		time.Sleep(30 * time.Second)

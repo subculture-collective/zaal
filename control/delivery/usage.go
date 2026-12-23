@@ -83,6 +83,16 @@ func (u *usage) isFull() bool {
 	return u.full
 }
 
+// connected is how many sessions the relay last said it has, 0 when that is unknown.
+func (u *usage) connected() int {
+	if u == nil {
+		return 0
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return int(u.sessions)
+}
+
 // hand counts a viewer who was just sent to the relay.
 func (u *usage) hand() {
 	if u == nil {
@@ -109,7 +119,7 @@ func (u *usage) observe(now reading, err error) {
 			return
 		}
 		log.Printf("delivery: cannot read how busy relay %s is, so it counts as having room: %v", u.relay, err)
-		u.known, u.full, u.last = false, false, [2]reading{}
+		u.known, u.full, u.sessions, u.last = false, false, 0, [2]reading{}
 		relayFull.WithLabelValues(u.relay).Set(0)
 		relayLoad.DeleteLabelValues(u.relay)
 		return
