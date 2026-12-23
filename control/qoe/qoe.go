@@ -1,6 +1,6 @@
 // Package qoe collects the quality-of-experience events that players send
-// (web/player/qoe.ts): startup time, rebuffers, latency, tier, transport, rung
-// and errors.
+// (web/player/qoe.ts): startup time, rebuffers, latency, tier, transport,
+// relay switches, rung and errors.
 // It checks each batch, limits how often one address may send, turns the events
 // into Prometheus metrics and stores them in Postgres (store.go).
 package qoe
@@ -39,7 +39,11 @@ const (
 	sendBurst = 50
 )
 
-var sessionPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var (
+	sessionPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	// A relay's ID in DELIVERY_CONFIG (control/delivery), or none.
+	relayPattern = regexp.MustCompile(`^[a-z0-9-]{0,32}$`)
+)
 
 // Batch is what a player sends.
 type Batch struct {
@@ -62,7 +66,15 @@ type Event struct {
 	// transport event, which reports a change of it.
 	Transport string `json:"transport,omitempty"`
 	// transport: what kept the player off a better one. Empty on WebTransport.
+	// relay: how the relay From was lost, or "moved" when the session endpoint
+	// named another.
 	Cause string `json:"cause,omitempty"`
+	// transport: the relay's ID, when the session endpoint names it.
+	Relay string `json:"relay,omitempty"`
+	// relay: the relay the player left and the one that took over, or no To when
+	// none did.
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
 	// startup and rebuffer: how long; latency: how far behind the live edge.
 	Ms       *int64 `json:"ms,omitempty"`
 	TargetMs *int64 `json:"target_ms,omitempty"`
@@ -84,8 +96,9 @@ var (
 	reasons = set("start", "unsupported", "timeout", "error", "stalls", "retry", "seat", "left")
 	codes   = set("unsupported", "connection")
 
-	transports = set("webtransport", "websocket", "ll-hls")
-	causes     = set("no-webtransport", "no-decoder", "permission", "refused", "timeout", "stalls", "error")
+	transports  = set("webtransport", "websocket", "ll-hls")
+	causes      = set("no-webtransport", "no-decoder", "permission", "refused", "timeout", "stalls", "error")
+	relayCauses = set("closed", "unreachable", "moved")
 )
 
 func set(values ...string) map[string]bool {
@@ -125,7 +138,19 @@ func (e Event) check() error {
 	if e.Transport != "" && !transports[e.Transport] {
 		return errors.New("transport: need webtransport, websocket or ll-hls")
 	}
+	for _, id := range []string{e.Relay, e.From, e.To} {
+		if !relayPattern.MatchString(id) {
+			return errors.New("relay, from, to: need a relay's ID")
+		}
+	}
 	switch e.Type {
+	case "relay":
+		if e.From == "" {
+			return errors.New("from: need the relay the player left")
+		}
+		if !relayCauses[e.Cause] {
+			return errors.New("cause: unknown")
+		}
 	case "transport":
 		if e.Transport == "" {
 			return errors.New("transport: need webtransport, websocket or ll-hls")

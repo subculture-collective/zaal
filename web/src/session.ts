@@ -1,5 +1,5 @@
 // Relay tokens from the control plane's session endpoint (control/session).
-import type { RelayGrant } from "../player/index.ts";
+import type { RelayAsk, RelayGrant } from "../player/index.ts";
 
 /** The session endpoint's reply. */
 export interface SessionReply {
@@ -17,6 +17,8 @@ export interface SessionReply {
   hls_url?: string;
   /** Seconds until `hls_url` stops working. Absent: it does not. */
   hls_expires_in?: number;
+  /** The relay's ID, when the control plane has several to choose from. */
+  relay?: string;
 }
 
 /**
@@ -29,14 +31,20 @@ export function grantFrom(reply: SessionReply): RelayGrant {
   const grant: RelayGrant = { url: url.href, ttlMs: reply.expires_in * 1000 };
   if (reply.hls_url) grant.hlsUrl = reply.hls_url;
   if (reply.hls_expires_in) grant.hlsTtlMs = reply.hls_expires_in * 1000;
+  if (reply.relay) grant.relay = reply.relay;
   return grant;
 }
 
 /** A `session` option for createPlayer that asks `endpoint` for a token for `broadcast`. */
-export function relaySession(endpoint: string, broadcast: string): () => Promise<RelayGrant> {
-  return async () => {
-    const url = `${endpoint}?broadcast=${encodeURIComponent(broadcast)}`;
-    const response = await fetch(url, { cache: "no-store" });
+export function relaySession(
+  endpoint: string,
+  broadcast: string,
+): (ask?: RelayAsk) => Promise<RelayGrant> {
+  return async ({ relay, failed = [] } = {}) => {
+    const query = new URLSearchParams({ broadcast });
+    if (relay) query.set("relay", relay);
+    for (const id of failed) query.append("failed", id);
+    const response = await fetch(`${endpoint}?${query}`, { cache: "no-store" });
     if (!response.ok) throw new Error(`session endpoint answered ${response.status}`);
     return grantFrom((await response.json()) as SessionReply);
   };
