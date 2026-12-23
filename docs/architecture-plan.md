@@ -87,7 +87,7 @@ Built in [services/ingest](../services/ingest/README.md), one `moq` process per 
 - GPU encode (NVENC; Intel QSV as a cheaper option). FFmpeg or GStreamer pipelines, one worker per stream, scheduled across a pool.
 - Homelab MVP (decided in S3): `moq transcode` with VA-API on the production server's AMD iGPU (about 8 real-time 1080p ladders), x264 as overflow (about 13 more). The edge server's GTX 1080 manages only about 2 concurrent ladders because of the GeForce encoder-session limit, so it is not used.
 - Built in [services/transcode](../services/transcode/README.md). It added 0–33 ms on loopback. `moq transcode` has no x264: its software encoder is OpenH264, which skips frames, and capacity with `moq transcode` is still unmeasured.
-- Starting ladder: 1080p60 6 Mbps, 720p60 3.5 Mbps, 480p 1.5 Mbps, 360p 0.8 Mbps, audio-only. H.264 for every rung. Add AV1 rungs when GPU capacity allows; AV1 cuts bandwidth by about 30% for viewers who can decode it.
+- Starting ladder: 1080p60 6 Mbps, 720p60 3.5 Mbps, 480p 1.5 Mbps, 360p 0.8 Mbps, audio-only. H.264 for every rung. AV1 rungs beside them are optional (decided in S10, 2026-12-23): no GPU here encodes AV1, so SVT-AV1 does it in software for 1.2 to 2.4 cores a stream, which is off by default. They save about 40% on games and faces and little on small text, for the viewers whose devices decode AV1 in hardware. See [spikes/s10-av1](../spikes/s10-av1/README.md).
 - Low-latency settings: no B-frames, 1 s GOP, closed GOPs aligned across all rungs. MoQ groups and LL-HLS segments both start on these keyframes.
 - Partner streams may pass through untranscoded ("source only") to save GPU time; their viewers get no quality switching.
 
@@ -216,7 +216,7 @@ What this means:
 
 - Delivery is 80–95% of the running cost at scale, whatever the protocol. Negotiated bandwidth decides profitability.
 - Own MoQ relays on flat-rate bandwidth are the main way to beat CDN prices. They are worth it once average traffic stays high; peaks can spill to Cloudflare or the CDN. Do not buy for the 300k peak: those 39 servers cost as much as 5 such peak hours a month on Cloudflare at $0.05/GB, or 50 at $0.005/GB ([S9](research/relay-hosting-2026-12.md#300000-viewers)).
-- AV1 rungs cut delivery cost by about 30% for viewers who can decode AV1. That GPU spend pays back quickly at scale.
+- AV1 rungs cut delivery by about 40% for viewers with a hardware decoder, on games and faces (S10). The encoding cost is per stream and the saving per viewer, so it pays back on streams with an audience, not on every stream.
 
 ## 7. Phased plan
 
@@ -232,6 +232,7 @@ Each phase ends with a gate: measured results checked against its exit criteria 
 | S4 | How many test viewers fail MoQ and need LL-HLS? | Fallback rate measured from home, mobile and corporate networks |
 | S5 | Does chat as a MoQ track work? | Prototype with timing compared against WebSocket. **Done 2026-12-04:** it works, but chat stays on the WebSocket. See [spikes/s5-chat-moq](../spikes/s5-chat-moq/README.md) |
 | S6 | Does Cloudflare's provisioned relay support token auth and our draft version? | Written answer, plus pricing if published. **Done 2026-12-05:** draft-18 interop works for a single viewer; tokens are relay-wide only; free in beta; two failures block real viewers. A provisioned relay is still untested (needs the owner's account). See [spikes/s6-cloudflare](../spikes/s6-cloudflare/README.md) |
+| S10 | Which GPUs and browsers can carry AV1 rungs? | Encoders, capacity, quality and decoder share measured. **Done 2026-12-23:** yes, in software and off by default, for browsers that decode AV1 in hardware. See [spikes/s10-av1](../spikes/s10-av1/README.md) |
 
 ### Phase 1: single-region MVP (6–8 weeks)
 
@@ -312,3 +313,4 @@ Open:
 - Object storage (S8, 2026-12-05): [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [Backblaze B2 pricing](https://www.backblaze.com/cloud-storage/pricing), [Hetzner Object Storage](https://www.hetzner.com/storage/object-storage/); the rest are listed in [spikes/s8-recording-storage](../spikes/s8-recording-storage/README.md#options)
 - IETF formats: [draft-ietf-moq-msf](https://www.ietf.org/archive/id/draft-ietf-moq-msf-01.html), [draft-ietf-moq-cmsf](https://datatracker.ietf.org/doc/html/draft-ietf-moq-cmsf/), [draft-einarsson-moq-locmaf](https://datatracker.ietf.org/doc/html/draft-einarsson-moq-locmaf)
 - Browser support: [Safari 26.4 (9to5Mac)](https://9to5mac.com/2026/03/24/apple-details-safari-26-4-with-44-new-features-191-bug-fixes-more/), [Can I use: WebTransport](https://caniuse.com/mdn-api_webtransport), [WebTransport Baseline (WebRTC.ventures)](https://webrtc.ventures/2026/04/webtransport-is-now-baseline-what-it-means-for-real-time-media/)
+- AV1 (S10, 2026-12-23): [NVIDIA encode and decode support](https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new), [Can I use: AV1](https://caniuse.com/av1), [WebCodecs support dataset](https://webcodecsfundamentals.org/codecs/av01.0.08M.08.html), [Steam hardware survey](https://store.steampowered.com/hwsurvey/videocard/)
