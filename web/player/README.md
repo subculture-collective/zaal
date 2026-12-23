@@ -288,10 +288,10 @@ plays on when one answers.
 [web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts), on 2026-12-23 on a machine shared
 with other work:
 
-| The first edge | On the other after | The picture stood still for | Runs |
-| -------------- | ------------------ | --------------------------- | ---- |
-| is killed      | 1.2–2.6 s          | 0–0.2 s                     | 9    |
-| stops answering | 4.3–5.9 s         | 1.7–3.2 s                   | 10   |
+| The first edge  | On the other after | The picture stood still for | Runs |
+| --------------- | ------------------ | --------------------------- | ---- |
+| is killed       | 1.2–2.6 s          | 0–0.2 s                     | 9    |
+| stops answering | 4.3–5.9 s          | 1.7–3.2 s                   | 10   |
 
 Not covered: a browser's own HLS player, which changes CDN only when its URL is
 renewed, and a CDN whose playlists load while its parts hang, which hls.js gives up
