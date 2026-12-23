@@ -1,7 +1,7 @@
 // The player's fallback from MoQ to LL-HLS (issue #22), and how each tier holds its latency
 // and reports QoE (issue #27): a stream published to the relay and packaged as LL-HLS,
 // played through a proxy in front of the relay that the tests can cut off.
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import net from "node:net";
@@ -51,6 +51,7 @@ declare global {
     signedPlaylist: (cdn?: string) => Promise<string>;
     /** How long the picture has stood still at most, in milliseconds. */
     longestFreeze: number;
+    pictureHeld?: boolean;
   }
 }
 
@@ -60,6 +61,7 @@ test.describe.configure({ mode: "serial" });
 
 const children: ChildProcess[] = [];
 let proxy: ReturnType<typeof relayProxy>;
+let packager: ChildProcess;
 /** The LL-HLS edge most tests use, and one of two CDNs for those that take it away. */
 let firstEdge: ChildProcess;
 
@@ -67,19 +69,7 @@ test.beforeAll(async () => {
   test.setTimeout(180_000);
   proxy = relayProxy(fallback.proxyPort, ports.relay);
   publish();
-  // Source only: no ladder to transcode, so less load beside hls.spec.ts.
-  const packager = fileURLToPath(new URL("../../services/packager/packager.sh", import.meta.url));
-  children.push(
-    spawn(packager, [`${fallback.stream}:source-only`], {
-      env: {
-        ...process.env,
-        RELAY_URL: relayUrl,
-        RELAY_SIGNING_KEY: relayAuth.signingKey,
-        ...fallback.env,
-      },
-      stdio: ["ignore", "inherit", "inherit"],
-    }),
-  );
+  startPackager();
   await expect
     .poll(async () => (await fetch(fallback.url).catch(() => undefined))?.status, {
       timeout: 90_000,
@@ -547,6 +537,64 @@ test("LL-HLS stops reporting picture latency when only metadata is available", a
   await expect.poll(() => latencies(page)).toBeGreaterThan(before);
 });
 
+// Issue #885. MediaMTX's end is the packager's too, and systemd then starts both again.
+for (const { what, viewer } of [
+  { what: "the packager restarts", viewer: {} },
+  { what: "MediaMTX dies behind the CDNs", viewer: { cdns: true } },
+]) {
+  test(`plays on when ${what}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).WebTransport;
+    });
+    const edges = { one: hlsEdge, two: otherHlsEdge };
+    await page.exposeFunction("signedPlaylist", (cdn: "one" | "two") =>
+      hlsEdgeUrl(fallback.stream, 60, edges[cdn]),
+    );
+    const batches = qoeBatches(page);
+    await mount(page, viewer);
+    await expectHlsPlaying(page);
+    await expectNear(page, HLS_HOLD.targetMs, 500, 60_000);
+    expect(await rebuffers(page)).toEqual([]);
+
+    // Its last picture stays up while the video has none.
+    await page.evaluate(() => {
+      new MutationObserver((changes) => {
+        window.pictureHeld ||= changes.some(({ addedNodes }) =>
+          [...addedNodes].some((node) => node instanceof HTMLCanvasElement),
+        );
+      }).observe(document.getElementById("probe") as HTMLElement, {
+        childList: true,
+        subtree: true,
+      });
+    });
+
+    const ended = once(packager, "exit");
+    if ("cdns" in viewer) execFileSync("pkill", ["-KILL", "-P", String(packager.pid), "mediamtx"]);
+    else packager.kill("SIGTERM");
+    const failedAt = Date.now();
+    await ended;
+    startPackager();
+    await expect.poll(() => rebuffers(page), { timeout: 30_000, intervals: [50] }).toHaveLength(1);
+    const summary = `${what}: plays again after ${Date.now() - failedAt} ms, rebuffers ${JSON.stringify(await rebuffers(page))}`;
+    test.info().annotations.push({ type: "packager", description: summary });
+    console.log(`packager: ${summary}`);
+    expect(Date.now() - failedAt).toBeLessThan(10_000);
+    expect(await page.evaluate(() => window.pictureHeld)).toBe(true);
+    await expect(page.locator("#probe canvas")).toHaveCount(0);
+    await expectHlsPlaying(page);
+    expect(await rebuffers(page)).toHaveLength(1);
+    // The same player on the same page, still on LL-HLS.
+    expect(await tiers(page)).toEqual([{ tier: "fallback", reason: "unsupported" }]);
+    await expect
+      .poll(() => batches.accepted.flatMap((b) => b.events), { timeout: 10_000 })
+      .toEqual(expect.arrayContaining([expect.objectContaining({ type: "rebuffer" })]));
+    const errors = batches.accepted.flatMap((b) => b.events).filter((e) => e.type === "error");
+    expect(errors.filter((e) => e.fatal)).toEqual([]);
+    expect(batches.refused).toEqual([]);
+  });
+}
+
 // The viewer of issue #80: two edges stand in for two CDNs, and the one that serves the picture
 // stops answering, or is gone. The second of these leaves the first edge dead.
 for (const [what, signal] of [
@@ -677,6 +725,21 @@ async function expectHlsPlaying(page: Page): Promise<void> {
   await expect
     .poll(() => page.evaluate(() => window.fallbackProbe.player.latency?.ms))
     .toBeGreaterThan(0);
+}
+
+/** Source only: no ladder to transcode, so less load beside hls.spec.ts. */
+function startPackager(): void {
+  const script = fileURLToPath(new URL("../../services/packager/packager.sh", import.meta.url));
+  packager = spawn(script, [`${fallback.stream}:source-only`], {
+    env: {
+      ...process.env,
+      RELAY_URL: relayUrl,
+      RELAY_SIGNING_KEY: relayAuth.signingKey,
+      ...fallback.env,
+    },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  children.push(packager);
 }
 
 /** The barcode test picture, published to the relay. */
