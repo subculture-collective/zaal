@@ -57,6 +57,8 @@ source "$etc/site.env"
 : "${LAN_ADDRESS:?}" "${LAN_SUBNET:?}" "${EDGE_ADDRESS:?}" "${TAILNET_ADDRESS:?}" "${MONITOR_ADDRESS:?}"
 chat_gateways="${CHAT_GATEWAYS:-1}"
 [[ "$chat_gateways" =~ ^[1-8]$ ]] || fail "CHAT_GATEWAYS is '$chat_gateways'; it goes from 1 to 8"
+chat_connections="${CHAT_CONNECTIONS:-20000}"
+[[ "$chat_connections" =~ ^[1-9][0-9]{2,6}$ ]] || fail "CHAT_CONNECTIONS is '$chat_connections'; it goes from 100"
 # put <file> <destination>: installs a file with the settings from site.env filled in.
 put() {
   local text
@@ -207,6 +209,8 @@ if ((chat_gateways > 1)); then
 else
   rm -f "$etc/web/chat-gateways.caddy"
 fi
+printf '# Written by deploy/tv/install.sh: how many chat connections each gateway may have.\nCHAT_SHARE=%d\n' \
+  "$((chat_connections / chat_gateways))" >"$etc/web/chat.env"
 "$bin/caddy" validate --config "$etc/web/Caddyfile" --adapter caddyfile >/dev/null
 
 # --- Units.

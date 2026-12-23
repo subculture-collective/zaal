@@ -11,6 +11,15 @@ test("the watch page marks an unlisted broadcast live during playback", async ({
   await expect(page.locator(".channel-badge .live-tag")).toBeVisible();
 });
 
+test("the picture plays when chat has no room for the viewer", async ({ page }) => {
+  await page.routeWebSocket("**/connection/websocket", (socket) => socket.close({ code: 1011 }));
+  await page.goto("/?broadcast=test.hang");
+  await expectPlaying(page, 1280, 720);
+  await expect(page.locator(".chat-status")).toHaveText(
+    "Chat is not available right now. Trying again.",
+  );
+});
+
 test("the watch page has a Follow button that follows at once", async ({ page }) => {
   const follows = await signedInFollows(page, []);
   await page.goto("/?broadcast=test.hang");

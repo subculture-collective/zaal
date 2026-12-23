@@ -232,13 +232,13 @@ In production chat does not go to a gateway directly: it passes Caddy at the edg
 
 | Limit | Default | Holds | Raise |
 |---|---|---|---|
-| Files of the web front | `LimitNOFILE=65536` in `switch-tv-web.service` | 32,000: two for each connection | `LimitNOFILE=1048576` |
+| Chat connections the web front accepts | 20,000 in all | 20,000 | `CHAT_CONNECTIONS` in `site.env`, after [the ports](../deploy/tv/README.md#how-many-can-chat) |
 | Files of each gateway | the same in `switch-tv-chat-gateway@.service` | 65,000 | not needed at 25,000 a gateway |
 | Ports from the edge to the front, and from the front to one gateway | 28,232 (`net.ipv4.ip_local_port_range`) | 28,000; the front has as many again for each further gateway | `1024 65535`: 64,000. Or more addresses for the front |
 
-The rehearsal showed what happens at the first of these limits, with the front allowed 2,000 files: 987 of 1,500 connections joined, and **a new visitor of the site got no answer at all**. The front serves the pages too, so a chat that fills it takes the whole site down. Raise the limit before a large audience, or give chat a front of its own.
+Before the front had that limit, the rehearsal showed what a full chat does. With 2,000 files allowed, 987 of 1,500 connections joined, and **a new visitor of the site got no answer at all**. Now the viewers past the limit are refused and the site stays up ([#879](https://github.com/subculture-collective/zaal/issues/879)).
 
-At the installed 65,536 the number is worked out, not measured. Two attempts on one machine ended at 21,894 and 23,759 connections, because the test's own viewers and the front were taking ports from the same range. The tool no longer does that, but the run was not repeated. This command has been tried with 500 connections, and at 40,000 is **not yet tried**:
+The numbers in the table are worked out, not measured. Two attempts on one machine ended at 21,894 and 23,759 connections, because the test's own viewers and the front were taking ports from the same range. The tool no longer does that, but the run was not repeated. This command has been tried with 500 connections, and at 40,000 is **not yet tried**:
 
 ```sh
 CHAT_LOAD=1 CADDY_BIN=$PWD/../.tools/bin/caddy CHAT_LOAD_FRONT=1048576 CHAT_LOAD_CONNECTIONS=40000 \
