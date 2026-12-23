@@ -16,6 +16,9 @@ test("copyText writes the text and says whether it worked", async () => {
 });
 
 test("srtWithKey puts the key in the stream id", () => {
-  assert.equal(srtWithKey("srt://192.0.2.50:4710", "a-b_c"), "srt://192.0.2.50:4710?streamid=a-b_c");
+  assert.equal(
+    srtWithKey("srt://192.0.2.50:4710", "a-b_c"),
+    "srt://192.0.2.50:4710?streamid=a-b_c",
+  );
   assert.equal(srtWithKey("srt://h:1", "a b&c"), "srt://h:1?streamid=a%20b%26c");
 });

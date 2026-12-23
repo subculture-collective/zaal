@@ -196,10 +196,10 @@ catches up at 5% faster: 20 s per second behind.
 `make e2e` checks both in [web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts)
 (the production server, 2026-12-05, one run each):
 
-| Tier   | Injected stall                                                         | Result                                                                                                                                                   |
-| ------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tier   | Injected stall                                                         | Result                                                                                                                                                                   |
+| ------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | MoQ    | The relay cut off for 2 s                                              | Latency peaked at 2.0 s, then held steady at about 800 ms (the production server, 2026-12-07, `@moq/watch` 0.22); the test asks for three readings under 1 s within 40 s |
-| LL-HLS | Every LL-HLS request held until the video had waited 2 s; 2.5 s in all | 4.9 s behind afterwards, within 200 ms of 2.5 s 53 s later. The rate stayed between 1.00 and 1.05                                                        |
+| LL-HLS | Every LL-HLS request held until the video had waited 2 s; 2.5 s in all | 4.9 s behind afterwards, within 200 ms of 2.5 s 53 s later. The rate stayed between 1.00 and 1.05                                                                        |
 
 ### What the reading measures
 
