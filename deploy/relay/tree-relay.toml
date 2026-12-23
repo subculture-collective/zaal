@@ -1,0 +1,48 @@
+# moq-relay below the home relay: a region's origin or one of its edges (issue #75).
+# tree.mjs fills in the names in braces from the description of the regions; see README.md.
+
+[log]
+level = "info"
+
+[listen]
+bind = "[::]:443"
+
+[listen.tls]
+cert = "/var/lib/switch-tv/acme/certificates/{RELAY_HOST}.crt"
+key = "/var/lib/switch-tv/acme/certificates/{RELAY_HOST}.key"
+
+# The WebSocket fallback, for networks that block UDP.
+[web.https]
+listen = "[::]:443"
+cert = "/var/lib/switch-tv/acme/certificates/{RELAY_HOST}.crt"
+key = "/var/lib/switch-tv/acme/certificates/{RELAY_HOST}.key"
+
+# Tokens only, checked against the public half of the home relay's signing key. This
+# relay's copy of it admits no token that publishes, so nobody can publish here.
+[auth]
+url = "http://127.0.0.1:4440/"
+
+# Where broadcasts come from. The relay asks the cheapest one that has a broadcast. Its
+# token there lets it watch everything and publish nothing, so nothing announced here
+# reaches the relays above. `upstream` says the same to the relay itself: it never carries
+# one upstream's broadcasts to another.
+[cluster]
+token = "/etc/switch-tv/relay-auth/peer.jwt"
+connect = [
+{UPSTREAMS}
+]
+
+# Notice a dead upstream after about 1 s and use the other one, rather than after the 6 s
+# that the default interval of 3 s takes. Viewers are not probed this often.
+[limits.peer.quic]
+ping_interval = "500ms"
+
+# Without them /metrics counts neither sessions nor bytes. The counters are also a
+# broadcast, .stats/node/{RELAY_ID}, which only a token for everything can see.
+[stats]
+enabled = true
+node = "{RELAY_ID}"
+
+# Metrics, /sessions and /nodes, without authentication, so on loopback only.
+[internal]
+listen = "127.0.0.1:9101"

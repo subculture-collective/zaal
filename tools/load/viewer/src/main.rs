@@ -6,11 +6,16 @@
 //! Usage: switch-tv-load-viewer --url <relay-url> --broadcast <name>
 //!        --viewers <n> --ramp-ms <ms> --until-ms <unix-ms> [--bind <addr>]
 //! A relay that needs a token gets it from LOAD_TOKEN, out of the process list.
+//! LOAD_TLS_ROOT names a PEM file of the only authority to trust, for a test relay.
+//!
+//! With `--url` given more than once, a viewer whose relay fails or sends no
+//! picture for 2 s joins through the next one, and after the last the first again.
 //!
 //! Prints one tab-separated line per event, which ../meter.mjs turns into figures:
 //!   start <viewer> <unix-ms>
 //!   media <viewer> <capture-unix-ms> <duration-ms> <arrival-unix-ms>
 //!   error <viewer> <unix-ms> <message>
+//!   relay <viewer> <unix-ms> <index>   it joins that --url, counted from 0
 
 use std::io::Write;
 use std::net::SocketAddr;
@@ -19,7 +24,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use anyhow::Context;
 use hang::catalog::{Clock, Container};
 use moq_net::track;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 /// How long a viewer waits for the relay, the broadcast and its catalog.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
@@ -28,12 +33,16 @@ const MAX_DELAY: Duration = Duration::from_millis(500);
 /// How long a viewer keeps media it has read. A session keeps 30 s by default,
 /// which is about 20 MB a viewer; nothing here reads it twice.
 const CACHE: Duration = Duration::from_secs(2);
+/// How long a viewer with another relay to go to waits for a picture: as long as
+/// the player lets one stall before it changes tier (LONG_STALL_MS in web/player).
+const LONG_STALL: Duration = Duration::from_secs(2);
 
 type Lines = mpsc::UnboundedSender<String>;
 
 #[derive(Clone)]
 struct Args {
-    url: String,
+    /// The relays to watch from, in the order a viewer tries them.
+    urls: Vec<String>,
     broadcast: String,
     viewers: u32,
     ramp: Duration,
@@ -43,15 +52,14 @@ struct Args {
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> anyhow::Result<Args> {
-    let (mut url, mut broadcast, mut viewers, mut ramp_ms, mut until_ms) =
-        (None, None, None, None, None);
-    let mut bind = None;
+    let (mut broadcast, mut viewers, mut ramp_ms, mut until_ms) = (None, None, None, None);
+    let (mut urls, mut bind) = (Vec::new(), None);
     while let Some(flag) = args.next() {
         let value = args
             .next()
             .with_context(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
-            "--url" => url = Some(value),
+            "--url" => urls.push(value),
             "--broadcast" => broadcast = Some(value),
             "--viewers" => viewers = Some(value.parse()?),
             "--ramp-ms" => ramp_ms = Some(value.parse()?),
@@ -60,8 +68,9 @@ fn parse(mut args: impl Iterator<Item = String>) -> anyhow::Result<Args> {
             _ => anyhow::bail!("unknown flag {flag}"),
         }
     }
+    anyhow::ensure!(!urls.is_empty(), "--url is required");
     Ok(Args {
-        url: url.context("--url is required")?,
+        urls,
         broadcast: broadcast.context("--broadcast is required")?,
         viewers: viewers.context("--viewers is required")?,
         ramp: Duration::from_millis(ramp_ms.context("--ramp-ms is required")?),
@@ -88,6 +97,9 @@ async fn main() -> anyhow::Result<()> {
     if let Ok(token) = std::env::var("LOAD_TOKEN") {
         config.tokens = vec![token.try_into()?];
     }
+    if let Ok(root) = std::env::var("LOAD_TLS_ROOT") {
+        config.tls.root = vec![root.into()];
+    }
     let client = config.init(Default::default())?.with_reconnect(false);
 
     let (lines, mut printed) = mpsc::unbounded_channel::<String>();
@@ -109,13 +121,20 @@ async fn main() -> anyhow::Result<()> {
             tokio::time::sleep(args.ramp.mul_f64(viewer as f64 / args.viewers as f64)).await;
             let remaining = Duration::from_millis(args.until_ms.saturating_sub(now_ms()));
             let _ = lines.send(format!("start\t{viewer}\t{}", now_ms()));
-            // Watching only ends early by failing.
-            if let Ok(Err(error)) =
-                tokio::time::timeout(remaining, watch(&client, &args, viewer, &lines)).await
-            {
-                let message = format!("{error:#}").replace(['\t', '\n'], " ");
-                let _ = lines.send(format!("error\t{viewer}\t{}\t{message}", now_ms()));
-            }
+            let watching = async {
+                for relay in (0..args.urls.len()).cycle() {
+                    let _ = lines.send(format!("relay\t{viewer}\t{}\t{relay}", now_ms()));
+                    // Watching only ends by failing.
+                    if let Err(error) = view(&client, &args, relay, viewer, &lines).await {
+                        let message = format!("{error:#}").replace(['\t', '\n'], " ");
+                        let _ = lines.send(format!("error\t{viewer}\t{}\t{message}", now_ms()));
+                    }
+                    if args.urls.len() == 1 {
+                        break;
+                    }
+                }
+            };
+            let _ = tokio::time::timeout(remaining, watching).await;
         });
     }
     drop(lines);
@@ -129,9 +148,10 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// One viewer's session. Returns only with the reason it stopped receiving.
-async fn watch(
+async fn view(
     client: &moq_tokio::Client,
     args: &Args,
+    relay: usize,
     viewer: u32,
     lines: &Lines,
 ) -> anyhow::Result<()> {
@@ -141,7 +161,7 @@ async fn watch(
     let connection = client
         .clone()
         .with_subscriber(origin.clone())
-        .connect(args.url.parse::<url::Url>()?);
+        .connect(args.urls[relay].parse::<url::Url>()?);
 
     let (broadcast, video, audio, clock) = tokio::time::timeout(JOIN_TIMEOUT, async {
         let _ = connection.clone().await.context("failed to connect")?;
@@ -173,8 +193,10 @@ async fn watch(
     .await
     .context("timed out joining")??;
 
+    let (seen, mut pictures) = watch::channel(());
     let video = read(&broadcast, &video, |frame| {
         let capture = capture_ms(&clock, frame)?;
+        seen.send_replace(());
         let _ = lines.send(format!("media\t{viewer}\t{capture:.1}\t0\t{}", now_ms()));
         Ok(())
     });
@@ -185,9 +207,19 @@ async fn watch(
             None => std::future::pending().await,
         }
     };
+    let stalled = async {
+        if args.urls.len() == 1 {
+            std::future::pending::<()>().await;
+        }
+        while tokio::time::timeout(LONG_STALL, pictures.changed())
+            .await
+            .is_ok()
+        {}
+    };
     tokio::select! {
         ended = video => ended.context("video"),
         ended = audio => ended,
+        () = stalled => anyhow::bail!("no picture for {LONG_STALL:?}"),
     }
 }
 
@@ -253,6 +285,7 @@ mod tests {
         let args = "--url http://relay --broadcast a.hang --viewers 3 --ramp-ms 10 --until-ms 20";
         let parsed = parse(args.split(' ').map(String::from)).unwrap();
         assert_eq!((parsed.viewers, parsed.until_ms), (3, 20));
+        assert_eq!(parsed.urls, ["http://relay"]);
         assert_eq!(parsed.bind, None);
         assert!(parse(["--url".into(), "x".into()].into_iter()).is_err());
     }
