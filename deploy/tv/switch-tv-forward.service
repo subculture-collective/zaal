@@ -1,0 +1,32 @@
+# Installed but not enabled: README.md#another-vendors-relay has the steps to turn it on.
+[Unit]
+Description=switch-tv forwardd: public streams to other vendors' MoQ relays
+Wants=network-online.target
+After=network-online.target switch-tv-relay.service switch-tv-control.service
+
+[Service]
+DynamicUser=yes
+# The file controld picks relays from. It names no secrets, only the files they are in.
+Environment=DELIVERY_CONFIG=/etc/switch-tv/delivery.json
+Environment=CONTROL_INTERNAL_URL=http://127.0.0.1:4702
+Environment=RELAY_URL=https://relay.subcult.tv
+Environment=RELAY_SIGNING_KEY=%d/signing.jwk
+Environment=FORWARD_BIN=/usr/local/lib/switch-tv/bin/switch-tv-forward
+Environment=METRICS_ADDR=127.0.0.1:9108
+LoadCredential=signing.jwk:/etc/switch-tv/relay-auth/signing.jwk
+# Each file in the directory becomes %d/publish_<file>, for publish_token_file.
+LoadCredential=publish:/etc/switch-tv/vendors/publish
+ExecStart=/usr/local/lib/switch-tv/bin/forwardd
+# On SIGTERM it withdraws every broadcast from the vendors' relays.
+KillMode=mixed
+TimeoutStopSec=10
+# It ends by itself, with success, when the file lists no other vendor.
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

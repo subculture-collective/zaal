@@ -26,8 +26,10 @@ scripts/install-mediamtx.sh
   go build -o ../.tools/bin/controld ./cmd/controld
   go build -o ../.tools/bin/ingestd ./cmd/ingestd
   go build -o ../.tools/bin/chatd ./chat/cmd/chatd
+  go build -o ../.tools/bin/forwardd ./cmd/forwardd
 )
 (cd services && cargo build --release --locked -p switch-tv-packager -p switch-tv-recorder)
+(cd services/forward && cargo build --release --locked)
 (cd tools/load/viewer && cargo build --release --locked)
 
 # The watch page asks controld for relay tokens and the LL-HLS URL (/api/session),

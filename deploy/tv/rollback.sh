@@ -17,6 +17,9 @@ units=(switch-tv-mixer.service switch-tv-recorder.service switch-tv-packager.ser
   switch-tv-control.service switch-tv-chat-gateway.service switch-tv-chat.service
   switch-tv-nats.service switch-tv-probe.service switch-tv-probe-stream.service
   switch-tv-probe-packager.service switch-tv-backup.timer switch-tv-backup.service)
+# On its own, because an older install does not have it.
+systemctl disable --now switch-tv-forward.service 2>/dev/null || true
+rm -f /etc/systemd/system/switch-tv-forward.service
 systemctl disable --now "${units[@]}" 2>/dev/null || true
 for unit in "${units[@]}"; do rm -f "/etc/systemd/system/$unit"; done
 systemctl daemon-reload
@@ -39,8 +42,8 @@ if [[ -d /var/lib/node-exporter-textfile ]]; then
   rm -f /var/lib/node-exporter-textfile/switchtv_transcode_*.prom
 fi
 
-for file in controld ingestd chatd nats-server centrifugo mediamtx switch-tv-packager \
-  switch-tv-recorder caddy node; do
+for file in controld ingestd chatd forwardd nats-server centrifugo mediamtx switch-tv-packager \
+  switch-tv-recorder switch-tv-forward caddy node; do
   rm -f "$lib/bin/$file"
 done
 rm -rf "$lib/services" "$lib/web" "$lib/playwright" "$lib/probe" "$lib/backup.sh"

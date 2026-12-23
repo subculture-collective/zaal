@@ -237,10 +237,15 @@ test("viewers are split over tiers, streams and processes", () => {
   );
 });
 
-test("the viewer builds against the relay's moq-dev revision", () => {
+test("the viewer and the forwarder build against the relay's moq-dev revision", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const rev = /^rev=([0-9a-f]{40})$/m.exec(read("../../scripts/install-moq.sh"))[1];
-  const pinned = [...read("viewer/Cargo.toml").matchAll(/rev = "([0-9a-f]+)"/g)].map((m) => m[1]);
-  assert.equal(pinned.length, 4);
-  assert.deepEqual(new Set(pinned), new Set([rev]));
+  for (const [manifest, count] of [
+    ["viewer/Cargo.toml", 4],
+    ["../../services/forward/Cargo.toml", 3],
+  ]) {
+    const pinned = [...read(manifest).matchAll(/rev = "([0-9a-f]+)"/g)].map((m) => m[1]);
+    assert.equal(pinned.length, count);
+    assert.deepEqual(new Set(pinned), new Set([rev]));
+  }
 });

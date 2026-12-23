@@ -163,7 +163,8 @@ type Reply struct {
 	RelayURL  string `json:"relay_url"`
 	// Token lets the bearer subscribe to Broadcast and the paths beneath it,
 	// such as its renditions, and nothing else. Pass it as the relay URL's
-	// `jwt` query parameter.
+	// `jwt` query parameter. It is empty when RelayURL is another vendor's relay:
+	// that address already holds the vendor's own token.
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
 	// Seconds from now until ExpiresAt, so a client with a wrong clock can
@@ -195,21 +196,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "broadcast: need a name such as alice.hang"})
 		return
 	}
-	token, exp, err := h.Signer.Sign(Claims{Subscribe: []string{broadcast}, TTL: h.Config.TTL})
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not sign a token"})
-		return
-	}
-	reply := Reply{
-		Broadcast: broadcast,
-		RelayURL:  h.Config.RelayURL,
-		Token:     token,
-		ExpiresAt: exp.UTC(),
-		ExpiresIn: int64(exp.Sub(h.Signer.Now()) / time.Second),
-	}
+	reply := Reply{Broadcast: broadcast, RelayURL: h.Config.RelayURL}
 	if h.Config.HLSURL != "" {
 		reply.HLSURL = strings.ReplaceAll(h.Config.HLSURL, "{broadcast}", broadcast)
 	}
+	vendor := delivery.Own
 	if h.Broker != nil {
 		relay := h.Broker.Choose(r.Context(), delivery.Viewer{
 			Broadcast: broadcast,
@@ -217,8 +208,21 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Relay:     query.Get("relay"),
 			Failed:    query["failed"],
 		})
-		reply.Relay, reply.RelayURL = relay.ID, relay.URL
+		reply.Relay, reply.RelayURL, vendor = relay.ID, relay.URL, relay.Vendor
 	}
+	now := h.Signer.Now()
+	// The player comes back as often on another vendor's relay, which is how it gets
+	// the vendor's next token before this one is revoked.
+	exp := now.Add(h.Config.TTL).Truncate(time.Second)
+	if vendor == delivery.Own {
+		// Another vendor never sees a token that our relays accept.
+		var err error
+		if reply.Token, exp, err = h.Signer.Sign(Claims{Subscribe: []string{broadcast}, TTL: h.Config.TTL}); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not sign a token"})
+			return
+		}
+	}
+	reply.ExpiresAt, reply.ExpiresIn = exp.UTC(), int64(exp.Sub(now)/time.Second)
 	writeJSON(w, http.StatusOK, reply)
 }
 

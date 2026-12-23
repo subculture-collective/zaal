@@ -115,6 +115,7 @@ Built in [services/packager](../services/packager/README.md): 1.3–2.4 s glass-
 - Run both. The control plane hands each viewer a relay URL and a token, picked by region, vendor health and cost. If one side fails, new sessions go to the other.
 - Authentication on our relays: short-lived JWT per viewer, scoped to one broadcast. The relay checks it on subscribe.
 - Authentication on Cloudflare: it signs its own tokens, each covering a whole relay for publish and subscribe or subscribe only, at most 10 per relay. Per-viewer or per-broadcast tokens are not possible, so only public streams can go through it, with a shared subscribe-only token that the broker rotates.
+- Built in #79 and off: [services/forward](../services/forward/README.md) publishes live public streams to another vendor's relay over draft-18, one process per stream, and controld rotates that relay's viewer token. It was tested with local relays only. Turning it on waits for late joins to work on Cloudflare.
 
 ### 4.5 LL-HLS delivery
 

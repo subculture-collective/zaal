@@ -20,10 +20,17 @@ const example = `{
     {"id": "eu-1", "region": "eu", "vendor": "own", "url": "https://eu-1.example", "health_url": "https://eu-1.example/health", "weight": 3},
     {"id": "eu-2", "region": "eu", "vendor": "own", "url": "https://eu-2.example", "health_url": "https://eu-2.example/health"},
     {"id": "us-1", "region": "us", "vendor": "own", "url": "https://us-1.example", "health_url": "https://us-1.example/health"},
-    {"id": "other-eu", "region": "eu", "vendor": "other", "url": "https://other.example", "health_url": "https://other.example/health"}
+    {"id": "other-eu", "region": "eu", "vendor": "other", "url": "https://other.example/{token}", "health_url": "https://other.example/health",
+     "publish_token_file": "/no/publish", "viewer_tokens": {"cloudflare_api": "https://api.example/tokens", "api_token_file": "/no/api", "state_file": "/no/state"}}
   ],
   "regions": [{"id": "eu", "countries": ["DE", "FR"]}],
   "default_region": "us"
+}`
+
+const onlyVendor = `{
+  "relays": [{"id": "other-eu", "region": "eu", "vendor": "other", "url": "https://other.example/{token}",
+    "publish_token_file": "/no/publish", "viewer_tokens": {"cloudflare_api": "https://api.example/tokens", "api_token_file": "/no/api", "state_file": "/no/state"}}],
+  "default_region": "eu"
 }`
 
 func load(t *testing.T, text string) (Config, error) {
@@ -46,22 +53,35 @@ func newBroker(t *testing.T) *Broker {
 		t.Fatal(err)
 	}
 	b.random = func(int) int { return 0 }
+	for _, r := range b.relays {
+		if r.tokens != nil {
+			r.tokens.api, r.tokens.path = &fakeAPI{}, filepath.Join(t.TempDir(), "state.json")
+			r.tokens.state.Current = &viewerToken{ID: "0", Secret: "shared", Created: time.Now(), Expires: time.Now().Add(b.Rotation.Life)}
+			r.published = lease{broadcasts: []string{"", "alice.hang"}, until: time.Now().Add(time.Hour)}
+		}
+	}
 	return b
 }
 
 func TestLoadRefuses(t *testing.T) {
 	for name, tc := range map[string]struct{ old, new, want string }{
-		"an unknown field":            {`"weight"`, `"wieght"`, "wieght"},
-		"a repeated relay":            {`"eu-2", `, `"eu-1", `, "twice"},
-		"a bad ID":                    {`"us-1", `, `"US 1", `, "lower-case"},
-		"a relay without a check":     {`"health_url": "https://us-1.example/health"`, `"health_url": ""`, "health_url"},
-		"a negative weight":           {`"weight": 3`, `"weight": -1`, "weight"},
-		"only another vendor":         {`"own"`, `"other"`, "own"},
-		"an unknown default region":   {`"us"` + "\n", `"asia"` + "\n", "asia"},
-		"a region without a relay":    {`[{"id": "eu"`, `[{"id": "asia"`, "asia"},
-		"a country in lower case":     {`"DE"`, `"de"`, "country"},
-		"a country in two regions":    {`"DE", "FR"`, `"DE", "DE"`, "twice"},
-		"text after the closing mark": {`"us"` + "\n}", `"us"` + "\n}{}", "after"},
+		"an unknown field":             {`"weight"`, `"wieght"`, "wieght"},
+		"a repeated relay":             {`"eu-2", `, `"eu-1", `, "twice"},
+		"a bad ID":                     {`"us-1", `, `"US 1", `, "lower-case"},
+		"a relay without a check":      {`"health_url": "https://us-1.example/health"`, `"health_url": ""`, "health_url"},
+		"a negative weight":            {`"weight": 3`, `"weight": -1`, "weight"},
+		"only another vendor":          {example, onlyVendor, "own"},
+		"an unknown default region":    {`"us"` + "\n", `"asia"` + "\n", "asia"},
+		"a region without a relay":     {`[{"id": "eu"`, `[{"id": "asia"`, "asia"},
+		"a country in lower case":      {`"DE"`, `"de"`, "country"},
+		"a country in two regions":     {`"DE", "FR"`, `"DE", "DE"`, "twice"},
+		"our relay with a token mark":  {`"https://us-1.example"`, `"https://us-1.example/{token}"`, "other vendors"},
+		"our relay with a token file":  {`"us-1", `, `"us-1", "publish_token_file": "x", `, "other vendors"},
+		"a vendor without the mark":    {`{token}`, ``, "{token}"},
+		"a vendor nobody publishes to": {`"/no/publish"`, `""`, "publish_token_file"},
+		"a vendor without an API":      {`"https://api.example/tokens"`, `""`, "cloudflare_api"},
+		"a vendor without a state":     {`"/no/state"`, `""`, "state_file"},
+		"text after the closing mark":  {`"us"` + "\n}", `"us"` + "\n}{}", "after"},
 	} {
 		if _, err := load(t, strings.ReplaceAll(example, tc.old, tc.new)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want an error about %q", name, err, tc.want)
@@ -132,7 +152,7 @@ func TestPrivacyFailsClosed(t *testing.T) {
 		}
 		return false, errors.New("no database")
 	}
-	v := Viewer{Broadcast: "alice.hang", Failed: []string{"eu-1", "eu-2", "us-1"}}
+	v := Viewer{Broadcast: "alice.hang", Relay: "other-eu", Failed: []string{"eu-1", "eu-2", "us-1"}}
 	if got := b.Choose(t.Context(), v); got.Vendor != Own {
 		t.Errorf("sent to %s", got.ID)
 	}

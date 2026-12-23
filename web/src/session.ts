@@ -5,7 +5,10 @@ import type { RelayGrant } from "../player/index.ts";
 export interface SessionReply {
   broadcast: string;
   relay_url: string;
-  /** Lets the viewer subscribe to this broadcast only. */
+  /**
+   * Lets the viewer subscribe to this broadcast only. Empty when `relay_url` is another
+   * vendor's relay, which already carries that vendor's token.
+   */
   token: string;
   expires_at: string;
   /** Seconds until the token expires. */
@@ -15,12 +18,12 @@ export interface SessionReply {
 }
 
 /**
- * The relay URL with the token as its `jwt` parameter, how long the token lasts, and the
+ * The relay URL with the token, if it needs one, as its `jwt` parameter, how long the token lasts, and the
  * LL-HLS playlist if there is one.
  */
 export function grantFrom(reply: SessionReply): RelayGrant {
   const url = new URL(reply.relay_url);
-  url.searchParams.set("jwt", reply.token);
+  if (reply.token) url.searchParams.set("jwt", reply.token);
   const grant: RelayGrant = { url: url.href, ttlMs: reply.expires_in * 1000 };
   if (reply.hls_url) grant.hlsUrl = reply.hls_url;
   return grant;
