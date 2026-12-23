@@ -19,7 +19,8 @@ use crate::{hls, mp4};
 
 /// How long a segment's date, which MediaMTX takes from the media's arrival, may
 /// differ from the capture time of the keyframe matched in it. Tells apart two
-/// identical keyframes of a still picture.
+/// identical keyframes of a still picture. [`settle`] handles a stream whose dates
+/// are further off.
 const EARLY: Duration = Duration::from_millis(500);
 const LATE: Duration = Duration::from_millis(1500);
 
@@ -248,8 +249,9 @@ fn start_copy(app: &App, path: &str, rendition: &Rendition) -> Result<(Child, Ch
 
 /// Calibrates a rendition, and again whenever MediaMTX starts cutting it anew.
 async fn keep_calibrated(app: &App, stream: &str, path: &str, rendition: &Rendition) {
+    let mut doubt = None;
     loop {
-        if let Some(calibration) = calibrate(app, stream, path, rendition).await {
+        if let Some(calibration) = calibrate(app, stream, path, rendition, &mut doubt).await {
             let instance = calibration.instance.clone();
             app.set_calibration(path, Some(calibration));
             println!("packager: {path} ready");
@@ -260,6 +262,7 @@ async fn keep_calibrated(app: &App, stream: &str, path: &str, rendition: &Rendit
                 }
             }
             app.set_calibration(path, None);
+            doubt = None;
         }
         sleep(Duration::from_millis(500)).await;
     }
@@ -273,6 +276,7 @@ async fn calibrate(
     stream: &str,
     path: &str,
     rendition: &Rendition,
+    doubt: &mut Option<Match>,
 ) -> Option<Calibration> {
     let index = app.index(path).await?;
     let (captured, tail) = newest_keyframe(app, rendition).await?;
@@ -285,28 +289,62 @@ async fn calibrate(
     let capture = zero
         .and_then(|zero| zero.checked_add(Duration::from_micros(captured)))
         .filter(|&capture| catalog::plausible(capture, SystemTime::now()));
+    let mut matches = Vec::new();
     for (part, arrived) in hls::independent_parts(&playlist) {
         let media = app.mediamtx_bytes(&format!("{path}/{part}")).await?;
         let Some(found) = mp4::presentation_time_of(&media, &tail) else {
             continue;
         };
-        if let Some(capture) = capture {
-            let near = arrived
-                .is_some_and(|arrived| arrived >= capture - EARLY && arrived <= capture + LATE);
-            if !near {
-                continue;
-            }
-        }
         let timescale = app.timescale(path, part).await?;
         // The relay's timestamps are in microseconds.
-        let captured = i64::try_from((u128::from(captured) * 9 + 50) / 100).ok()?;
-        return Some(Calibration {
-            at: Instant::now(),
-            instance: hls::map_uri(&playlist)?.split('_').next()?.to_owned(),
-            shift: captured - ticks(found, timescale),
+        let ours = i64::try_from((u128::from(captured) * 9 + 50) / 100).ok()?;
+        matches.push(Match {
+            captured,
+            shift: ours - ticks(found, timescale),
+            near: capture.is_none_or(|capture| {
+                arrived
+                    .is_some_and(|arrived| arrived >= capture - EARLY && arrived <= capture + LATE)
+            }),
         });
     }
-    None
+    Some(Calibration {
+        at: Instant::now(),
+        instance: hls::map_uri(&playlist)?.split('_').next()?.to_owned(),
+        shift: settle(&matches, doubt)?,
+    })
+}
+
+/// One of MediaMTX's parts that holds the keyframe looked for.
+#[derive(Clone, Copy)]
+struct Match {
+    /// The keyframe's timestamp at the relay, in microseconds.
+    captured: u64,
+    /// The [`Calibration::shift`] it gives.
+    shift: i64,
+    /// Whether the part's date fits the keyframe's capture time.
+    near: bool,
+}
+
+/// The shift to use: that of the first match whose date fits. A publisher whose first
+/// frame was late has its clock ahead for the whole stream, and then no date fits. So
+/// a keyframe found in one part alone counts too, once another one gave the same shift.
+/// `doubt` is the keyframe that waits for that.
+fn settle(matches: &[Match], doubt: &mut Option<Match>) -> Option<i64> {
+    if let Some(sure) = matches.iter().find(|found| found.near) {
+        return Some(sure.shift);
+    }
+    let alone = match matches {
+        [alone] => Some(*alone),
+        _ => None,
+    };
+    let before = std::mem::replace(doubt, alone)?;
+    let alone = alone?;
+    if before.captured == alone.captured {
+        *doubt = Some(before);
+        return None;
+    }
+    // RTMP counts milliseconds, so the two can differ a little.
+    (before.shift.abs_diff(alone.shift) < 9_000).then_some(alone.shift)
 }
 
 /// The presentation time, in microseconds, of the keyframe that opens the newest
@@ -383,5 +421,42 @@ mod tests {
         );
         assert_eq!(keyframe(r#"{"frame":0,"payload":"jw=="}"#), None);
         assert_eq!(keyframe("not json"), None);
+    }
+
+    fn found(captured: u64, shift: i64, near: bool) -> Match {
+        Match {
+            captured,
+            shift,
+            near,
+        }
+    }
+
+    #[test]
+    fn a_date_tells_identical_keyframes_apart() {
+        let still = [found(3, 0, false), found(3, 90_000, true)];
+        assert_eq!(settle(&still, &mut None), Some(90_000));
+    }
+
+    #[test]
+    fn a_clock_that_is_ahead_takes_two_keyframes() {
+        let mut doubt = None;
+        assert_eq!(settle(&[found(3, 500, false)], &mut doubt), None);
+        assert_eq!(settle(&[], &mut None), None);
+        // The same keyframe again says nothing new.
+        assert_eq!(settle(&[found(3, 500, false)], &mut doubt), None);
+        assert_eq!(settle(&[found(4, 545, false)], &mut doubt), Some(545));
+    }
+
+    #[test]
+    fn a_picture_that_stops_moving_is_not_mistaken() {
+        // The newest keyframe is not in a part yet, and the one before it looks the same.
+        let mut doubt = None;
+        assert_eq!(settle(&[found(3, 90_000, false)], &mut doubt), None);
+        // Next time there are two of them.
+        let still = [found(4, 180_000, false), found(4, 90_000, false)];
+        assert_eq!(settle(&still, &mut doubt), None);
+        // It moves again.
+        assert_eq!(settle(&[found(5, 0, false)], &mut doubt), None);
+        assert_eq!(settle(&[found(6, 0, false)], &mut doubt), Some(0));
     }
 }
