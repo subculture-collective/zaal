@@ -1,6 +1,7 @@
 package qoe
 
 import (
+	"cmp"
 	"strconv"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -31,6 +32,10 @@ var (
 		Name: "switchtv_qoe_tier_changes_total",
 		Help: "Players that started on or moved to a tier, by why: start, or the reason for a fallback or return.",
 	}, []string{"tier", "reason"})
+	transportChanges = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "switchtv_qoe_transports_total",
+		Help: "Players that settled on or moved to a transport, by what kept them off a better one (none on webtransport).",
+	}, []string{"transport", "cause"})
 	playerErrors = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "switchtv_qoe_errors_total",
 		Help: "Errors players reported.",
@@ -52,6 +57,8 @@ func observe(b Batch) {
 			rebuffer.WithLabelValues(e.Tier).Observe(seconds(*e.Ms))
 		case "tier":
 			tierChanges.WithLabelValues(e.Tier, e.Reason).Inc()
+		case "transport":
+			transportChanges.WithLabelValues(e.Transport, cmp.Or(e.Cause, "none")).Inc()
 		case "error":
 			playerErrors.WithLabelValues(e.Tier, e.Code, strconv.FormatBool(*e.Fatal)).Inc()
 		}
@@ -74,6 +81,11 @@ func init() {
 			playerErrors.WithLabelValues(tier, code, "true")
 			playerErrors.WithLabelValues(tier, code, "false")
 		}
+	}
+	transportChanges.WithLabelValues("webtransport", "none")
+	for cause := range causes {
+		transportChanges.WithLabelValues("websocket", cause)
+		transportChanges.WithLabelValues("ll-hls", cause)
 	}
 	for _, result := range []string{"stored", "refused", "limited", "failed"} {
 		batches.WithLabelValues(result)

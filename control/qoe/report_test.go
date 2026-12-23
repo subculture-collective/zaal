@@ -18,16 +18,20 @@ func savePlayers(t *testing.T, db *DB) {
 	tier := func(tier, reason string) Event { return Event{Type: "tier", Tier: tier, Reason: reason} }
 	timed := func(kind, tier string, n int64) Event { return Event{Type: kind, Tier: tier, Ms: ms(n)} }
 	fatal := true
+	on := func(transport string, e Event) Event { e.Transport = transport; return e }
+	moved := func(tier, transport, cause string) Event {
+		return Event{Type: "transport", Tier: tier, Transport: transport, Cause: cause}
+	}
 	for i, player := range []struct {
 		broadcast string
 		events    []Event
 	}{
 		{"a.hang", []Event{
-			tier("live", "start"), timed("startup", "live", 800),
-			timed("latency", "live", 300), timed("latency", "live", 400),
+			tier("live", "start"), moved("live", "webtransport", ""), timed("startup", "live", 800),
+			timed("latency", "live", 300), on("webtransport", timed("latency", "live", 400)),
 		}},
 		{"a.hang", []Event{
-			tier("live", "start"), tier("fallback", "timeout"),
+			tier("live", "start"), moved("fallback", "ll-hls", "refused"), tier("fallback", "timeout"),
 			timed("startup", "fallback", 2000), timed("latency", "fallback", 3000),
 		}},
 		{"b.hang", []Event{
@@ -37,10 +41,11 @@ func savePlayers(t *testing.T, db *DB) {
 		}},
 		{"b.hang", []Event{
 			tier("live", "start"), timed("rebuffer", "live", 2000),
-			tier("fallback", "stalls"), tier("live", "retry"),
+			moved("fallback", "ll-hls", "stalls"), tier("fallback", "stalls"),
+			moved("live", "websocket", "timeout"), on("websocket", tier("live", "retry")),
 		}},
 		{"a.hang", []Event{
-			tier("live", "start"), timed("startup", "live", 600),
+			tier("live", "start"), moved("live", "webtransport", ""), timed("startup", "live", 600),
 			tier("stage", "seat"), timed("latency", "stage", 200),
 		}},
 	} {
@@ -79,6 +84,19 @@ broadcast  viewers  MoQ  LL-HLS  Stage  MoQ share  unsupported  timeout  error  
 a.hang     3        1    1       1      33.3%      0            1        0      0
 b.hang     2        1    1       0      50.0%      1            0        0      1
 `, `
+Viewers by the transport they ended on
+broadcast  viewers  WebTransport  WebSocket  LL-HLS  Stage  unknown
+a.hang     3        1             0          1       1      0
+b.hang     2        0             1          0       0      1
+
+What kept them off a better transport
+transport     because  viewers  share  startup p50
+WebTransport  -        1        20.0%  0.80
+WebSocket     timeout  1        20.0%  -
+LL-HLS        refused  1        20.0%  2.00
+Stage         -        1        20.0%  0.60
+unknown       -        1        20.0%  1.00
+`, `
 Startup, latency and rebuffering, in seconds
 broadcast  tier    viewers  startup p50  p95   latency p50  p95   p99   rebuffers  rebuffer ratio  fatal errors  stalls/viewer-hour
 a.hang     Stage   1        -            -     0.20         0.20  0.20  0          0.0%            0             0.00
@@ -92,6 +110,10 @@ from (UTC)        tier    viewers  latency p50  p95   startup p50  rebuffer rati
 START  Stage   1        0.20         0.20  -            0.0%
 START  MoQ     1        0.35         0.40  0.70         16.7%
 START  LL-HLS  2        2.50         2.95  1.50         33.3%
+
+Every 1h, viewers by transport
+from (UTC)        viewers  WebTransport  WebSocket  LL-HLS  Stage  unknown
+START  5        1             1          1       1      1
 `} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no%s\nin\n%s", want, got)

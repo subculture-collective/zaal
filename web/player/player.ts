@@ -1,11 +1,19 @@
 // The player's own interface. It knows nothing about any protocol: an engine
 // does the playing, so MoQ, LL-HLS and WebRTC (the Stage room) engines share it.
+import type { TransportCause } from "./dial.ts";
 
 /** Delivery tier, as in section 2 of docs/architecture-plan.md. */
 export type Tier = "stage" | "live" | "fallback";
 
 /** The connection that is carrying the active picture, when the player can tell. */
 export type Transport = "webtransport" | "websocket" | "ll-hls" | "unknown";
+
+/** The transport a view settled on, and what kept it off a better one. */
+export interface Delivery {
+  transport: Exclude<Transport, "unknown">;
+  /** Unset on WebTransport, the best there is. */
+  cause?: TransportCause;
+}
 
 /** A video rendition. Size and bitrate are whatever the stream declares. */
 export interface Rung {
@@ -73,6 +81,8 @@ export interface PlayerEvents {
   tier: TierChange;
   /** Actual transport of the active tier. `unknown` covers a live connection before it settles. */
   transport: Transport;
+  /** The same once it has settled, with what kept the view off a better one. */
+  delivery: Delivery;
   /** Whether the stream's Stage room is live with a seat free; see `joinFrontRow`. */
   frontRow: FrontRowOffer;
   rung: Rung;
@@ -86,7 +96,10 @@ export interface PlayerEvents {
 }
 
 /** The events an engine reports; the player reports the rest itself. */
-export type EngineEvents = Omit<PlayerEvents, "tier" | "frontRow" | "startup" | "rebuffer">;
+export type EngineEvents = Omit<
+  PlayerEvents,
+  "tier" | "delivery" | "frontRow" | "startup" | "rebuffer"
+>;
 
 export type Emit = <E extends keyof EngineEvents>(type: E, value: EngineEvents[E]) => void;
 
@@ -175,6 +188,8 @@ export interface Engine {
    * else does, such as a picture-in-picture window. Only an engine that would stop has it.
    */
   keepDrawing?(keep: boolean): void;
+  /** What keeps the MoQ engine off WebTransport, as far as it can tell now. */
+  transportCause?(): TransportCause;
   /** The capture wall-clock time of the frame on screen, in Unix milliseconds. */
   wallClock(): number | undefined;
   /** Stops playing and removes what the engine added to the container. */
@@ -188,8 +203,8 @@ export type EngineFactory = (container: HTMLElement, options: EngineOptions, emi
 export interface Engines {
   live: EngineFactory;
   fallback: EngineFactory;
-  /** Whether this browser can play the live tier. */
-  liveSupported: () => boolean;
+  /** What this browser lacks to play the live tier, or undefined when it can. */
+  liveLacks: () => TransportCause | undefined;
   /** Watches the stream's Stage room, for the front row. */
   stage?: EngineFactory;
 }
@@ -236,6 +251,7 @@ export class Player {
   readonly #listeners: Listeners = {
     tier: new Set(),
     transport: new Set(),
+    delivery: new Set(),
     frontRow: new Set(),
     rung: new Set(),
     rungs: new Set(),
@@ -256,6 +272,8 @@ export class Player {
   readonly #frontRow: FrontRow | undefined;
   /** Whether MoQ can play here, or the player starts on LL-HLS. */
   readonly #liveFirst: boolean;
+  /** Why the player is on LL-HLS, or was last. */
+  #fallbackCause: TransportCause | undefined;
   #stalls: number[] = [];
   #stalled = false;
   readonly #startedAt = Date.now();
@@ -290,7 +308,8 @@ export class Player {
     };
     // A session may name a playlist; it is known once the first token arrives.
     const mayFallBack = Boolean(options.hlsUrl || session);
-    this.#liveFirst = !mayFallBack || engines.liveSupported();
+    this.#fallbackCause = engines.liveLacks();
+    this.#liveFirst = !mayFallBack || !this.#fallbackCause;
     this.#frontRow = engines.stage && options.frontRow;
 
     // Engines are layered here, so one can start behind another.
@@ -519,6 +538,7 @@ export class Player {
       return;
     }
     this.#emit(type, value as PlayerEvents[E]);
+    if (type === "transport") this.#reportDelivery();
   }
 
   #playback(slot: Slot, state: "playing" | "stalled"): void {
@@ -548,6 +568,7 @@ export class Player {
     const trial = this.#trial;
     if (trial) shut(trial);
     this.#trial = undefined;
+    this.#fallbackCause = this.#causeOf(reason);
     shut(this.#active);
     this.#active = this.#open("fallback", reason, false);
     this.#reportTransport();
@@ -634,6 +655,7 @@ export class Player {
     next.layer.style.cssText = "";
     next.engine.setAudio(this.#muted, this.#volume);
     if (this.#paused) next.engine.setPaused(true);
+    if (next.engine.tier === "fallback") this.#fallbackCause = this.#causeOf(next.reason);
     shut(this.#active);
     this.#active = next;
     this.#reportTransport();
@@ -675,6 +697,34 @@ export class Player {
   /** Resets the readout whenever a different engine becomes visible. */
   #reportTransport(): void {
     this.#emit("transport", this.#active.transport);
+    this.#reportDelivery();
+  }
+
+  /** What the move from the active MoQ engine to LL-HLS for `reason` says about MoQ here. */
+  #causeOf(reason: TierReason): TransportCause {
+    if (reason === "unsupported") return "no-decoder";
+    if (reason === "stalls" || reason === "error") return reason;
+    // MoQ showed no picture in time. Without a session, what the dials met says why.
+    const { engine, transport } = this.#active;
+    return (transport === "unknown" && engine.transportCause?.()) || "timeout";
+  }
+
+  /** Reports the settled transport once per change; a renewal's new connection changes nothing. */
+  #reportDelivery(): void {
+    const { engine, transport } = this.#active;
+    if (transport === "unknown") {
+      // The room is not a relay's transport, so what comes after it is reported again.
+      if (engine.tier === "stage") delete this.#latest.delivery;
+      return;
+    }
+    const last = this.#latest.delivery;
+    let cause: TransportCause | undefined;
+    if (transport === "ll-hls") cause = this.#fallbackCause;
+    // The first answer stands: a renewal dials again, and says nothing new about the network.
+    else if (transport === "websocket" && last?.transport === transport) cause = last.cause;
+    else if (transport === "websocket") cause = engine.transportCause?.();
+    if (last?.transport === transport && last.cause === cause) return;
+    this.#emit("delivery", { transport, ...(cause && { cause }) });
   }
 
   #emit<E extends keyof PlayerEvents>(type: E, value: PlayerEvents[E]): void {

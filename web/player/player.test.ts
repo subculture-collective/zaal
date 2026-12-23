@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
+import type { TransportCause } from "./dial.ts";
 import {
+  type Delivery,
   type Emit,
   type Engine,
   type EngineOptions,
@@ -33,6 +35,8 @@ interface Fake {
   emit: Emit;
   layer: Layer;
   calls: unknown[][];
+  /** What its dials met. */
+  cause: TransportCause;
 }
 
 /** A player over fake engines. */
@@ -42,13 +46,22 @@ function play(options: Partial<PlayerOptions> = {}, liveSupported = true) {
     (tier: Tier) =>
     (container: HTMLElement, engineOptions: EngineOptions, emit: Emit): Engine => {
       const calls: unknown[][] = [];
-      engines.push({ tier, options: engineOptions, emit, layer: container as never, calls });
+      const fake: Fake = {
+        tier,
+        options: engineOptions,
+        emit,
+        layer: container as never,
+        calls,
+        cause: "timeout",
+      };
+      engines.push(fake);
       return {
         tier,
         setPaused: (paused) => calls.push(["paused", paused]),
         setAudio: (muted, volume) => calls.push(["audio", muted, volume]),
         setRung: (rung) => calls.push(["rung", rung]),
         setPlaybackRate: (rate) => calls.push(["rate", rate]),
+        ...(tier === "live" && { transportCause: () => fake.cause }),
         wallClock: () => 1_733_270_400_000,
         close: () => calls.push(["close"]),
       };
@@ -59,7 +72,7 @@ function play(options: Partial<PlayerOptions> = {}, liveSupported = true) {
       live: factory("live"),
       fallback: factory("fallback"),
       stage: factory("stage"),
-      liveSupported: () => liveSupported,
+      liveLacks: () => (liveSupported ? undefined : "no-webtransport"),
     },
     container as never,
     { relayUrl: "http://127.0.0.1:1", broadcast: "a.hang", ...options },
@@ -172,6 +185,56 @@ test("reports the negotiated transport, preserving a connected trial through pro
     "unknown",
     "webtransport",
   ]);
+});
+
+test("reports what kept each settled transport off a better one", (t) => {
+  const tick = clock(t);
+  const deliveries = (player: Player) => {
+    const seen: Delivery[] = [];
+    player.on("delivery", (delivery) => seen.push(delivery));
+    return seen;
+  };
+  // UDP is rejected, so WebSocket wins. A renewal's new connection says nothing new.
+  const rejected = play(withFallback);
+  const seen = deliveries(rejected.player);
+  const [moq] = rejected.engines;
+  moq.cause = "refused";
+  moq.emit("transport", "unknown");
+  moq.emit("transport", "websocket");
+  moq.options.playback("playing");
+  moq.cause = "timeout";
+  moq.emit("transport", "unknown");
+  moq.emit("transport", "websocket");
+  assert.deepEqual(seen, [{ transport: "websocket", cause: "refused" }]);
+  // WebTransport gets through again, then the picture stalls.
+  moq.emit("transport", "webtransport");
+  moq.options.playback("stalled");
+  tick(2_000);
+  rejected.last().options.playback("playing");
+  assert.deepEqual(seen.slice(1), [
+    { transport: "webtransport" },
+    { transport: "ll-hls", cause: "stalls" },
+  ]);
+  rejected.player.close();
+
+  // No session within 1.5 s: what the dials met. With one, only that no picture came.
+  const unreachable = play(withFallback);
+  unreachable.last().cause = "permission";
+  tick(1_500);
+  assert.deepEqual(deliveries(unreachable.player), [{ transport: "ll-hls", cause: "permission" }]);
+  unreachable.player.close();
+  const empty = play(withFallback);
+  empty.last().cause = "refused";
+  empty.last().emit("transport", "webtransport");
+  tick(1_500);
+  assert.deepEqual(deliveries(empty.player), [{ transport: "ll-hls", cause: "timeout" }]);
+  empty.player.close();
+
+  const undecodable = play(withFallback);
+  undecodable.last().emit("error", { code: "unsupported", message: "no codec", fatal: true });
+  assert.deepEqual(deliveries(undecodable.player), [{ transport: "ll-hls", cause: "no-decoder" }]);
+  const old = play(withFallback, false);
+  assert.deepEqual(deliveries(old.player), [{ transport: "ll-hls", cause: "no-webtransport" }]);
 });
 
 test("gives the engine's wall clock as a date until closed", () => {

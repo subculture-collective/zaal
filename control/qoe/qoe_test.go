@@ -74,11 +74,13 @@ func TestStoresAndMeasuresEveryKindOfEvent(t *testing.T) {
 	c, store := newCollector()
 	liveLatency, fallbackRebuffer := samples(t, latency.WithLabelValues("live")), samples(t, rebuffer.WithLabelValues("fallback"))
 	stalls := testutil.ToFloat64(tierChanges.WithLabelValues("fallback", "stalls"))
+	refused := testutil.ToFloat64(transportChanges.WithLabelValues("websocket", "refused"))
 	connection := testutil.ToFloat64(playerErrors.WithLabelValues("live", "connection", "false"))
 	body := `{` + session + `,"events":[
 		{"t":1,"type":"tier","tier":"live","reason":"start"},
 		{"t":1,"type":"rung","tier":"live","rung":"720p","width":1280,"height":720,"bitrate":3000000},
-		{"t":2,"type":"startup","tier":"live","ms":812},
+		{"t":1,"type":"transport","tier":"live","transport":"websocket","cause":"refused"},
+		{"t":2,"type":"startup","tier":"live","transport":"websocket","ms":812},
 		{"t":3,"type":"latency","tier":"live","ms":304,"target_ms":300},
 		{"t":4,"type":"error","tier":"live","code":"connection","message":"no session","fatal":false},
 		{"t":5,"type":"tier","tier":"fallback","reason":"stalls"},
@@ -87,8 +89,8 @@ func TestStoresAndMeasuresEveryKindOfEvent(t *testing.T) {
 	if w := post(c, "application/json; charset=utf-8", body); w.Code != http.StatusNoContent {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
-	if n := store.events(); n != 7 {
-		t.Errorf("stored %d events, want 7", n)
+	if n := store.events(); n != 8 {
+		t.Errorf("stored %d events, want 8", n)
 	}
 	if n := samples(t, latency.WithLabelValues("live")) - liveLatency; n != 1 {
 		t.Errorf("live latency readings: %d, want 1", n)
@@ -98,6 +100,9 @@ func TestStoresAndMeasuresEveryKindOfEvent(t *testing.T) {
 	}
 	if n := testutil.ToFloat64(tierChanges.WithLabelValues("fallback", "stalls")) - stalls; n != 1 {
 		t.Errorf("fallbacks for stalls: %v, want 1", n)
+	}
+	if n := testutil.ToFloat64(transportChanges.WithLabelValues("websocket", "refused")) - refused; n != 1 {
+		t.Errorf("on WebSocket, WebTransport refused: %v, want 1", n)
 	}
 	if n := testutil.ToFloat64(playerErrors.WithLabelValues("live", "connection", "false")) - connection; n != 1 {
 		t.Errorf("connection errors: %v, want 1", n)
@@ -116,25 +121,30 @@ func TestAnswers503WhenTheStoreFails(t *testing.T) {
 func TestRefusesBadBatches(t *testing.T) {
 	event := func(e string) string { return `{` + session + `,"events":[` + e + `]}` }
 	for name, body := range map[string]string{
-		"not JSON":       `{`,
-		"unknown field":  `{` + session + `,"extra":1,"events":[{"t":1,"type":"startup","tier":"live","ms":1}]}`,
-		"no session":     `{"broadcast":"a","events":[{"t":1,"type":"startup","tier":"live","ms":1}]}`,
-		"no broadcast":   `{"session":"0123456789abcdef0123456789abcdef","events":[{"t":1,"type":"startup","tier":"live","ms":1}]}`,
-		"no events":      `{` + session + `,"events":[]}`,
-		"unknown type":   event(`{"t":1,"type":"bogus","tier":"live"}`),
-		"unknown tier":   event(`{"t":1,"type":"startup","tier":"webrtc","ms":1}`),
-		"no time":        event(`{"type":"startup","tier":"live","ms":1}`),
-		"no ms":          event(`{"t":1,"type":"rebuffer","tier":"live"}`),
-		"negative ms":    event(`{"t":1,"type":"startup","tier":"live","ms":-1}`),
-		"hours of ms":    event(`{"t":1,"type":"startup","tier":"live","ms":3600001}`),
-		"no target":      event(`{"t":1,"type":"latency","tier":"live","ms":300}`),
-		"unknown reason": event(`{"t":1,"type":"tier","tier":"live","reason":"bored"}`),
-		"no rung":        event(`{"t":1,"type":"rung","tier":"live"}`),
-		"huge rung":      event(`{"t":1,"type":"rung","tier":"live","rung":"a","width":99999}`),
-		"unknown code":   event(`{"t":1,"type":"error","tier":"live","code":"x","message":"m","fatal":true}`),
-		"no fatal":       event(`{"t":1,"type":"error","tier":"live","code":"connection","message":"m"}`),
-		"long message":   event(`{"t":1,"type":"error","tier":"live","code":"connection","fatal":true,"message":"` + strings.Repeat("x", 501) + `"}`),
-		"101 events":     event(strings.TrimSuffix(strings.Repeat(`{"t":1,"type":"startup","tier":"live","ms":1},`, 101), ",")),
+		"not JSON":          `{`,
+		"unknown field":     `{` + session + `,"extra":1,"events":[{"t":1,"type":"startup","tier":"live","ms":1}]}`,
+		"no session":        `{"broadcast":"a","events":[{"t":1,"type":"startup","tier":"live","ms":1}]}`,
+		"no broadcast":      `{"session":"0123456789abcdef0123456789abcdef","events":[{"t":1,"type":"startup","tier":"live","ms":1}]}`,
+		"no events":         `{` + session + `,"events":[]}`,
+		"unknown type":      event(`{"t":1,"type":"bogus","tier":"live"}`),
+		"unknown tier":      event(`{"t":1,"type":"startup","tier":"webrtc","ms":1}`),
+		"no time":           event(`{"type":"startup","tier":"live","ms":1}`),
+		"no ms":             event(`{"t":1,"type":"rebuffer","tier":"live"}`),
+		"negative ms":       event(`{"t":1,"type":"startup","tier":"live","ms":-1}`),
+		"hours of ms":       event(`{"t":1,"type":"startup","tier":"live","ms":3600001}`),
+		"no target":         event(`{"t":1,"type":"latency","tier":"live","ms":300}`),
+		"unknown reason":    event(`{"t":1,"type":"tier","tier":"live","reason":"bored"}`),
+		"unknown transport": event(`{"t":1,"type":"startup","tier":"live","ms":1,"transport":"udp"}`),
+		"no transport":      event(`{"t":1,"type":"transport","tier":"live"}`),
+		"no cause":          event(`{"t":1,"type":"transport","tier":"live","transport":"websocket"}`),
+		"unknown cause":     event(`{"t":1,"type":"transport","tier":"live","transport":"websocket","cause":"bored"}`),
+		"needless cause":    event(`{"t":1,"type":"transport","tier":"live","transport":"webtransport","cause":"timeout"}`),
+		"no rung":           event(`{"t":1,"type":"rung","tier":"live"}`),
+		"huge rung":         event(`{"t":1,"type":"rung","tier":"live","rung":"a","width":99999}`),
+		"unknown code":      event(`{"t":1,"type":"error","tier":"live","code":"x","message":"m","fatal":true}`),
+		"no fatal":          event(`{"t":1,"type":"error","tier":"live","code":"connection","message":"m"}`),
+		"long message":      event(`{"t":1,"type":"error","tier":"live","code":"connection","fatal":true,"message":"` + strings.Repeat("x", 501) + `"}`),
+		"101 events":        event(strings.TrimSuffix(strings.Repeat(`{"t":1,"type":"startup","tier":"live","ms":1},`, 101), ",")),
 	} {
 		c, _ := newCollector()
 		if w := post(c, "application/json", body); w.Code != http.StatusBadRequest {

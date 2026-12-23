@@ -1,5 +1,6 @@
 // Package qoe collects the quality-of-experience events that players send
-// (web/player/qoe.ts): startup time, rebuffers, latency, tier, rung and errors.
+// (web/player/qoe.ts): startup time, rebuffers, latency, tier, transport, rung
+// and errors.
 // It checks each batch, limits how often one address may send, turns the events
 // into Prometheus metrics and stores them in Postgres (store.go).
 package qoe
@@ -56,6 +57,12 @@ type Event struct {
 	// "stage" (the front row, in the Stage room), "live" (MoQ) or "fallback"
 	// (LL-HLS).
 	Tier string `json:"tier"`
+	// "webtransport", "websocket" (both MoQ) or "ll-hls": what carried the
+	// picture then, on any event once it had settled. Optional, except on a
+	// transport event, which reports a change of it.
+	Transport string `json:"transport,omitempty"`
+	// transport: what kept the player off a better one. Empty on WebTransport.
+	Cause string `json:"cause,omitempty"`
 	// startup and rebuffer: how long; latency: how far behind the live edge.
 	Ms       *int64 `json:"ms,omitempty"`
 	TargetMs *int64 `json:"target_ms,omitempty"`
@@ -76,6 +83,9 @@ var (
 	tiers   = set("stage", "live", "fallback")
 	reasons = set("start", "unsupported", "timeout", "error", "stalls", "retry", "seat", "left")
 	codes   = set("unsupported", "connection")
+
+	transports = set("webtransport", "websocket", "ll-hls")
+	causes     = set("no-webtransport", "no-decoder", "permission", "refused", "timeout", "stalls", "error")
 )
 
 func set(values ...string) map[string]bool {
@@ -112,7 +122,20 @@ func (e Event) check() error {
 	if !tiers[e.Tier] {
 		return errors.New("tier: need stage, live or fallback")
 	}
+	if e.Transport != "" && !transports[e.Transport] {
+		return errors.New("transport: need webtransport, websocket or ll-hls")
+	}
 	switch e.Type {
+	case "transport":
+		if e.Transport == "" {
+			return errors.New("transport: need webtransport, websocket or ll-hls")
+		}
+		if (e.Transport == "webtransport") != (e.Cause == "") {
+			return errors.New("cause: need one, except for webtransport")
+		}
+		if e.Cause != "" && !causes[e.Cause] {
+			return errors.New("cause: unknown")
+		}
 	case "startup", "rebuffer":
 		return duration("ms", e.Ms)
 	case "latency":

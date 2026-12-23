@@ -89,6 +89,31 @@ test("sends startup, tiers, rungs, errors, rebuffers and latency in batches", (t
   assert.equal(sent[1].session, batch.session);
 });
 
+test("says what carried the picture on every event once that settled", (t) => {
+  const sent = collector(t);
+  const { player, source, emit } = fakePlayer();
+  const stop = reportQoE(source, { url: "/api/qoe", broadcast: "a.hang" });
+  emit("tier", { tier: "live", reason: "start" });
+  emit("delivery", { transport: "websocket", cause: "refused" });
+  emit("startup", { ms: 900 });
+  // The Stage room is no relay's transport.
+  player.tier = "stage";
+  emit("tier", { tier: "stage", reason: "seat" });
+  player.tier = "live";
+  emit("tier", { tier: "live", reason: "left" });
+  emit("delivery", { transport: "webtransport" });
+  stop();
+  const t0 = 1_000_000;
+  assert.deepEqual(sent[0].events, [
+    { t: t0, type: "tier", tier: "live", reason: "start" },
+    { t: t0, type: "transport", tier: "live", transport: "websocket", cause: "refused" },
+    { t: t0, type: "startup", ms: 900, tier: "live", transport: "websocket" },
+    { t: t0, type: "tier", tier: "stage", reason: "seat" },
+    { t: t0, type: "tier", tier: "live", reason: "left" },
+    { t: t0, type: "transport", tier: "live", transport: "webtransport" },
+  ]);
+});
+
 test("records no latency while paused or without a fresh reading", (t) => {
   const sent = collector(t);
   const { player, source, emit } = fakePlayer();
