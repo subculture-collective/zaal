@@ -4,7 +4,7 @@ Takes away one part of the platform at a time while people watch or chat, and re
 they noticed against a threshold. It exits with status 1 when a threshold is exceeded.
 
 ```sh
-make chaos                                      # every failure but relay-overloaded, about 9 minutes
+make chaos                                      # every failure, about 10 minutes
 make chaos RUN=relay                            # one of them
 make chaos RUN="cdn chat" CHAOS_ARGS="--viewers 1000 --players 5"
 ```
@@ -12,17 +12,17 @@ make chaos RUN="cdn chat" CHAOS_ARGS="--viewers 1000 --players 5"
 Each failure gets a stack of its own on loopback, started for it and stopped after it. It
 touches nothing else, so it says nothing about the production servers.
 
-| `RUN`                 | What fails                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `relay`               | The edge relay that everybody is on is killed                                                           |
-| `relay-frozen`        | It stops running but keeps its connections (`SIGSTOP`)                                                  |
-| `relay-overloaded`    | It gets a quarter of the processor time it was using. Only by name, [below](#a-relay-that-is-only-slow) |
-| `cdn`                 | A CDN refuses connections                                                                               |
-| `cdn-frozen`          | A CDN accepts requests and never answers                                                                |
-| `chat`                | One of three chat gateways is killed while 50 messages a second arrive                                  |
-| `transcoder`          | The transcoder is killed, with a standby waiting                                                        |
-| `transcoder-vanished` | Every packet of its machine is dropped, with a standby waiting                                          |
-| `transcoder-ll-hls`   | The transcoder is killed while people watch LL-HLS, with a standby waiting                              |
+| `RUN`                 | What fails                                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `relay`               | The edge relay that everybody is on is killed                                                         |
+| `relay-frozen`        | It stops running but keeps its connections (`SIGSTOP`)                                                |
+| `relay-overloaded`    | It gets a quarter of the processor time it was using, then less ([below](#a-relay-that-is-only-slow)) |
+| `cdn`                 | A CDN refuses connections                                                                             |
+| `cdn-frozen`          | A CDN accepts requests and never answers                                                              |
+| `chat`                | One of three chat gateways is killed while 50 messages a second arrive                                |
+| `transcoder`          | The transcoder is killed, with a standby waiting                                                      |
+| `transcoder-vanished` | Every packet of its machine is dropped, with a standby waiting                                        |
+| `transcoder-ll-hls`   | The transcoder is killed while people watch LL-HLS, with a standby waiting                            |
 
 | `CHAOS_ARGS`    | Default | Meaning                                                                |
 | --------------- | ------- | ---------------------------------------------------------------------- |
@@ -45,8 +45,9 @@ that something else on the machine is using.
 
 - **Recovery**, for a picture: from the failure to the end of the last wait of more than half
   a second for a new picture. It is 0 for a viewer who had no such wait, and "never" for one
-  whose picture stood still at the end. For chat: from losing the connection to being
-  subscribed again.
+  whose picture stood still at the end. For `relay-overloaded` it is from the start of the
+  first such wait, because the picture goes on until the relay has fallen behind. For chat:
+  from losing the connection to being subscribed again.
 - **Longest still picture**: the longest wait for a new one after the failure. A player goes
   on with what it has buffered, so this can be shorter than recovery.
 - **Messages lost**: chat messages the chat did not take. The suite also fails when viewers on
@@ -62,29 +63,36 @@ They are what the design allows, added up from its own waits. None was chosen fr
 do not raise one because a machine is busy: the load average is there to explain that. The 2 s
 to get back into the chat is an allowance; nothing else sets a limit for it.
 
-| Failure       | Viewers               | Threshold    | Why                                                                                                                                                                                               |
-| ------------- | --------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `relay*`      | Players               | All in 6.5 s | 0.5 s until a picture counts as stalled, 1.5 s for the relay to answer, up to 3 s so that not everybody asks for a relay at once, and the plan's 1.5 s to start on MoQ. None may leave for LL-HLS |
-| `relay*`      | Synthetic             | 95% in 3.5 s | They leave after 2 s without a picture and have 1.5 s to start                                                                                                                                    |
-| `cdn`         | Players               | All in 6 s   | hls.js asks again after 1 s, up to 2 s so that not everybody asks for a CDN at once, and the plan's 3 s to start on LL-HLS. The picture may stand still 2.5 s less, which is what they hold       |
-| `cdn-frozen`  | Players               | All in 8 s   | The same, with 3 s of silence before a CDN counts as lost                                                                                                                                         |
-| `cdn*`        | New viewers           | 60 s         | #80: how long controld may go on sending them to a CDN that fails                                                                                                                                 |
-| `chat`        | On the killed gateway | 95% in 6 s   | The client waits 2 to 4 s so that not everybody comes back at once, then has 2 s to connect, subscribe and read the history. No message may be lost                                               |
-| `transcoder*` | On MoQ                | All in 2 s   | #87: one stall of less than 2 s on every rendition, without leaving it or MoQ                                                                                                                     |
-| `transcoder*` | On LL-HLS             | All in 4.5 s | #87: the same stall, which begins once the player has played the 2.5 s it holds. The picture may stand still for 2 s                                                                              |
+| Failure                 | Viewers               | Threshold    | Why                                                                                                                                                                                                                                                             |
+| ----------------------- | --------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `relay`, `relay-frozen` | Players               | All in 6.5 s | 0.5 s until a picture counts as stalled, 1.5 s for the relay to answer, up to 3 s so that not everybody asks for a relay at once, and the plan's 1.5 s to start on MoQ. None may leave for LL-HLS                                                               |
+| `relay`, `relay-frozen` | Synthetic             | 95% in 3.5 s | They leave after 2 s without a picture and have 1.5 s to start                                                                                                                                                                                                  |
+| `relay-overloaded`      | Players               | All in 5 s   | #884. From the second stall it is up to 1 s so that not everybody asks for a relay at once, and 1.5 s for the next one to have the broadcast; how soon the second follows the first depends on the relay. None may leave for LL-HLS, and at least one must move |
+| `cdn`                   | Players               | All in 6 s   | hls.js asks again after 1 s, up to 2 s so that not everybody asks for a CDN at once, and the plan's 3 s to start on LL-HLS. The picture may stand still 2.5 s less, which is what they hold                                                                     |
+| `cdn-frozen`            | Players               | All in 8 s   | The same, with 3 s of silence before a CDN counts as lost                                                                                                                                                                                                       |
+| `cdn*`                  | New viewers           | 60 s         | #80: how long controld may go on sending them to a CDN that fails                                                                                                                                                                                               |
+| `chat`                  | On the killed gateway | 95% in 6 s   | The client waits 2 to 4 s so that not everybody comes back at once, then has 2 s to connect, subscribe and read the history. No message may be lost                                                                                                             |
+| `transcoder*`           | On MoQ                | All in 2 s   | #87: one stall of less than 2 s on every rendition, without leaving it or MoQ                                                                                                                                                                                   |
+| `transcoder*`           | On LL-HLS             | All in 4.5 s | #87: the same stall, which begins once the player has played the 2.5 s it holds. The picture may stand still for 2 s                                                                                                                                            |
 
 The plan's start times are in [section 1](../../docs/architecture-plan.md#1-goal).
 
 ## A relay that is only slow
 
-`relay-overloaded` is left out of `make chaos`, because it does not pass and the reason is in
-the player's design, not in a fault. The player leaves a relay that is gone: one that does not
-answer a second connection within 1.5 s. A slow one still answers, so the player takes a stall
-for a slow link, stays, and goes to LL-HLS after three stalls in 30 s. In two short runs one
-player stuttered for 3.8 s and stayed, one was never disturbed, and one asked for LL-HLS after
-6.3 s and for another relay after 8.8 s. Synthetic viewers leave after 2 s, which relieves the
-relay, and still most of them stuttered for 12 s or more. Each check also costs the relay a
-connection; what that does with a crowd of real players has not been measured.
+The player leaves a relay that is gone: one that does not answer a second connection within
+1.5 s. A slow one answers, so there the player goes by its stalls: at the second within 30 s it
+[tries another relay](../../web/player/README.md#when-a-relay-is-slow) once.
+
+`relay-overloaded` gives the relay a quarter of the processor time it was using, and 19, 14, 10
+and 7% of it after 3, 6, 9 and 12 s. A quarter alone is not enough on every machine: a relay that
+gets less sends more at a time and needs less. In two of four runs with a quarter hardly a
+picture stopped.
+
+The synthetic viewers stay on the slow relay here, and the report has no row for them. They
+have no rule for stalls, and those who left would relieve the relay, so that players who stayed
+would get their picture back too. How many viewers may leave in a second is controld's part, which
+its own tests check. What the players' second connections cost a slow relay with a crowd of real
+players on it has not been measured.
 
 ## Can it fail
 
