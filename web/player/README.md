@@ -41,7 +41,7 @@ sized to its width, and starts playing.
 | `tier`      | `{ tier, reason }`: `"live"` (MoQ), `"fallback"` (LL-HLS) or `"stage"` (the front row), and why; once at start and at every change. See [Tiers](#tiers)                                                                                                     |
 | `transport` | The active connection. See [Checking the transport](#checking-the-transport).                                                                                                                                                                               |
 | `delivery`  | `{ transport, cause }`: the connection once it has settled, and what kept the view off a better one. See [Checking the transport](#checking-the-transport)                                                                                                  |
-| `relay`     | `{ from, to, cause }`: the player left a relay, for `to` unless none took over. See [When a relay is lost](#when-a-relay-is-lost)                                                                                                                           |
+| `relay`     | `{ from, to, cause }`: the player left a relay, for `to` unless none took over. See [When a relay is lost](#when-a-relay-is-lost) and [slow](#when-a-relay-is-slow)                                                                                         |
 | `frontRow`  | `{ available }`: whether the stream's Stage room is live with a seat free, while not in the front row. Only with a `frontRow` option                                                                                                                        |
 | `rung`      | `{ id, width, height, bitrate }` of the video on screen; before the first picture, of the one selected. Fields the stream does not declare are `undefined`                                                                                                  |
 | `latency`   | `{ ms, targetMs }`, twice a second while playing and on screen. See [Latency](#latency)                                                                                                                                                                     |
@@ -109,11 +109,11 @@ dead relay is silent: the browser closes the session only after about 10 s witho
 packet. So when a stall begins, or when the session closes, the engine opens a
 second connection to the same relay with the same token:
 
-| The relay                                            | The player                                                                                                                                |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| answers within 1.5 s                                 | Goes on as with one relay: LL-HLS after 2 s, or three stalls. A slow link is as slow to another relay, and a stream that ended is on none |
-| does not answer, or refuses                          | It is lost. The player asks for another                                                                                                   |
-| could not be reached for the first connection either | The same, at once; the 1.5 s limit of the start still runs                                                                                |
+| The relay                                            | The player                                                                                                                              |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| answers within 1.5 s                                 | Goes on. LL-HLS follows after 2 s, as with one relay. At the second stall the player tries [another relay](#when-a-relay-is-slow) first |
+| does not answer, or refuses                          | It is lost. The player asks for another                                                                                                 |
+| could not be reached for the first connection either | The same, at once; the 1.5 s limit of the start still runs                                                                              |
 
 To replace a lost relay the player calls `session` with `failed`, the relays it
 lost in the last three minutes, after a random wait of up to 3 s. All of a dead
@@ -131,7 +131,7 @@ If the picture comes back on the lost relay first, the player stays there.
 The `relay` event gives the IDs and the cause: `closed` when the session had
 ended, `unreachable` when the relay fell silent or never answered, and `moved`
 when a renewal was granted another relay, as when controld finds one unhealthy.
-A renewal otherwise asks to stay, with `relay`.
+A renewal otherwise asks to stay, with `relay`. `slow` is [below](#when-a-relay-is-slow).
 
 A relay that stops cleanly keeps its sessions for up to 10 s and asks them to
 reconnect, which the MoQ client does, to the same address. The player looks for
@@ -145,6 +145,29 @@ in the median, up to 3 s of which is the random wait. It went on over
 WebTransport each time, with no request for LL-HLS. The test also checks that a player
 with no other relay goes to LL-HLS, and that one whose encoder hangs asks for no
 other relay.
+
+### When a relay is slow
+
+A relay with more to do than it can still answers, and its viewers' pictures stutter. A slow
+link looks the same from here, and there another relay does not help. So the player tries
+another relay once:
+
+1. At the second stall within 30 s it waits a random part of a second and calls `session` with
+   the relay it is on and `slow`. The old relay plays on meanwhile, and LL-HLS does not start.
+2. It connects to the relay it is given. Once that one has the broadcast, within 1.5 s, it takes
+   over in the same engine as at a renewal. The `relay` event says `slow`.
+3. The stalls before the move still count. If the picture stalls once more within 30 s of the
+   first, the link is what is slow, and LL-HLS takes over.
+
+When the session names the same relay again, or the new one does not take over, the stalls decide
+as with one relay: LL-HLS at the third, or once one has lasted 2 s. The session refuses when no other
+relay has room and when [too many](../../control/README.md#several-relays) leave the same relay at
+once. After an attempt the player makes no other for 5 minutes, so a viewer on a slow link does
+not move back and forth.
+
+`make e2e` checks this in [web/e2e/failover.spec.ts](../e2e/failover.spec.ts) with an edge relay
+that is stopped for 0.9 s again and again. The [chaos suite](../../tools/chaos/README.md) does it with
+a relay that gets too little processor time.
 
 ### When every relay is full
 
