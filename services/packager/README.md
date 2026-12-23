@@ -128,8 +128,9 @@ frames over 30 s.
 Within one playback the delay barely moves, but hls.js settles anywhere in a
 band from one start to the next: across three runs that day every rendition fell
 between 1.3 and 2.4 s. Most figures are under the plan's 2–4 s for this tier. A
-player over a real network or a CDN will sit further behind; that has not been
-measured.
+player over a real network or a CDN will sit further behind. Through our own
+[edge](../../deploy/hlsedge/README.md#measured), here and on a second machine, it
+does not; a commercial CDN has not been measured.
 
 To measure again, with the four `make` targets above running (ingest with
 `INGEST_AUTH=off`):
@@ -173,6 +174,10 @@ It leaves the results on screen. Reload for another run.
 - For the local comparison, proxy `/hls/probe.hang/` on the test host to
   `http://127.0.0.1:4707/probe.hang/` on the production server, preserving the query string
   for blocking playlist reloads. Add `?local` to the page URL.
+- With [signed URLs](../../deploy/hlsedge/README.md) on, the public probe needs a
+  token: add `?url=` and the `hls_url` that
+  `https://zaal.subcult.tv/api/session?broadcast=probe.hang` returns, with the
+  site's address in front and encoded for a URL.
 - For the visibility control, add `?autoplay` instead. Let the muted video
   start, switch tabs for 15 seconds and return. Check the pause event,
   media time and frame callbacks against the visibility changes.
@@ -211,4 +216,5 @@ frame callbacks at 1280×720, with advancing frames in every sample.
   whole milliseconds, and MediaMTX warned that a part's duration changed from
   333 to 334 ms, which it says iOS clients reject. An SRT run beside it did not.
 - No access control on the HLS itself: anyone who can reach the packager can
-  watch, token or not. No CDN setup.
+  watch, token or not. The [edge](../../deploy/hlsedge/README.md) in front checks
+  tokens and spares the packager the crowd; it is off by default.

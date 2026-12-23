@@ -273,7 +273,7 @@ func TestUserRateLimit(t *testing.T) {
 }
 
 // stored returns the data a JetStream stream holds on one of the log's subjects.
-func stored(ctx context.Context, t *testing.T, s stack, subject string) []string {
+func stored(ctx context.Context, t *testing.T, s *stack, subject string) []string {
 	t.Helper()
 	js, err := jetstream.New(s.nc)
 	if err != nil {

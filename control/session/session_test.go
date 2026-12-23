@@ -81,7 +81,7 @@ func TestHandler(t *testing.T) {
 	h := &Handler{Signer: signer, Config: Config{
 		RelayURL: "https://relay.example",
 		TTL:      5 * time.Minute,
-		HLSURL:   "https://hls.example/{broadcast}/index.m3u8",
+		HLS:      HLSLinks{Template: "https://hls.example/{broadcast}/index.m3u8"},
 	}}
 
 	rec := httptest.NewRecorder()
@@ -94,7 +94,7 @@ func TestHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	if reply.Broadcast != "alice.hang" || reply.RelayURL != "https://relay.example" ||
-		reply.HLSURL != "https://hls.example/alice.hang/index.m3u8" || reply.ExpiresIn != 299 {
+		reply.HLSURL != "https://hls.example/alice.hang/index.m3u8" || reply.ExpiresIn != 299 || reply.HLSExpiresIn != 0 {
 		t.Fatalf("reply %+v", reply)
 	}
 	claims := decodeToken(t, reply.Token, pub)

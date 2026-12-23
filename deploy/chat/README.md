@@ -2,7 +2,9 @@
 
 Each stream has a chat channel. Clients hold one WebSocket to a Centrifugo
 gateway, and the [Go chat service](../../control/chat) handles what they send.
-Signed-in users send; anyone can read.
+Signed-in users send; anyone can read. One gateway is enough until its
+connections need more than one process, or its viewers must outlive it; then run
+[several](#several-gateways).
 
 ```
 client ⇄ Centrifugo gateway ── send, history, moderation (HTTP proxy) ──► chat service
@@ -42,6 +44,8 @@ the pages only read. Everything listens on 127.0.0.1.
 |---|---|
 | `CHAT_NATS_PORT` | `4486` |
 | `CHAT_GATEWAY_PORT` (WebSocket clients) | `4487` |
+| `CHAT_GATEWAYS` (how many, up to 8; see [Several gateways](#several-gateways)) | `1` |
+| `CHAT_MORE_GATEWAYS_PORT` (the second gateway; the others follow) | `4531` |
 | `CHAT_SERVICE_PORT` (gateways only) | `4488` |
 | `WEB_PORT` (web app allowed to connect) | `5180` |
 | `CHAT_DATA_DIR` (JetStream storage) | `.tools/chat/<nats port>` |
@@ -245,9 +249,62 @@ sample, in order, and the count of the rest in `dropped`. Everyone gets the same
 sample. Left-out messages are logged like any other, so history has them, and
 moderators' actions are never batched or dropped.
 
-Batches and sampling are per chat service instance: with several, a channel
-could deliver the rate from each. Sharding channels across instances is still to
-do.
+Batching and sampling happen in the chat service, before NATS, so every gateway
+passes on the same batches with the same sample.
+
+## Several gateways
+
+A channel's viewers can be spread over any number of gateways. Each one with a
+viewer in the channel subscribes to the channel's NATS subject and sends what
+arrives there to its own connections. The chat service checks, batches, samples
+and publishes a message once however many gateways there are, and the same goes
+for a deletion, time-out or ban. A gateway keeps nothing but its connections: it
+needs no list of the others, and one that starts joins in with its first viewer.
+
+`CHAT_GATEWAYS=3 make chat` runs three. The web app takes one address, so in
+development the others are for a second client, such as another web app with its
+own `VITE_CHAT_URL`. In production the web front spreads connections over the
+gateways ([deploy/tv](../tv/README.md#more-chat-gateways)).
+
+What depends on the gateway a viewer is on, and what does not:
+
+- Rate limits, slow mode, sampling and spam windows are in the chat service, so
+  using two gateways does not get around them.
+- The gateways check tokens with the same secret, and ask the chat service about
+  `mods:` channels, so any of them can take any connection.
+- A ban stops a user from sending. It does not close their connections, so no
+  gateway has to be told.
+- Viewer counts come from the player's heartbeats to controld, not from chat.
+- IP bans, which are off, send every chat connection through controld to the one
+  gateway in `IP_BAN_GATEWAY`. With them on, further gateways get no viewers.
+
+### When a gateway stops
+
+Its viewers reconnect to the others and ask for `chat:history`, which brings what
+they missed. Two things keep that from being a stampede:
+
+- The web client waits a random 2 to 4 seconds before its first attempt, and up
+  to 20 seconds after more failures. If the history call fails, it asks again
+  after a random wait that grows the same way.
+- The chat service reads a channel's history from JetStream once for all the
+  calls that are waiting for it. A call never gets a read that began before the
+  call arrived, so it cannot miss a message or a deletion that came earlier. What
+  differs by person, such as their own held messages, is worked out for each.
+
+Without the second, the loss of a gateway with 16,665 viewers made each of them
+read JetStream, 64,255 history calls failed, and so did 362 of the 1,500 messages
+sent in those 30 seconds ([measurements](#measurements)).
+
+### One chat service
+
+There is one chat service however many gateways there are. Its work follows
+messages and calls, not connections. It must stay one for now, because it keeps
+these in memory: a channel's waiting batch and its sampling rate, messages
+waiting out the [chat delay](#chat-delay), and the counts behind the rate limit,
+slow mode and spam checks. With two services, a deletion could miss a message
+waiting in the other one, and a channel could deliver twice the rate. A second
+one needs every call about a channel to go to the same service, and the per-user
+rate limit, which covers all channels, to be shared.
 
 ## Moderation
 
@@ -311,8 +368,8 @@ Limits, in the order a message meets them:
 
 Bans, time-outs, slow mode, followers-only chat, emote-only chat and the chat delay are kept in
 NATS and survive restarts. The rate
-limit and the last send times for slow mode are kept in the chat service's
-memory, so each instance counts on its own.
+limit and the last send times for slow mode are kept in the memory of the
+[one chat service](#one-chat-service).
 
 A deleted message is erased from the logs, and clients remove it, but whoever
 received it may keep a copy.
@@ -342,7 +399,7 @@ approved. Changing the delay does not move messages already waiting.
 
 Waiting messages are queued in the chat service's memory. A restart drops them
 from the screens of viewers who were already there; history has them once they
-are due. With several instances, each keeps its own queue.
+are due.
 
 ### Followers-only chat
 
@@ -603,12 +660,93 @@ make load-chat
 ```
 
 It runs the pinned nats-server, the chat service and two gateways, connects
-1,000 clients to one channel (100 accounts that send, 900 guests), sends 50
-messages a second for a minute with the default limits, and times each delivery
-from the sender's call to each client's receipt. It fails if any takes more than
-500 ms, or if a client's delivered and dropped counts do not add up to what was
-sent. All of it runs on one machine over loopback, and it uses the same ports as
-the tests (`CHAT_TEST_PORT`).
+1,000 guests and 100 accounts that send to one channel, sends 50 messages a
+second for a minute with the default limits, and times each delivery from the
+sender's call to each guest's receipt. It fails if the 99th percentile is over
+500 ms, if a guest's delivered and dropped counts do not add up to what was sent,
+if two guests received different streams, or if a connection was lost. It also
+prints the gateways' memory and processor time, and the bytes each connection
+received. It uses the same ports as the tests (`CHAT_TEST_PORT`).
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `CHAT_LOAD_CONNECTIONS` | Connections in the channel, besides the senders | `1000` |
+| `CHAT_LOAD_GATEWAYS` | Gateways they are spread over | `2` |
+| `CHAT_LOAD_RATE`, `CHAT_LOAD_SECONDS` | Messages a second, and for how long | `50`, `60` |
+| `CHAT_LOAD_JOIN_RATE` | Connections opened a second | `2000` |
+| `CHAT_LOAD_SIGNED_IN` | How many of them have an account; those ask for `chat:warning` every 5 seconds, as the web client does | `0` |
+| `CHAT_LOAD_KILL` | Set to kill one gateway afterwards, while messages go on, and time its connections' return | unset |
+| `CHAT_LOAD_MIN_DELAY_MS` | The reconnecting client's shortest wait; the web client uses 2000 | `500` |
+| `CHAT_LOAD_HOSTS` | Other machines that hold part of the connections: `"<ssh host>=<connections> ..."`. The rest are on this one | none |
+| `CHAT_LOAD_LISTEN` | The address the gateways listen on. Other machines must reach it | `127.0.0.1` |
+| `CHAT_LOAD_DIR` | Folder on the other machines for the client program, which the test removes again | `/tmp` |
+
+The test's clients are [chatcrowd](../../control/chat/cmd/chatcrowd), which holds
+tens of thousands of WebSockets in one process and reads only the counts it needs
+from each frame. On another machine it is copied over SSH and needs nothing
+installed there but Linux on the same processor type. Clocks need not agree: the
+test measures the difference and prints how well it knows it. With several
+machines it also prints the result of each. For a larger run:
+
+- A machine has about 28,000 ports for connections to one gateway address, so
+  three gateways take at most 84,000 from each client machine.
+- Every connection takes a file descriptor at each end. Raise `ulimit -n` for the
+  test and for SSH sessions on the other machines above the number each holds.
+- Give the test time: `-timeout` of `go test` is 10 minutes unless set.
+
+### Measurements
+
+Taken on 2026-12-23: 50,000 guests in one channel on three gateways, 50 messages
+a second for a minute, then 30 more seconds in which one gateway is killed.
+Everything ran on one machine with 24 hardware threads, limited to 12 of them,
+**while other work ran on it**, which is why its load average is in the table.
+Delivery is timed from the sender's call to the viewer's receipt.
+
+| Run | Load average | Delivery p50 / p95 / p99 | Back in chat p50 / p99 | History calls failed | Messages not sent, of 1,500 |
+|---|---|---|---|---|---|
+| Quiet machine | 19–33 | 120 / 199 / **219 ms** | 3.1 / 5.1 s | 0 | 0 |
+| Busy, reconnecting after 0.5 s instead of 2 | 38–69 | 165 / 290 / **392 ms** | 5.8 / 12.8 s | 6,977 | 29 |
+| Busy | 55–83 | 136 / 293 / **736 ms** | 4.5 / 9.3 s | 1,452 | 6 |
+| Busy, 4,000 of the viewers on a second machine | 33–76 | 0.24 / 0.85 / **1.2 s** | 9.2 / 28 s | 0 | 0 |
+| Busy | 44–81 | 0.16 / 2.5 / **3.4 s** | 32 / 47 s | 0 | 0 |
+| Before history reads were shared, after 0.5 s | 120–137 | 3.5 / 9.5 / **10.2 s** | 13.7 / 20.6 s | 64,255 | 362 |
+
+In the first minute of each of these runs all 50,000 connections accounted for all
+3,000 messages, received the same stream, and none was lost. The 500 ms target for
+the 99th percentile was met in two of the five runs with the present code. The one
+on a quiet machine is the best guide to a server that does only this. In the run
+with a second machine the viewers on both were equally late (1.2 s), so the delay
+was in the busy machine that ran the gateways. In the run where viewers took 32
+seconds to come back, 9,320 connection attempts failed first.
+
+The slow delivery in the last row is the machine's load, not the old code, which
+delivered live messages the same way. Its failed calls are the old code: an
+earlier run at a load average of 30–79 had 64,875.
+
+A sixth run had 8,000 of the viewers on the second machine, which has 4 cores and
+a 1 Gbit/s link through a VPN. It lost 5,445 connections in the first minute.
+Tried alone, 4,000 viewers there passed (99th percentile 468 ms, 245 Mbit/s) and
+8,000 did not (1.9 s, 490 Mbit/s, its processor 60–70% busy). So that machine or
+the way to it holds somewhere between the two; which is the limit was not found.
+Try each client machine alone before a larger run.
+
+What a gateway costs, for each 10,000 connections to a channel this busy. #84
+uses these:
+
+| | Idle | 50 messages a second in, 30 delivered |
+|---|---|---|
+| Memory, above the 70–75 MB of an empty gateway | 330–360 MB | 335–365 MB |
+| Hardware threads | 0.03–0.04 | 1.0–1.2 |
+| Sent to viewers | almost nothing | 67 MB a second, 0.54 Gbit/s |
+
+- After another gateway's viewers arrived, memory was 380–530 MB for each 10,000.
+- The processor time comes in a burst every 150 ms, so a gateway needs more
+  threads than the average for delivery to stay fast. Over loopback it also
+  includes the receivers' share of TCP, so a gateway with viewers elsewhere should
+  use less. TLS is not included: the web front does that.
+- The bytes are those of the WebSocket, uncompressed. TCP and TLS add to them.
+- Bandwidth runs out first. A 1 Gbit/s link carries about 18,000 viewers of
+  such a channel at most.
 
 ## Pinned versions
 
@@ -626,13 +764,17 @@ release binaries and checks their SHA-256 sums.
 ## Test
 
 `make check` runs the integration tests in `control/chat`: pinned nats-server,
-the chat service and two gateways with this directory's `centrifugo.json`, and
+the chat service and two gateways, three in one test, with this directory's `centrifugo.json`, and
 WebSocket clients on both. They check that messages cross between the gateways
 within 500 ms, carry the receive time, and come back as history; each moderator
 action and limit; what the console reads; holding, approving and rejecting
 messages, and a classifier that holds, fails or does not answer; and batching
-and sampling in a busy channel. They use free ports, or four from `CHAT_TEST_PORT`
-up. `make e2e` signs up accounts and repeats the two-browser case, a guest and a
+and sampling in a busy channel. `TestThreeGateways` adds a third gateway while 40
+viewers stay connected to the first two, checks that all 70 then receive the same
+batches and one deletion, each published once, and kills the third to see its
+viewers come back. They use free ports, or five from `CHAT_TEST_PORT` up.
+`TestFrontSpreadsChat` needs Caddy, which CI does not have
+([deploy/tv](../tv/README.md#more-chat-gateways)). `make e2e` signs up accounts and repeats the two-browser case, a guest and a
 deletion on the chat page, with the chat stack on ports 4499–4501
 (`E2E_CHAT_PORT`). Its console test takes each action from the console, checks
 that viewers cannot open it or call its methods, and reads the audit log as an

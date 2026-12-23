@@ -16,8 +16,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -275,7 +277,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	live, err := newDirectory(service, db, stills)
+	// Its own variable: this URL may hold a token for every channel, which must
+	// never be the relay URL that viewers are given.
+	announced, err := directory.NewRelay(cmp.Or(os.Getenv("DIRECTORY_RELAY_URL"), "http://127.0.0.1:4480"))
+	if err != nil {
+		log.Fatalf("DIRECTORY_RELAY_URL: %v", err)
+	}
+	live, err := newDirectory(service, db, stills, announced)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -409,6 +417,18 @@ func main() {
 			Recording: recordings.Public, Clip: clips.Public,
 		}).Routes(public)
 	}
+	if sessions.Broker != nil && sessions.Broker.Vendors() {
+		// Asks the relay each time: the directory's list is up to a second old, and
+		// a stream must reach another vendor's relay within two.
+		internalMux.Handle("POST /internal/delivery", sessions.Broker.Sync(func(ctx context.Context) ([]string, error) {
+			paths, err := announced.Announced(ctx)
+			if err != nil {
+				return nil, err
+			}
+			names, err := service.ChannelNames(ctx, paths)
+			return slices.Sorted(maps.Keys(names)), err
+		}))
+	}
 	internalAddr := cmp.Or(os.Getenv("INTERNAL_ADDR"), "127.0.0.1:4485")
 	internal := &http.Server{Addr: internalAddr, Handler: internalMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { log.Fatal(internal.ListenAndServe()) }()
@@ -483,13 +503,7 @@ func listeners(service *auth.Service, db *pgxpool.Pool, live *directory.Director
 }
 
 // newDirectory serves the live channels the relay announces and their viewers.
-func newDirectory(service *auth.Service, db *pgxpool.Pool, stills *still.Worker) (*directory.Directory, error) {
-	// Its own variable: this URL may hold a token for every channel, which must
-	// never be the relay URL that viewers are given.
-	relay, err := directory.NewRelay(cmp.Or(os.Getenv("DIRECTORY_RELAY_URL"), "http://127.0.0.1:4480"))
-	if err != nil {
-		return nil, fmt.Errorf("DIRECTORY_RELAY_URL: %w", err)
-	}
+func newDirectory(service *auth.Service, db *pgxpool.Pool, stills *still.Worker, relay *directory.Relay) (*directory.Directory, error) {
 	cfg := directory.Config{
 		Owner: func(ctx context.Context, name string) (string, error) {
 			var id string
@@ -522,7 +536,7 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 	h := &session.Handler{TrustProxy: trustProxy, Config: session.Config{
 		RelayURL: cmp.Or(os.Getenv("RELAY_URL"), "http://127.0.0.1:4480"),
 		TTL:      5 * time.Minute,
-		HLSURL:   os.Getenv("HLS_URL"),
+		HLS:      session.HLSLinks{Template: os.Getenv("HLS_URL"), TTL: session.DefaultHLSTTL},
 	}}
 	if ttl := os.Getenv("RELAY_TOKEN_TTL"); ttl != "" {
 		d, err := time.ParseDuration(ttl)
@@ -530,6 +544,24 @@ func sessionHandler(trustProxy bool) (*session.Handler, error) {
 			return nil, fmt.Errorf("RELAY_TOKEN_TTL %q: need a duration up to %v", ttl, session.MaxTTL)
 		}
 		h.Config.TTL = d
+	}
+	links := &h.Config.HLS
+	if path := os.Getenv("HLS_SIGNING_KEY"); path != "" {
+		key, _, err := session.LoadKey(path)
+		if err != nil {
+			return nil, fmt.Errorf("HLS_SIGNING_KEY: %w", err)
+		}
+		links.Key = key
+	}
+	if ttl := os.Getenv("HLS_TOKEN_TTL"); ttl != "" {
+		d, err := time.ParseDuration(ttl)
+		if err != nil {
+			return nil, fmt.Errorf("HLS_TOKEN_TTL %q: need a duration such as 1h", ttl)
+		}
+		links.TTL = d
+	}
+	if err := links.Check(); err != nil {
+		return nil, fmt.Errorf("HLS_URL: %w", err)
 	}
 	if path := os.Getenv("RELAY_SIGNING_KEY"); path != "" {
 		signer, err := session.LoadSigner(path)

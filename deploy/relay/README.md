@@ -119,7 +119,8 @@ sudo systemctl edit switch-tv-control.service   # [Service] and Environment=DELI
 sudo systemctl restart switch-tv-control.service
 ```
 
-Every relay in the file must accept tokens signed by the key above. To undo it, take
+Every relay of our own in the file must accept tokens signed by the key above. Another
+vendor's relay takes [more steps](../tv/README.md#another-vendors-relay). To undo it, take
 the line out with the same `systemctl edit` and restart.
 
 ## Relays in other regions

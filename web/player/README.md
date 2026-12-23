@@ -41,6 +41,7 @@ sized to its width, and starts playing.
 | `tier`      | `{ tier, reason }`: `"live"` (MoQ), `"fallback"` (LL-HLS) or `"stage"` (the front row), and why; once at start and at every change. See [Tiers](#tiers)                                                                                                     |
 | `transport` | The active connection. See [Checking the transport](#checking-the-transport).                                                                                                                                                                               |
 | `delivery`  | `{ transport, cause }`: the connection once it has settled, and what kept the view off a better one. See [Checking the transport](#checking-the-transport)                                                                                                  |
+| `relay`     | `{ from, to, cause }`: the player left a relay, for `to` unless none took over. See [When a relay is lost](#when-a-relay-is-lost)                                                                                                                           |
 | `frontRow`  | `{ available }`: whether the stream's Stage room is live with a seat free, while not in the front row. Only with a `frontRow` option                                                                                                                        |
 | `rung`      | `{ id, width, height, bitrate }` of the video on screen; before the first picture, of the one selected. Fields the stream does not declare are `undefined`                                                                                                  |
 | `latency`   | `{ ms, targetMs }`, twice a second while playing and on screen. See [Latency](#latency)                                                                                                                                                                     |
@@ -60,16 +61,16 @@ only to a playlist it already knows.
 
 Each `tier` event gives the reason:
 
-| Reason        | Tier       | When                                                                                                                    |
-| ------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `start`       | `live`     | At start, in a browser with `WebTransport` and `VideoDecoder`                                                           |
-| `unsupported` | `fallback` | At start, in a browser without them, or when MoQ reports that it can decode none of the renditions                      |
-| `timeout`     | `fallback` | MoQ showed no picture within 1.5 s of the start                                                                         |
-| `error`       | `fallback` | The MoQ session failed for good, such as a refused token that cannot be renewed                                         |
-| `stalls`      | `fallback` | During playback, the MoQ picture stalled three times within 30 s, or once for 2 s                                       |
-| `retry`       | `live`     | MoQ played again; see below                                                                                             |
-| `seat`        | `stage`    | The viewer took a front-row seat and the room showed a picture                                                          |
-| `left`        | `live`     | Back from the front row: the viewer left, the room dropped them or the seat lapsed. `fallback` in a browser without MoQ |
+| Reason        | Tier       | When                                                                                                                                                   |
+| ------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `start`       | `live`     | At start, in a browser with `WebTransport` and `VideoDecoder`                                                                                          |
+| `unsupported` | `fallback` | At start, in a browser without them, or when MoQ reports that it can decode none of the renditions                                                     |
+| `timeout`     | `fallback` | MoQ showed no picture within 1.5 s of the start                                                                                                        |
+| `error`       | `fallback` | The MoQ session failed for good, such as a refused token that cannot be renewed, or its [relay was lost](#when-a-relay-is-lost) and no other took over |
+| `stalls`      | `fallback` | During playback, the MoQ picture stalled three times within 30 s, or once for 2 s                                                                      |
+| `retry`       | `live`     | MoQ played again; see below                                                                                                                            |
+| `seat`        | `stage`    | The viewer took a front-row seat and the room showed a picture                                                                                         |
+| `left`        | `live`     | Back from the front row: the viewer left, the room dropped them or the seat lapsed. `fallback` in a browser without MoQ                                |
 
 A stall is a picture that has not changed for 500 ms while it should be playing:
 not paused and on screen.
@@ -95,6 +96,53 @@ the relay that can drop all traffic: the player starts on LL-HLS without
 the start. With the relay cut off mid-stream it switches to LL-HLS (3.9 s after
 the cut on the production server on 2026-12-05, in one run), and back to MoQ at the first retry
 once the relay returns.
+
+### When a relay is lost
+
+With several relays ([control](../../control/README.md#several-relays)) the
+session names the one it grants. Only then does the player look for another when
+its relay is lost; with one relay everything above stands.
+
+A stalled picture does not say whether the relay died or the link is slow, and a
+dead relay is silent: the browser closes the session only after about 10 s without a
+packet. So when a stall begins, or when the session closes, the engine opens a
+second connection to the same relay with the same token:
+
+| The relay                                            | The player                                                                                                                                |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| answers within 1.5 s                                 | Goes on as with one relay: LL-HLS after 2 s, or three stalls. A slow link is as slow to another relay, and a stream that ended is on none |
+| does not answer, or refuses                          | It is lost. The player asks for another                                                                                                   |
+| could not be reached for the first connection either | The same, at once; the 1.5 s limit of the start still runs                                                                                |
+
+To replace a lost relay the player calls `session` with `failed`, the relays it
+lost in the last three minutes, after a random wait of up to 3 s. All of a dead
+relay's viewers find out together, and this keeps 10,000 of them to about 3,300
+requests a second. The next relay takes over in the same engine, so the tier, the
+pinned rung, the volume and a floating picture stay. A copy of the last frame
+covers the canvas meanwhile, which the engine paints black when a session ends.
+
+It goes to LL-HLS, behind that last frame, when the session names a relay that
+failed (there is no other), when the next relay cannot be reached either, or when
+it shows no picture within 3 s. The retries on MoQ also name the failed relays.
+If the picture comes back on the lost relay first, the player stays there.
+
+The `relay` event gives the IDs and the cause: `closed` when the session had
+ended, `unreachable` when the relay fell silent or never answered, and `moved`
+when a renewal was granted another relay, as when controld finds one unhealthy.
+A renewal otherwise asks to stay, with `relay`.
+
+A relay that stops cleanly keeps its sessions for up to 10 s and asks them to
+reconnect, which the MoQ client does, to the same address. The player looks for
+another relay only when the session ends.
+
+`make e2e` kills an edge relay under a player in
+[web/e2e/failover.spec.ts](../e2e/failover.spec.ts), with a second relay linked
+to it carrying the same broadcast. In twelve runs on the production server on
+2026-12-23 (load average 16 to 39) the picture held still for 1.4 to 4.0 s, 2.9 s
+in the median, up to 3 s of which is the random wait. It went on over
+WebTransport each time, with no request for LL-HLS. The test also checks that a player
+with no other relay goes to LL-HLS, and that one whose encoder hangs asks for no
+other relay.
 
 ### Checking the transport
 
@@ -170,6 +218,8 @@ clock readings; this is untested.
   screen, which the packager sets to the capture time, so clips and the latency
   reading work on this tier too.
 - Pause stops the video; play jumps to the live edge.
+- A signed playlist is renewed while it plays; see
+  [Signed LL-HLS URLs](#signed-ll-hls-urls).
 - A browser that refuses to play with sound before the viewer has interacted with
   the page gets the video muted, and sound comes on with the next `muted = false`
   after a click.
@@ -178,7 +228,8 @@ clock readings; this is untested.
 
 The managed relay serves only viewers with a token (#26). Instead of `relayUrl`,
 pass `session`: a function that returns `{ url, ttlMs }`, the relay URL with the
-token as its `jwt` parameter and how long the token lasts. The watch page uses
+token as its `jwt` parameter and how long the token lasts, and the relay's ID as
+`relay` when there are several. The watch page uses
 `relaySession` from `web/src/session.ts`, which asks the control plane's
 `GET /api/session`.
 
@@ -193,6 +244,22 @@ at most 35–83 ms across four renewals, one to three frames at 30 fps.
 
 A failed renewal is reported as a non-fatal `connection` error and retried after
 1, 2, 4, 8 and then every 10 s. A refused token is retried the same way.
+
+### Signed LL-HLS URLs
+
+When the session's grant has `hlsTtlMs`, its `hlsUrl` stops working after that
+long ([control](../../control/README.md#ll-hls-urls)). The token is in the path,
+so [hlsurl.ts](hlsurl.ts) can exchange it between two requests: after three
+quarters of the lifetime it asks the session for a new URL, and from then on
+sends hls.js's requests to the new one, whichever address the playlist was first
+loaded from, even on another host. Playback does not restart. If the session
+does not answer it keeps the old URL and tries again after 1, 2, 4, 8 and then
+every 10 s. After a laptop slept past the end, requests wait for the new URL. In
+`make e2e`, with 12 s tokens, 30 s of playback used four without a stall.
+
+A browser's own HLS player cannot be redirected like this. It is loaded again at
+the same moment, a short stall about every 45 minutes; only iPhones too old for
+Media Source play that way. Without `hlsTtlMs` nothing changes.
 
 ## Latency
 
@@ -296,7 +363,8 @@ until the function it returns is called. The watch page calls it right after
       "type": "transport",
       "tier": "live",
       "transport": "websocket",
-      "cause": "refused"
+      "cause": "refused",
+      "relay": "eu-1"
     },
     {
       "t": 1733270400800,
@@ -307,6 +375,15 @@ until the function it returns is called. The watch page calls it right after
     },
     { "t": 1733270405000, "type": "latency", "tier": "live", "ms": 304, "target_ms": 300 },
     { "t": 1733270409000, "type": "rebuffer", "tier": "live", "ms": 1500 },
+    {
+      "t": 1733270409000,
+      "type": "relay",
+      "tier": "live",
+      "transport": "websocket",
+      "from": "eu-1",
+      "to": "us-1",
+      "cause": "unreachable"
+    },
     {
       "t": 1733270409000,
       "type": "error",
@@ -322,6 +399,8 @@ until the function it returns is called. The watch page calls it right after
 - `t` is Unix milliseconds by the viewer's clock, and `tier` the tier at the time.
 - `transport` events are the `delivery` events. From the first one on, every event
   carries the `transport` at the time, except in the front row.
+- `relay` on a `transport` event is the relay's ID, with several relays. `relay`
+  events are the player's own `relay` events; `to` is missing when none took over.
 - `latency` is the latest reading every 5 s while playing, not every reading.
 - A rebuffer counts from when the player notices the stall: on MoQ, after the
   picture has held for 500 ms, so a 2 s stall reports about 1.5 s.

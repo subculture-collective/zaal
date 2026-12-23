@@ -37,11 +37,33 @@ func TestUnitsAgree(t *testing.T) {
 		}
 	}
 
+	internal := "http://" + find("switch-tv-control.service", `^Environment=INTERNAL_ADDR=(\S+)$`)
+	if got := find("switch-tv-forward.service", `^Environment=CONTROL_INTERNAL_URL=(\S+)$`); got != internal {
+		t.Errorf("switch-tv-forward.service: CONTROL_INTERNAL_URL = %q, want %q", got, internal)
+	}
+
 	// The mixer's page connects to the chat gateway from its own address.
 	mixer := find("switch-tv-mixer.service", `^Environment=MIXER_PAGE_URL=(https?://[^/]+)/`)
 	origins := find("switch-tv-chat-gateway.service", `^Environment="CENTRIFUGO_CLIENT_ALLOWED_ORIGINS=([^"]+)"$`)
 	if !slices.Contains(strings.Fields(origins), mixer) {
 		t.Errorf("the gateway allows %q, not the mixer's page on %q", origins, mixer)
+	}
+
+	// The gateways beside the first differ only in their ports.
+	settings := func(file string) (lines []string) {
+		text, err := os.ReadFile("../../../deploy/tv/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.Lines(string(text)) {
+			if !strings.HasPrefix(line, "#") && !regexp.MustCompile(`^Description=|_HTTP_SERVER_(INTERNAL_)?(PORT|ADDRESS)=`).MatchString(line) {
+				lines = append(lines, line)
+			}
+		}
+		return lines
+	}
+	if first, more := settings("switch-tv-chat-gateway.service"), settings("switch-tv-chat-gateway@.service"); !slices.Equal(first, more) {
+		t.Errorf("switch-tv-chat-gateway@.service has %q, want what the first gateway has: %q", more, first)
 	}
 }
 

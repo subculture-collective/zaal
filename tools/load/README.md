@@ -263,6 +263,18 @@ both readings.
 - A headless viewer's stalls are a model of a player with a fixed buffer. It does
   not change its speed or rendition as real players do.
 
+## Through the LL-HLS edge
+
+[edge-count.mjs](edge-count.mjs) runs the headless LL-HLS viewers against one
+stream through the [edge](../../deploy/hlsedge/README.md) and reads the edge's
+counters before and after, so it shows how many requests reach the origin for a
+given audience:
+
+```sh
+node tools/load/edge-count.mjs --url "http://127.0.0.1:4474/$token/live.hang/index.m3u8" \
+  --metrics http://127.0.0.1:9108/metrics --viewers 200
+```
+
 ## Test
 
 `make check` runs `make check-load`: Node tests of the figures, the playlist

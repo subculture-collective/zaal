@@ -1,0 +1,22 @@
+[Unit]
+Description=switch-tv LL-HLS edge: the packager's streams, for viewers with a token (deploy/hlsedge)
+Wants=network-online.target
+After=network-online.target switch-tv-packager.service
+
+[Service]
+DynamicUser=yes
+# HLS_EDGE_*, METRICS_ADDR. Nothing secret: the keys in it are public ones.
+EnvironmentFile=/etc/switch-tv/hls/edge.env
+ExecStart=/usr/local/lib/switch-tv/bin/hlsedge
+Restart=always
+RestartSec=1
+LimitNOFILE=65536
+# The files it keeps (HLS_EDGE_CACHE_MIB), and those on their way to slow viewers.
+MemoryMax=1G
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
