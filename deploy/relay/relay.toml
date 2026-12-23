@@ -16,6 +16,13 @@ bind = "@LAN_ADDRESS@:443"
 cert = "/var/lib/switch-tv/acme/certificates/relay.subcult.tv.crt"
 key = "/var/lib/switch-tv/acme/certificates/relay.subcult.tv.key"
 
+# QUIC on eight threads, each with a UDP socket of its own. By default there is one socket,
+# whose queue overflowed at 2,000 viewers: 415 of them got no picture, and with eight workers
+# all of them did (issue #78). Relays in other regions run one a processor; this machine
+# has other work.
+[runtime]
+workers = 8
+
 [web.https]
 listen = "@LAN_ADDRESS@:443"
 cert = "/var/lib/switch-tv/acme/certificates/relay.subcult.tv.crt"
