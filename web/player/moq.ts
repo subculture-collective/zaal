@@ -356,6 +356,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   // Tells the player when the picture starts moving and when it stalls. A picture held on
   // purpose, by pause or off screen, has not stalled.
   let lastShown: number | undefined;
+  // When the picture last changed, or was last held on purpose.
   let movedAt = 0;
   let moving = false;
   // It plays from another relay since `moveTo`, which has not shown a picture yet.
@@ -364,25 +365,39 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   /** The delay before the picture began to stutter. */
   let calmDelay: Watch.Clock.Duration | undefined;
   const showing = () => moving && !paused.peek() && player.renderer.out.visible.peek();
-  const playbackTimer = setInterval(() => {
+  /** Tells the player of a stall, once the picture has not changed for long enough. */
+  const noticeStall = () => {
     const now = performance.now();
+    if (!showing() || now - movedAt <= STALL_MS) return false;
+    moving = false;
+    if (now - stalledAt > LATE_MS) calmDelay = player.sync.out.delay.peek();
+    stalledAt = now;
+    // It is not enough here either.
+    setDelay("auto");
+    options.playback("stalled");
+    return true;
+  };
+  signals.run((effect) => {
+    effect.get(paused);
+    effect.get(player.renderer.out.visible);
+    movedAt = performance.now();
+  });
+  // At every frame, because the timer alone would miss stalls that end before it looks again. An
+  // overloaded relay causes many of 500 to 700 ms.
+  signals.run((effect) => {
+    if (effect.get(player.renderer.out.timestamp) === undefined) return;
+    noticeStall();
+    movedAt = performance.now();
+  });
+  const playbackTimer = setInterval(() => {
     const shown = player.renderer.out.timestamp.peek()?.asMicros();
     if (shown !== undefined && shown !== lastShown) {
       lastShown = shown;
-      movedAt = now;
       letGo();
       if (!moving || moved) options.playback("playing");
       moving = true;
       moved = false;
-    } else if (paused.peek() || !player.renderer.out.visible.peek()) {
-      movedAt = now;
-    } else if (moving && now - movedAt > STALL_MS) {
-      moving = false;
-      if (now - stalledAt > LATE_MS) calmDelay = player.sync.out.delay.peek();
-      stalledAt = now;
-      // It is not enough here either.
-      setDelay("auto");
-      options.playback("stalled");
+    } else if (noticeStall()) {
       void checkRelay(status === "connected" ? "unreachable" : "closed");
     }
   }, RUNG_INTERVAL_MS);
