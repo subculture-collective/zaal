@@ -74,7 +74,7 @@ At `/metrics`, by relay ID:
 `make check-forward` checks this crate, and `make check-go` tests `forwardd` with a fake
 process. `make e2e-forward` runs the whole path with two local relays, one of them standing in
 for the vendor: it accepts draft 18 with a token in the address, as Cloudflare does, and
-`control/internal/vendortest` imitates Cloudflare's token API. It uses five ports from 4640
+`control/internal/vendortest` imitates Cloudflare's token API. It uses five ports from 4660
 (`FORWARD_E2E_PORT`).
 
 Four runs on 2026-12-23, on one busy machine (load average 19 to 27):

@@ -12,7 +12,7 @@ Environment=CONTROL_INTERNAL_URL=http://127.0.0.1:4702
 Environment=RELAY_URL=https://relay.subcult.tv
 Environment=RELAY_SIGNING_KEY=%d/signing.jwk
 Environment=FORWARD_BIN=/usr/local/lib/switch-tv/bin/switch-tv-forward
-Environment=METRICS_ADDR=127.0.0.1:9108
+Environment=METRICS_ADDR=127.0.0.1:9109
 LoadCredential=signing.jwk:/etc/switch-tv/relay-auth/signing.jwk
 # Each file in the directory becomes %d/publish_<file>, for publish_token_file.
 LoadCredential=publish:/etc/switch-tv/vendors/publish

@@ -264,7 +264,7 @@ func startStack(t *testing.T) *stack {
 		}
 		return path
 	}
-	base := 4640
+	base := 4660
 	if port := os.Getenv("FORWARD_E2E_PORT"); port != "" {
 		var err error
 		if base, err = strconv.Atoi(port); err != nil {

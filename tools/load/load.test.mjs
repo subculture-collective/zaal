@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { readBarcode } from "../../web/e2e/burned.ts";
+import { counted, parseCounters } from "./edge-count.mjs";
 import { nextParts, parseMedia, parseMultivariant } from "./hls-viewers.mjs";
 import { browserViewer, HeadlessViewer, Histogram, markdown, summarize } from "./meter.mjs";
 import { PER_PROCESS, plan } from "./plan.mjs";
@@ -248,4 +249,24 @@ test("the viewer and the forwarder build against the relay's moq-dev revision", 
     assert.equal(pinned.length, count);
     assert.deepEqual(new Set(pinned), new Set([rev]));
   }
+});
+
+test("counts what an edge asked its origin between two readings", () => {
+  const read = (playlists, parts) =>
+    parseCounters(`# HELP switchtv_hlsedge_origin_requests_total x
+switchtv_hlsedge_origin_requests_total{kind="reload",status="200"} ${playlists}
+switchtv_hlsedge_origin_requests_total{kind="reload",status="400"} 2
+switchtv_hlsedge_origin_requests_total{kind="media",status="200"} ${parts}
+switchtv_hlsedge_sent_bytes_total 1.5e+06
+go_goroutines 9`);
+  assert.deepEqual(
+    counted(read(10, 20), read(16, 26), "switchtv_hlsedge_origin_requests_total", "kind"),
+    { reload: 6, media: 6 },
+  );
+  assert.equal(read(1, 1).get("switchtv_hlsedge_sent_bytes_total"), 1_500_000);
+  // A label seen for the first time counts from nothing.
+  assert.deepEqual(
+    counted(new Map(), read(1, 0), "switchtv_hlsedge_origin_requests_total", "status"),
+    { 200: 1, 400: 2 },
+  );
 });

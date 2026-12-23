@@ -16,12 +16,13 @@ units=(switch-tv-mixer.service switch-tv-recorder.service switch-tv-packager.ser
   switch-tv-transcode.service switch-tv-ingest.service switch-tv-web.service
   switch-tv-control.service switch-tv-chat-gateway.service switch-tv-chat.service
   switch-tv-nats.service switch-tv-probe.service switch-tv-probe-stream.service
-  switch-tv-probe-packager.service switch-tv-backup.timer switch-tv-backup.service)
+  switch-tv-probe-packager.service switch-tv-hlsedge.service switch-tv-backup.timer switch-tv-backup.service)
 # On its own, because an older install does not have it.
 systemctl disable --now switch-tv-forward.service 2>/dev/null || true
 rm -f /etc/systemd/system/switch-tv-forward.service
 systemctl disable --now "${units[@]}" 2>/dev/null || true
 for unit in "${units[@]}"; do rm -f "/etc/systemd/system/$unit"; done
+rm -f /etc/systemd/system/switch-tv-{control,web}.service.d/50-hls-tokens.conf
 systemctl daemon-reload
 
 ufw delete allow proto tcp from "$EDGE_ADDRESS" to "$LAN_ADDRESS" port 4700 || true
@@ -43,7 +44,7 @@ if [[ -d /var/lib/node-exporter-textfile ]]; then
 fi
 
 for file in controld ingestd chatd forwardd nats-server centrifugo mediamtx switch-tv-packager \
-  switch-tv-recorder switch-tv-forward caddy node; do
+  switch-tv-recorder switch-tv-forward caddy node hlsedge; do
   rm -f "$lib/bin/$file"
 done
 rm -rf "$lib/services" "$lib/web" "$lib/playwright" "$lib/probe" "$lib/backup.sh"
@@ -54,7 +55,7 @@ if [[ "${PURGE:-}" == 1 ]]; then
   # Accounts, QoE events, clips and chat history, and the secrets.
   runuser -u postgres -- psql -qc 'DROP DATABASE IF EXISTS switchtv' \
     -c 'DROP ROLE IF EXISTS switchtv_grafana' -c 'DROP ROLE IF EXISTS switchtv'
-  rm -rf "$etc/control" "$etc/chat" /var/lib/private/switch-tv-nats /var/lib/switch-tv-control \
+  rm -rf "$etc/control" "$etc/chat" "$etc/hls" "$etc/vendors" /var/lib/private/switch-tv-nats /var/lib/switch-tv-control \
     /var/lib/private/switch-tv-web /var/lib/private/switch-tv-mixer
   userdel switchtv 2>/dev/null || true
   echo "rollback.sh: Postgres 17 stays installed; apt-get purge postgresql-17 removes it"

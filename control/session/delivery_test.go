@@ -152,7 +152,7 @@ func TestReplyWithoutBroker(t *testing.T) {
 	}
 	signer.Now = func() time.Time { return time.Unix(1_800_000_000, 0) }
 	h := &Handler{Signer: signer, TrustProxy: true, Config: Config{
-		RelayURL: "https://relay.example", TTL: 5 * time.Minute, HLSURL: "/hls/{broadcast}/index.m3u8",
+		RelayURL: "https://relay.example", TTL: 5 * time.Minute, HLS: HLSLinks{Template: "/hls/{broadcast}/index.m3u8"},
 	}}
 	for _, query := range []string{"", "&relay=eu&failed=us"} {
 		reply, body := get(t, h, query, "DE")

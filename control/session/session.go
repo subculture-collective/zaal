@@ -47,32 +47,42 @@ type jwk struct {
 	Kid string `json:"kid"`
 }
 
-// LoadSigner reads a private JWK file. `moq auth generate` writes the JSON
-// base64url-encoded; plain JSON is accepted too.
+// LoadSigner reads the relay's private signing key; see LoadKey.
 func LoadSigner(path string) (*Signer, error) {
-	raw, err := os.ReadFile(path)
+	key, kid, err := LoadKey(path)
 	if err != nil {
 		return nil, err
+	}
+	return &Signer{key: key, kid: kid, Now: time.Now}, nil
+}
+
+// LoadKey reads a private Ed25519 key in the JWK format that
+// `moq auth generate --algorithm EdDSA` writes, and its key ID. moq writes the
+// JSON base64url-encoded; plain JSON is accepted too.
+func LoadKey(path string) (ed25519.PrivateKey, string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", err
 	}
 	text := strings.TrimSpace(string(raw))
 	data := []byte(text)
 	if !strings.HasPrefix(text, "{") {
 		if data, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(text, "=")); err != nil {
-			return nil, fmt.Errorf("%s: neither JSON nor base64url JSON", path)
+			return nil, "", fmt.Errorf("%s: neither JSON nor base64url JSON", path)
 		}
 	}
 	var k jwk
 	if err := json.Unmarshal(data, &k); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, "", fmt.Errorf("%s: %w", path, err)
 	}
 	if k.Kty != "OKP" || k.Crv != "Ed25519" {
-		return nil, fmt.Errorf("%s: need an Ed25519 key (moq auth generate --algorithm EdDSA)", path)
+		return nil, "", fmt.Errorf("%s: need an Ed25519 key (moq auth generate --algorithm EdDSA)", path)
 	}
 	seed, err := base64.RawURLEncoding.DecodeString(k.D)
 	if err != nil || len(seed) != ed25519.SeedSize {
-		return nil, fmt.Errorf("%s: no private key; use the signing key, not public.jwk", path)
+		return nil, "", fmt.Errorf("%s: no private key; use the signing key, not public.jwk", path)
 	}
-	return &Signer{key: ed25519.NewKeyFromSeed(seed), kid: k.Kid, Now: time.Now}, nil
+	return ed25519.NewKeyFromSeed(seed), k.Kid, nil
 }
 
 // Claims are what a token allows. Each entry is a broadcast path; the token
@@ -139,9 +149,9 @@ type Config struct {
 	RelayURL string
 	// TTL is how long a viewer's token lasts, at most MaxTTL.
 	TTL time.Duration
-	// HLSURL is the LL-HLS playlist, with {broadcast} standing for the
-	// broadcast name. Empty leaves hls_url out of the reply.
-	HLSURL string
+	// HLS makes the LL-HLS playlist's URL. Without a template, hls_url is left
+	// out of the reply.
+	HLS HLSLinks
 }
 
 // Handler serves GET /api/session?broadcast=<name>. With a Broker, a player also
@@ -171,6 +181,8 @@ type Reply struct {
 	// still schedule its renewal.
 	ExpiresIn int64  `json:"expires_in"`
 	HLSURL    string `json:"hls_url,omitempty"`
+	// Seconds from now until HLSURL stops working. Absent: it does not.
+	HLSExpiresIn int64 `json:"hls_expires_in,omitempty"`
 	// Relay is the ID of the relay at RelayURL, when a Broker picked it.
 	Relay string `json:"relay,omitempty"`
 }
@@ -196,9 +208,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "broadcast: need a name such as alice.hang"})
 		return
 	}
+	now := h.Signer.Now()
 	reply := Reply{Broadcast: broadcast, RelayURL: h.Config.RelayURL}
-	if h.Config.HLSURL != "" {
-		reply.HLSURL = strings.ReplaceAll(h.Config.HLSURL, "{broadcast}", broadcast)
+	url, expires := h.Config.HLS.URL(broadcast, now)
+	reply.HLSURL = url
+	if !expires.IsZero() {
+		reply.HLSExpiresIn = int64(expires.Sub(now) / time.Second)
 	}
 	vendor := delivery.Own
 	if h.Broker != nil {
@@ -210,7 +225,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 		reply.Relay, reply.RelayURL, vendor = relay.ID, relay.URL, relay.Vendor
 	}
-	now := h.Signer.Now()
 	// The player comes back as often on another vendor's relay, which is how it gets
 	// the vendor's next token before this one is revoked.
 	exp := now.Add(h.Config.TTL).Truncate(time.Second)

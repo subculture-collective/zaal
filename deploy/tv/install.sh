@@ -230,6 +230,11 @@ systemctl try-restart switch-tv-forward.service
 NODE="$node" "$root/deploy/probe/install.sh" stream
 NODE="$node" LISTEN="$TAILNET_ADDRESS:9107" "$root/deploy/probe/install.sh" probe
 
+# --- Signed LL-HLS URLs, where they are on.
+if [[ -e /etc/systemd/system/switch-tv-hlsedge.service ]]; then
+  "$root/deploy/hlsedge/install.sh" on
+fi
+
 # --- Firewall: the edge server's Caddy reaches the web front; streamers on the LAN reach SRT
 # and RTMP; Uptime Kuma on the monitoring host reads the probe's metrics over the tailnet.
 ufw allow proto tcp from "$EDGE_ADDRESS" to "$LAN_ADDRESS" port 4700 comment 'switch-tv web via the edge proxy'
