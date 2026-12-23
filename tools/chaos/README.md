@@ -85,13 +85,13 @@ The player leaves a relay that is gone: one that does not answer a second connec
 
 `relay-overloaded` gives the relay 12% of the processor time it was using. It gets by with less
 than it used, because it then sends more at a time: with a quarter hardly a picture stopped in two
-of four runs. On GitHub's runners on 2026-12-23, with 100 viewers and 3 players a run, all nine
-players of three runs moved, asked for no LL-HLS and were steady 1.5 to 3.8 s after their first
-stall.
+of four runs. On GitHub's runners on 2026-12-23, with 100 viewers and 3 players a run, all 21
+players of seven runs moved, asked for no LL-HLS and were steady 1.3 to 4.9 s after their first
+stall. The longer times are those of players whose second stall came late.
 
-A relay that gets slower little by little takes longer to leave. Its pictures stop once every few
-seconds, and the player waits for the second time. In three runs that went from 25 to 7% over
-12 s it was 2.3 to 6.5 s from the first stall to a steady picture, again without LL-HLS.
+So a relay that gets slower little by little can take longer to leave. In three runs that went from
+25 to 7% over 12 s it was 1.5 to 6.2 s from the first stall to a steady picture, over the 5 s limit
+for one of nine players, again without LL-HLS.
 
 The synthetic viewers stay on the slow relay here, and the report has no row for them. They
 have no rule for stalls, and those who left would relieve the relay, so that players who stayed
