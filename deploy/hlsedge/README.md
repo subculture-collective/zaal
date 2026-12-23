@@ -151,3 +151,30 @@ Playwright's WebKit is not Safari, and no Mac runs these tests, so the owner che
 
 ## Measured
 
+On the production server on 2026-12-23, beside other work (the load average is in each table), with a 720p30 stream over SRT, its ladder and the packager.
+
+**Requests.** `edge-count.mjs` for 45 s: headless players that follow the source and the sound with blocking reloads and fetch every part.
+
+| Viewers | Requests to the edge, a second | Its requests to the origin, a second | Capture to receipt, median (p95) | Errors | Load |
+|---|---|---|---|---|---|
+| 1 | 12 | 12 | 686 ms (697) | 0 | 48 to 36 |
+| 200 | 2,400 | **12** | 737 ms (788) | 0 | 36 to 26 |
+| 200 on a second machine, beside an edge of its own | 2,400 | **12** | 862 ms (934) | 0 | 1.5 there |
+
+Twelve is one for each part and one for each playlist state: three a second, for picture and for sound. `go test ./hlsedge` holds this for 200 viewers with a token each, counted at the origin.
+
+An edge needs the bandwidth of its audience. With the 200 viewers here and the edge on the second machine, some 600 Mbit/s had to come back over an encrypted link of 1 Gbit/s, and they fell 6 s behind and got errors for parts that were gone; 40 viewers over the same link were 730 ms behind without one.
+
+**Latency.** [latency.mjs](../../services/packager/latency.mjs), glass to glass: hls.js with its own settings in headless Chromium, 20 s for each rendition, no stall in any.
+
+| Rendition | From the packager | Through the edge | Through an edge on a second machine |
+|---|---|---|---|
+| 720p (source) | 1699 ms | 1605 ms | 1613 ms |
+| 480p | 1814 ms | 1620 ms | 1629 ms |
+| 360p | 1614 ms | 1519 ms | 1594 ms |
+| hls.js's choice | 1544 ms | 1585 ms | 1560 ms |
+| Load | 60 | 30 | 24 |
+
+hls.js settles anywhere in a band of about a second from one start to the next, so the differences say nothing; the edge adds no delay that shows here. The watch page's player holds 2.5 s instead of hls.js's own target: through the edge, with tokens that lasted 12 s, `make e2e` had it 2.6 to 2.8 s behind over 30 s, without a stall.
+
+The second machine was on the same local network, so nothing here shows an edge or a CDN across the internet.
