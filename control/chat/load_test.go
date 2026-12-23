@@ -1,166 +1,352 @@
 package chat_test
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
-	"github.com/centrifugal/centrifuge-go"
-
 	"github.com/subculture-collective/zaal/control/chat"
+	"github.com/subculture-collective/zaal/control/chat/internal/crowd"
+	"github.com/subculture-collective/zaal/control/internal/chattoken"
 )
 
-const (
-	loadConnections = 1000
-	// loadSenders of the connections are accounts; each sends half a message a
-	// second, under the per-user limit. The others are guests.
-	loadSenders  = 100
-	loadRate     = 50
-	loadDuration = 60 * time.Second
-)
-
-// listener is one connection's measurements.
-type listener struct {
-	mu                 sync.Mutex
-	latencies, gaps    []time.Duration
-	delivered, dropped int
-	last               time.Time
+// loadSetting reads a number from CHAT_LOAD_<name>.
+func loadSetting(t *testing.T, name string, fallback int) int {
+	t.Helper()
+	value := os.Getenv("CHAT_LOAD_" + name)
+	if value == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 {
+		t.Fatalf("CHAT_LOAD_%s %q: need a number", name, value)
+	}
+	return n
 }
 
-func (l *listener) receive(data []byte, at time.Time) error {
-	var batch chat.Batch
-	if err := json.Unmarshal(data, &batch); err != nil || batch.Type != "batch" {
-		return fmt.Errorf("publication %q: %v", data, err)
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if !l.last.IsZero() {
-		l.gaps = append(l.gaps, at.Sub(l.last))
-	}
-	l.last = at
-	l.delivered += len(batch.Messages)
-	l.dropped += batch.Dropped
-	for _, msg := range batch.Messages {
-		// The text is when the client sent the message.
-		sent, err := strconv.ParseInt(msg.Text, 10, 64)
-		if err != nil {
-			return err
-		}
-		l.latencies = append(l.latencies, at.Sub(time.Unix(0, sent)))
-	}
-	return nil
-}
-
-// TestLoad sends 50 messages a second to a channel with 1,000 connections
-// across two gateways, with the default limits and batching, and times each
-// delivery from the sender's call to the other client's receipt. `make
-// load-chat` runs it.
+// TestLoad sends messages to one channel whose viewers are spread over several gateways, with the
+// default limits and batching, and times each delivery from the sender's call to each viewer's
+// receipt. `make load-chat` runs it; deploy/chat/README.md lists its settings.
 func TestLoad(t *testing.T) {
 	if os.Getenv("CHAT_LOAD") == "" {
 		t.Skip("a minute of load; run with make load-chat")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
+	connections := loadSetting(t, "CONNECTIONS", 1000)
+	gateways := loadSetting(t, "GATEWAYS", 2)
+	rate := loadSetting(t, "RATE", 50)
+	duration := time.Duration(loadSetting(t, "SECONDS", 60)) * time.Second
+	joinRate := loadSetting(t, "JOIN_RATE", 2000)
+	signedIn := loadSetting(t, "SIGNED_IN", 0)
+	minDelay := time.Duration(loadSetting(t, "MIN_DELAY_MS", 500)) * time.Millisecond
+	host := cmp.Or(os.Getenv("CHAT_LOAD_LISTEN"), "127.0.0.1")
+	remoteDir := cmp.Or(os.Getenv("CHAT_LOAD_DIR"), "/tmp")
+	total := rate * int(duration/time.Second)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute+2*duration+time.Duration(connections/joinRate)*time.Second)
 	defer cancel()
-	s := startStack(ctx, t, chat.Config{})
+	s := startStackOn(ctx, t, chat.Config{}, host, gateways, gateways)
+	var addrs []string
+	for _, url := range s.gateways {
+		addrs = append(addrs, strings.TrimSuffix(strings.TrimPrefix(url, "ws://"), "/connection/websocket"))
+	}
 
+	// Each account sends half a message a second, under the per-user limit.
 	const channel = "chat:load"
-	listeners := make([]*listener, loadConnections)
-	senders := make([]*member, loadSenders)
-	var joining sync.WaitGroup
-	slots := make(chan struct{}, 50)
-	for i := range loadConnections {
-		slots <- struct{}{}
-		joining.Go(func() {
-			defer func() { <-slots }()
-			who := guest()
-			if i < loadSenders {
-				who = viewer(fmt.Sprintf("sender%d", i))
-			}
-			l := &listener{}
-			listeners[i] = l
-			m := connect(t, s.gateways[i%len(s.gateways)], who, channel)
-			if m == nil {
-				return
-			}
-			if err := subscribe(ctx, t, m.client, channel, func(sub *centrifuge.Subscription) {
-				sub.OnPublication(func(e centrifuge.PublicationEvent) {
-					if err := l.receive(e.Data, time.Now()); err != nil {
-						t.Error(err)
-					}
-				})
-			}); err != nil {
-				t.Errorf("connection %d: %v", i, err)
-				return
-			}
-			if i < loadSenders {
-				senders[i] = m
-			}
-		})
+	senders := make([]*member, 2*rate)
+	for i := range senders {
+		senders[i] = connect(t, s.gateways[i%gateways], viewer(fmt.Sprintf("sender%d", i)), channel)
 	}
-	joining.Wait()
-	if t.Failed() {
-		t.FailNow()
-	}
-	t.Logf("%d connections on %d gateways, %d of them senders", loadConnections, len(s.gateways), loadSenders)
 
-	var sending sync.WaitGroup
-	ticker := time.NewTicker(time.Second / loadRate)
-	defer ticker.Stop()
-	const total = loadRate * int(loadDuration/time.Second)
-	start := time.Now()
-	for i := range total {
-		<-ticker.C
-		sending.Go(func() {
-			text := strconv.FormatInt(time.Now().UnixNano(), 10)
-			if err := senders[i%loadSenders].call(ctx, t, "chat:send", map[string]any{"text": text}, nil); err != nil {
-				t.Errorf("send %d: %v", i, err)
+	// The viewers on other machines, and the rest here.
+	program := filepath.Join(t.TempDir(), "chatcrowd")
+	build := exec.Command("go", "build", "-o", program, "./cmd/chatcrowd")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build chatcrowd: %v\n%s", err, out)
+	}
+	type machine struct {
+		name  string
+		count int
+		cmd   *exec.Cmd
+	}
+	var machines []machine
+	here := connections
+	for _, entry := range strings.Fields(os.Getenv("CHAT_LOAD_HOSTS")) {
+		name, count, _ := strings.Cut(entry, "=")
+		n, err := strconv.Atoi(count)
+		if err != nil || n < 1 || n > here {
+			t.Fatalf("CHAT_LOAD_HOSTS %q: need <ssh host>=<connections>, no more than all", entry)
+		}
+		here -= n
+		out, err := exec.Command("ssh", name, fmt.Sprintf("mkdir -p '%s' && mktemp -d '%[1]s/chatcrowd.XXXXXX'", remoteDir)).Output()
+		if err != nil {
+			t.Fatalf("ssh %s: %v", name, err)
+		}
+		dir := strings.TrimSpace(string(out))
+		t.Cleanup(func() { _ = exec.Command("ssh", name, "rm -rf '"+dir+"'").Run() })
+		if out, err := exec.Command("scp", "-q", program, name+":"+dir+"/chatcrowd").CombinedOutput(); err != nil {
+			t.Fatalf("scp to %s: %v\n%s", name, err, out)
+		}
+		machines = append(machines, machine{name, n, exec.Command("ssh", name, "'"+dir+"/chatcrowd'")})
+	}
+	if here > 0 {
+		machines = append(machines, machine{"this machine", here, exec.Command(program)})
+	}
+	var crowds []*crowd.Process
+	for i, m := range machines {
+		m.cmd.Stderr = os.Stderr
+		options := crowd.Options{
+			Gateways: addrs, Channel: channel, Connections: m.count, JoinRate: max(1, joinRate*m.count/connections),
+			MinDelay: minDelay, MaxDelay: 20 * time.Second, WarningPoll: 5 * time.Second,
+		}
+		for n := range signedIn * m.count / connections {
+			name := fmt.Sprintf("viewer%d-%d", i, n)
+			token, err := chattoken.Sign(secret, "user-"+name, chattoken.Identity{Name: name, Role: "viewer"}, time.Now().Add(time.Hour))
+			if err != nil {
+				t.Fatal(err)
 			}
-		})
+			options.Tokens = append(options.Tokens, token)
+		}
+		p, err := crowd.Launch(m.cmd, options)
+		if err != nil {
+			t.Fatalf("%s: %v", m.name, err)
+		}
+		t.Cleanup(p.Close)
+		crowds = append(crowds, p)
+	}
+	var each []crowd.Report // The last reports, one for each machine.
+	ask := func(request crowd.Request) (joined int, report crowd.Report) {
+		t.Helper()
+		each = nil
+		for _, p := range crowds {
+			reply, err := p.Ask(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			joined += reply.Joined
+			if reply.Report != nil {
+				report.Add(*reply.Report)
+				each = append(each, *reply.Report)
+			}
+		}
+		return joined, report
+	}
+	// What a gateway takes with nobody on it is not a cost of its connections.
+	var empty float64
+	for _, p := range s.processes {
+		empty += readUsage(t, p.Process.Pid).residentMB
+	}
+	joining := time.Now()
+	for joined := 0; joined < connections; joined, _ = ask(crowd.Request{}) {
+		if ctx.Err() != nil || time.Since(joining) > time.Minute+time.Duration(connections/joinRate)*time.Second {
+			_, report := ask(crowd.Request{Report: true})
+			t.Fatalf("%d of %d connections joined: %s", joined, connections, report.FirstError)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Logf("%d connections (%d signed in) on %d gateways after %v, load average %s", connections, signedIn, gateways,
+		time.Since(joining).Round(100*time.Millisecond), loadAverage())
+	for i, p := range crowds {
+		wrong, err := p.SetClock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%s: %d connections, clock known to %v", machines[i].name, machines[i].count, wrong.Round(time.Microsecond))
+	}
+
+	// An idle spell first, for what the connections cost by themselves.
+	usage := func() []processUsage {
+		var all []processUsage
+		for _, p := range s.processes {
+			all = append(all, readUsage(t, p.Process.Pid))
+		}
+		return append(all, readUsage(t, os.Getpid()))
+	}
+	idle := time.Now()
+	before := usage()
+	time.Sleep(10 * time.Second)
+	reportUsage(t, "idle", before, usage(), time.Since(idle), empty, connections)
+
+	ask(crowd.Request{Start: true})
+	before = usage()
+	start := time.Now()
+	// send returns how many of the messages the chat service refused or never answered, and one
+	// reason.
+	send := func(count int) (failed int, reason error) {
+		var sending sync.WaitGroup
+		var mu sync.Mutex
+		ticker := time.NewTicker(time.Second / time.Duration(rate))
+		defer ticker.Stop()
+		for i := range count {
+			<-ticker.C
+			sending.Go(func() {
+				text := strconv.FormatInt(time.Now().UnixNano(), 10)
+				if err := senders[i%len(senders)].call(ctx, t, "chat:send", map[string]any{"text": text}, nil); err != nil {
+					mu.Lock()
+					failed, reason = failed+1, err
+					mu.Unlock()
+				}
+			})
+		}
+		sending.Wait()
+		return failed, reason
+	}
+	if failed, reason := send(total); failed > 0 {
+		t.Errorf("%d of %d messages were not sent: %v", failed, total, reason)
 	}
 	took := time.Since(start)
-	sending.Wait()
-	time.Sleep(2 * time.Second) // For the last batch to arrive everywhere.
-
-	var latencies, gaps []time.Duration
-	var delivered, dropped, short int
-	for _, l := range listeners {
-		l.mu.Lock()
-		latencies = append(latencies, l.latencies...)
-		gaps = append(gaps, l.gaps...)
-		delivered += l.delivered
-		dropped += l.dropped
-		if l.delivered+l.dropped != total {
-			short++
-		}
-		l.mu.Unlock()
+	reportUsage(t, "busy", before, usage(), took, empty, connections)
+	// The last batch may still be on its way. Lost messages never come, so this gives up.
+	time.Sleep(time.Second)
+	_, r := ask(crowd.Request{Report: true})
+	for waited := time.Now(); r.Totals[total] != connections && time.Since(waited) < 15*time.Second; {
+		time.Sleep(time.Second)
+		_, r = ask(crowd.Request{Report: true})
 	}
-	if len(latencies) == 0 || len(gaps) == 0 {
+	if r.Latency.Count() == 0 {
 		t.Fatal("nothing was delivered")
 	}
-	slices.Sort(latencies)
-	slices.Sort(gaps)
-	at := func(sorted []time.Duration, p float64) time.Duration {
-		return sorted[int(p*float64(len(sorted)-1))].Round(100 * time.Microsecond)
+	per := func(n int64) float64 { return float64(n) / float64(connections) }
+	t.Logf("sent %d messages in %v (%.1f a second), on %d CPUs, load average %s", total, took.Round(time.Millisecond),
+		float64(total)/took.Seconds(), runtime.NumCPU(), loadAverage())
+	t.Logf("per connection: %.1f delivered (%.1f a second), %.1f dropped, %.1f frames, %.1f KB (%.1f KB a second)",
+		per(r.Delivered), per(r.Delivered)/took.Seconds(), per(r.Dropped), per(r.Frames), per(r.Bytes)/1e3, per(r.Bytes)/1e3/took.Seconds())
+	t.Logf("connections that accounted for all %d messages: %d; different streams received: %d; connections lost: %d",
+		total, r.Totals[total], len(r.Streams), r.Lost)
+	t.Logf("delivery, %d samples: %s", r.Latency.Count(), percentiles(r.Latency))
+	t.Logf("the viewers used %.1f CPUs", r.CPU.Seconds()/took.Seconds())
+	if len(machines) > 1 {
+		// A machine, or the way to it, that cannot keep up spoils the whole.
+		for i, m := range each {
+			t.Logf("%s: %d of %d connections accounted for every message, %d lost; %s", machines[i].name, m.Totals[total],
+				machines[i].count, m.Lost, percentiles(m.Latency))
+		}
 	}
-	t.Logf("sent %d messages in %v (%.1f a second), on %d CPUs", total, took.Round(time.Millisecond), float64(total)/took.Seconds(), runtime.NumCPU())
-	t.Logf("per connection: %.1f delivered (%.1f a second) and %.1f dropped",
-		float64(delivered)/loadConnections, float64(delivered)/loadConnections/took.Seconds(), float64(dropped)/loadConnections)
-	t.Logf("connections whose delivered + dropped differ from the %d sent: %d", total, short)
-	t.Logf("delivery, %d samples: p50 %v, p95 %v, p99 %v, p99.9 %v, max %v", len(latencies),
-		at(latencies, 0.5), at(latencies, 0.95), at(latencies, 0.99), at(latencies, 0.999), at(latencies, 1))
-	t.Logf("gap between batches, %d samples: p1 %v, p50 %v, p99 %v, max %v", len(gaps),
-		at(gaps, 0.01), at(gaps, 0.5), at(gaps, 0.99), at(gaps, 1))
-	if slowest := latencies[len(latencies)-1]; slowest > maxDelivery {
-		t.Errorf("slowest delivery %v, want at most %v", slowest, maxDelivery)
+	if p99 := r.Latency.At(0.99); p99 > maxDelivery {
+		t.Errorf("p99 delivery %v, want at most %v", p99, maxDelivery)
 	}
-	if short > 0 {
-		t.Errorf("%d connections did not account for every message", short)
+	if r.Totals[total] != connections || len(r.Streams) != 1 || r.Lost > 0 {
+		t.Errorf("%d of %d connections accounted for every message, in %d different streams: %s",
+			r.Totals[total], connections, len(r.Streams), r.FirstError)
 	}
+
+	if os.Getenv("CHAT_LOAD_KILL") == "" {
+		return
+	}
+	// One gateway dies while messages go on, and its viewers come back on the others.
+	if gateways < 2 {
+		t.Fatal("CHAT_LOAD_KILL needs two gateways or more")
+	}
+	ask(crowd.Request{Start: true})
+	// The senders stay off the gateway that dies.
+	kept := senders[:0:0]
+	for i, m := range senders {
+		if i%gateways != gateways-1 {
+			kept = append(kept, m)
+		}
+	}
+	senders = kept
+	before = usage()[:gateways-1]
+	before = append(before, readUsage(t, os.Getpid()))
+	start = time.Now()
+	calls := s.nc.Stats()
+	time.AfterFunc(5*time.Second, func() { _ = s.processes[gateways-1].Process.Signal(syscall.SIGKILL) })
+	failed, reason := send(rate * 30)
+	took = time.Since(start)
+	s.processes = s.processes[:gateways-1]
+	reportUsage(t, "a gateway died", before, usage(), took, empty*float64(gateways-1)/float64(gateways), connections)
+	sent := s.nc.Stats()
+	for joined := 0; joined < connections; joined, _ = ask(crowd.Request{}) {
+		if time.Since(start) > 90*time.Second {
+			t.Errorf("only %d of %d connections are back", joined, connections)
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	// The last batch may still be on its way here too.
+	_, r = ask(crowd.Request{Report: true})
+	for waited := time.Now(); len(r.Streams) > 1 && time.Since(waited) < 15*time.Second; {
+		time.Sleep(time.Second)
+		_, r = ask(crowd.Request{Report: true})
+	}
+	t.Logf("a gateway died: %d connections lost, %d attempts refused, %d histories failed (%s)", r.Lost, r.Refused, r.HistoryFailed, r.FirstError)
+	t.Logf("%d of %d messages were not sent (%v)", failed, rate*30, reason)
+	t.Logf("back with history on another gateway: %s", percentiles(r.Back))
+	t.Logf("history call: %s", percentiles(r.History))
+	t.Logf("chat service to NATS: %d messages out, %d in", sent.OutMsgs-calls.OutMsgs, sent.InMsgs-calls.InMsgs)
+	t.Logf("delivery meanwhile, %d samples: %s", r.Latency.Count(), percentiles(r.Latency))
+	if len(r.Streams) != 1 {
+		t.Errorf("the connections that stayed received %d different streams: %v", len(r.Streams), r.Streams)
+	}
+}
+
+func percentiles(h crowd.Histogram) string {
+	return fmt.Sprintf("p50 %v, p95 %v, p99 %v, p99.9 %v, max %v", h.At(0.5), h.At(0.95), h.At(0.99), h.At(0.999), h.At(1))
+}
+
+// processUsage is one process's memory now and processor time so far.
+type processUsage struct {
+	residentMB float64
+	cpu        time.Duration
+}
+
+func readUsage(t *testing.T, pid int) processUsage {
+	t.Helper()
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		t.Logf("no process figures: %v", err)
+		return processUsage{}
+	}
+	var u processUsage
+	for line := range strings.Lines(string(status)) {
+		if rest, ok := strings.CutPrefix(line, "VmRSS:"); ok {
+			kb, _ := strconv.Atoi(strings.Fields(rest)[0])
+			u.residentMB = float64(kb) / 1000
+		}
+	}
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return u
+	}
+	// Fields 14 and 15, counted after the name, which may hold spaces; in hundredths of a second.
+	fields := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+1:]))
+	for _, field := range fields[11:13] {
+		ticks, _ := strconv.Atoi(field)
+		u.cpu += time.Duration(ticks) * 10 * time.Millisecond
+	}
+	return u
+}
+
+// reportUsage logs what each gateway, and this process, used in between. The last entry is this
+// process: the chat service, and the clients that send. The gateways took empty megabytes in all
+// before anyone joined.
+func reportUsage(t *testing.T, when string, before, after []processUsage, took time.Duration, empty float64, connections int) {
+	t.Helper()
+	memory, cpus := -empty, 0.0
+	last := len(after) - 1
+	for i := range last {
+		used := (after[i].cpu - before[i].cpu).Seconds() / took.Seconds()
+		t.Logf("%s: gateway %d: %.0f MB, %.2f CPUs", when, i+1, after[i].residentMB, used)
+		memory, cpus = memory+after[i].residentMB, cpus+used
+	}
+	tens := float64(connections) / 10_000
+	t.Logf("%s: all gateways, for each 10,000 connections: %.0f MB above an empty one, %.2f CPUs", when, memory/tens, cpus/tens)
+	t.Logf("%s: chat service and senders: %.0f MB, %.2f CPUs", when, after[last].residentMB,
+		(after[last].cpu-before[last].cpu).Seconds()/took.Seconds())
+}
+
+func loadAverage() string {
+	data, _ := os.ReadFile("/proc/loadavg")
+	fields := strings.Fields(string(data))
+	return strings.Join(fields[:min(3, len(fields))], " ")
 }

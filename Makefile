@@ -129,7 +129,6 @@ e2e-visual:
 e2e-visual-update:
 	scripts/visual.sh --update
 
-# 50 chat messages a second to 1,000 connections for a minute. See deploy/chat/README.md.
 # Synthetic viewers on a local stack of its own, with a report. See tools/load/README.md.
 LOAD_ARGS ?=
 load: $(web_deps)
@@ -147,6 +146,7 @@ probe-alert: $(web_deps)
 	cd tools/load/viewer && cargo build --release --locked
 	node deploy/probe/alert-test.mjs
 
+# 50 chat messages a second to 1,000 connections for a minute. See deploy/chat/README.md.
 load-chat:
 	scripts/install-chat.sh
 	cd control && CHAT_LOAD=1 go test -count=1 -run '^TestLoad$$' -v ./chat

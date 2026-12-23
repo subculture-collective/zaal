@@ -43,6 +43,23 @@ func TestUnitsAgree(t *testing.T) {
 	if !slices.Contains(strings.Fields(origins), mixer) {
 		t.Errorf("the gateway allows %q, not the mixer's page on %q", origins, mixer)
 	}
+
+	// The gateways beside the first differ only in their ports.
+	settings := func(file string) (lines []string) {
+		text, err := os.ReadFile("../../../deploy/tv/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.Lines(string(text)) {
+			if !strings.HasPrefix(line, "#") && !regexp.MustCompile(`^Description=|_HTTP_SERVER_(INTERNAL_)?(PORT|ADDRESS)=`).MatchString(line) {
+				lines = append(lines, line)
+			}
+		}
+		return lines
+	}
+	if first, more := settings("switch-tv-chat-gateway.service"), settings("switch-tv-chat-gateway@.service"); !slices.Equal(first, more) {
+		t.Errorf("switch-tv-chat-gateway@.service has %q, want what the first gateway has: %q", more, first)
+	}
 }
 
 // TestRender checks that deploy/render.sh fills in every setting the deploy files name, from the

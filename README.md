@@ -144,7 +144,7 @@ make e2e-light       # viewer pages with made-up data, in Chromium, Firefox and 
 make e2e-visual      # screenshots of the main pages against reviewed ones; needs Docker
 make e2e-transcode   # checks the rendition ladder; needs a hardware H.264 encoder
 make load            # 10 streams and 1,000 synthetic viewers on MoQ and LL-HLS, with a report
-make load-chat       # 50 chat messages a second to 1,000 connections, for a minute
+make load-chat       # 50 chat messages a second to 1,000 connections, for a minute; more with settings
 make probe-alert     # stops a test stream and waits for the probe's alert; needs Docker
 make fmt     # apply formatters
 ```

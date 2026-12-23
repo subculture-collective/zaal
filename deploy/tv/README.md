@@ -103,7 +103,8 @@ Qualify both paths independently on a disposable stack.
 | `postgresql` | Unix socket, `127.0.0.1:5432` | Debian's Postgres 17. Database `switchtv`, owned by role `switchtv` (peer authentication) |
 | `switch-tv-nats` | `127.0.0.1:4704` | nats-server with JetStream, data in `/var/lib/private/switch-tv-nats` |
 | `switch-tv-chat` | `127.0.0.1:4706` | The chat service |
-| `switch-tv-chat-gateway` | `127.0.0.1:4705` | Centrifugo; accepts the origin `https://zaal.subcult.tv` only |
+| `switch-tv-chat-gateway` | `127.0.0.1:4705` | Centrifugo; accepts the site's origin and the mixer's page only |
+| `switch-tv-chat-gateway@<port>` | `127.0.0.1:4761` to `4767` | [More chat gateways](#more-chat-gateways), none by default |
 | `switch-tv-ingest` | per streamer, below | `ingest.sh` and `ingestd`; checks stream keys with controld |
 | `switch-tv-transcode` | none | `moq transcode` with VA-API, as user `switchtv` |
 | `switch-tv-packager` | `127.0.0.1:4707`, MediaMTX on `127.0.0.1:4708` and 4709/udp | LL-HLS of each streamer, and of `probe.hang` so the default watch page has a fallback |
@@ -112,7 +113,7 @@ Qualify both paths independently on a disposable stack.
 | `switch-tv-backup.timer` | none | The nightly [backup](#backup) |
 | `switch-tv-probe`, `-probe-stream`, `-probe-packager` | `$TAILNET_ADDRESS:9107`, `$LAN_ADDRESS:4463` | The test stream `probe.hang` and the production server's probe, from [deploy/probe](../probe/install.sh) ([monitoring](../monitoring/README.md#probes-and-alerts)) |
 
-Every service that signs relay tokens (controld, ingest, transcoder, packager, recorder) gets `/etc/switch-tv/relay-auth/signing.jwk` as a systemd credential; the key stays root-only. Metrics are on loopback, as [deploy/monitoring](../monitoring/README.md#what-each-component-serves) lists: 9102 controld, 9103 ingest, 9104 MediaMTX, 9105 Centrifugo, 9106 chat, and 9101 the relay. Nothing scrapes them. The probe's (9107) is on the tailnet address, for Uptime Kuma on the monitoring host.
+Every service that signs relay tokens (controld, ingest, transcoder, packager, recorder) gets `/etc/switch-tv/relay-auth/signing.jwk` as a systemd credential; the key stays root-only. Metrics are on loopback, as [deploy/monitoring](../monitoring/README.md#what-each-component-serves) lists: 9102 controld, 9103 ingest, 9104 MediaMTX, 9105 Centrifugo (further gateways serve theirs on their own port), 9106 chat, and 9101 the relay. Nothing scrapes them. The probe's (9107) is on the tailnet address, for Uptime Kuma on the monitoring host.
 
 ### Streamers and their ports
 
@@ -262,6 +263,47 @@ Until 2026-12-07 the app was at `tv.subcult.tv` (the edge server `sites/tv.Caddy
 On the monitoring host, add the Uptime Kuma monitors for the probe ([deploy/monitoring](../monitoring/README.md#watch-the-probe-in-uptime-kuma)). Until 2026-12-11 this step set up Prometheus and Grafana there; an install from before then leaves a Grafana login and firewall rules that the [rollback](#roll-back) removes.
 
 Record the units, ports, firewall rules and rollback in the private operations notes, with the date and the checks below.
+
+### More chat gateways
+
+One chat gateway runs unless `/etc/switch-tv/site.env` sets `CHAT_GATEWAYS`, from
+2 to 8. With several, one of them can stop or be restarted while the others keep
+its viewers in chat ([deploy/chat](../chat/README.md#several-gateways)). The next
+`install.sh` starts `switch-tv-chat-gateway@4761` and up beside the first gateway
+and gives the front [chat-gateways.caddy](chat-gateways.caddy), which sends each new
+connection to the gateway with the fewest. `install.sh` restarts the front, as
+every install does, and that closes every chat connection once.
+
+After that, one more needs no restart of anything:
+
+```sh
+sudo systemctl enable --now switch-tv-chat-gateway@4762   # the third; then 4763, up to 4767
+curl -s http://127.0.0.1:4762/health
+```
+
+The front finds it within 5 seconds. Connections that are already open stay where
+they are. Set `CHAT_GATEWAYS` to the new number too, or the next install stops it.
+To stop one, use `systemctl disable --now` on its unit and lower the number; its
+viewers reconnect to the others. To go back to one, remove the setting and
+install.
+
+More gateways on this server do not raise how many viewers can chat in the same
+proportion, because all connections still pass through one Caddy on each server:
+
+- The front's file limit (65,536) gives about 32,000 chat connections, two files
+  each.
+- The edge server has about 28,000 ports for connections to `$LAN_ADDRESS:4700`,
+  and the front has as many to each gateway.
+
+Past that, raise `LimitNOFILE` in `switch-tv-web.service` and
+`net.ipv4.ip_local_port_range` on both servers, or add fronts.
+
+The test of these rules runs the real front in front of real gateways, adds one,
+and kills one. Run it after changing `front.Caddyfile` or `chat-gateways.caddy`:
+
+```sh
+cd control && CADDY_BIN=/usr/local/lib/switch-tv/bin/caddy go test -count=1 ./chat -run '^TestFrontSpreadsChat$'
+```
 
 ## Check
 
