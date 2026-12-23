@@ -16,6 +16,9 @@ Environment=WEB_ENTRY=/usr/local/lib/switch-tv/web/dist/index.html
 Environment=TRUST_PROXY=true
 Environment=SIGNUP_PAUSE_FILE=/etc/switch-tv/signups.paused
 Environment=METRICS_ADDR=127.0.0.1:9102
+# switch-tv-nats, the bus chatd uses. Without it alerts, raids, channel points and the desk's
+# events do nothing, and only the log says so.
+Environment=NATS_URL=nats://127.0.0.1:4704
 Environment=RELAY_URL=https://relay.subcult.tv
 Environment=RELAY_SIGNING_KEY=%d/signing.jwk
 Environment=HLS_URL=/hls/{broadcast}/index.m3u8
