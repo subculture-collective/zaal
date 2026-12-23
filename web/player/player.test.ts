@@ -538,6 +538,23 @@ test("ends startup and a stall with the switch to LL-HLS", (t) => {
   assert.deepEqual(rebuffers, [2_900]);
 });
 
+test("counts a stall right after the change back to MoQ", (t) => {
+  const tick = clock(t);
+  const { player, engines, last } = play(withFallback);
+  const rebuffers: number[] = [];
+  player.on("rebuffer", ({ ms }) => rebuffers.push(ms));
+  tick(1_500);
+  last().options.playback("playing");
+  tick(10_000);
+  const moq = engines[2];
+  moq.options.playback("playing");
+  assert.equal(player.tier, "live");
+  moq.options.playback("stalled");
+  tick(400);
+  moq.options.playback("playing");
+  assert.deepEqual(rebuffers, [400]);
+});
+
 /**
  * A player whose session names its relays: the first in `relays` that has not failed, or the
  * first of all when each has, as the control plane does. Its engine has asked for one.
