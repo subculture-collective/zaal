@@ -1,8 +1,8 @@
 [Unit]
-Description=switch-tv backup: the database, settings and secrets, encrypted, to data2 and Almaz
+Description=switch-tv backup: the database, settings and secrets, encrypted, here and on a second server
 Wants=network-online.target
 After=network-online.target postgresql.service
-RequiresMountsFor=/mnt/data2
+RequiresMountsFor=@BACKUP_DIR@
 
 [Service]
 Type=oneshot

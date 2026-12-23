@@ -1,6 +1,6 @@
 # Spike S1, part 3: MoQ under delay, jitter and packet loss
 
-Issue #13 (A4). Run on 2026-12-04 on Kvant, between two network namespaces, with `tc netem`.
+Issue #13 (A4). Run on 2026-12-04 on the production server, between two network namespaces, with `tc netem`.
 
 Question: with 1%, 3% and 5% packet loss and 50–150 ms of added delay, what are glass-to-glass latency, stall count and time to first frame for the player?
 

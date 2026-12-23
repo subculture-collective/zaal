@@ -1,20 +1,20 @@
-# zaal.subcult.tv on Kvant
+# zaal.subcult.tv on the production server
 
-Issue #134. Everything the phase 2 exit show needs, as system services on Kvant, beside the relay ([deploy/relay](../relay/README.md)) and LiveKit ([deploy/stage](../stage/README.md)) already running there. The owner chose:
+Issue #134. Everything the phase 2 exit show needs, as system services on the production server, beside the relay ([deploy/relay](../relay/README.md)) and LiveKit ([deploy/stage](../stage/README.md)) already running there. The owner chose:
 
-- the product site and the web app at `https://zaal.subcult.tv`, through the Cloudflare tunnel and Caddy on Almaz (Home answers `/`, the player answers `/watch/…` and `/?broadcast=…` and the product site answers `/about` and `/docs/`; [front.Caddyfile](front.Caddyfile) has the routes);
-- everything on Kvant, Postgres and NATS included;
+- the product site and the web app at `https://zaal.subcult.tv`, through the Cloudflare tunnel and Caddy on the edge server (Home answers `/`, the player answers `/watch/…` and `/?broadcast=…` and the product site answers `/about` and `/docs/`; [front.Caddyfile](front.Caddyfile) has the routes);
+- everything on the production server, Postgres and NATS included;
 - streamers and Stage guests on the LAN only.
 
 ```
-browser ── Cloudflare tunnel ── Almaz Caddy ── 10.0.0.50:4700 web front (Caddy on Kvant)
+browser ── Cloudflare tunnel ── the edge server's Caddy ── $LAN_ADDRESS:4700 web front (Caddy on the production server)
                                                   ├── /                     the built pages
                                                   ├── /@…, /watch/…, /clips/… the same entry with a link preview, from controld
                                                   ├── /api/…                controld 127.0.0.1:4701 (VOD and clips too)
                                                   ├── /connection/websocket Centrifugo 127.0.0.1:4705
                                                   └── /hls/…                packager 127.0.0.1:4707
 browser ── relay.subcult.tv (MoQ) and stage.subcult.tv (LiveKit), as before
-streamer on the LAN ── SRT or RTMP ── ingest on 10.0.0.50 ── relay
+streamer on the LAN ── SRT or RTMP ── ingest on $LAN_ADDRESS ── relay
 ```
 
 ## Client address verification
@@ -22,11 +22,11 @@ streamer on the LAN ── SRT or RTMP ── ingest on 10.0.0.50 ── relay
 The checked-in proxy files support rate limiting. **Leave address recording
 off.** They supply no private proof of a tunnel-only route.
 
-1. Cloudflare supplies `CF-Connecting-IP` on the tunnel path. Almaz Caddy
-   ([zaal.Caddyfile](zaal.Caddyfile)) passes it to Kvant. The site file alone
-   cannot establish that only the tunnel reached Almaz or that Cloudflare
+1. Cloudflare supplies `CF-Connecting-IP` on the tunnel path. The edge server's Caddy
+   ([zaal.Caddyfile](zaal.Caddyfile)) passes it to the production server. The site file alone
+   cannot establish that only the tunnel reached the edge server or that Cloudflare
    replaced a client-supplied value.
-2. Kvant admits Almaz on port 4700. For `/api/*`,
+2. The production server admits the edge server on port 4700. For `/api/*`,
    [front.Caddyfile](front.Caddyfile) overwrites `X-Forwarded-For` with
    `CF-Connecting-IP` and forwards to controld on loopback. With `TRUST_PROXY`,
    auth.ClientIP uses the last XFF entry for rate limits. Without a usable
@@ -39,8 +39,8 @@ off.** They supply no private proof of a tunnel-only route.
    contract. Never substitute the chat service, MoQ relay or Stage peer.
 
 Before considering [collection](../../control/README.md#private-address-matching),
-verify that the edge replaces spoofed headers, Almaz accepts only that tunnel
-for this route and the hop to Kvant cannot be bypassed or modified. On the
+verify that the edge replaces spoofed headers, the edge server accepts only that tunnel
+for this route and the hop to the production server cannot be bypassed or modified. On the
 verified path only, the final front must **overwrite** `X-Zaal-Proxy-Token`
 with the private `ADDRESS_PROXY_TOKEN` on the loopback hop for the diagnostic
 and chat-token endpoints. Strip any incoming token on all other paths. Never
@@ -98,7 +98,7 @@ Qualify both paths independently on a disposable stack.
 
 | Unit | Listens on | What |
 |---|---|---|
-| `switch-tv-web` | `10.0.0.50:4700` | Caddy 2.11.9 (pinned by SHA-256 in `install.sh`): the pages from `web/dist` with the cross-origin isolation headers, and the routes above. Config `front.Caddyfile`, installed as `/etc/switch-tv/web/Caddyfile` |
+| `switch-tv-web` | `$LAN_ADDRESS:4700` | Caddy 2.11.9 (pinned by SHA-256 in `install.sh`): the pages from `web/dist` with the cross-origin isolation headers, and the routes above. Config `front.Caddyfile`, installed as `/etc/switch-tv/web/Caddyfile` |
 | `switch-tv-control` | `127.0.0.1:4701`, internal API `127.0.0.1:4702` | controld, as user `switchtv`. Viewer tokens for `https://relay.subcult.tv`, Stage tokens for `wss://stage.subcult.tv`, LL-HLS at `/hls/{broadcast}/index.m3u8`, past broadcasts from R2 |
 | `postgresql` | Unix socket, `127.0.0.1:5432` | Debian's Postgres 17. Database `switchtv`, owned by role `switchtv` (peer authentication) |
 | `switch-tv-nats` | `127.0.0.1:4704` | nats-server with JetStream, data in `/var/lib/private/switch-tv-nats` |
@@ -108,11 +108,11 @@ Qualify both paths independently on a disposable stack.
 | `switch-tv-transcode` | none | `moq transcode` with VA-API, as user `switchtv` |
 | `switch-tv-packager` | `127.0.0.1:4707`, MediaMTX on `127.0.0.1:4708` and 4709/udp | LL-HLS of each streamer, and of `probe.hang` so the default watch page has a fallback |
 | `switch-tv-recorder` | none | Every rendition to R2, from `/etc/switch-tv/recorder/r2.env` |
-| `switch-tv-mixer` | none | One headless Chromium a streamer on `http://10.0.0.50:4700/compositor.html`, mixing their Stage room into their broadcast |
+| `switch-tv-mixer` | none | One headless Chromium a streamer on `http://$LAN_ADDRESS:4700/compositor.html`, mixing their Stage room into their broadcast |
 | `switch-tv-backup.timer` | none | The nightly [backup](#backup) |
-| `switch-tv-probe`, `-probe-stream`, `-probe-packager` | `100.89.86.53:9107`, `10.0.0.50:4463` | The test stream `probe.hang` and Kvant's probe, from [deploy/probe](../probe/install.sh) ([monitoring](../monitoring/README.md#probes-and-alerts)) |
+| `switch-tv-probe`, `-probe-stream`, `-probe-packager` | `$TAILNET_ADDRESS:9107`, `$LAN_ADDRESS:4463` | The test stream `probe.hang` and the production server's probe, from [deploy/probe](../probe/install.sh) ([monitoring](../monitoring/README.md#probes-and-alerts)) |
 
-Every service that signs relay tokens (controld, ingest, transcoder, packager, recorder) gets `/etc/switch-tv/relay-auth/signing.jwk` as a systemd credential; the key stays root-only. Metrics are on loopback, as [deploy/monitoring](../monitoring/README.md#what-each-component-serves) lists: 9102 controld, 9103 ingest, 9104 MediaMTX, 9105 Centrifugo, 9106 chat, and 9101 the relay. Nothing scrapes them. The probe's (9107) is on the tailnet address, for Uptime Kuma on Dozor.
+Every service that signs relay tokens (controld, ingest, transcoder, packager, recorder) gets `/etc/switch-tv/relay-auth/signing.jwk` as a systemd credential; the key stays root-only. Metrics are on loopback, as [deploy/monitoring](../monitoring/README.md#what-each-component-serves) lists: 9102 controld, 9103 ingest, 9104 MediaMTX, 9105 Centrifugo, 9106 chat, and 9101 the relay. Nothing scrapes them. The probe's (9107) is on the tailnet address, for Uptime Kuma on the monitoring host.
 
 ### Streamers and their ports
 
@@ -125,9 +125,9 @@ A listener bridges one broadcast, so each streamer has their own ports. `install
 | 4712 + 10*i* | RTMP, TCP | LAN |
 | 4713 + 10*i* | Stage mix, loopback | the mixer |
 
-So the first streamer sends to `srt://10.0.0.50:4710?streamid=<key>` or `rtmp://10.0.0.50:4712/live` with their stream key, made in the Channel section of the producer desk, `https://zaal.subcult.tv/desk#channel`, once they have the streamer role ([control](../../control/README.md#run-locally) shows `set-role`; on Kvant run it as below). Each is transcoded, packaged, recorded and mixed.
+So the first streamer sends to `srt://$LAN_ADDRESS:4710?streamid=<key>` or `rtmp://$LAN_ADDRESS:4712/live` with their stream key, made in the Channel section of the producer desk, `https://zaal.subcult.tv/desk#channel`, once they have the streamer role ([control](../../control/README.md#run-locally) shows `set-role`; on the production server run it as below). Each is transcoded, packaged, recorded and mixed.
 
-The Channel section shows each streamer their own SRT and RTMP addresses with Copy buttons, and says they work from the LAN only. controld reads the ports from `INGEST_STREAMS` in `streams.env` (`switch-tv-control.service` loads it) and the address from `INGEST_HOST=10.0.0.50` in the unit, the same address as `INGEST_BIND` in the ingest unit. A streamer with no slot is told ingest is not set up for them yet. After changing `STREAMERS`, restart `switch-tv-control` (`install.sh` does).
+The Channel section shows each streamer their own SRT and RTMP addresses with Copy buttons, and says they work from the LAN only. controld reads the ports from `INGEST_STREAMS` in `streams.env` (`switch-tv-control.service` loads it) and the address from `INGEST_HOST=$LAN_ADDRESS` in the unit, the same address as `INGEST_BIND` in the ingest unit. A streamer with no slot is told ingest is not set up for them yet. After changing `STREAMERS`, restart `switch-tv-control` (`install.sh` does).
 
 ```sh
 sudo -u switchtv env DATABASE_URL='postgres://switchtv@/switchtv?host=/run/postgresql' \
@@ -146,7 +146,7 @@ Made on the host by `install.sh`, root-only (600), never printed:
 | `/etc/switch-tv/control/two-factor-key` | `TWO_FACTOR_KEY`, which seals two-factor secrets in the database. Keep it; the [backup](#backup) holds it apart from the database: a new key stops every enrolled authenticator app (backup codes still work) |
 | `/etc/switch-tv/probe-*.env` | The probe's relay tokens ([deploy/probe](../probe/install.sh)) |
 
-Email goes to files in `/var/lib/switch-tv-control/mail` until `/etc/switch-tv/control/mail.env` (root, 600) sets `BREVO_API_KEY`; then controld sends through Brevo. Viewers cannot confirm their address before that, so create it before the show and restart `switch-tv-control`. The sender must be one Brevo has verified: the default, `info@subcult.tv`, is not, so Kvant's file also sets `MAIL_FROM=noreply@subcult.tv`.
+Email goes to files in `/var/lib/switch-tv-control/mail` until `/etc/switch-tv/control/mail.env` (root, 600) sets `BREVO_API_KEY`; then controld sends through Brevo. Viewers cannot confirm their address before that, so create it before the show and restart `switch-tv-control`. The sender must be one Brevo has verified: the default, `info@subcult.tv`, is not, so the production server's file also sets `MAIL_FROM=noreply@subcult.tv`.
 
 Deck summaries are off by default. The optional file
 `/etc/switch-tv/control/ai.env` (root, mode 600) selects the provider.
@@ -181,7 +181,7 @@ the owner's provider, price and budget decision (#633).
 
 See [deck permissions and failure handling](../../control/README.md#deck-ai-summaries).
 
-Channel emotes need a bucket: until `/etc/switch-tv/control/emote.env` (root, 600) sets `EMOTE_S3_*`, uploads of emotes, avatars, banners and alert images and sounds answer 503. On Kvant it names the R2 bucket `zaal-emotes` ([control/README.md](../../control/README.md#emotes)). Like `mail.env`, `install.sh` never writes it; restart `switch-tv-control` after changing it.
+Channel emotes need a bucket: until `/etc/switch-tv/control/emote.env` (root, 600) sets `EMOTE_S3_*`, uploads of emotes, avatars, banners and alert images and sounds answer 503. On the production server it names the R2 bucket `zaal-emotes` ([control/README.md](../../control/README.md#emotes)). Like `mail.env`, `install.sh` never writes it; restart `switch-tv-control` after changing it.
 
 controld reads past broadcasts with the recorder's R2 key. The control plane's README asks for a read-only key instead: put one in `/etc/switch-tv/control/r2-read.env` and point the `EnvironmentFile` line of `switch-tv-control.service` at it.
 
@@ -203,7 +203,7 @@ and caching.
 ### Viewer signups
 
 Check public status with `curl -fsS https://zaal.subcult.tv/api/auth/sign-up/status`.
-To pause registrations on Kvant, run `sudo touch /etc/switch-tv/signups.paused`
+To pause registrations on the production server, run `sudo touch /etc/switch-tv/signups.paused`
 and confirm the response is `{"open":false}`. Check both signup forms and confirm
 existing viewers can still log in and recover accounts. When the cause is fixed,
 remove that marker with `sudo rm /etc/switch-tv/signups.paused` and confirm
@@ -232,16 +232,18 @@ credits separately because all transactional mail uses the same allowance.
 
 | Rule | Why |
 |---|---|
-| TCP 4700 from `10.0.0.200` to `10.0.0.50` | Almaz Caddy reaches the web front |
-| UDP 4710,4720,4730,4740,4750 from `10.0.0.0/24` | SRT ingest |
-| TCP 4712,4722,4732,4742,4752 from `10.0.0.0/24` | RTMP ingest |
-| TCP 9107 on `tailscale0` from Dozor `100.122.18.109` | Uptime Kuma reads the probe's metrics |
+| TCP 4700 from `$EDGE_ADDRESS` to `$LAN_ADDRESS` | The edge server's Caddy reaches the web front |
+| UDP 4710,4720,4730,4740,4750 from `$LAN_SUBNET` | SRT ingest |
+| TCP 4712,4722,4732,4742,4752 from `$LAN_SUBNET` | RTMP ingest |
+| TCP 9107 on `tailscale0` from the monitoring host `$MONITOR_ADDRESS` | Uptime Kuma reads the probe's metrics |
 
-NATS and the chat service are on loopback without authentication. Centrifugo takes NATS credentials only in its broker URL, which it logs, so NATS has none: any process on Kvant could post chat messages or lift bans ([deploy/chat](../chat/README.md#before-this-leaves-a-development-machine)).
+NATS and the chat service are on loopback without authentication. Centrifugo takes NATS credentials only in its broker URL, which it logs, so NATS has none: any process on the production server could post chat messages or lift bans ([deploy/chat](../chat/README.md#before-this-leaves-a-development-machine)).
 
 ## Install or upgrade
 
-On Kvant, from a checkout of `main`. Check `free -h` and `df -h` first; the first build takes 10 minutes or more.
+On the production server, from a checkout of `main`. Check `free -h` and `df -h` first; the first build takes 10 minutes or more.
+
+The server's own addresses and backup folders are settings, not part of the repository. The first time, copy [deploy/site.env.example](../site.env.example) to `/etc/switch-tv/site.env` and fill it in; the relay and Stage installers read it too. Files here name the settings as `@LAN_ADDRESS@`, and the installers fill them in with [deploy/render.sh](../render.sh). To install one file by hand, use the script's output, never the file itself. The commands below use the same names, so run `source /etc/switch-tv/site.env` first.
 
 ```sh
 systemd-run --user --scope -p Slice=batch.slice deploy/tv/build.sh
@@ -250,44 +252,44 @@ sudo NODE="$(mise which node)" STREAMERS="<name> ..." deploy/tv/install.sh
 
 `build.sh` builds as you, into the checkout: the pinned moq, nats-server, Centrifugo and MediaMTX, the Go and Rust services, the web app for `https://zaal.subcult.tv` (`TV_ORIGIN` changes it) and the mixer's Chromium. `install.sh` copies all of it and the product site (`site/`) to `/usr/local/lib/switch-tv`, installs Postgres 17 if missing, makes the secrets, installs and restarts the units, installs the probe and adds the firewall rules. It is idempotent; leave out `STREAMERS` to keep the list. The relay and LiveKit are not restarted.
 
-Then, on Almaz:
+Then, on the edge server:
 
-1. Copy `zaal.Caddyfile` to `/srv/apps/management/config/caddy/sites/zaal.Caddyfile`, keep a copy of the Caddyfile as `Caddyfile.before-zaal-<timestamp>`, import the new site at its end and reload Caddy. It sends the whole site to `10.0.0.50:4700`.
+1. Render `zaal.Caddyfile` (`deploy/render.sh deploy/tv/zaal.Caddyfile`) and save the output as `/srv/apps/management/config/caddy/sites/zaal.Caddyfile`, keep a copy of the Caddyfile as `Caddyfile.before-zaal-<timestamp>`, import the new site at its end and reload Caddy. It sends the whole site to `$LAN_ADDRESS:4700`.
 2. The tunnel's `*.subcult.tv` rule already covers `zaal.subcult.tv`.
 
-Until 2026-12-07 the app was at `tv.subcult.tv` (Almaz `sites/tv.Caddyfile`). That name was retired when the app moved here; passkeys made there do not work on the new origin, so those users sign in with their password and add a passkey again.
+Until 2026-12-07 the app was at `tv.subcult.tv` (the edge server `sites/tv.Caddyfile`). That name was retired when the app moved here; passkeys made there do not work on the new origin, so those users sign in with their password and add a passkey again.
 
-On Dozor, add the Uptime Kuma monitors for the probe ([deploy/monitoring](../monitoring/README.md#watch-the-probe-in-uptime-kuma)). Until 2026-12-11 this step set up Prometheus and Grafana there; an install from before then leaves a Grafana login and firewall rules that the [rollback](#roll-back) removes.
+On the monitoring host, add the Uptime Kuma monitors for the probe ([deploy/monitoring](../monitoring/README.md#watch-the-probe-in-uptime-kuma)). Until 2026-12-11 this step set up Prometheus and Grafana there; an install from before then leaves a Grafana login and firewall rules that the [rollback](#roll-back) removes.
 
-Record the units, ports, firewall rules and rollback in Machinum's Kvant briefing (`10-inventory/Host Briefings/kvant.md`), with the date and the checks below.
+Record the units, ports, firewall rules and rollback in the private operations notes, with the date and the checks below.
 
 ## Check
 
 ```sh
 systemctl is-active switch-tv-{nats,chat,chat-gateway,control,web,ingest,transcode,packager,recorder,mixer,probe,probe-stream,probe-packager}
-curl -s -D - -o /dev/null http://10.0.0.50:4700/ | grep -i cross-origin   # both isolation headers
-curl -s http://10.0.0.50:4700/api/directory                               # live channels
-curl -s http://100.89.86.53:9107/metrics | grep '^switchtv_probe_up'      # 1 on both tiers
-curl -s https://zaal.subcult.tv/api/directory                             # through the tunnel, once Almaz serves it
+curl -s -D - -o /dev/null http://$LAN_ADDRESS:4700/ | grep -i cross-origin   # both isolation headers
+curl -s http://$LAN_ADDRESS:4700/api/directory                               # live channels
+curl -s http://$TAILNET_ADDRESS:9107/metrics | grep '^switchtv_probe_up'      # 1 on both tiers
+curl -s https://zaal.subcult.tv/api/directory                             # through the tunnel, once the edge server serves it
 ```
 
-While a streamer is live, `http://10.0.0.50:4700/hls/<name>.hang/index.m3u8` lists the source, 720p, 480p and 360p, and after they stop, `/api/vods?broadcast=<name>.hang` lists the recording.
+While a streamer is live, `http://$LAN_ADDRESS:4700/hls/<name>.hang/index.m3u8` lists the source, 720p, 480p and 360p, and after they stop, `/api/vods?broadcast=<name>.hang` lists the recording.
 
-What was checked on Kvant on 2026-12-05, with the test streamer `kvantcheck` publishing an ffmpeg test pattern over SRT from Kvant to `10.0.0.50:4710`:
+What was checked on the production server on 2026-12-05, with a test streamer publishing an ffmpeg test pattern over SRT from the production server to `$LAN_ADDRESS:4710`:
 
-- Sign-up, email confirmation from the mail file, the streamer role, a stream key, an invite link and a chat token, all through `http://10.0.0.50:4700/api`.
+- Sign-up, email confirmation from the mail file, the streamer role, a stream key, an invite link and a chat token, all through `http://$LAN_ADDRESS:4700/api`.
 - The stream was listed in the directory; the transcoder, packager and recorder took every rendition.
-- Headless Chromium on the watch page played it over LL-HLS (start-up 0.2 to 0.3 s, latency 2.5 to 3.0 s), and over MoQ through `relay.subcult.tv` at 10.0.0.50 once the page was granted local network access (latency 0.14 to 0.35 s).
+- Headless Chromium on the watch page played it over LL-HLS (start-up 0.2 to 0.3 s, latency 2.5 to 3.0 s), and over MoQ through `relay.subcult.tv` at $LAN_ADDRESS once the page was granted local network access (latency 0.14 to 0.35 s).
 - A chat message from the test account reached a guest connection through the front in 34 ms and was in history.
 - A headless guest joined the Stage room from an invite, over UDP 7882; the mixer went on air while the guest was on camera and off air when they left, and the viewer stayed on MoQ.
 - A 4-minute broadcast was recorded to R2, listed as a past broadcast, and played on `vod.html` at 1280×720.
 - Both probe tiers played, and every metrics address answered.
 
-Not checked: anything through the tunnel (the Almaz site was not installed yet), a real streamer's OBS, and a guest on another machine.
+Not checked: anything through the tunnel (the edge server's site was not installed yet), a real streamer's OBS, and a guest on another machine.
 
 ### Known problems
 
-- **Chrome's Local Network Access.** The page comes from a public address (Cloudflare), and `relay.subcult.tv` resolves to `10.0.0.50` on the LAN. Chrome 156 blocks a public page from reaching a private address unless the viewer allows it, so LAN viewers get a permission prompt; if they refuse, or in a browser that cannot ask, the player falls back to LL-HLS after its timeout. Viewers outside the LAN reach the relay through Cloudflare and are not affected. WebRTC to LiveKit was not blocked. Accepted by the owner on 2026-12-06: the audience watches over the internet, so LAN viewers use LL-HLS.
+- **Chrome's Local Network Access.** The page comes from a public address (Cloudflare), and `relay.subcult.tv` resolves to `$LAN_ADDRESS` on the LAN. Chrome 156 blocks a public page from reaching a private address unless the viewer allows it, so LAN viewers get a permission prompt; if they refuse, or in a browser that cannot ask, the player falls back to LL-HLS after its timeout. Viewers outside the LAN reach the relay through Cloudflare and are not affected. WebRTC to LiveKit was not blocked. Accepted by the owner on 2026-12-06: the audience watches over the internet, so LAN viewers use LL-HLS.
 - **Latency readings during the Stage mix** were about 26.9 s instead of under 1 s, and returned to normal when the mix ended. The picture played; the mix's catalog clock is probably off. Not investigated.
 - **The transcoder's first rungs** logged about 300 warnings a second (`transcode fetch failed err=old`) from the recorder's first export of each rung, until the recorder restarted. Not seen again after that.
 
@@ -297,10 +299,10 @@ Not checked: anything through the tunnel (the Almaz site was not installed yet),
 
 If controld is down, answers an error, or takes over 250 ms to connect or 1 s to answer, the front serves the plain entry from `web/dist` instead, with the site's general preview. The page then opens as it always did. So the order of an upgrade does not matter: an older controld answers 404 and an older build has no place for the tags, and both give the plain entry.
 
-Check, from Kvant:
+Check, from the production server:
 
 ```sh
-curl -s http://10.0.0.50:4700/@<channel> | grep -E 'canonical|og:'
+curl -s http://$LAN_ADDRESS:4700/@<channel> | grep -E 'canonical|og:'
 ```
 
 The test of these rules runs the real front, and needs the Caddy that `install.sh` installs. CI has none and skips it, so run it after changing `front.Caddyfile`:
@@ -311,13 +313,13 @@ cd control && CADDY_BIN=/usr/local/lib/switch-tv/bin/caddy go test -count=1 ./ca
 
 ## Analytics
 
-Almaz's Caddy adds Rybbit to every page of `zaal.subcult.tv` (the `rybbit_*` snippets in [zaal.Caddyfile](zaal.Caddyfile)), as site `c97ba037dff7` of the Rybbit on NUC: page views, web vitals, errors, clicks, copies and session replays. Pages loaded from Kvant directly, such as the mixer's compositor, do not load it.
+The edge server's Caddy adds Rybbit to every page of `zaal.subcult.tv` (the `rybbit_*` snippets in [zaal.Caddyfile](zaal.Caddyfile)), as site `c97ba037dff7` of the Rybbit on the second host: page views, web vitals, errors, clicks, copies and session replays. Pages loaded from the production server directly, such as the mixer's compositor, do not load it.
 
 Replays mask every input by default. Anything else that shows a secret takes its props from `secret()` in `web/src/components/secret.ts`: replays leave the element out, and a copy from it is not tracked. Today that is the stream key, the two-factor key, its QR code and the backup codes, the temporary IP ban panel and the Stage invite link. Addresses that carry a secret drop it as the page reads it: Stage invites (kept in the page's history entry for a reload) and emailed sign-in links. The one exception is a link that confirms a new email address, opened while signed out: it stays in the address, and only its signed-in owner can use it.
 
 ## Backup
 
-`switch-tv-backup.timer` runs `backup.sh` at about 03:30. It keeps 14 nights in `/mnt/data2/backups/zaal` on Kvant and in `/mnt/impuls/backups/zaal` on Almaz, encrypted to the fleet's recovery key (the recipient of `kvant-deploy-backup`):
+`switch-tv-backup.timer` runs `backup.sh` at about 03:30. It keeps 14 nights in `BACKUP_DIR` on the production server and in `BACKUP_REMOTE_DIR` on a second server, encrypted to the key in `BACKUP_RECIPIENT_FILE` (all in `/etc/switch-tv/site.env`):
 
 | File | Holds |
 |---|---|
@@ -326,7 +328,7 @@ Replays mask every input by default. Anything else that shows a secret takes its
 
 Not backed up: recordings and clips' video (in R2), playback statistics, and chat, whose history and bans are in NATS.
 
-Almaz needs the directory once: `sudo install -d -o onnwee -g onnwee -m 700 /mnt/impuls/backups/zaal`.
+The second server needs the directory once: `sudo install -d -o "$BACKUP_SSH_USER" -m 700 "$BACKUP_REMOTE_DIR"`.
 
 To restore, with the recovery key at hand, put the settings back first, so `install.sh` keeps the two-factor key instead of making a new one:
 
@@ -348,4 +350,4 @@ sudo deploy/tv/rollback.sh            # PURGE=1 also drops the database, the sec
 
 It stops and removes every unit above, the firewall rules, the binaries and the files in `/usr/local/lib/switch-tv` that this install added, the Postgres settings and the textfile directory's ACL. It leaves the relay, LiveKit, `/etc/switch-tv/relay-auth`, `/etc/switch-tv/stage` and `/etc/switch-tv/recorder/r2.env`, and Postgres 17 itself (`sudo apt-get purge postgresql-17` removes it).
 
-On Almaz, restore `Caddyfile.before-switch-tv-<timestamp>`, delete `sites/tv.Caddyfile` and reload Caddy.
+On the edge server, restore `Caddyfile.before-switch-tv-<timestamp>`, delete `sites/tv.Caddyfile` and reload Caddy.

@@ -1,6 +1,6 @@
 # Spike S8: where recordings live
 
-Issue #61 (H1). Run on 2026-12-05 on Kvant, on loopback.
+Issue #61 (H1). Run on 2026-12-05 on the production server, on loopback.
 
 Question: where should recordings live in the homelab phase, how much space does a 3-hour stream with the whole ladder take, and what retention keeps it affordable?
 
@@ -24,7 +24,7 @@ What it gives up: price per GB. Hetzner's flat fee becomes cheaper at around 500
 
 ## Size of a 3-hour stream
 
-A 1080p source went through `services/transcode/transcode.sh` (VA-API on Kvant's iGPU), and each rendition was recorded for 5 minutes as CMAF with one fragment per 1 s group ([measure.mjs](measure.mjs)). Sizes are `moof` plus `mdat` bytes per second of media, times 10,800 s. 1 GB is 10⁹ bytes.
+A 1080p source went through `services/transcode/transcode.sh` (VA-API on the production server's iGPU), and each rendition was recorded for 5 minutes as CMAF with one fragment per 1 s group ([measure.mjs](measure.mjs)). Sizes are `moof` plus `mdat` bytes per second of media, times 10,800 s. 1 GB is 10⁹ bytes.
 
 The sources were encoded as a streamer would send them: x264, 6 Mbps constant bitrate, 1 s keyframes, no B-frames, AAC 128 kbps. The noisy picture is `testsrc2` with noise, which is hard to compress. The still picture is unmoving colour bars, padded to 6 Mbps.
 
@@ -73,13 +73,13 @@ Keeping only source and audio roughly halves the stored bytes: at one stream a d
 | R2      | None. 1.8 million reads, inside the 10 million free a month                                        |
 | B2      | None up to 3 times the stored amount each month, then $0.01/GB (about $17.50 if all of it is over) |
 | Hetzner | 1 TB a month included with the base fee, then €1 per TB                                            |
-| Almaz   | No charge; it comes out of the home uplink                                                         |
+| Edge server | No charge; it comes out of the home uplink                                                         |
 
 **Upload.** Recording every rendition to a paid bucket sends 12.45 Mbps (5.6 GB an hour) per live stream out of the home uplink. Ten streams at once are 125 Mbps of the 1 Gbps.
 
 ## Options
 
-|                    | Cloudflare R2                                                                      | Backblaze B2                           | Hetzner Object Storage                                                            | Garage on Almaz                               |
+|                    | Cloudflare R2                                                                      | Backblaze B2                           | Hetzner Object Storage                                                            | Garage on the edge server                  |
 | ------------------ | ---------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------- |
 | Price              | $0.015/GB-month, first 10 GB free                                                  | $6.95/TB per 30 days, first 10 GB free | €6.49/month with 1 TB, then €0.0087 per TB-hour (about €6.35 a month per TB)      | No fee; uses our disks                        |
 | Writes and reads   | $4.50 per million writes after 1 million; $0.36 per million reads after 10 million | Free for S3 calls                      | Free                                                                              | Free                                          |
@@ -98,24 +98,24 @@ Sources, all read 2026-12-05:
 - Hetzner: [Object Storage](https://www.hetzner.com/storage/object-storage/) (undated), [supported actions](https://docs.hetzner.com/storage/object-storage/supported-actions/) (2024-09-23)
 - Garage: [S3 compatibility](https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/) (undated); [third-party report](https://github.com/djosh34/s3-smb/issues/578) (2026-10-05) that it ignores conditional headers on writes
 
-## Almaz disks
+## Edge-server disks
 
 Read with `df`, `/etc/snapraid.conf` and `/etc/fstab` on 2026-12-05:
 
 | Mount         | What                                        | Size    | Free               |
 | ------------- | ------------------------------------------- | ------- | ------------------ |
-| `/mnt/arkhiv` | mergerfs over the three SnapRAID data disks | 11 TiB  | 660 GiB (94% full) |
-| `/mnt/rezerv` | SnapRAID parity disk                        | 3.6 TiB | 166 GiB            |
-| `/mnt/impuls` | SSD, not in SnapRAID                        | 1.8 TiB | 378 GiB            |
-| `/mnt/spektr` | SSD, not in SnapRAID                        | 916 GiB | 200 GiB            |
+| Media pool    | mergerfs over the three SnapRAID data disks | 11 TiB  | 660 GiB (94% full) |
+| Parity disk   | SnapRAID parity disk                        | 3.6 TiB | 166 GiB            |
+| Large SSD     | SSD, not in SnapRAID                        | 1.8 TiB | 378 GiB            |
+| Small SSD     | SSD, not in SnapRAID                        | 916 GiB | 200 GiB            |
 | `/`           | NVMe system disk                            | 936 GiB | 300 GiB            |
 
 - **The media pool is nearly full, and parity is fuller.** Each data disk has 220 GiB free, the parity disk 166 GiB. Parity has to be as large as the fullest data disk, so it is likely to run out first.
 - SnapRAID suits files that rarely change. Recordings are written all the time and deleted on a schedule, and deletions between syncs weaken recovery of the other files.
-- `/mnt/impuls` has the most room outside the pool: 378 GiB (406 GB), or about 24 three-hour streams with every rendition, if nothing else grows. That does not hold one stream a day for 30 days (504 GB). It would be a single copy.
+- The large SSD has the most room outside the pool: 378 GiB (406 GB), or about 24 three-hour streams with every rendition, if nothing else grows. That does not hold one stream a day for 30 days (504 GB). It would be a single copy.
 - Replays would leave through the home uplink, which live viewers share. Serving them through Cloudflare's CDN without an Enterprise plan would run against the terms above.
 
-For development and tests, a directory on Kvant (1.4 TiB free on `/home`) costs nothing and needs no credentials.
+For development and tests, a directory on the production server (1.4 TiB free on `/home`) costs nothing and needs no credentials.
 
 ## What this means for the recorder (#63)
 
@@ -136,7 +136,7 @@ Recording the rungs adds no second encode. On a stream the packager serves, ever
 
 Decide:
 
-1. **Where:** R2 (recommended), Hetzner, B2, or Garage on Almaz.
+1. **Where:** R2 (recommended), Hetzner, B2, or Garage on the edge server.
 2. **What and how long:** every rendition for 30 days (recommended), or source and audio only, or another window.
 3. **Money:** accept a usage-billed R2 subscription, expected under $10 a month at one 3-hour stream a day. It grows with streaming hours; five a day for 30 days is about $42.
 
@@ -148,7 +148,7 @@ Provide, for R2:
 4. A lifecycle rule on the bucket that deletes objects after 30 days, set in the dashboard.
 5. Later, for #67: a custom domain for the bucket (for example `vod.subcult.tv`), in a zone of the same account.
 
-If instead Garage on Almaz: name the disk (`/mnt/impuls` suggested) and a size cap, approve a new service and its port on Almaz, and accept one copy of every recording.
+If instead Garage on the edge server: name the disk (the large SSD suggested) and a size cap, approve a new service and its port on the edge server, and accept one copy of every recording.
 
 ## Not established
 

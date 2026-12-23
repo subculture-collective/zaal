@@ -82,7 +82,7 @@ func TestVerifiedExactAddress(t *testing.T) {
 
 func TestRejectUncertainPaths(t *testing.T) {
 	v := configure(t)
-	for _, ip := range []string{"", "unknown", "[2001:db8::1]", "192.0.2.1:80", "192.0.2.1/32", "::", "2001:db8::1%zone", "127.0.0.1", "::1", "::ffff:10.0.0.50", "10.0.0.200", "169.254.1.1", "fc00::1", "100.64.0.1", "224.0.0.1", "240.0.0.1", "203.0.113.9", "2001:db8:1::1"} {
+	for _, ip := range []string{"", "unknown", "[2001:db8::1]", "192.0.2.1:80", "192.0.2.1/32", "::", "2001:db8::1%zone", "127.0.0.1", "::1", "::ffff:10.20.30.50", "10.20.30.200", "169.254.1.1", "fc00::1", "100.64.0.1", "224.0.0.1", "240.0.0.1", "203.0.113.9", "2001:db8:1::1"} {
 		if v.Reliable(request(ip)) {
 			t.Errorf("accepted %q", ip)
 		}

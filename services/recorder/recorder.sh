@@ -7,7 +7,7 @@
 # A source-only stream gets no ladder from the transcoder.
 #
 # Environment (the store's four are required; /etc/switch-tv/recorder/r2.env on
-# Kvant holds them for R2):
+# the production server holds them for R2):
 #   RECORD_S3_ENDPOINT     https://<account>.r2.cloudflarestorage.com, no bucket
 #   RECORD_S3_BUCKET       bucket
 #   AWS_ACCESS_KEY_ID      access key ID

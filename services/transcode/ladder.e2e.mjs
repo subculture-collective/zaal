@@ -2,7 +2,7 @@
 // as a `moq` CLI subscriber sees it. `make e2e-transcode` builds what it needs.
 // It is not part of `make e2e`: the transcoder takes a source build of moq.
 //
-// It needs a hardware H.264 encoder (VA-API on Kvant): in software, OpenH264
+// It needs a hardware H.264 encoder (VA-API on the production server): in software, OpenH264
 // skips pictures, so rung groups come up short.
 //
 // Environment: TRANSCODE_PORT, the relay's port (default 4500), and whatever

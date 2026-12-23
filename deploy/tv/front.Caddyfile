@@ -1,7 +1,7 @@
-# The web front of zaal.subcult.tv on Kvant (deploy/tv), installed as
-# /etc/switch-tv/web/Caddyfile. Almaz Caddy forwards the whole site here through
+# The web front of zaal.subcult.tv on the production server (deploy/tv), installed as
+# /etc/switch-tv/web/Caddyfile. The edge server's Caddy forwards the whole site here through
 # the Cloudflare tunnel, so the pages, /api, chat and LL-HLS share one origin, as
-# controld's cross-origin checks require. ufw admits Almaz only.
+# controld's cross-origin checks require. ufw admits the edge server only.
 {
 	admin off
 	auto_https off
@@ -16,7 +16,7 @@
 }
 
 http://:4700 {
-	bind 10.0.0.50
+	bind @LAN_ADDRESS@
 	header -Server
 
 	# controld. It rate-limits by the last X-Forwarded-For entry (TRUST_PROXY),

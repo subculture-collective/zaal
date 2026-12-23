@@ -13,7 +13,7 @@ groups:
         annotations:
           summary: "switch-tv test stream is not playing on the {{ $labels.tier }} tier from {{ $labels.host }}"
           description: "No media for {{ $value | humanizePercentage }} of the last minute, and so on for 5 minutes. live is MoQ, fallback is LL-HLS."
-          runbook: "journalctl -u switch-tv-probe on that host; then switch-tv-relay, switch-tv-probe-stream and switch-tv-probe-packager on Kvant."
+          runbook: "journalctl -u switch-tv-probe on that host; then switch-tv-relay, switch-tv-probe-stream and switch-tv-probe-packager on the production server."
       - alert: SwitchTVProbeLatencyHigh
         # Capture to receipt, before any player's buffer, so well under the
         # viewers' targets of 1 s on MoQ and 4 s on LL-HLS (README.md).

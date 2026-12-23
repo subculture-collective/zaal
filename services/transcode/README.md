@@ -26,7 +26,7 @@ make transcode TRANSCODE_STREAMS="alice.hang partner.hang:source-only"
 | Variable            | Default                                                 |
 | ------------------- | ------------------------------------------------------- |
 | `RELAY_URL`         | `http://127.0.0.1:4480`                                 |
-| `TRANSCODE_ENCODER` | `auto`: hardware first (VA-API on Kvant), else OpenH264 |
+| `TRANSCODE_ENCODER` | `auto`: hardware first (VA-API on the production server), else OpenH264 |
 | `MOQ_BIN`           | `.tools/bin/moq`                                        |
 | `TRANSCODE_METRICS_DIR` | unset: no metrics                                   |
 
@@ -76,13 +76,13 @@ The transcoder uses the same `moq` as ingest:
 `650aae7`, the commit spike S3 ran, with `transcode,openh264`, together with
 the relay. The player keeps the 0.6.6 release.
 
-| Build (checked 2026-12-04 on Kvant)                 | Result                                                                                |
+| Build (checked 2026-12-04 on the production server)                 | Result                                                                                |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | moq-cli 0.14.20 release binary                      | no `transcode` command (an opt-in cargo feature)                                      |
 | tag `moq-cli-v0.14.20` built with `transcode,vaapi` | exits on the first stream: `vaapi emitted no usable parameter sets` (AMD Radeon iGPU) |
 | `650aae7` built with `transcode,openh264`           | works with the pinned relay, CLI subscriber and `@moq/watch` over `moq-lite-06`       |
 
-Replace it with a pinned release once one transcodes on Kvant and carries the
+Replace it with a pinned release once one transcodes on the production server and carries the
 ingest clock fixes.
 
 ## Test
@@ -98,7 +98,7 @@ ingest clock fixes.
 
 ## Added latency
 
-Measured 2026-12-04 on Kvant, VA-API, loopback, load average 7–15 on 24 cores.
+Measured 2026-12-04 on the production server, VA-API, loopback, load average 7–15 on 24 cores.
 The limit is 250 ms.
 
 | Source                               | Rung frame arrives after the source frame (median / p95 / max) | Glass to glass, source tile | Glass to glass, rung tiles | Added                                                    |

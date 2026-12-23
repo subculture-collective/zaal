@@ -619,7 +619,7 @@ and tier. It reads the same
 A viewer is a player session. A latency reading stands for 5 s of playing, so the
 rebuffer ratio is the time spent rebuffering over that time plus the rebuffering,
 and a viewer-hour is an hour of that same total.
-On Kvant, for the last two hours in 10-minute steps:
+On the production server, for the last two hours in 10-minute steps:
 
 ```sh
 sudo -u switchtv env DATABASE_URL='postgres://switchtv@/switchtv?host=/run/postgresql' \
@@ -631,7 +631,7 @@ sudo -u switchtv env DATABASE_URL='postgres://switchtv@/switchtv?host=/run/postg
 Chat timings aren't stored in `qoe_events`. Before the show, start one guest
 subscriber on a clock-synced viewer machine. From the repository root with
 Node 26 and jq, replace `alice.hang` with the show's broadcast and press Ctrl-C
-after the show. Keep the terminal open for the matching QoE query on Kvant.
+after the show. Keep the terminal open for the matching QoE query on the production server.
 
 ```sh
 cd web
@@ -666,7 +666,7 @@ Run `node --test scripts/chat-report.test.mjs` in `web` for a synthetic check.
 ### Retention and storage
 
 Rows older than `QOE_RETENTION` (14 days by default) are deleted every hour. A
-browser sends about one row every 5 s while it plays. Measured on Kvant on
+browser sends about one row every 5 s while it plays. Measured on the production server on
 2026-12-05 with synthetic rows, for 100 viewers playing all day on ten streams:
 
 | Figure | Value |
@@ -1446,7 +1446,7 @@ The bucket is set with `EMOTE_S3_*` (see [Configuration](#configuration)).
 Without `EMOTE_S3_ENDPOINT`, lists still answer and uploads and images answer
 503. Do not use the recordings bucket in production: its lifecycle rule deletes
 every object after 30 days (#127), and controld's key for it should only read.
-On Kvant the emotes are in the private R2 bucket `zaal-emotes`, set in
+On the production server the emotes are in the private R2 bucket `zaal-emotes`, set in
 `/etc/switch-tv/control/emote.env` (root, 600), which `switch-tv-control.service`
 loads if it exists and `install.sh` leaves alone. Its key is an R2 token of its
 own with Object Read & Write on the account's buckets (the owner's choice), so it
@@ -1910,7 +1910,7 @@ It retries a missing playlist after five seconds. Only a new full segment
 produces a JPEG. Parts and unchanged segments never refresh the timestamp.
 
 Set `STILL_HLS_URL` to a loopback HTTP address. The default is
-`http://127.0.0.1:4470/{broadcast}/index.m3u8`. The Kvant unit uses port 4707.
+`http://127.0.0.1:4470/{broadcast}/index.m3u8`. The production-server unit uses port 4707.
 The worker accepts relative packager filenames and refuses redirects.
 It caches the init segment by URI and the last two JPEGs in memory per live
 broadcast. It shares the two ffmpeg slots with recording and clip posters.
@@ -1922,7 +1922,7 @@ broadcasts the worker has seen go offline. Clients may cache a successful
 response for 60 seconds. Show a fallback tile if the field is absent or the
 image request fails.
 
-To roll out this change on Kvant, replace only `bin/controld` and
+To roll out this change on the production server, replace only `bin/controld` and
 `switch-tv-control.service`, run `systemctl daemon-reload`, then restart
 `switch-tv-control`. A full install restarts media units and interrupts streams.
 

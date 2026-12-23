@@ -3,7 +3,7 @@
 # so the failures seen on Cloudflare's hosts can be reproduced and rechecked.
 #
 # Needs git, Rust through rustup and openssl. The build takes several minutes; on
-# Kvant run this under `systemd-run --user --scope -p Slice=batch.slice`.
+# the production server, run this under `systemd-run --user --scope -p Slice=batch.slice`.
 # Environment: CF_RELAY_PORT (default 4720), CF_RELAY_REV.
 #
 # Then, from another shell:

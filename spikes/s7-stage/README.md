@@ -1,12 +1,12 @@
 # Spike S7: LiveKit and the Stage compositor
 
-Issue #60 (G1). Run on 2026-12-05 on Kvant, on loopback and between two network namespaces with `tc netem`. Nothing was deployed as a service and no firewall changed.
+Issue #60 (G1). Run on 2026-12-05 on the production server, on loopback and between two network namespaces with `tc netem`. Nothing was deployed as a service and no firewall changed.
 
 Question: can self-hosted LiveKit give guests under 300 ms with each other, and which compositor feeds our ingest with the least added latency and no second encode beyond the mix: LiveKit Egress, a GStreamer pipeline, or a WHIP output from the room?
 
 ## Decision
 
-1. **Run LiveKit ourselves**, one `livekit-server` 1.13 process on Kvant, single node, no Redis. Guests reach each other in 36–50 ms on loopback, and in 102–249 ms when each guest is 25–100 ms from the server. By these numbers the 300 ms target holds while each guest is within about 125 ms one way of the server with no loss, or about 85 ms with 1–3% loss.
+1. **Run LiveKit ourselves**, one `livekit-server` 1.13 process on the production server, single node, no Redis. Guests reach each other in 36–50 ms on loopback, and in 102–249 ms when each guest is 25–100 ms from the server. By these numbers the 300 ms target holds while each guest is within about 125 ms one way of the server with no loss, or about 85 ms with 1–3% loss.
 2. **Mix in a browser we run: a headless Chromium page that joins the room, draws the guests and sends the result over WHIP to the existing ingest (`moq import webrtc`).** A guest reached a MoQ viewer in 100 ms median, 62–64 ms of it after the compositor. It costs 0.7 of a core and about 1 GB per live room at 720p30. Chrome's encode is the only encode between the guests and the ingest; the transcoder adds only the lower rungs. It needs one fix first: the ingest must ask Chrome for a keyframe every second, or late viewers download the whole stream before they see it live. A 20-line patch to the WHIP importer did that here ([Cold joins](#cold-joins)).
 3. **Do not use LiveKit Egress for the live mix.** It worked, but a guest reached the viewer 1.53–1.55 s later, 1.5 s of it inside Egress. It also needs Redis, a 3.8 GB image with Chrome and the `SYS_ADMIN` capability, and reserves 4 cores per mix.
 4. **Do not use a GStreamer pipeline now.** It was the cheapest at 0.4 of a core, and 465 ms from guest to viewer over SRT, but the LiveKit source is not packaged anywhere: we built gst-plugins-rs ourselves. `gst-launch` cannot follow guests joining and leaving or lower the 200 ms receive buffer, so it would need a Rust application of our own.
@@ -106,7 +106,7 @@ The patch makes the WHIP importer ask for a keyframe (RTCP PLI) when a video lin
 
   Without `rtc.udp_port` LiveKit uses 50000–60000/udp, two ports per participant.
 - By default LiveKit binds its UDP port on every interface and advertises every address, including Docker bridges and the tailnet. [livekit.yaml](livekit.yaml) limits it with `rtc.interfaces` and `rtc.ips`; production should do the same with the LAN address. `rtc.tcp_port` still listened on all addresses.
-- Opening these ports on Kvant, and whether guests outside the LAN come through the tunnel or a forwarded port, is the human checkpoint in #62.
+- Opening these ports on the production server, and whether guests outside the LAN come through the tunnel or a forwarded port, is the human checkpoint in #62.
 
 ### The browser compositor
 
@@ -138,7 +138,7 @@ The patch makes the WHIP importer ask for a keyframe (RTCP PLI) when a video lin
 - **Egress** ran as a web egress of that page without `whip=`, to 1280x720 at 30 fps, 4 Mbps, keyframe every 1 s, over SRT to the ingest. A room-composite egress would put LiveKit's own template in place of our page; it goes through the same pipeline.
 - **GStreamer** ran `livekitwebrtcsrc ! compositor ! x264enc tune=zerolatency speed-preset=veryfast ! mpegtsmux ! srtsink`, with an `audiomixer` and AAC alongside.
 - **Viewer** is the watch page (`web/`, built with the relay URL), reading the player's canvas once per animation frame, as in S1.
-- **Load.** Kvant is shared. The runs in the tables had a load average of 10–16 on 24 cores. An earlier attempt at a load of 60–80 gave 9–20 fps and 200–400 ms guest to guest; it was discarded.
+- **Load.** The production server is shared. The runs in the tables had a load average of 10–16 on 24 cores. An earlier attempt at a load of 60–80 gave 9–20 fps and 200–400 ms guest to guest; it was discarded.
 
 ## Not established
 

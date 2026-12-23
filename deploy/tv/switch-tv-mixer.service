@@ -8,7 +8,7 @@ DynamicUser=yes
 StateDirectory=switch-tv-mixer
 Environment=HOME=%S/switch-tv-mixer
 Environment=MIXER_CONTROL_URL=http://127.0.0.1:4702
-Environment=MIXER_PAGE_URL=http://10.0.0.50:4700/compositor.html
+Environment=MIXER_PAGE_URL=http://@LAN_ADDRESS@:4700/compositor.html
 Environment=PLAYWRIGHT_BROWSERS_PATH=/usr/local/lib/switch-tv/playwright
 EnvironmentFile=/etc/switch-tv/streams.env
 ExecStart=/usr/local/lib/switch-tv/bin/node /usr/local/lib/switch-tv/services/mixer/mixer.mjs $MIX_STREAMS

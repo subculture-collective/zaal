@@ -1,6 +1,6 @@
 # Spike S2: MoQ media format
 
-Issue #11 (A2). Run on 2026-12-04 on Kvant. The question was whether to ship moq-lite with hang, or the IETF MoQ Streaming Format (MSF) with LOC or CMAF packaging, which draft versions to pin, and what moving to the other later would cost.
+Issue #11 (A2). Run on 2026-12-04 on the production server. The question was whether to ship moq-lite with hang, or the IETF MoQ Streaming Format (MSF) with LOC or CMAF packaging, which draft versions to pin, and what moving to the other later would cost.
 
 ## Decision
 
