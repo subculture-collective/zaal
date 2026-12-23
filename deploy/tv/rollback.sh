@@ -57,7 +57,7 @@ for file in controld ingestd chatd forwardd nats-server centrifugo mediamtx swit
   rm -f "$lib/bin/$file"
 done
 rm -rf "$lib/services" "$lib/web" "$lib/playwright" "$lib/probe" "$lib/backup.sh"
-rm -rf "$etc/web" "$etc/chat/nats.conf" "$etc/chat/centrifugo.json" "$etc/streams.env" \
+rm -rf "$etc/web" "$etc/chat/nats.conf" "$etc/chat/centrifugo.json" "$etc/streams.env" "$etc/av1.env" \
   "$etc"/probe-*.env "$etc/probe.env"
 
 if [[ "${PURGE:-}" == 1 ]]; then

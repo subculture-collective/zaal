@@ -99,6 +99,13 @@ function packaged(stream: string, firstPort: number) {
 export const hls = packaged("hls.hang", hlsPort);
 // The one the fallback tests publish and package, without a ladder.
 export const fallback = { ...packaged("fallback.hang", hlsPort + 3), proxyPort: hlsPort + 6 };
+// The one av1.spec.ts packages. AV1 reaches MediaMTX over RTMP.
+const av1Port = port("E2E_AV1_PORT", controlPort + 30);
+const av1Stream = packaged("av1.hang", av1Port);
+export const av1 = {
+  ...av1Stream,
+  env: { ...av1Stream.env, MEDIAMTX_RTMP_PORT: String(av1Port + 3) },
+};
 
 /** An LL-HLS edge (deploy/hlsedge/dev.sh) in front of that packager. */
 function edge(listenPort: number) {

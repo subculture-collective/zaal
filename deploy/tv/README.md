@@ -131,6 +131,19 @@ A listener bridges one broadcast, so each streamer has their own ports. `install
 
 So the first streamer sends to `srt://$LAN_ADDRESS:4710?streamid=<key>` or `rtmp://$LAN_ADDRESS:4712/live` with their stream key, made in the Channel section of the producer desk, `https://zaal.subcult.tv/desk#channel`, once they have the streamer role ([control](../../control/README.md#run-locally) shows `set-role`; on the production server run it as below). Each is transcoded, packaged, recorded and mixed.
 
+**AV1 rungs** are off. To turn them on, write `/etc/switch-tv/av1.env`, which the transcoder and the packager both read, and restart those two while nobody is live:
+
+```sh
+sudo tee /etc/switch-tv/av1.env <<'EOF'
+TRANSCODE_AV1=1
+# TCP on loopback. MediaMTX's SRT port has the same number over UDP.
+MEDIAMTX_RTMP_PORT=4709
+EOF
+sudo systemctl restart switch-tv-transcode switch-tv-packager
+```
+
+They are encoded on the CPU for as long as a stream is live, and need Debian's `libsvtav1enc2`. Read [the cost](../../services/transcode/README.md#av1) first. To turn them off, delete the file and restart the two again.
+
 The Channel section shows each streamer their own SRT and RTMP addresses with Copy buttons, and says they work from the LAN only. controld reads the ports from `INGEST_STREAMS` in `streams.env` (`switch-tv-control.service` loads it) and the address from `INGEST_HOST=$LAN_ADDRESS` in the unit, the same address as `INGEST_BIND` in the ingest unit. A streamer with no slot is told ingest is not set up for them yet. After changing `STREAMERS`, restart `switch-tv-control` (`install.sh` does).
 
 ```sh

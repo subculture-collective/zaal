@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The transcoder (spike S3): one `moq transcode` process per live stream. It
 # publishes <name>/transcode.hang, a catalog with 720p, 480p and 360p H.264
-# rungs plus the source's own video and audio. Rungs encode only while watched.
+# rungs (and AV1 ones, if asked) plus the source's own video and audio. Rungs encode only while watched.
 # `moq transcode` exits when its stream ends, so each one is started again and
 # waits for the next. Stops them all on Ctrl-C. Details: README.md here.
 #
@@ -16,6 +16,8 @@
 #                      given the same streams and this setting too: the one that
 #                      started first serves, and the other takes over when it
 #                      fails. README.md, "Standby"         default 0
+#   TRANSCODE_AV1      1 adds AV1 rungs of the same sizes, encoded in software
+#                      by SVT-AV1 (libsvtav1enc)           default none
 #   MOQ_BIN            moq CLI built with transcode        default .tools/bin/moq
 #   TRANSCODE_METRICS_DIR  node-exporter's textfile collector directory; each
 #                      stream's Prometheus metrics go in a .prom file there
@@ -45,6 +47,11 @@ publish_ttl="${RELAY_PUBLISH_TTL:-720h}"
 # the source is known to use more bits. So a 720p source is its own 720p rung,
 # and a 1080p source keeps 1080p and gains all three.
 ladder=(--rung 720:3500000 --rung 480:1500000 --rung 360:800000)
+# At these rates an AV1 rung is within about 2 VMAF points of the H.264 one of its
+# size for games and faces, and up to 5 below for small text (spikes/s10-av1).
+if [[ "${TRANSCODE_AV1:-}" == 1 ]]; then
+  ladder+=(--rung 720:2200000:av1 --rung 480:900000:av1 --rung 360:500000:av1)
+fi
 
 streams=("$@")
 ((${#streams[@]})) || streams=(live.hang)
