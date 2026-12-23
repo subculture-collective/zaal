@@ -3,13 +3,14 @@ package main
 import (
 	"os"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 )
 
-// TestUnitsShareTheBus checks that every production unit that uses NATS names the address
-// deploy/tv/nats.conf listens on. controld starts without it and only logs, so a missing one
-// goes unnoticed.
-func TestUnitsShareTheBus(t *testing.T) {
+// TestUnitsAgree checks the addresses the production units (deploy/tv) share. The services
+// start with a wrong one and only log, so it goes unnoticed.
+func TestUnitsAgree(t *testing.T) {
 	find := func(file, pattern string) string {
 		text, err := os.ReadFile("../../../deploy/tv/" + file)
 		if err != nil {
@@ -31,5 +32,12 @@ func TestUnitsShareTheBus(t *testing.T) {
 		if got := find(unit, "^Environment="+name+`=(\S+)$`); got != want {
 			t.Errorf("%s: %s = %q, want %q", unit, name, got, want)
 		}
+	}
+
+	// The mixer's page connects to the chat gateway from its own address.
+	mixer := find("switch-tv-mixer.service", `^Environment=MIXER_PAGE_URL=(https?://[^/]+)/`)
+	origins := find("switch-tv-chat-gateway.service", `^Environment="CENTRIFUGO_CLIENT_ALLOWED_ORIGINS=([^"]+)"$`)
+	if !slices.Contains(strings.Fields(origins), mixer) {
+		t.Errorf("the gateway allows %q, not the mixer's page on %q", origins, mixer)
 	}
 }
