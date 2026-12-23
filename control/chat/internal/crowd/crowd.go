@@ -345,9 +345,13 @@ func (m *member) stay() error {
 	addr := c.options.Gateways[m.gateway]
 	dialer := net.Dialer{Timeout: 5 * time.Second}
 	// One address has too few ports to hold more than about 28,000 connections to one gateway.
-	// Loopback has more addresses.
+	// Loopback has more addresses. The first is left to the servers' connections to each other.
 	if strings.HasPrefix(addr, "127.") {
-		dialer.LocalAddr = &net.TCPAddr{IP: net.IPv4(127, 0, 0, byte(1+m.number/20000))}
+		dialer.LocalAddr = &net.TCPAddr{IP: net.IPv4(127, 0, 0, byte(2+m.number/20000))}
+		// IP_BIND_ADDRESS_NO_PORT: without it, a port taken here is taken for the servers too.
+		dialer.Control = func(_, _ string, conn syscall.RawConn) error {
+			return conn.Control(func(fd uintptr) { _ = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, 0x18, 1) })
+		}
 	}
 	opened, err := dialer.Dial("tcp", addr)
 	if err != nil {

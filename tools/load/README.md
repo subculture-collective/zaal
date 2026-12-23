@@ -100,7 +100,8 @@ twice as many, and one with `hosts` is watched from those only. A viewer that lo
 stream joins again after `--retry` seconds, on the next target with the same broadcast,
 so a relay that dies shows as errors, rejoins and stalls rather than as missing viewers.
 `leadMs` on a target is how far its capture clock runs ahead of its pictures
-([The figures](#the-figures)).
+([The figures](#the-figures)). `"tlsRoot"` beside `moq` and `hls` holds the PEM of a test
+CA, for relays whose certificate no browser would take.
 
 For a stack to point it at, `--hold` keeps `make load`'s up until Ctrl-C, without
 viewers, and writes its `targets.json`, tokens included:
@@ -109,28 +110,29 @@ viewers, and writes its `targets.json`, tokens included:
 make load LOAD_ARGS="--hold --listen 192.0.2.10 --streams 1 --size 640x360 --fps 15 --bitrate 100k --audio-rate 16000 --audio-bitrate 24k"
 ```
 
-| `FLEET_ARGS`                   | Default                           | Meaning                                                            |
-| ------------------------------ | --------------------------------- | ------------------------------------------------------------------ |
-| `--host`                       | `local`                           | A machine and its weight, `name=weight`; repeatable                |
-| `--viewers`                    | 1000                              | Viewers in all                                                     |
-| `--hls-share`                  | 0.5 if both                       | Share of them on LL-HLS                                            |
-| `--ramp`                       | 30                                | Seconds over which they start, on all machines alike               |
-| `--settle`                     | 5                                 | Seconds after the last start until measuring                       |
-| `--duration`                   | 60                                | Seconds measured                                                   |
-| `--moq-buffer`, `--hls-buffer` | 300, 1000                         | As for `make load`                                                 |
-| `--give-up`                    | 5                                 | Seconds without media until a viewer joins again                   |
-| `--retry`                      | 1                                 | Seconds before it does, or `never`                                 |
-| `--per-socket`                 | 1                                 | MoQ viewers to a UDP socket; each has a QUIC connection of its own |
-| `--source`                     | `local`                           | The machine whose clock dates the pictures: the publisher's        |
-| `--remote-dir`                 | `/tmp`                            | Where the worker goes                                              |
-| `--worker`                     | the build's                       | Another binary, such as one built for an older glibc               |
-| `--out`                        | `.tools/load/fleet-<start time>/` | Report directory                                                   |
+| `FLEET_ARGS`                   | Default                           | Meaning                                                                                                                                         |
+| ------------------------------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--host`                       | `local`                           | A machine and its weight, `name=weight`; repeatable                                                                                             |
+| `--viewers`                    | 1000                              | Viewers in all                                                                                                                                  |
+| `--hls-share`                  | 0.5 if both                       | Share of them on LL-HLS                                                                                                                         |
+| `--ramp`                       | 30                                | Seconds over which they start, on all machines alike                                                                                            |
+| `--settle`                     | 5                                 | Seconds after the last start until measuring                                                                                                    |
+| `--duration`                   | 60                                | Seconds measured                                                                                                                                |
+| `--moq-buffer`, `--hls-buffer` | 300, 1000                         | As for `make load`                                                                                                                              |
+| `--give-up`                    | 5                                 | Seconds without media until a viewer joins again                                                                                                |
+| `--retry`                      | 1                                 | Seconds before it does, or `never`                                                                                                              |
+| `--per-socket`                 | 1                                 | MoQ viewers to a UDP socket; each has a QUIC connection of its own                                                                              |
+| `--at`                         |                                   | `<seconds>=<command>`: a shell command to run that long into the measured part, such as one that kills a relay; repeatable. The report lists it |
+| `--source`                     | `local`                           | The machine whose clock dates the pictures: the publisher's                                                                                     |
+| `--remote-dir`                 | `/tmp`                            | Where the worker goes                                                                                                                           |
+| `--worker`                     | the build's                       | Another binary, such as one built for an older glibc                                                                                            |
+| `--out`                        | `.tools/load/fleet-<start time>/` | Report directory                                                                                                                                |
 
 ### Its report
 
 `report.md`, also printed, and `report.json` have the viewers started and failed,
-start-up and latency (p50, p95, p99), stalls and rejoins for each tier in total, from
-each machine, and on each server when there are several. Workers send whole
+start-up and latency (p50, p95, p99), stalls, freezes and rejoins for each tier in total,
+from each machine, and on each server when there are several. Workers send whole
 distributions, which are added up before a percentile is read. `timeline.jsonl` has
 the counts for each machine and server every second, to see a failure and the recovery
 from it. The exit status is 1 if a viewer never got media or a machine was lost.
@@ -183,6 +185,78 @@ left 415 viewers without media. With one worker to a core, each with a socket of
 (`--relay-workers 8` for `make load`, `[runtime] workers` in its configuration), the same
 machine started 5,000 without a failure.
 
+### What a relay carries
+
+[relay-cost.sh](relay-cost.sh) samples one relay's processor time and the bytes it sends
+once a second, and prints Gbit/s for each thread it kept busy. Run it on the relay's machine
+during the measured part of a fleet run, against a stack with `--metrics`:
+
+```sh
+make load LOAD_ARGS="--hold --metrics --streams 1 --relay-workers 1"
+make load-fleet FLEET_ARGS="--viewers 200 --hls-share 0 --targets .tools/load/<start time>/targets.json"
+tools/load/relay-cost.sh 4800 http://127.0.0.1:4806/metrics 20 samples.tsv
+```
+
+Measured on 2026-12-23 with one 720p30 stream at 3 Mbit/s, on a machine with 24 threads (Ryzen 9
+9900X) that others were using too. "Busy" is the relay's own processor time over 20 seconds.
+Figures are bytes of media; the wire carries 1.14 times as much. Two runs for each count, except
+where the table says otherwise:
+
+| Relay workers | Viewers                       | Where the viewers ran | Media, Gbit/s | Threads busy | Gbit/s for each busy thread | Load average | Picture                                                     |
+| ------------- | ----------------------------- | --------------------- | ------------- | ------------ | --------------------------- | ------------ | ----------------------------------------------------------- |
+| 1             | 100                           | this machine          | 0.32          | 0.41–0.42    | 0.76–0.77                   | 37–69        | clean                                                       |
+| 1             | 200                           | this machine          | 0.63–0.64     | 0.77–0.80    | 0.78–0.83                   | 44–57        | clean once; short freezes for a quarter of the viewers once |
+| 1             | 225–275, two runs each        | this machine          | 0.71–0.87     | 0.64–0.81    | 0.95–1.10                   | 20–41        | clean, but for one freeze of all viewers in one run         |
+| 1             | 300                           | this machine          | 0.94–0.95     | 0.80–0.88    | 1.08–1.17                   | 21–23        | clean once; one freeze of all viewers once                  |
+| 1             | 300                           | this machine          | **0.09–0.31** | 0.88–0.91    | 0.10–0.34                   | 53–56        | **collapsed**                                               |
+| 1             | 400                           | this machine          | **0.02–0.20** | 0.86–0.98    | 0.02–0.21                   | 49–70        | **collapsed**                                               |
+| 4             | 50–200, and as many on LL-HLS | this machine          | 0.16–0.63     | 0.22–0.84    | 0.72–0.77                   | 26–37        | clean                                                       |
+| 4             | 300                           | this machine          | 0.95          | 1.14–1.17    | 0.81–0.83                   | 26–32        | clean once; a fifth of the viewers froze once               |
+| 4             | 400, four runs                | this machine          | 1.22–1.26     | 1.41–1.50    | 0.83–0.86                   | 27–59        | clean in two, all viewers froze for up to 1.2 s in two      |
+| 4             | 500                           | this machine          | 1.58          | 1.68–1.88    | 0.84–0.94                   | 22–38        | clean                                                       |
+| 4             | 600, one run                  | this machine          | 1.90          | 2.13         | 0.89                        | 30–34        | late, all viewers froze                                     |
+| 4             | 800                           | this machine          | 2.03–2.25     | 1.29–1.79    | not comparable              | 54–65        | up to 1.9 s late                                            |
+| 4             | 100                           | a second machine      | 0.32          | 0.48         | 0.66–0.67                   | 67–88        | clean                                                       |
+| 4             | 200                           | a second machine      | 0.63–0.64     | 0.85–0.89    | 0.72–0.74                   | 70–90        | freezes for up to half the viewers                          |
+
+A second run with 600 viewers is left out, because the whole machine stood still for some seconds
+in the middle of it.
+
+What that says:
+
+- **A busy thread sends 0.66 to 1.17 Gbit/s of media, 0.75 to 1.33 on the wire.** It is lowest on
+  a machine with much other work, where the relay shares its cores. Counting on 0.7 on the wire,
+  as [the sizing study](../../docs/research/300k-sizing-2026-12.md) does, is right for a server
+  whose threads are all in use.
+- **It does not fall as viewers grow, until the thread is full. Then the relay collapses.** At 300
+  viewers one worker served everyone on a quieter machine, and on a busier one sent a tenth to a
+  third of what they needed, with its thread still busy. It did not recover during the run.
+- **Four workers did not carry four times as much as one.** They served 500 viewers smoothly, 1.8 Gbit/s on
+  the wire or 0.45 for each worker, and not 600, with half their threads idle. The machine was
+  short of processor and also ran the viewers and the encoder, so this may be its limit and not
+  the relay's. It was not found which. Measure one relay on an idle server before buying many.
+
+## The scale tests
+
+[docs/scale-tests.md](../../docs/scale-tests.md) has the tests at 30,000 and 300,000 viewers,
+which take rented servers. Besides the fleet they use:
+
+| Program                              | What it does                                                                                                                                                                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [scale.mjs](scale.mjs)               | Holds up a [relay tree](../../deploy/relay/README.md#relays-in-other-regions) with a stream, LL-HLS from an edge in each region and, with `--vendor`, a relay that plays another vendor's. Writes `targets.json` for the fleet and `pids/<region>` to kill one |
+| [scale-region.sh](scale-region.sh)   | Runs one region of that tree on another server over SSH, until Ctrl-C                                                                                                                                                                                          |
+| [region-drill.mjs](region-drill.mjs) | Kills a region under browser pages with the real player and a real session broker, and counts each page's rebuffers                                                                                                                                            |
+| [ladders.mjs](ladders.mjs)           | Adds transcoding ladders until a rung loses frames. In software, unless `--encoder hardware` is given                                                                                                                                                          |
+| [verdict.mjs](verdict.mjs)           | Holds a fleet report, and the chat test's, against the plan's targets, and prices a viewer's hour                                                                                                                                                              |
+
+All on one machine, with a region that dies 15 s into the measured part:
+
+```sh
+node tools/load/scale.mjs --hls --vendor --workers 2      # ports 4860 to 4896, until Ctrl-C
+node tools/load/fleet.mjs --viewers 200 --duration 40 --give-up 2 --targets .tools/scale/targets.json \
+  --at '15=kill -9 $(cat .tools/scale/pids/eu)'
+```
+
 ## The viewers
 
 - **Headless MoQ** viewers are in [viewer/](viewer/src/main.rs), a small Rust
@@ -232,14 +306,15 @@ can scrape the run and show its QoE per stream:
 
 Only the measured window counts, which starts 5 s after the last viewer did.
 
-| Figure        | Headless                                                                                | Browser                                                         |
-| ------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Latency       | Drawn to received: each frame (MoQ) or the first frame of each part (LL-HLS)            | Glass to glass: painted minus the burned clock, per new picture |
-| Start-up      | Viewer start to first media                                                             | Page opened to first picture                                    |
-| Stall         | Media arrived after a player holding the buffer would have needed it, or stopped coming | The picture stood still for over 500 ms                         |
-| Time stalled  | From the missed playout time until the buffer is full again, as a share of time watched | Time the picture stood still                                    |
-| Media skipped | Holes of over 100 ms in capture time: what the viewer never got                         | Not measured; it shows as a stall                               |
-| Errors        | Failed sessions, subscriptions and requests                                             | Player and hls.js errors, fatal or not                          |
+| Figure        | Headless                                                                                                                             | Browser                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Latency       | Drawn to received: each frame (MoQ) or the first frame of each part (LL-HLS)                                                         | Glass to glass: painted minus the burned clock, per new picture |
+| Start-up      | Viewer start to first media                                                                                                          | Page opened to first picture                                    |
+| Stall         | Media arrived after a player holding the buffer would have needed it, or stopped coming                                              | The picture stood still for over 500 ms                         |
+| Time stalled  | From the missed playout time until the buffer is full again, as a share of time watched                                              | Time the picture stood still                                    |
+| Freeze        | The picture stood still for over 200 ms, by a stall or because the viewer was away and missed what came next. `make load-fleet` only | The same as a stall                                             |
+| Media skipped | Holes of over 100 ms in capture time: what the viewer never got                                                                      | Not measured; it shows as a stall                               |
+| Errors        | Failed sessions, subscriptions and requests                                                                                          | Player and hls.js errors, fatal or not                          |
 
 Headless viewers know a picture's age only from the catalog clock (MoQ) or the
 playlist dates taken from it (LL-HLS). Through `moq import ts`, which the test

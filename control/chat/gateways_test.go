@@ -8,7 +8,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -158,37 +160,9 @@ func TestFrontSpreadsChat(t *testing.T) {
 	s := startStackOn(ctx, t, unlimited, "127.0.0.1", 2, 4)
 	gateway := func(i int) string { return s.slots[i] }
 
-	dir := t.TempDir()
 	front := s.slots[3]
-	for from, replace := range map[string][]string{
-		"front.Caddyfile": {
-			"http://:4700", "http://:" + port(front), "bind @LAN_ADDRESS@", "bind 127.0.0.1",
-			"127.0.0.1:4705", gateway(0), "/etc/switch-tv/web/", dir + "/",
-		},
-		// The third is not running yet.
-		"chat-gateways.caddy": {"127.0.0.1:4761-4767", gateway(1) + " " + gateway(2)},
-	} {
-		text, err := os.ReadFile("../../deploy/tv/" + from)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for i := 0; i < len(replace); i += 2 {
-			if !strings.Contains(string(text), replace[i]) {
-				t.Fatalf("%s does not name %s", from, replace[i])
-			}
-		}
-		if err := os.WriteFile(filepath.Join(dir, from), []byte(strings.NewReplacer(replace...).Replace(string(text))), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	start(t, caddy, []string{"HOME=" + dir}, "run", "--config", filepath.Join(dir, "front.Caddyfile"), "--adapter", "caddyfile")
-	waitFor(ctx, t, "the front", func() error {
-		conn, err := net.Dial("tcp", front)
-		if err == nil {
-			_ = conn.Close()
-		}
-		return err
-	})
+	// The third gateway is not running yet.
+	startFront(ctx, t, front, s.slots[:3], caddy)
 
 	const channel = "chat:front.hang"
 	watch := func(connections int) *crowd.Crowd {
@@ -266,4 +240,48 @@ func metric(t *testing.T, url, name string) int {
 	}
 	t.Fatalf("no %s at %s", name, url)
 	return 0
+}
+
+// startFront runs the web front as deploy/tv installs it on the address front, before these chat
+// gateways. command is Caddy, or something that runs it.
+func startFront(ctx context.Context, t *testing.T, front string, gateways []string, command ...string) *exec.Cmd {
+	t.Helper()
+	dir := t.TempDir()
+	host, _, err := net.SplitHostPort(front)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]string{
+		"front.Caddyfile": {
+			"http://:4700", "http://:" + port(front), "bind @LAN_ADDRESS@", "bind " + host,
+			"127.0.0.1:4705", gateways[0], "/etc/switch-tv/web/", dir + "/",
+		},
+	}
+	if len(gateways) > 1 {
+		files["chat-gateways.caddy"] = []string{"127.0.0.1:4761-4767", strings.Join(gateways[1:], " ")}
+	}
+	for from, replace := range files {
+		text, err := os.ReadFile("../../deploy/tv/" + from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < len(replace); i += 2 {
+			if !strings.Contains(string(text), replace[i]) {
+				t.Fatalf("%s does not name %s", from, replace[i])
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, from), []byte(strings.NewReplacer(replace...).Replace(string(text))), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := append(slices.Clone(command[1:]), "run", "--config", filepath.Join(dir, "front.Caddyfile"), "--adapter", "caddyfile")
+	process := start(t, command[0], []string{"HOME=" + dir}, args...)
+	waitFor(ctx, t, "the front", func() error {
+		conn, err := net.Dial("tcp", front)
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err
+	})
+	return process
 }

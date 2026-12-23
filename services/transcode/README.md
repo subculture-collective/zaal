@@ -313,7 +313,12 @@ checks the count across the recorder's restarts.
   it skips pictures: in a 30 s run with `TRANSCODE_ENCODER=software` (load
   average about 19), keyframes stayed aligned at 1 s but 4 of 31 groups at 480p
   and 7 of 31 at 360p held 27–29 frames instead of 30.
-- Capacity with `moq transcode` is not measured; spike S3's figures are from
-  ffmpeg.
+- How many ladders one machine carries is measured with
+  [ladders.mjs](../../tools/load/ladders.mjs), and only up to five on the
+  production server (2026-12-23, load average 71–83, a 1080p30 source at
+  6 Mbit/s): four lost no frames, and the fifth lost 4% of one rung. The
+  encoder was then busy 53% of the time, 10% for each ladder, so it was not
+  what ran out. The table above has 28% for one ladder; why that differs
+  was not looked into.
 - Fetching a past group of a rung that nobody had watched returned `not found`.
   Live playback is not affected; rewind or recording from rungs would be.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,10 +56,17 @@ func TestLoad(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute+2*duration+time.Duration(connections/joinRate)*time.Second)
 	defer cancel()
-	s := startStackOn(ctx, t, chat.Config{}, host, gateways, gateways)
-	var addrs []string
-	for _, url := range s.gateways {
-		addrs = append(addrs, strings.TrimSuffix(strings.TrimPrefix(url, "ws://"), "/connection/websocket"))
+	s := startStackOn(ctx, t, chat.Config{}, host, gateways, gateways+1)
+	addrs := s.slots[:gateways]
+	// With CHAT_LOAD_FRONT the viewers come through the web front, which may open that many files.
+	var front *exec.Cmd
+	if files := loadSetting(t, "FRONT", 0); files > 0 {
+		caddy := os.Getenv("CADDY_BIN")
+		if caddy == "" {
+			t.Fatal("CHAT_LOAD_FRONT needs CADDY_BIN")
+		}
+		front = startFront(ctx, t, s.slots[gateways], addrs, "prlimit", fmt.Sprintf("--nofile=%d:%d", files, files), caddy)
+		addrs = s.slots[gateways:]
 	}
 
 	// Each account sends half a message a second, under the per-user limit.
@@ -151,6 +159,15 @@ func TestLoad(t *testing.T) {
 	for joined := 0; joined < connections; joined, _ = ask(crowd.Request{}) {
 		if ctx.Err() != nil || time.Since(joining) > time.Minute+time.Duration(connections/joinRate)*time.Second {
 			_, report := ask(crowd.Request{Report: true})
+			if front != nil {
+				// The front serves the whole site, so this is what everyone else gets now.
+				client := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+				res, err := client.Get("http://" + s.slots[gateways] + "/")
+				if err == nil {
+					_ = res.Body.Close()
+				}
+				t.Logf("a new visitor of the site meanwhile: %v", err)
+			}
 			t.Fatalf("%d of %d connections joined: %s", joined, connections, report.FirstError)
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -180,6 +197,10 @@ func TestLoad(t *testing.T) {
 
 	ask(crowd.Request{Start: true})
 	before = usage()
+	var frontBefore processUsage
+	if front != nil {
+		frontBefore = readUsage(t, front.Process.Pid)
+	}
 	start := time.Now()
 	// send returns how many of the messages the chat service refused or never answered, and one
 	// reason.
@@ -207,6 +228,10 @@ func TestLoad(t *testing.T) {
 	}
 	took := time.Since(start)
 	reportUsage(t, "busy", before, usage(), took, empty, connections)
+	if front != nil {
+		after := readUsage(t, front.Process.Pid)
+		t.Logf("busy: the web front: %.0f MB, %.2f CPUs", after.residentMB, (after.cpu-frontBefore.cpu).Seconds()/took.Seconds())
+	}
 	// The last batch may still be on its way. Lost messages never come, so this gives up.
 	time.Sleep(time.Second)
 	_, r := ask(crowd.Request{Report: true})
@@ -231,6 +256,20 @@ func TestLoad(t *testing.T) {
 		for i, m := range each {
 			t.Logf("%s: %d of %d connections accounted for every message, %d lost; %s", machines[i].name, m.Totals[total],
 				machines[i].count, m.Lost, percentiles(m.Latency))
+		}
+	}
+	if out := os.Getenv("CHAT_LOAD_OUT"); out != "" {
+		ms := func(q float64) float64 { return float64(r.Latency.At(q).Microseconds()) / 1000 }
+		text, _ := json.MarshalIndent(map[string]any{
+			"connections": connections, "gateways": gateways, "rate": rate, "sent": total,
+			"complete": r.Totals[total], "lost": r.Lost, "streams": len(r.Streams),
+			"deliveryMs":           map[string]float64{"p50": ms(0.5), "p95": ms(0.95), "p99": ms(0.99), "max": ms(1)},
+			"kbitPerConnection":    per(r.Bytes) * 8 / 1e3 / took.Seconds(),
+			"loadAverage":          loadAverage(),
+			"deliveredAConnection": per(r.Delivered),
+		}, "", "  ")
+		if err := os.WriteFile(out, append(text, '\n'), 0o600); err != nil {
+			t.Error(err)
 		}
 	}
 	if p99 := r.Latency.At(0.99); p99 > maxDelivery {

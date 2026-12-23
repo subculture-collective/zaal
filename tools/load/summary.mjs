@@ -32,20 +32,24 @@ const spread = (histogram) => ({
 /**
  * The figures of some groups of viewers together. Each part is `{ asked, stats,
  * shift }`: how many viewers it should have had, a worker's counts, and what to add
- * to its latencies for its clock. The distributions are added up before a percentile
- * is read off them.
+ * to its latencies for its clock, and `mbps`, the media they received. The
+ * distributions are added up before a percentile is read off them.
  */
 export function figures(parts) {
   const latency = new Histogram();
   const startup = new Histogram();
   const stallLength = new Histogram();
   const stallsPerViewer = new Histogram();
+  const freezesPerViewer = new Histogram();
+  const longestFreeze = new Histogram();
   const errors = new Map();
   for (const { stats, shift } of parts) {
     latency.merge(stats.latencyMs, shift);
     startup.merge(stats.startupMs);
     stallLength.merge(stats.stallMs);
     stallsPerViewer.merge(stats.stallsPerViewer);
+    freezesPerViewer.merge(stats.freezesPerViewer);
+    longestFreeze.merge(stats.longestFreezeMs);
     for (const [message, count] of Object.entries(stats.errors))
       errors.set(message, (errors.get(message) ?? 0) + count);
   }
@@ -61,10 +65,15 @@ export function figures(parts) {
     startupMs: spread(startup),
     latencyMs: spread(latency),
     samples: latency.size,
+    mediaMbps: sum((p) => p.mbps ?? 0),
     stalls: sum((p) => p.stats.stalls),
     stallMs: spread(stallLength),
     stalledViewers: stallsPerViewer.size - (stallsPerViewer.counts.get(0) ?? 0),
     mostStallsOfAViewer: stallsPerViewer.quantile(1) ?? 0,
+    freezesPerViewer: Object.fromEntries(
+      [...freezesPerViewer.counts].sort(([a], [b]) => Number(a) - Number(b)),
+    ),
+    longestFreezeMs: spread(longestFreeze),
     stalledShare: watched ? sum((p) => p.stats.stalledMs) / watched : undefined,
     skippedShare: watched ? sum((p) => p.stats.skippedMs) / watched : undefined,
     errors: [...errors].sort((a, b) => b[1] - a[1]).map(([message, count]) => ({ message, count })),
@@ -105,6 +114,8 @@ const table = (head, rows) =>
 
 /** The report as Markdown, from the object that is also written as JSON. */
 export function markdown({ run, viewers, machines, failures }) {
+  const freezes = ({ 0: _, 1: once = 0, ...more }) =>
+    `${number(once)} / ${number(Object.values(more).reduce((all, n) => all + n, 0))}`;
   const three = ({ p50, p95, p99 }) => [p50, p95, p99].map((ms) => number(ms)).join(" / ");
   const rows = viewers.map((v) => [
     v.name,
@@ -113,6 +124,8 @@ export function markdown({ run, viewers, machines, failures }) {
     three(v.startupMs),
     three(v.latencyMs),
     `${number(v.stalls)} (${number(v.stalledViewers)})`,
+    freezes(v.freezesPerViewer),
+    number(v.longestFreezeMs.max),
     percent(v.stalledShare),
     percent(v.skippedShare),
     number(v.rejoins),
@@ -126,6 +139,7 @@ export function markdown({ run, viewers, machines, failures }) {
 
 ${number(run.viewers)} viewers (${number(run.moqViewers)} MoQ, ${number(run.hlsViewers)} LL-HLS) of ${run.streams} stream${run.streams === 1 ? "" : "s"} on ${run.servers.join(", ")}: ${number(sum("started"))} started, ${number(sum("failed"))} failed.
 Measured for ${number(run.durationS, 1)} s after a ${run.rampS} s ramp and ${run.settleS} s of settling${run.interrupted ? "; **stopped early**" : ""}.
+${(run.events ?? []).map((e) => `\n- ${e.failed ? "**Failed** at" : "At"} ${number(e.at, 1)} s: \`${e.command}\``).join("")}
 
 ${table(
   [
@@ -135,6 +149,8 @@ ${table(
     "Start-up p50 / p95 / p99 (ms)",
     "Latency p50 / p95 / p99 (ms)",
     "Stalls (viewers)",
+    "Froze once / more often",
+    "Longest freeze (ms)",
     "Time stalled",
     "Media skipped",
     "Rejoins",
@@ -169,7 +185,7 @@ ${table(
 
 - **Latency** is from a frame's capture (MoQ), or the capture of a part's first frame (LL-HLS), to the viewer having it, on the clock of ${run.source}. It is wrong by the clock error above at most, besides that of the stream's own capture times.
 - **Percentiles** are of all the samples of the row's viewers, not averages of their percentiles.
-- **Stalls** are those of a player holding ${run.bufferMs.moq} ms (MoQ) or ${run.bufferMs.hls} ms (LL-HLS) of media.
+- **Stalls** are those of a player holding ${run.bufferMs.moq} ms (MoQ) or ${run.bufferMs.hls} ms (LL-HLS) of media. A **freeze** is a picture that stood still for over 200 ms, by a stall or because the viewer was away and missed what came next.
 
 ## Errors
 
