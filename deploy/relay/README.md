@@ -90,6 +90,38 @@ curl -s https://relay.subcult.tv/certificate.sha256   # through the tunnel
 curl -s --resolve relay.subcult.tv:443:$LAN_ADDRESS https://relay.subcult.tv/certificate.sha256  # direct, trusted certificate
 ```
 
+## Health check
+
+controld asks each relay in its [`DELIVERY_CONFIG`](../../control/README.md#several-relays)
+whether it can take viewers. Use the relay's own `/health`, which moq-relay serves without a
+token on its public HTTP listeners:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' https://relay.subcult.tv/health   # 200
+```
+
+- Give the public HTTPS name that viewers use, so that the check also covers DNS, the
+  certificate and the listener. controld connects anew each time.
+- Do not use the `[internal]` listener's `/health`, `/metrics` or `/nodes`: it has no
+  authentication and must stay on loopback. `/announced` needs a token, and
+  `/certificate.sha256` is for self-signed development certificates.
+
+`/health` says only that the process answers over HTTP. It stays 200 while UDP is blocked, the
+auth server is down, the relay has lost its origin, or it drains before it stops (up to 10 s).
+Only a player sees those: `failed` in its next request is how it gets another relay. For a deeper check, point `health_url` at anything on the
+relay's machine that answers 2xx only when all is well.
+
+To turn on several relays, write the file where the `switchtv` user can read it, with no secrets
+in it, and name it in a drop-in, because `install.sh` rewrites `control.env`:
+
+```sh
+sudo systemctl edit switch-tv-control.service   # [Service] and Environment=DELIVERY_CONFIG=/etc/switch-tv/delivery.json
+sudo systemctl restart switch-tv-control.service
+```
+
+Every relay in the file must accept tokens signed by the key above. To undo it, take
+the line out with the same `systemctl edit` and restart.
+
 ## Roll back
 
 ```sh

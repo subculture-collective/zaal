@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/subculture-collective/zaal/control/delivery"
 	"github.com/subculture-collective/zaal/control/internal/response"
 )
 
@@ -133,7 +134,8 @@ func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
 // Config is what the session endpoint hands out.
 type Config struct {
-	// RelayURL is the relay viewers connect to, such as https://relay.subcult.tv.
+	// RelayURL is the relay viewers connect to, such as https://relay.subcult.tv,
+	// unless the Handler has a Broker.
 	RelayURL string
 	// TTL is how long a viewer's token lasts, at most MaxTTL.
 	TTL time.Duration
@@ -142,10 +144,17 @@ type Config struct {
 	HLSURL string
 }
 
-// Handler serves GET /api/session?broadcast=<name>.
+// Handler serves GET /api/session?broadcast=<name>. With a Broker, a player also
+// sends relay=<id>, the relay it is on, when it renews, and failed=<id> for each
+// relay it just lost.
 type Handler struct {
 	Signer *Signer
 	Config Config
+	// Broker picks the relay. nil hands out Config.RelayURL.
+	Broker *delivery.Broker
+	// TrustProxy takes the viewer's country from CF-IPCountry. Set it only behind
+	// a proxy that sets or removes that header.
+	TrustProxy bool
 }
 
 // Reply is the session endpoint's answer.
@@ -161,6 +170,8 @@ type Reply struct {
 	// still schedule its renewal.
 	ExpiresIn int64  `json:"expires_in"`
 	HLSURL    string `json:"hls_url,omitempty"`
+	// Relay is the ID of the relay at RelayURL, when a Broker picked it.
+	Relay string `json:"relay,omitempty"`
 }
 
 // A broadcast is one path segment, as auth.Broadcast and the ingest streams
@@ -178,7 +189,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "relay sessions are not configured"})
 		return
 	}
-	broadcast := r.URL.Query().Get("broadcast")
+	query := r.URL.Query()
+	broadcast := query.Get("broadcast")
 	if !ValidBroadcast(broadcast) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "broadcast: need a name such as alice.hang"})
 		return
@@ -198,7 +210,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.Config.HLSURL != "" {
 		reply.HLSURL = strings.ReplaceAll(h.Config.HLSURL, "{broadcast}", broadcast)
 	}
+	if h.Broker != nil {
+		relay := h.Broker.Choose(r.Context(), delivery.Viewer{
+			Broadcast: broadcast,
+			Country:   h.country(r),
+			Relay:     query.Get("relay"),
+			Failed:    query["failed"],
+		})
+		reply.Relay, reply.RelayURL = relay.ID, relay.URL
+	}
 	writeJSON(w, http.StatusOK, reply)
+}
+
+// country is the viewer's country as Cloudflare sends it, or "" when nothing
+// trustworthy says.
+func (h *Handler) country(r *http.Request) string {
+	if values := r.Header.Values("CF-IPCountry"); h.TrustProxy && len(values) == 1 {
+		return values[0]
+	}
+	return ""
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
