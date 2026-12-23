@@ -134,27 +134,41 @@ func (b *Broker) Choose(ctx context.Context, v Viewer) Choice {
 		region = b.defaultRegion
 	}
 	ownOnly := b.Privacy.OwnOnly(ctx, v.Broadcast)
-	var best []*relay
-	bestRank := 0
 	tokens := map[*relay]string{}
-	for _, r := range b.relays {
-		if r.Vendor != Own {
-			if ownOnly || !r.published.has(v.Broadcast) {
-				continue
+	pick := func() (*relay, int) {
+		var best []*relay
+		bestRank := 0
+		for _, r := range b.relays {
+			if r.Vendor != Own {
+				if ownOnly || !r.published.has(v.Broadcast) {
+					continue
+				}
+				if tokens[r] = r.tokens.current(b.Rotation); tokens[r] == "" {
+					continue
+				}
 			}
-			if tokens[r] = r.tokens.current(b.Rotation); tokens[r] == "" {
-				continue
+			rank := r.rank(v, region)
+			if len(best) == 0 || rank < bestRank {
+				best, bestRank = nil, rank
+			}
+			if rank == bestRank {
+				best = append(best, r)
 			}
 		}
-		rank := r.rank(v, region)
-		if len(best) == 0 || rank < bestRank {
-			best, bestRank = nil, rank
-		}
-		if rank == bestRank {
-			best = append(best, r)
+		return byWeight(best, b.random), bestRank
+	}
+	chosen, bestRank := pick()
+	if len(v.Failed) > 0 && !v.HLSOnly {
+		b.recheck(v.Failed)
+		// They are all checked at the same time, so this takes no longer than one.
+		for range b.relays {
+			chosen.awaitRecheck(ctx)
+			if !chosen.silent.Load() {
+				break
+			}
+			chosen, bestRank = pick()
 		}
 	}
-	chosen := byWeight(best, b.random)
 	out := Choice{Relay: chosen.Relay}
 	kind := "new"
 	switch {
@@ -182,6 +196,7 @@ const (
 	rankDrained               // it has weight 0
 	rankLeave                 // the viewer is on it, and it is unhealthy
 	rankFull                  // it is at its capacity
+	rankSilent                // it did not answer after a viewer lost a relay in its region
 	rankUnhealthy             // it fails its health checks
 	rankFailed                // the viewer just lost it
 )
@@ -207,6 +222,7 @@ func (r *relay) rank(v Viewer, region string) int {
 		{r.Vendor != Own, rankVendor},
 		{r.weight() == 0, rankDrained},
 		{r.usage.isFull(), rankFull},
+		{healthy && r.silent.Load(), rankSilent},
 		{!healthy, rankUnhealthy},
 		{failed, rankFailed},
 	} {

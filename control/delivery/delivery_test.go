@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -53,6 +54,7 @@ func newBroker(t *testing.T) *Broker {
 		t.Fatal(err)
 	}
 	b.random = func(int) int { return 0 }
+	b.Client = &http.Client{Transport: &relays{}}
 	for _, r := range b.relays {
 		if r.tokens != nil {
 			r.tokens.api, r.tokens.path = &fakeAPI{}, filepath.Join(t.TempDir(), "state.json")
@@ -184,6 +186,7 @@ func TestWeights(t *testing.T) {
 type relays struct {
 	mu    sync.Mutex
 	state map[string]string // by host; "" is up
+	asked atomic.Int64
 }
 
 func (f *relays) set(host, state string) {
@@ -193,6 +196,7 @@ func (f *relays) set(host, state string) {
 }
 
 func (f *relays) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.asked.Add(1)
 	f.mu.Lock()
 	state := f.state[r.URL.Host]
 	f.mu.Unlock()
@@ -272,6 +276,86 @@ func TestHealth(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A region that dies, before the regular checks see it: who reports a lost relay does not get
+// another dead one, whether the dead refuse connections or say nothing.
+func TestReportOfALostRelay(t *testing.T) {
+	for _, state := range []string{"refused", "hangs", "503"} {
+		t.Run(state, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b := newBroker(t)
+				network := &relays{state: map[string]string{}}
+				b.Client = &http.Client{Transport: network}
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				go b.Run(ctx)
+				expect := func(when string, v Viewer, want string) time.Duration {
+					t.Helper()
+					v.Country = "DE"
+					start := time.Now()
+					if got := b.Choose(ctx, v).ID; got != want {
+						t.Errorf("%s: sent to %s, want %s", when, got, want)
+					}
+					return time.Since(start)
+				}
+				lost := Viewer{Failed: []string{"eu-1"}}
+				time.Sleep(checkEvery + time.Millisecond)
+
+				// One dead relay leaves its region as it was.
+				network.set("eu-1.example", state)
+				if took := expect("one relay is dead", lost, "eu-2"); took > 0 {
+					t.Errorf("waited %v for a relay that answers", took)
+				}
+				time.Sleep(recheckEvery)
+
+				network.set("eu-2.example", state)
+				if took := expect("the region is dead", lost, "us-1"); took > recheckTimeout {
+					t.Errorf("waited %v", took)
+				}
+				if took := expect("the next report", lost, "us-1"); took > 0 {
+					t.Errorf("waited %v for what is known", took)
+				}
+				expect("a new viewer", Viewer{}, "us-1")
+				expect("a renewal", Viewer{Relay: "eu-2"}, "eu-2")
+
+				// Any check that passes ends it.
+				network.set("eu-2.example", "")
+				time.Sleep(checkEvery + time.Millisecond)
+				synctest.Wait()
+				expect("it answers again", lost, "eu-2")
+				time.Sleep(recheckTimeout) // for the check of eu-1
+				synctest.Wait()
+			})
+		})
+	}
+}
+
+// Anyone can report a relay. False reports move nobody, and cost each relay of the region one
+// check a second.
+func TestFalseReports(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBroker(t)
+		network := &relays{}
+		b.Client = &http.Client{Transport: network}
+		for range 100 {
+			for range 100 {
+				b.Choose(t.Context(), Viewer{Failed: []string{"eu-1", "eu-2", "gone"}})
+			}
+			if got := b.Choose(t.Context(), Viewer{Country: "DE"}).ID; got != "eu-1" {
+				t.Fatalf("a new viewer was sent to %s", got)
+			}
+			if got := b.Choose(t.Context(), Viewer{Country: "DE", Relay: "eu-2"}).ID; got != "eu-2" {
+				t.Fatalf("a renewal was sent to %s", got)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		synctest.Wait()
+		// Three relays in the region, in 10 s.
+		if got := network.asked.Load(); got > 30 {
+			t.Errorf("%d checks", got)
+		}
+	})
 }
 
 // A relay that is down when controld starts is out after the first check.

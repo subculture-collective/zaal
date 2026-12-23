@@ -805,6 +805,14 @@ it stops answering. Five passes in a row bring it back. The first check after a 
 once. [deploy/relay](../deploy/relay/README.md#health-check) says what to request and what it
 does not show.
 
+**A lost region.** A region that dies takes all its relays along, and 18 s is too long for the
+viewers it had. So a `failed` relay makes controld check every relay in that relay's region at
+once, for at most a second, and the reply waits until the relay it would name has answered.
+One that does not answer comes after every other relay that is up, for new viewers too, until
+a check passes. With one relay dead and the rest of its region alive, the reply names one of
+the rest. The report itself moves nobody else: anyone can send one, and false ones cost each
+relay of the region at most one check a second.
+
 **Private streams.** `delivery.Privacy` is the one rule for which streams must stay on our own
 relays, even when all of those are down or failed. No live stream is private today, so controld
 sets no rule: a mature stream is public behind a warning, and private playlists hold recordings.

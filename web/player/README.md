@@ -124,7 +124,8 @@ covers the canvas meanwhile, which the engine paints black when a session ends.
 
 It goes to LL-HLS, behind that last frame, when the session names a relay that
 failed (there is no other), when the next relay cannot be reached either, or when
-it shows no picture within 3 s. The retries on MoQ also name the failed relays.
+it shows no picture within 3 s of the session's answer. That can take a second, in which
+controld makes sure that the next relay [answers](../../control/README.md#several-relays). The retries on MoQ also name the failed relays.
 If the picture comes back on the lost relay first, the player stays there.
 
 The `relay` event gives the IDs and the cause: `closed` when the session had
