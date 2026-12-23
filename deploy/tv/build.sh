@@ -2,7 +2,7 @@
 # Builds everything deploy/tv/install.sh installs, as an ordinary user, into the
 # checkout: the pinned moq, nats-server, Centrifugo and MediaMTX, the Go and Rust
 # services, the probe's viewer, the web app and the mixer's Chromium. Run from the
-# repository root on Kvant, in batch.slice:
+# repository root on the production server, in batch.slice:
 #
 #   systemd-run --user --scope -p Slice=batch.slice deploy/tv/build.sh
 #

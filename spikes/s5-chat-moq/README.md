@@ -1,6 +1,6 @@
 # Spike S5: chat as a MoQ track
 
-Issue #25 (A7). Run on 2026-12-04 on Kvant, between two network namespaces, with `tc netem`.
+Issue #25 (A7). Run on 2026-12-04 on the production server, between two network namespaces, with `tc netem`.
 
 Question: can a chat track published next to the video reach MoQ viewers with lower delay than the WebSocket path, and how do moderation deletes and late joiners work on it?
 

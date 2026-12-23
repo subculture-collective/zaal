@@ -1,6 +1,6 @@
 # Spike S6: Cloudflare's MoQ relays
 
-On 2026-12-05 we tested Cloudflare's public hosts and its relay source on loopback (#15). On 2026-12-17 we repeated the checks on a [provisioned relay](#provisioned-relay-2026-12-17) (#51). Both tests ran on Kvant.
+On 2026-12-05 we tested Cloudflare's public hosts and its relay source on loopback (#15). On 2026-12-17 we repeated the checks on a [provisioned relay](#provisioned-relay-2026-12-17) (#51). Both tests ran on the production server.
 
 ## Decision
 
@@ -91,7 +91,7 @@ No general availability date is published. At the plan's 1.125 GB per viewer-hou
 
 ## Interop
 
-The publisher was [scripts/publish-test-pattern.sh](../../scripts/publish-test-pattern.sh) (synthetic 720p30 test pattern and tone) under a random broadcast name. Publisher, CLI viewers and browser all ran on Kvant.
+The publisher was [scripts/publish-test-pattern.sh](../../scripts/publish-test-pattern.sh) (synthetic 720p30 test pattern and tone) under a random broadcast name. Publisher, CLI viewers and browser all ran on the production server.
 
 ### One viewer at a time ([interop.sh](interop.sh))
 
@@ -161,7 +161,7 @@ The pinned CLI, QUIC only, 6 s connect timeout:
 | `draft-18-interop` | 14 of 20 |
 | `draft-18` | 42 of 50 (17 of 20, then 25 of 30) |
 
-In the player a lost dial shows as a 4 s QUIC idle timeout and a retry, so those viewers start after 5 s or more. This was measured from one network. `openssl s_client -quic` also lost handshakes to Cloudflare's HTTP/3 test host (`cloudflare-quic.com`, 16 of 20), so the path from Kvant to Cloudflare may be the cause. Repeat from an outside network.
+In the player a lost dial shows as a 4 s QUIC idle timeout and a retry, so those viewers start after 5 s or more. This was measured from one network. `openssl s_client -quic` also lost handshakes to Cloudflare's HTTP/3 test host (`cloudflare-quic.com`, 16 of 20), so the path from the production server to Cloudflare may be the cause. Repeat from an outside network.
 
 ### Seen against our relay too, so not Cloudflare's
 
@@ -174,7 +174,7 @@ In the player a lost dial shows as a 4 s QUIC idle timeout and a retry, so those
 - Which side causes either failure. Neither is reported upstream yet; both reproduce with [run-cloudflare-relay.sh](run-cloudflare-relay.sh), which is the material for a report to [cloudflare/moq-rs](https://github.com/cloudflare/moq-rs) or [moq-dev/moq](https://github.com/moq-dev/moq). [cloudflare/moq-rs#243](https://github.com/cloudflare/moq-rs/issues/243) (SUBSCRIBE_NAMESPACE closing the session) did not reproduce: our namespace subscribes were accepted.
 - How our relay would feed Cloudflare. Options are a second publish from ingest and transcode, a relay-to-relay link, or Cloudflare pulling from us through `upstreams` (which needs our relay reachable from the internet). None was tested.
 - The MSF catalog through Cloudflare. We tested the hang catalog only.
-- Safari, mobile networks, or any viewer outside Kvant.
+- Safari, mobile networks, or any viewer outside the production server.
 
 ## Revisit when
 

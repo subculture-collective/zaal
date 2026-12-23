@@ -228,7 +228,7 @@ subscriber still on the old session ends when it times out.
 
 ## RTMP latency compared with SRT
 
-RTMP adds no latency over SRT on loopback. Measured on Kvant on 2026-12-05 with
+RTMP adds no latency over SRT on loopback. Measured on the production server on 2026-12-05 with
 [latency.mjs](latency.mjs): ffmpeg 7.1 publishes 720p30 with the wall clock
 burned into each frame, SRT and RTMP taking turns, and the web player plays it
 over MoQ in headless Chromium. About 600 frames a session. The host was shared

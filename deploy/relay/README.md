@@ -1,11 +1,11 @@
-# Managed relay on Kvant
+# Managed relay on the production server
 
-Issue #21. moq-relay runs on Kvant as a system service at `relay.subcult.tv`, with a Let's Encrypt certificate.
+Issue #21. moq-relay runs on the production server as a system service at `relay.subcult.tv`, with a Let's Encrypt certificate.
 
 | Who | Path | Transport |
 |---|---|---|
-| LAN browsers | `relay.subcult.tv` resolves to `10.0.0.50` (Technitium on Almaz) | WebTransport on UDP 443, or the WebSocket fallback on TCP 443 |
-| Everyone else | `relay.subcult.tv` resolves to Cloudflare, then the tunnel, Almaz Caddy and `10.0.0.50:4460` | WebSocket fallback only; Cloudflare's tunnel carries no UDP |
+| LAN browsers | `relay.subcult.tv` resolves to `$LAN_ADDRESS` (a record on the LAN's own DNS server) | WebTransport on UDP 443, or the WebSocket fallback on TCP 443 |
+| Everyone else | `relay.subcult.tv` resolves to Cloudflare, then the tunnel, the edge server's Caddy and `$LAN_ADDRESS:4460` | WebSocket fallback only; Cloudflare's tunnel carries no UDP |
 
 Watching and publishing both need a token signed by the relay's key (issue #26).
 Viewers get a token for one broadcast from the control plane's session endpoint
@@ -19,15 +19,17 @@ own broadcast.
 |---|---|
 | Relay | `switch-tv-relay.service`; config `/etc/switch-tv/relay.toml`; binaries in `/usr/local/lib/switch-tv/bin`, copied from `.tools/bin` |
 | Auth server | `switch-tv-relay-auth.service` on `127.0.0.1:4440`; tokens only, nothing anonymous |
-| Certificate | `switch-tv-relay-cert.timer` runs lego 5.7.0 twice a day. HTTP-01 challenges arrive through the tunnel at `10.0.0.50:4461`. Files in `/var/lib/switch-tv/acme/certificates/`; the relay reloads them by itself |
+| Certificate | `switch-tv-relay-cert.timer` runs lego 5.7.0 twice a day. HTTP-01 challenges arrive through the tunnel at `$LAN_ADDRESS:4461`. Files in `/var/lib/switch-tv/acme/certificates/`; the relay reloads them by itself |
 | Signing key | `/etc/switch-tv/relay-auth/signing.jwk` (root, 600) and `public.jwk` |
 | Metrics | `127.0.0.1:9101` (`/metrics`, `/health`), loopback only ([deploy/monitoring](../monitoring/README.md)) |
-| Caddy on Almaz | `relay.Caddyfile`, installed as `/srv/apps/management/config/caddy/sites/relay.Caddyfile` and imported at the end of the Caddyfile |
-| Firewall on Kvant | UDP and TCP 443 from `10.0.0.0/24`; TCP 4460 and 4461 from `10.0.0.200` |
+| Caddy on the edge server | `relay.Caddyfile`, through `deploy/render.sh`, installed as `/srv/apps/management/config/caddy/sites/relay.Caddyfile` and imported at the end of the Caddyfile |
+| Firewall on the production server | UDP and TCP 443 from `$LAN_SUBNET`; TCP 4460 and 4461 from `$EDGE_ADDRESS` |
 
 The relay runs the same moq-dev build as everything else (`scripts/install-moq.sh`), so protocol versions stay pinned together.
 
 ## Install or upgrade
+
+This needs the server's addresses in `/etc/switch-tv/site.env` ([deploy/tv](../tv/README.md#install-or-upgrade)); `$LAN_ADDRESS` and the other names here come from it.
 
 ```sh
 scripts/install-moq.sh
@@ -83,18 +85,18 @@ Keep tokens out of shell history and logs.
 ## Check
 
 ```sh
-ss -lntup | grep -E '10.0.0.50:(443|4460|4461)'     # LAN address only
+ss -lntup | grep -E "$LAN_ADDRESS:(443|4460|4461)"     # LAN address only
 curl -s https://relay.subcult.tv/certificate.sha256   # through the tunnel
-curl -s --resolve relay.subcult.tv:443:10.0.0.50 https://relay.subcult.tv/certificate.sha256  # direct, trusted certificate
+curl -s --resolve relay.subcult.tv:443:$LAN_ADDRESS https://relay.subcult.tv/certificate.sha256  # direct, trusted certificate
 ```
 
 ## Roll back
 
 ```sh
 sudo systemctl disable --now switch-tv-relay.service switch-tv-relay-auth.service switch-tv-relay-cert.timer
-sudo ufw delete allow proto udp from 10.0.0.0/24 to 10.0.0.50 port 443
-sudo ufw delete allow proto tcp from 10.0.0.0/24 to 10.0.0.50 port 443
-sudo ufw delete allow proto tcp from 10.0.0.200 to 10.0.0.50 port 4460,4461
+sudo ufw delete allow proto udp from $LAN_SUBNET to $LAN_ADDRESS port 443
+sudo ufw delete allow proto tcp from $LAN_SUBNET to $LAN_ADDRESS port 443
+sudo ufw delete allow proto tcp from $EDGE_ADDRESS to $LAN_ADDRESS port 4460,4461
 ```
 
-On Almaz, restore `Caddyfile.before-switch-relay-<timestamp>` from the Caddy config directory, delete `sites/relay.Caddyfile` and reload Caddy. Remove the `relay.subcult.tv` record from Technitium.
+On the edge server, restore `Caddyfile.before-switch-relay-<timestamp>` from the Caddy config directory, delete `sites/relay.Caddyfile` and reload Caddy. Remove the `relay.subcult.tv` record from the LAN's DNS server.

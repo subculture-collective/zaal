@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs or upgrades the managed relay on Kvant. Run from the repository root
+# Installs or upgrades the managed relay on the production server. Run from the repository root
 # after scripts/install-moq.sh has built .tools/bin:
 #
 #   sudo deploy/relay/install.sh
@@ -53,10 +53,16 @@ chmod 600 /etc/switch-tv/relay-auth/signing.jwk
 chown root:switch-relay /etc/switch-tv/relay-auth/public.jwk
 chmod 640 /etc/switch-tv/relay-auth/public.jwk
 
-install -m 644 "$here/relay.toml" /etc/switch-tv/relay.toml
+# put <file> <destination>: installs a file with the settings from site.env filled in.
+put() {
+  local text
+  text="$("$root/deploy/render.sh" "$1")"
+  install -m 644 /dev/stdin "$2" <<<"$text"
+}
+put "$here/relay.toml" /etc/switch-tv/relay.toml
 for unit in switch-tv-relay.service switch-tv-relay-auth.service \
   switch-tv-relay-cert.service switch-tv-relay-cert.timer; do
-  install -m 644 "$here/$unit" "/etc/systemd/system/$unit"
+  put "$here/$unit" "/etc/systemd/system/$unit"
 done
 
 # 8 MiB UDP buffers, as moq-relay asks for.

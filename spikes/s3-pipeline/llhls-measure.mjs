@@ -5,7 +5,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 
-const require = createRequire("/home/shared/Work/Switch/moq/package.json");
+const require = createRequire(`${process.env.MOQ_REPO ?? new URL("../../../moq", import.meta.url).pathname}/package.json`);
 const { chromium } = require("playwright");
 
 const [src, outDir, samplesArg = "5"] = process.argv.slice(2);

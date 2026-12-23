@@ -7,10 +7,10 @@ stream all day.
 Since 2026-12-11 the homelab runs no Prometheus, Alertmanager or Grafana. In
 production:
 
-- Beszel on Dozor watches Kvant's CPU, memory, disks and containers.
-- Uptime Kuma on Dozor watches the services, and can watch the probe
+- Beszel on the monitoring host watches the production server's CPU, memory, disks and containers.
+- Uptime Kuma on the monitoring host watches the services, and can watch the probe
   ([below](#watch-the-probe-in-uptime-kuma)).
-- Rybbit on NUC records the pages ([deploy/tv](../tv/README.md#analytics)).
+- Rybbit on the second host records the pages ([deploy/tv](../tv/README.md#analytics)).
 - `controld qoe-report` sums up the stored QoE events
   ([control](../../control/README.md#qoe-report)).
 
@@ -32,11 +32,11 @@ through [local.sh](local.sh):
 ## What each component serves
 
 Each metrics listener is off until its address is set. In production they are
-on loopback, because nothing scrapes them since 2026-12-11: read them on Kvant
-with `curl`. The probe's (9107) is on Kvant's tailnet address, for Uptime Kuma
-on Dozor.
+on loopback, because nothing scrapes them since 2026-12-11: read them on the production server
+with `curl`. The probe's (9107) is on the production server's tailnet address, for Uptime Kuma
+on the monitoring host.
 
-On Kvant, Tailscale's own firewall chain accepts everything that arrives on
+On the production server, Tailscale's own firewall chain accepts everything that arrives on
 `tailscale0` before ufw sees it, so a ufw rule there limits nothing. The
 tailnet's access policy decides which devices reach the probe.
 
@@ -48,13 +48,13 @@ tailnet's access policy decides which devices reach the probe.
 | Packager | `MEDIAMTX_METRICS_ADDR` | `127.0.0.1:9104` | MediaMTX's own: HLS muxers and sessions, paths, SRT |
 | Chat gateway | `CHAT_GATEWAY_METRICS_ADDR` (Centrifugo's internal port) | `127.0.0.1:9105` | Centrifugo's own: clients, subscriptions, proxy calls |
 | Chat service | `CHAT_METRICS_ADDR` | `127.0.0.1:9106` | `switchtv_chat_calls_total` by method and result |
-| Transcoder | `TRANSCODE_METRICS_DIR` | node-exporter's textfile directory, `/var/lib/node-exporter-textfile` on Kvant | `switchtv_transcode_up`, `_starts_total`, `_failures_total` per stream |
+| Transcoder | `TRANSCODE_METRICS_DIR` | node-exporter's textfile directory, `/var/lib/node-exporter-textfile` on the production server | `switchtv_transcode_up`, `_starts_total`, `_failures_total` per stream |
 
 The Go services also serve Go runtime and process metrics. The `moq import`
 listeners behind the ingest gateway and `moq transcode` serve no metrics of their
 own; the gateway counts what passes through it, and `transcode.sh` writes a file
-per stream for node-exporter's textfile collector. node-exporter left Kvant on
-2026-12-11, so on Kvant those files are read by hand.
+per stream for node-exporter's textfile collector. node-exporter left the production server on
+2026-12-11, so on the production server those files are read by hand.
 
 The relay's internal listener also serves `/sessions`, `/nodes` and
 `/sessions/revalidate` without authentication. moq-relay allows it on loopback
@@ -64,11 +64,11 @@ so its listener's address decides who can.
 
 ## In production
 
-On Kvant, [deploy/tv](../tv/README.md) starts every component on the addresses
+On the production server, [deploy/tv](../tv/README.md) starts every component on the addresses
 above and installs the probe on the tailnet address, for Uptime Kuma.
 [deploy/relay](../relay/README.md) sets the relay's address.
 
-From 2026-12-06 to 2026-12-11, Prometheus on Dozor scraped every listener and
+From 2026-12-06 to 2026-12-11, Prometheus on the monitoring host scraped every listener and
 Grafana read the QoE events from Postgres through a read-only login. #341
 removed that setup: the login, Postgres's tailnet address, the firewall rules
 for them, and the tailnet addresses of every listener but the probe's.
@@ -142,7 +142,7 @@ without media. The probe serves, per tier:
 | `switchtv_probe_errors_total` | Failed sessions and requests |
 | `switchtv_probe_sessions_total` | Viewer sessions started |
 
-Kvant runs one, beside the relay, with the test stream and its LL-HLS. NUC
+The production server runs one, beside the relay, with the test stream and its LL-HLS. The second host
 can run a second across the LAN (below); it is not installed. A probe reaches
 the relay and the packager over the LAN, so it says nothing about the path
 through Cloudflare, which carries only the relay's WebSocket fallback.
@@ -167,18 +167,18 @@ headless viewers' p95 was 101 ms on MoQ and 703 ms on LL-HLS, where browser
 players were 332 ms and 2.3 s behind the picture. The test publisher
 (`moq import ts`) also puts the catalog clock 39 to 191 ms ahead of the picture
 ([tools/load](../../tools/load/README.md#the-figures)), so readings run that much
-low, and a negative one counts as zero. On NUC the reading also depends on its
-clock and Kvant's agreeing, as NTP keeps them.
+low, and a negative one counts as zero. On the second host the reading also depends on its
+clock and the production server's agreeing, as NTP keeps them.
 
 ### Install the probes
 
-[deploy/tv](../tv/README.md) installs Kvant's probe and test stream; these
-are the same steps by hand. The relay on Kvant must already run
+[deploy/tv](../tv/README.md) installs the production server's probe and test stream; these
+are the same steps by hand. The relay on the production server must already run
 ([deploy/relay](../relay/README.md)).
 
-On Kvant, from a checkout of main (needs `ffmpeg`, Rust and Node 26):
+On the production server, from a checkout of main (needs `ffmpeg`, Rust and Node 26):
 
-1. Build, then install the test stream, its packager and Kvant's probe:
+1. Build, then install the test stream, its packager and the production server's probe:
 
    ```sh
    scripts/install-moq.sh
@@ -192,72 +192,74 @@ On Kvant, from a checkout of main (needs `ffmpeg`, Rust and Node 26):
    `stream` signs three tokens for `probe.hang` with the relay's key, valid for
    a year, in `/etc/switch-tv/probe-*.env`. It installs
    `switch-tv-probe-stream.service` and `switch-tv-probe-packager.service`
-   (LL-HLS on `10.0.0.50:4463`, loopback ports 4464 and 4465). The test stream
+   (LL-HLS on `$LAN_ADDRESS:4463`, loopback ports 4464 and 4465). The test stream
    costs about 0.2 of a core, nearly all x264.
-2. Let NUC read the LL-HLS, and Dozor the probe's metrics:
+2. Let the second host read the LL-HLS, and the monitoring host the probe's metrics:
 
    ```sh
-   sudo ufw allow proto tcp from 10.0.0.56 to 10.0.0.50 port 4463 comment 'switch-tv probe HLS from NUC'
-   sudo ufw allow in on tailscale0 from 100.122.18.109 to 100.89.86.53 port 9107 proto tcp comment 'switch-tv probe metrics from Dozor'
+   sudo ufw allow proto tcp from SECOND_HOST_LAN_ADDRESS to $LAN_ADDRESS port 4463 comment 'switch-tv probe HLS from the second host'
+   sudo ufw allow in on tailscale0 from $MONITOR_ADDRESS to $TAILNET_ADDRESS port 9107 proto tcp comment 'switch-tv probe metrics from the monitoring host'
    ```
 
 3. Check that both tiers play:
-   `curl -s http://100.89.86.53:9107/metrics | grep '^switchtv_probe_up'` shows
+   `curl -s http://$TAILNET_ADDRESS:9107/metrics | grep '^switchtv_probe_up'` shows
    1 twice.
-4. Copy the probe and its token to NUC. NUC has the same Debian and
-   architecture, so the viewer built on Kvant runs there.
+4. Copy the probe and its token to the second host. The second host has the same Debian and
+   architecture, so the viewer built on the production server runs there.
 
    ```sh
-   rsync -aR deploy/probe tools/load/hls-viewers.mjs \
-     tools/load/viewer/target/release/switch-tv-load-viewer nuc:switch-tv-probe/
-   sudo cat /etc/switch-tv/probe-token.env | ssh nuc 'umask 077; cat > switch-tv-probe-token.env'
+   rsync -aR deploy/render.sh deploy/probe tools/load/hls-viewers.mjs \
+     tools/load/viewer/target/release/switch-tv-load-viewer second-host:switch-tv-probe/
+   sudo cat /etc/switch-tv/probe-token.env | ssh second-host 'umask 077; cat > switch-tv-probe-token.env'
    ```
 
-On NUC:
+On the second host:
 
-1. Install the token and the probe:
+1. Install the token and the probe. `LAN_ADDRESS` is the production server's, where
+   the probe reads the LL-HLS:
 
    ```sh
    sudo install -D -m 600 ~/switch-tv-probe-token.env /etc/switch-tv/probe-token.env
    rm ~/switch-tv-probe-token.env
+   echo 'LAN_ADDRESS=<address>' | sudo tee /etc/switch-tv/site.env
    cd ~/switch-tv-probe
    sudo NODE="$(mise which node)" deploy/probe/install.sh probe
    ```
 
-2. If ufw is on, let Dozor read it:
+2. If ufw is on, let the monitoring host read it:
 
    ```sh
-   sudo ufw allow in on tailscale0 from 100.122.18.109 to 100.93.201.83 port 9107 proto tcp comment 'switch-tv probe metrics from Dozor'
+   sudo ufw allow in on tailscale0 from $MONITOR_ADDRESS to SECOND_HOST_TAILNET_ADDRESS port 9107 proto tcp comment 'switch-tv probe metrics from the monitoring host'
    ```
 
-3. Check as on Kvant, at `http://100.93.201.83:9107/metrics`.
+3. Check as on the production server, at `http://SECOND_HOST_TAILNET_ADDRESS:9107/metrics`.
 
 ### Watch the probe in Uptime Kuma
 
-This needs the Uptime Kuma admin sign-in. In Uptime Kuma on Dozor, add one
+This needs the Uptime Kuma admin sign-in. In Uptime Kuma on the monitoring host, add one
 monitor per tier and host:
 
 | Setting | Value |
 |---|---|
 | Type | HTTP(s) - Keyword |
-| URL | `http://100.89.86.53:9107/metrics` (NUC: `http://100.93.201.83:9107/metrics`) |
+| URL | `http://$TAILNET_ADDRESS:9107/metrics` (the second host: `http://SECOND_HOST_TAILNET_ADDRESS:9107/metrics`) |
 | Keyword | `switchtv_probe_up{tier="live"} 1`, and in the second monitor `switchtv_probe_up{tier="fallback"} 1` |
 | Interval and retries | 60 s and 3, so it alerts after about 4 minutes without media |
 | Notification | The homelab's ntfy |
 
-Then prove it once: on Kvant, `sudo systemctl stop switch-tv-probe-stream`,
+Then prove it once: on the production server, `sudo systemctl stop switch-tv-probe-stream`,
 wait for both monitors to go down and for the ntfy message, and start it again.
-Record the monitors with their date in the Kvant and Dozor host notes in
-Machinum.
+Record the monitors with their date in the private operations
+notes.
 
-To upgrade, repeat the build, the install and, for NUC, the copy. Running
+To upgrade, repeat the build, the install and, for the second host, the copy. Running
 `install.sh stream` again also renews the tokens; do that, and copy
-`probe-token.env` to NUC again, within a year. An expired token stops the stream
+`probe-token.env` to the second host again, within a year. An expired token stops the stream
 and pages.
 
 ### Remove the probes
 
-In Uptime Kuma, delete the probe's monitors. On NUC and Kvant:
+In Uptime Kuma, delete the probe's monitors. On the second host and the production server:
 
 ```sh
 sudo systemctl disable --now switch-tv-probe.service
@@ -266,7 +268,7 @@ sudo rm -r /usr/local/lib/switch-tv/probe
 sudo systemctl daemon-reload
 ```
 
-On Kvant, also:
+On the production server, also:
 
 ```sh
 sudo systemctl disable --now switch-tv-probe-stream.service switch-tv-probe-packager.service
@@ -313,7 +315,7 @@ whose relay was unreachable (fallback after a timeout) and 2 without
 WebTransport (fallback as unsupported).
 
 `qoe-dashboard.png` came from a [load test](../../tools/load/README.md#fallback-and-qoe)
-on Kvant on 2026-12-05 with `--streams 3 --viewers 60 --browsers 4 --duration 150`
+on the production server on 2026-12-05 with `--streams 3 --viewers 60 --browsers 4 --duration 150`
 and `--control`. Only browsers report QoE, so it counts 11: the 4 MoQ browsers of
 the load test and 7 more started beside it by a throwaway script, 2 without
 WebTransport (unsupported), 3 whose relay was unreachable (timeout) and 2 whose

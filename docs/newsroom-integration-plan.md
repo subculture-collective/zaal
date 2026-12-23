@@ -427,7 +427,7 @@ need nothing from the deck and can start at any time.
 Every phase changes controld, and phases A, B (`!video`), F and G change
 chatd, so each needs `deploy/tv/install.sh`, which restarts every app unit and
 cuts live streams. Install only when `/api/directory` lists no live channel,
-run `switch-tv-backup` first, and record the release in the Kvant briefing as
+run `switch-tv-backup` first, and record the release in the operator's briefing for the production server as
 earlier releases were. Changes to `web/dist` alone can be swapped in while a
 channel is live.
 

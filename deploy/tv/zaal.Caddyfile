@@ -1,13 +1,13 @@
-# Zaal on Kvant (subculture-collective/zaal, deploy/tv): the product site and the app.
+# Zaal on the production server (subculture-collective/zaal, deploy/tv): the product site and the app.
 # Reached through the Cloudflare tunnel, which adds TLS. Everything goes to the
-# web front on Kvant, which routes the pages, /api (VOD and clips included),
+# web front on the production server, which routes the pages, /api (VOD and clips included),
 # the site, the chat WebSocket at /connection/websocket and LL-HLS under /hls/.
 # Cloudflare's CF-Connecting-IP header passes through for controld's rate limits.
-# The rybbit_* snippets (Almaz's main Caddyfile) add Rybbit analytics to the pages
+# The rybbit_* snippets (the edge server's main Caddyfile) add Rybbit analytics to the pages
 # (README.md#analytics).
 http://zaal.subcult.tv {
 	import rybbit_tracker
-	import rybbit_pages 10.0.0.50:4700
+	import rybbit_pages @LAN_ADDRESS@:4700
 	header -Server
-	reverse_proxy 10.0.0.50:4700
+	reverse_proxy @LAN_ADDRESS@:4700
 }

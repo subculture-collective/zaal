@@ -55,7 +55,7 @@ It exits with status 1 if a process of the stack died or a viewer never got medi
   client built from the moq-dev revision the relay is. Each has a WebTransport
   session and token of the kind a browser has, reads the catalog and follows the
   first video and audio renditions at the live edge, skipping a group that is more
-  than 500 ms late. Up to 100 share a process. On Kvant, at 3 Mbps, one costs
+  than 500 ms late. Up to 100 share a process. On the production server, at 3 Mbps, one costs
   about 4 MB of memory and 0.5% of a core, where a `moq` CLI process per viewer
   cost about 18 MB, 27 threads and 1.3%.
 - **Headless LL-HLS** viewers ([hls-viewers.mjs](hls-viewers.mjs)) follow the
@@ -106,7 +106,7 @@ Only the measured window counts, which starts 5 s after the last viewer did.
 Headless viewers know a picture's age only from the catalog clock (MoQ) or the
 playlist dates taken from it (LL-HLS). Through `moq import ts`, which the test
 publishes with, that clock runs ahead of the picture by a different amount each
-session: 39 to 191 ms in runs on Kvant on 2026-12-05 (SRT ingest no longer does,
+session: 39 to 191 ms in runs on the production server on 2026-12-05 (SRT ingest no longer does,
 since [#100](https://github.com/subculture-collective/zaal/issues/100)).
 [clock.mjs](clock.mjs) decodes each stream's barcode before and after the run,
 and the headless latencies have the first reading taken off. The report lists

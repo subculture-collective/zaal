@@ -511,7 +511,7 @@ replay.
 A recording with no clock (`started_at` null) gets no chat replay. Messages sent
 while no recorder ran are in no recording.
 
-Measured by [vod.spec.ts](../e2e/vod.spec.ts) on Kvant, 2026-12-05, in Chromium,
+Measured by [vod.spec.ts](../e2e/vod.spec.ts) on the production server, 2026-12-05, in Chromium,
 four runs of a 19–21 s recording: after each of three seeks the frame on screen
 was 23 to 112 ms earlier than the time the playlist gives for it, and every
 message showed beside the right frames, outside a 0.5 s margin.

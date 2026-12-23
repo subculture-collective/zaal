@@ -92,7 +92,7 @@ newest group, which is a keyframe.
 the relay that can drop all traffic: the player starts on LL-HLS without
 `WebTransport` and without `VideoDecoder`, and when the relay is cut off before
 the start. With the relay cut off mid-stream it switches to LL-HLS (3.9 s after
-the cut on Kvant on 2026-12-05, in one run), and back to MoQ at the first retry
+the cut on the production server on 2026-12-05, in one run), and back to MoQ at the first retry
 once the relay returns.
 
 ### Checking the transport
@@ -194,12 +194,12 @@ shrinks back over about a minute. LL-HLS plays the stalled time back, and
 catches up at 5% faster: 20 s per second behind.
 
 `make e2e` checks both in [web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts)
-(Kvant, 2026-12-05, one run each):
+(the production server, 2026-12-05, one run each):
 
-| Tier   | Injected stall                                                         | Result                                                                                                                                                   |
-| ------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MoQ    | The relay cut off for 2 s                                              | Latency peaked at 2.0 s, then held steady at about 800 ms (Kvant, 2026-12-07, `@moq/watch` 0.22); the test asks for three readings under 1 s within 40 s |
-| LL-HLS | Every LL-HLS request held until the video had waited 2 s; 2.5 s in all | 4.9 s behind afterwards, within 200 ms of 2.5 s 53 s later. The rate stayed between 1.00 and 1.05                                                        |
+| Tier   | Injected stall                                                         | Result                                                                                                                                                                   |
+| ------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| MoQ    | The relay cut off for 2 s                                              | Latency peaked at 2.0 s, then held steady at about 800 ms (the production server, 2026-12-07, `@moq/watch` 0.22); the test asks for three readings under 1 s within 40 s |
+| LL-HLS | Every LL-HLS request held until the video had waited 2 s; 2.5 s in all | 4.9 s behind afterwards, within 200 ms of 2.5 s 53 s later. The rate stayed between 1.00 and 1.05                                                                        |
 
 ### What the reading measures
 
@@ -320,7 +320,7 @@ Only video has rungs here. The engine does not drop to audio only.
 
 ### Measured under a bandwidth limit
 
-Kvant, 2026-12-04: two network namespaces as in spike S1, a 720p rung at about
+The production server, 2026-12-04: two network namespaces as in spike S1, a 720p rung at about
 3.4 Mbps and a 360p rung at 0.6 Mbps, and the relay-to-viewer link limited to
 1.5 Mbps with `tc tbf` for 20–40 s.
 

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"io/fs"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,5 +42,42 @@ func TestUnitsAgree(t *testing.T) {
 	origins := find("switch-tv-chat-gateway.service", `^Environment="CENTRIFUGO_CLIENT_ALLOWED_ORIGINS=([^"]+)"$`)
 	if !slices.Contains(strings.Fields(origins), mixer) {
 		t.Errorf("the gateway allows %q, not the mixer's page on %q", origins, mixer)
+	}
+}
+
+// TestRender checks that deploy/render.sh fills in every setting the deploy files name, from the
+// names in site.env.example, and refuses a file whose setting is missing.
+func TestRender(t *testing.T) {
+	const deploy = "../../../deploy/"
+	render := func(file, env string) (string, error) {
+		cmd := exec.Command(deploy+"render.sh", file)
+		cmd.Env = append(os.Environ(), "SITE_ENV="+env)
+		out, err := cmd.Output()
+		return string(out), err
+	}
+	setting := regexp.MustCompile(`@[A-Z][A-Z_]*@`)
+	templates := 0
+	err := filepath.WalkDir(deploy, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || filepath.Ext(file) == ".md" || filepath.Ext(file) == ".sh" {
+			return err
+		}
+		text, err := os.ReadFile(file)
+		if err != nil || !setting.Match(text) {
+			return err
+		}
+		templates++
+		if out, err := render(file, deploy+"site.env.example"); err != nil || setting.MatchString(out) {
+			t.Errorf("%s: %v, left %q", file, err, setting.FindString(out))
+		}
+		if out, err := render(file, os.DevNull); err == nil || out != "" {
+			t.Errorf("%s rendered without its settings", file)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if templates == 0 {
+		t.Error("no deploy file names a setting")
 	}
 }

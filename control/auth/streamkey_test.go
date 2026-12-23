@@ -106,13 +106,13 @@ func TestStreamKeyIngestAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := newEnv(t, func(c *auth.Config) { c.Ingest = auth.IngestConfig{Host: "10.0.0.50", Slots: slots} })
+	e := newEnv(t, func(c *auth.Config) { c.Ingest = auth.IngestConfig{Host: "192.0.2.50", Slots: slots} })
 
 	// The addresses come with the key's state and with a new key, and hold no key.
 	alice, _ := e.as(t, "Alice", auth.Streamer)
 	got := alice.get("/api/stream-key")
 	expect(t, "read", got, http.StatusOK)
-	want := map[string]any{"srt": "srt://10.0.0.50:4710", "rtmp": "rtmp://10.0.0.50:4712/live"}
+	want := map[string]any{"srt": "srt://192.0.2.50:4710", "rtmp": "rtmp://192.0.2.50:4712/live"}
 	if !reflect.DeepEqual(got.body["ingest"], want) {
 		t.Errorf("alice's addresses = %v, want %v", got.body["ingest"], want)
 	}
@@ -128,7 +128,7 @@ func TestStreamKeyIngestAddresses(t *testing.T) {
 	// A slot without an RTMP port lists SRT only; a streamer without a slot gets null.
 	bob, _ := e.as(t, "Bob", auth.Streamer)
 	got = bob.get("/api/stream-key")
-	if want := map[string]any{"srt": "srt://10.0.0.50:4720"}; !reflect.DeepEqual(got.body["ingest"], want) {
+	if want := map[string]any{"srt": "srt://192.0.2.50:4720"}; !reflect.DeepEqual(got.body["ingest"], want) {
 		t.Errorf("bob's addresses = %v, want %v", got.body["ingest"], want)
 	}
 	carol, _ := e.as(t, "Carol", auth.Streamer)
@@ -147,8 +147,8 @@ func TestStreamKeyIngestAddresses(t *testing.T) {
 
 func TestIngestHostIsChecked(t *testing.T) {
 	for host, ok := range map[string]bool{
-		"10.0.0.50": true, "ingest.example.com": true, "kvant": true, "fd00::50": true,
-		"srt://10.0.0.50": false, "10.0.0.50:4710": false, "a/b": false, "a b": false, "-x": false,
+		"192.0.2.50": true, "ingest.example.com": true, "stream-host": true, "fd00::50": true,
+		"srt://192.0.2.50": false, "192.0.2.50:4710": false, "a/b": false, "a b": false, "-x": false,
 	} {
 		err := auth.IngestConfig{Host: host}.Check()
 		if (err == nil) != ok {

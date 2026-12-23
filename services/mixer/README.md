@@ -27,7 +27,7 @@ Run the Playwright `mix` project with `E2E_MIX_CRASH=1` to kill the test mixer w
 
 ## Added latency
 
-Measured with `make e2e` (the `mix` project) on Kvant on 2026-12-05, on loopback, with the host shared (load average about 12 on 24 cores). Two guests sent 1280x720 canvases with the wall clock burned in as a barcode. The compositor drew its own clock along the bottom (`MIXER_CLOCK=1`), and a viewer read both from each frame on screen. Four runs, median / p95 in ms; run 4 was part of a full `make e2e`:
+Measured with `make e2e` (the `mix` project) on the production server on 2026-12-05, on loopback, with the host shared (load average about 12 on 24 cores). Two guests sent 1280x720 canvases with the wall clock burned in as a barcode. The compositor drew its own clock along the bottom (`MIXER_CLOCK=1`), and a viewer read both from each frame on screen. Four runs, median / p95 in ms; run 4 was part of a full `make e2e`:
 
 | Measure                                              | Run 1        | Run 2     | Run 3                                                                                   | Run 4     |
 | ---------------------------------------------------- | ------------ | --------- | --------------------------------------------------------------------------------------- | --------- |
@@ -38,7 +38,7 @@ Measured with `make e2e` (the `mix` project) on Kvant on 2026-12-05, on loopback
 
 - **What the mix adds is the first row: a median of 49–57 ms in runs 1, 2 and 4, and 100 ms in run 3, which used the moq build from before this change, between a guest's camera and the time ingest stamps the frame.** That covers LiveKit, the compositor's drawing, Chrome's H.264 encode and WHIP into the importer. Spike S7 measured 100 ms from guest to MoQ viewer.
 - After that point a mix frame travels as any stream does. The player holds playback 300 ms behind arrival ([web/player](../../web/player/README.md)), so a viewer usually sees a guest about 300 ms late.
-- Run 2 shows 52 ms because of a player bug, fixed since (#136). The mix's timestamps count from its own zero, and the player kept the feed's reference for them, so it showed mix frames as soon as they decoded and its latency reading was seconds high: about 4.5 s in `make e2e`, and 26.9 s on Kvant, where the feed had run longer before the mix. The player now starts its reference again when the catalog's clock changes ([web/player](../../web/player/README.md#program-switches)), and `mix.spec.ts` checks that the reading stays within 100 ms of 300 ms during the mix.
+- Run 2 shows 52 ms because of a player bug, fixed since (#136). The mix's timestamps count from its own zero, and the player kept the feed's reference for them, so it showed mix frames as soon as they decoded and its latency reading was seconds high: about 4.5 s in `make e2e`, and 26.9 s on the production server, where the feed had run longer before the mix. The player now starts its reference again when the catalog's clock changes ([web/player](../../web/player/README.md#program-switches)), and `mix.spec.ts` checks that the reading stays within 100 ms of 300 ms during the mix.
 
 ## Capture clock
 
@@ -78,4 +78,4 @@ It uses Playwright's Chromium from `web/node_modules` (`cd web && npm ci && npx 
 - The compositor sends at most 4 Mbps of H.264 Constrained Baseline. With `degradationPreference: "maintain-resolution"`, Chrome drops frames rather than resolution under load. The mixer logs the sent resolution, Chrome's quality limit and each camera's size when they change.
 - Not tested: real cameras or networks, more than two guests, the LL-HLS packager and the transcoder across a switch, and the patch under packet loss.
 
-On Kvant it runs as `switch-tv-mixer.service`, installed by [deploy/tv](../../deploy/tv/README.md).
+On the production server it runs as `switch-tv-mixer.service`, installed by [deploy/tv](../../deploy/tv/README.md).

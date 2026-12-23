@@ -111,7 +111,7 @@ until it goes.
 
 ## Latency
 
-Measured on Kvant on 2026-12-05 with [latency.mjs](latency.mjs): a 720p30 stream
+Measured on the production server on 2026-12-05 with [latency.mjs](latency.mjs): a 720p30 stream
 with the wall clock burned in as a barcode, published over SRT through the ingest
 gateway, transcoded with VA-API, packaged, and played by hls.js 1.7.4 in
 headless Chromium with `lowLatencyMode` and otherwise default settings.
@@ -171,13 +171,13 @@ It leaves the results on screen. Reload for another run.
 
 - By default the video uses the public Zaal probe.
 - For the local comparison, proxy `/hls/probe.hang/` on the test host to
-  `http://127.0.0.1:4707/probe.hang/` on Kvant, preserving the query string
+  `http://127.0.0.1:4707/probe.hang/` on the production server, preserving the query string
   for blocking playlist reloads. Add `?local` to the page URL.
 - For the visibility control, add `?autoplay` instead. Let the muted video
   start, switch tabs for 15 seconds and return. Check the pause event,
   media time and frame callbacks against the visibility changes.
 
-On Soyuz with Safari 27.2 on 2026-12-18 UTC, the same 1280×720 source
+On the Mac workstation with Safari 27.2 on 2026-12-18 UTC, the same 1280×720 source
 played continuously after pressing Play. All 36 samples per run showed a
 visible, focused tab with buffered video, advancing frames and no media error.
 
@@ -193,13 +193,13 @@ playback without a reload. This reproduces a stationary picture, but the
 original run did not record visibility. Its cause remains uncertain.
 The evidence supports keeping the current packager settings.
 
-At 01:55:34 UTC the public probe also played on Soyuz with hls.js 1.7.4
+At 01:55:34 UTC the public probe also played on the Mac workstation with hls.js 1.7.4
 using the player’s low-latency settings. The 60-second run recorded 1,758
 frame callbacks at 1280×720, with advancing frames in every sample.
 
 ## Limits
 
-- Apple’s Media Stream Validator was unavailable on Soyuz. The playback
+- Apple’s Media Stream Validator was unavailable on the Mac workstation. The playback
   checks cover the source-only probe. Playlist conformance remains unverified.
 - No `EXT-X-RENDITION-REPORT`, and media sequence numbers differ between
   renditions. hls.js switches correctly; Safari's behaviour is unknown.

@@ -7,9 +7,9 @@ After=network-online.target
 Type=oneshot
 User=switch-relay
 Group=switch-relay
-# Almaz Caddy forwards /.well-known/acme-challenge/ for relay.subcult.tv here.
+# The edge server's Caddy forwards /.well-known/acme-challenge/ for relay.subcult.tv here.
 # The relay watches the files and picks up a renewed certificate by itself.
-ExecStart=/usr/local/lib/switch-tv/bin/lego run --accept-tos --email info@subcult.tv --domains relay.subcult.tv --http --http.address 10.0.0.50:4461 --path /var/lib/switch-tv/acme
+ExecStart=/usr/local/lib/switch-tv/bin/lego run --accept-tos --email info@subcult.tv --domains relay.subcult.tv --http --http.address @LAN_ADDRESS@:4461 --path /var/lib/switch-tv/acme
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

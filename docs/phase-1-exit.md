@@ -10,7 +10,7 @@ not, and decides what phase 2 covers.
 
 ## The run
 
-Run on Kvant on 2026-12-05, 09:27:46 to 09:34:13 UTC, at commit `53292c8` with
+Run on the production server on 2026-12-05, 09:27:46 to 09:34:13 UTC, at commit `53292c8` with
 this PR's changes to the load harness:
 
 ```sh
@@ -84,7 +84,7 @@ ended, when the relay and packager had stopped.
 
 ### Host
 
-Kvant has 24 CPUs and 60 GiB of memory. Swap (20 GiB) was already full before
+The production server has 24 CPUs and 60 GiB of memory. Swap (20 GiB) was already full before
 the run and stayed full. From [host.tsv](phase-1-exit/host.tsv), between the
 ramp's start and the end of the window:
 
@@ -105,8 +105,8 @@ stayed active, and no system unit failed.
 ## What the result does not prove
 
 - **One host, over loopback.** Publishers, relay, packager, viewers and browsers
-  all ran on Kvant. Nothing crossed a network: no packet loss, jitter, bandwidth
-  limit or NAT. The roadmap notes that Kvant's 1 Gbps uplink serves about 300
+  all ran on the production server. Nothing crossed a network: no packet loss, jitter, bandwidth
+  limit or NAT. The roadmap notes that the production server's 1 Gbps uplink serves about 300
   viewers at 3 Mbps; this run sent about 1.8 Gb/s of LL-HLS alone over loopback.
   Viewers from several machines are
   [#78](https://github.com/subculture-collective/zaal/issues/78).

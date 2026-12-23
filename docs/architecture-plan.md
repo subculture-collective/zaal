@@ -85,7 +85,7 @@ Built in [services/ingest](../services/ingest/README.md), one `moq` process per 
 ### 4.2 Transcoder
 
 - GPU encode (NVENC; Intel QSV as a cheaper option). FFmpeg or GStreamer pipelines, one worker per stream, scheduled across a pool.
-- Homelab MVP (decided in S3): `moq transcode` with VA-API on Kvant's AMD iGPU (about 8 real-time 1080p ladders), x264 as overflow (about 13 more). Almaz's GTX 1080 manages only about 2 concurrent ladders because of the GeForce encoder-session limit, so it is not used.
+- Homelab MVP (decided in S3): `moq transcode` with VA-API on the production server's AMD iGPU (about 8 real-time 1080p ladders), x264 as overflow (about 13 more). The edge server's GTX 1080 manages only about 2 concurrent ladders because of the GeForce encoder-session limit, so it is not used.
 - Built in [services/transcode](../services/transcode/README.md). It added 0–33 ms on loopback. `moq transcode` has no x264: its software encoder is OpenH264, which skips frames, and capacity with `moq transcode` is still unmeasured.
 - Starting ladder: 1080p60 6 Mbps, 720p60 3.5 Mbps, 480p 1.5 Mbps, 360p 0.8 Mbps, audio-only. H.264 for every rung. Add AV1 rungs when GPU capacity allows; AV1 cuts bandwidth by about 30% for viewers who can decode it.
 - Low-latency settings: no B-frames, 1 s GOP, closed GOPs aligned across all rungs. MoQ groups and LL-HLS segments both start on these keyframes.
@@ -126,7 +126,7 @@ Built in [services/packager](../services/packager/README.md): 1.3–2.4 s glass-
 - LiveKit, self-hosted, for rooms: the streamer and guests talk in under 300 ms.
 - A compositor mixes the room into one program feed and sends it to the transcoder like any other ingest.
 - **Decided in S7 (2026-12-05):** one `livekit-server` 1.13 process, single node, no Redis. Guests saw each other in 36–50 ms on loopback and 102–249 ms with each guest 25–100 ms from the server. The compositor is a headless Chromium page of our own that joins the room, draws the guests and sends WHIP to the existing ingest: 100 ms from guest to MoQ viewer, 0.7 of a core per room. LiveKit Egress took 1.5 s and GStreamer 465 ms, and GStreamer's LiveKit source is not packaged. The ingest must ask the compositor for a keyframe every second, or late viewers fetch the whole stream; a patch to the WHIP importer does that. See [spikes/s7-stage](../spikes/s7-stage/README.md).
-- Built so far (#62): `controld` gives each streamer a room, expiring invite links and join tokens by role, and `web/stage.html` lets an invited guest join with camera and microphone. On loopback, guests saw each other in 33 ms median, 67 ms p95. [deploy/stage](../deploy/stage/README.md) has the service for Kvant, not yet installed.
+- Built so far (#62): `controld` gives each streamer a room, expiring invite links and join tokens by role, and `web/stage.html` lets an invited guest join with camera and microphone. On loopback, guests saw each other in 33 ms median, 67 ms p95. [deploy/stage](../deploy/stage/README.md) has the service for the production server, not yet installed.
 - Built in #66: [services/mixer](../services/mixer/README.md) keeps the compositor page in headless Chromium for each stream. While a guest is on camera, the page sends the mix over WHIP to a mix port on the ingest, which publishes it under the stream's own broadcast name. The relay serves the newest publisher of a name and falls back to the one before, so the mix replaces the streamer's feed and the feed returns when the mix ends. The broadcast continues for viewers: in the e2e test the player switched in 34–83 ms, with no error and no fallback to LL-HLS. The mix adds about 50–100 ms between a guest's camera and the time ingest stamps the frame, and that stamp is the clock clips and the chat replay read. The keyframe patch is in `scripts/install-moq.sh`.
 - Optional "front row": up to a few hundred viewers subscribe to the room directly for the lowest latency. Useful for auctions, Q&A and games. Charge or limit it; it is the most expensive tier per viewer.
 - Built so far (#89): controld caps front-row seats per stream (5 by default) and the player offers a seat while the room is live, joins as a hidden subscriber and reports tier `stage` in its QoE events. A viewer over the cap stays on MoQ.
@@ -281,7 +281,7 @@ Each phase ends with a gate: measured results checked against its exit criteria 
 
 Recorded 2026-12-04:
 
-1. **Hosting:** phases 0 and 1 run on the homelab (Kvant). A 1 Gbps uplink serves about 300 viewers at 3 Mbps, enough for spikes and the MVP but not for public launch.
+1. **Hosting:** phases 0 and 1 run on the production server. A 1 Gbps uplink serves about 300 viewers at 3 Mbps, enough for spikes and the MVP but not for public launch.
 2. **DRM:** none planned. Every stream can use the MoQ tier.
 3. **Languages:** Rust for media services, TypeScript for web and player, Go for the control plane alongside Centrifugo.
 4. **Chat:** Centrifugo and NATS, not an IRC server. An IRC gateway for bots and third-party clients is optional later work.

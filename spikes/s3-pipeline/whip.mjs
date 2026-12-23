@@ -1,6 +1,6 @@
 // Publish Chromium's fake camera and microphone over WHIP, then hold for 20 s.
 import { createRequire } from "node:module";
-const require = createRequire("/home/shared/Work/Switch/moq/package.json");
+const require = createRequire(`${process.env.MOQ_REPO ?? new URL("../../../moq", import.meta.url).pathname}/package.json`);
 const { chromium } = require("playwright");
 const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 const page = await browser.newPage();

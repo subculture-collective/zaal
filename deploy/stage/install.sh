@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs or upgrades the Stage tier's LiveKit server on Kvant. Run from the
+# Installs or upgrades the Stage tier's LiveKit server on the production server. Run from the
 # repository root after scripts/install-livekit.sh has downloaded the binary:
 #
 #   sudo deploy/stage/install.sh
@@ -22,7 +22,8 @@ install -d -m 755 "$lib" /etc/switch-tv "$etc"
 
 # Binary: copy, so a later download in the checkout does not change the service.
 install -m 755 "$root/.tools/bin/livekit-server" "$lib/livekit-server"
-install -m 644 "$here/livekit.yaml" "$etc/livekit.yaml"
+livekit="$("$root/deploy/render.sh" "$here/livekit.yaml")"
+install -m 644 /dev/stdin "$etc/livekit.yaml" <<<"$livekit"
 
 # API key `switch-tv` and its secret, root-only. The control plane signs join
 # tokens with the same secret (README.md); it is never printed.

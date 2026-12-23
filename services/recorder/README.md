@@ -49,7 +49,7 @@ The owner creates the bucket, its API token and its lifecycle rule (#127); the
 code sets none of them. For an R2 API token, the access key ID is the token's
 ID, and the secret access key is the SHA-256 of the token's value, in hex.
 
-On Kvant the four required variables are in `/etc/switch-tv/recorder/r2.env`
+On the production server the four required variables are in `/etc/switch-tv/recorder/r2.env`
 (root only). A systemd service reads them with:
 
 ```ini
@@ -188,7 +188,7 @@ checks that:
 The relay uses `E2E_RELAY_PORT` (default 4620) and Garage `E2E_RECORD_S3_PORT`
 (default 4670) and the port after it. CI runs it after `make e2e`.
 
-On Kvant on 2026-12-05 (VA-API rungs), a run gave for every rendition 15
+On the production server on 2026-12-05 (VA-API rungs), a run gave for every rendition 15
 segments over 56 to 58.5 s, and lost 1 to 2 s at the kill and at most 1 s at the
 stop. Every rung ended with the source; the sound ended 0.9 s after it.
 

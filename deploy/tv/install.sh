@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs or upgrades the phase 2 stack on Kvant, beside the relay and LiveKit
+# Installs or upgrades the phase 2 stack on the production server, beside the relay and LiveKit
 # that deploy/relay and deploy/stage installed: the web app behind a local Caddy,
 # controld and its Postgres, chat, ingest, the transcoder, the LL-HLS packager,
 # the recorder, the Stage mixer and the probe. Run from the repository root after
@@ -20,8 +20,6 @@ set -euo pipefail
 
 caddy_version=2.11.9
 caddy_sha=5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
-tailnet=100.89.86.53
-dozor=100.122.18.109
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$root/deploy/tv"
@@ -52,6 +50,16 @@ need "$tools/moq" "$tools/controld" "$tools/ingestd" "$tools/chatd" "$tools/nats
   "$root/web/node_modules/@playwright/test"
 # What the relay, LiveKit and the owner already put on the host.
 need "$signing_key" "$etc/stage/keys.yaml" "$etc/recorder/r2.env"
+[[ -r "$etc/site.env" ]] || fail "$etc/site.env is missing; copy deploy/site.env.example there and fill it in"
+# shellcheck disable=SC1091
+source "$etc/site.env"
+: "${LAN_ADDRESS:?}" "${LAN_SUBNET:?}" "${EDGE_ADDRESS:?}" "${TAILNET_ADDRESS:?}" "${MONITOR_ADDRESS:?}"
+# put <file> <destination>: installs a file with the settings from site.env filled in.
+put() {
+  local text
+  text="$("$root/deploy/render.sh" "$1")" || fail "$1 is not installed"
+  install -m 644 /dev/stdin "$2" <<<"$text"
+}
 
 # --- Streams: each streamer gets ten ports from 4710, of which four are used.
 streams_env="$etc/streams.env"
@@ -181,7 +189,7 @@ env_file "$etc/control/control.env" <<EOF
 CHAT_TOKEN_SECRET=$chat_secret
 TWO_FACTOR_KEY=$(<"$etc/control/two-factor-key")
 LIVEKIT_API_SECRET=$(cut -d' ' -f2 "$etc/stage/keys.yaml")
-DIRECTORY_RELAY_URL=http://10.0.0.50:4460/?jwt=$directory_token
+DIRECTORY_RELAY_URL=http://$LAN_ADDRESS:4460/?jwt=$directory_token
 EOF
 env_file "$etc/chat/gateway.env" <<<"CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY=$chat_secret"
 unset chat_secret directory_token
@@ -189,7 +197,7 @@ unset chat_secret directory_token
 install -m 644 "$here/nats.conf" "$etc/chat/nats.conf"
 install -m 644 "$root/deploy/chat/centrifugo.json" "$etc/chat/centrifugo.json"
 install -d -m 755 "$etc/web"
-install -m 644 "$here/front.Caddyfile" "$etc/web/Caddyfile"
+put "$here/front.Caddyfile" "$etc/web/Caddyfile"
 "$bin/caddy" validate --config "$etc/web/Caddyfile" --adapter caddyfile >/dev/null
 
 # --- Units.
@@ -198,7 +206,7 @@ units=(switch-tv-nats.service switch-tv-chat.service switch-tv-chat-gateway.serv
   switch-tv-transcode.service switch-tv-packager.service switch-tv-recorder.service
   switch-tv-mixer.service)
 for unit in "${units[@]}" switch-tv-backup.service switch-tv-backup.timer; do
-  install -m 644 "$here/$unit" "/etc/systemd/system/$unit"
+  put "$here/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
 systemctl enable "${units[@]}"
@@ -211,16 +219,16 @@ for unit in "${units[@]}"; do
   fi
 done
 
-# --- The probe's test stream, its LL-HLS and Kvant's probe (deploy/monitoring).
+# --- The probe's test stream, its LL-HLS and the production server's probe (deploy/monitoring).
 NODE="$node" "$root/deploy/probe/install.sh" stream
-NODE="$node" LISTEN="$tailnet:9107" "$root/deploy/probe/install.sh" probe
+NODE="$node" LISTEN="$TAILNET_ADDRESS:9107" "$root/deploy/probe/install.sh" probe
 
-# --- Firewall: Almaz Caddy reaches the web front; streamers on the LAN reach SRT
-# and RTMP; Uptime Kuma on Dozor reads the probe's metrics over the tailnet.
-ufw allow proto tcp from 10.0.0.200 to 10.0.0.50 port 4700 comment 'switch-tv web via Almaz Caddy'
-ufw allow proto udp from 10.0.0.0/24 to 10.0.0.50 port 4710,4720,4730,4740,4750 comment 'switch-tv SRT ingest (LAN)'
-ufw allow proto tcp from 10.0.0.0/24 to 10.0.0.50 port 4712,4722,4732,4742,4752 comment 'switch-tv RTMP ingest (LAN)'
-ufw allow in on tailscale0 from "$dozor" to "$tailnet" port 9107 proto tcp comment 'switch-tv probe metrics from Dozor'
+# --- Firewall: the edge server's Caddy reaches the web front; streamers on the LAN reach SRT
+# and RTMP; Uptime Kuma on the monitoring host reads the probe's metrics over the tailnet.
+ufw allow proto tcp from "$EDGE_ADDRESS" to "$LAN_ADDRESS" port 4700 comment 'switch-tv web via the edge proxy'
+ufw allow proto udp from "$LAN_SUBNET" to "$LAN_ADDRESS" port 4710,4720,4730,4740,4750 comment 'switch-tv SRT ingest (LAN)'
+ufw allow proto tcp from "$LAN_SUBNET" to "$LAN_ADDRESS" port 4712,4722,4732,4742,4752 comment 'switch-tv RTMP ingest (LAN)'
+ufw allow in on tailscale0 from "$MONITOR_ADDRESS" to "$TAILNET_ADDRESS" port 9107 proto tcp comment 'switch-tv probe metrics'
 
 systemctl --no-pager --lines=0 status "${units[@]}" | grep -E '^●|Active:'
-echo "install.sh: web front on http://10.0.0.50:4700; install deploy/tv/zaal.Caddyfile on Almaz (README.md)"
+echo "install.sh: web front on http://$LAN_ADDRESS:4700; install deploy/tv/zaal.Caddyfile on the edge server (README.md)"

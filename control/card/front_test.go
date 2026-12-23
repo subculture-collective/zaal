@@ -60,7 +60,7 @@ func TestFront(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.NewReplacer(
-		"http://:4700", "http://:"+port, "bind 10.0.0.50", "bind 127.0.0.1",
+		"http://:4700", "http://:"+port, "bind @LAN_ADDRESS@", "bind 127.0.0.1",
 		"127.0.0.1:4701", strings.TrimPrefix(controld.URL, "http://"),
 		"/usr/local/lib/switch-tv/web", dir,
 	).Replace(string(config))

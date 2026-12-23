@@ -2,7 +2,7 @@
 # Installs or upgrades the probe. Run from the repository root, or from a copy of
 # these files in the same places (deploy/monitoring/README.md has the steps):
 #
-#   sudo deploy/probe/install.sh stream                    # Kvant, beside the relay
+#   sudo deploy/probe/install.sh stream                    # the production server, beside the relay
 #   sudo NODE="$(mise which node)" deploy/probe/install.sh probe   # each probe host
 #
 # stream installs the test stream and its LL-HLS, and signs the tokens, with the
@@ -32,7 +32,9 @@ need() {
   done
 }
 unit() {
-  install -m 644 "$here/$1" "/etc/systemd/system/$1"
+  local text
+  text="$("$root/deploy/render.sh" "$here/$1")"
+  install -m 644 /dev/stdin "/etc/systemd/system/$1" <<<"$text"
 }
 
 stream() {

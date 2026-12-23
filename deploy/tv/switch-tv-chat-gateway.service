@@ -11,7 +11,7 @@ Environment=CENTRIFUGO_HTTP_SERVER_PORT=4705
 Environment=CENTRIFUGO_HTTP_SERVER_INTERNAL_ADDRESS=127.0.0.1
 Environment=CENTRIFUGO_HTTP_SERVER_INTERNAL_PORT=9105
 # The site, and the mixer's page (MIXER_PAGE_URL), which draws alerts into the Stage mix.
-Environment="CENTRIFUGO_CLIENT_ALLOWED_ORIGINS=https://zaal.subcult.tv http://10.0.0.50:4700"
+Environment="CENTRIFUGO_CLIENT_ALLOWED_ORIGINS=https://zaal.subcult.tv http://@LAN_ADDRESS@:4700"
 Environment=CENTRIFUGO_RPC_PROXY_ENDPOINT=http://127.0.0.1:4706/centrifugo/rpc
 Environment=CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_ENDPOINT=http://127.0.0.1:4706/centrifugo/subscribe
 Environment=CENTRIFUGO_CHANNEL_PROXY_SUB_REFRESH_ENDPOINT=http://127.0.0.1:4706/centrifugo/sub_refresh
