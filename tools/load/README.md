@@ -211,6 +211,7 @@ where the table says otherwise:
 | 1             | 300                           | this machine          | **0.09–0.31** | 0.88–0.91    | 0.10–0.34                   | 53–56        | **collapsed**                                               |
 | 1             | 400                           | this machine          | **0.02–0.20** | 0.86–0.98    | 0.02–0.21                   | 49–70        | **collapsed**                                               |
 | 4             | 50–200, and as many on LL-HLS | this machine          | 0.16–0.63     | 0.22–0.84    | 0.72–0.77                   | 26–37        | clean                                                       |
+| 4             | 300                           | this machine          | 0.95          | 1.14–1.17    | 0.81–0.83                   | 26–32        | clean once; a fifth of the viewers froze once               |
 | 4             | 400, four runs                | this machine          | 1.22–1.26     | 1.41–1.50    | 0.83–0.86                   | 27–59        | clean in two, all viewers froze for up to 1.2 s in two      |
 | 4             | 500                           | this machine          | 1.58          | 1.68–1.88    | 0.84–0.94                   | 22–38        | clean                                                       |
 | 4             | 600, one run                  | this machine          | 1.90          | 2.13         | 0.89                        | 30–34        | late, all viewers froze                                     |
