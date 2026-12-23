@@ -14,7 +14,11 @@ export const test = base.extend<{ problems: string[] }>({
     async ({ page, baseURL }, use, testInfo) => {
       const problems: string[] = [];
       const console: string[] = [];
-      page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+      page.on("pageerror", (error) => {
+        // What WebKit says of a request that a reload cut off. Requests to other sites are caught below.
+        if (error.message.endsWith("due to access control checks.")) return;
+        problems.push(`page error: ${error.message}`);
+      });
       page.on("console", (message) => console.push(`${message.type()}: ${message.text()}`));
       await serve(page, new URL(baseURL as string).origin, problems);
       await use(problems);
