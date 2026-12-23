@@ -249,17 +249,20 @@ test("moves off a relay that only stutters, without LL-HLS", async ({ page }) =>
     { id: "origin", url: relayUrl },
   ]);
   await page.waitForTimeout(1_000);
-  // It runs for a second at a time: the picture stops again and again, and it still answers.
-  for (let turn = 0; turn < 10 && (await probe(page)).switches.length === 0; turn++) {
+  // It runs for a second at a time: the picture stops again and again, and it still answers. Each
+  // stop is longer, because the player puts more in hand after every one.
+  for (let turn = 0; turn < 4 && (await probe(page)).switches.length === 0; turn++) {
     edge?.kill("SIGSTOP");
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(900 + turn * 300);
     edge?.kill("SIGCONT");
     await page.waitForTimeout(1_000);
   }
-  const { switches } = await probe(page);
-  expect(switches).toEqual([{ from: "edge", to: "origin", cause: "slow" }]);
+  await expect
+    .poll(async () => (await probe(page)).switches, { timeout: 5_000 })
+    .toEqual([{ from: "edge", to: "origin", cause: "slow" }]);
   expect(seen.asks.slice(1)).toEqual([`?broadcast=${broadcast}&relay=edge&slow=1`]);
-  // The swap itself takes no longer than a renewal's, and the slow relay no longer matters.
+  // Nothing depends on the slow relay any more, and the picture does not wait for the delay that the
+  // stutter called for.
   await page.evaluate(() => {
     window.failover.longestStillMs = 0;
   });

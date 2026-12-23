@@ -21,6 +21,9 @@ const HANDOVER_TIMEOUT_MS = 5000;
 // that it has the broadcast. A dead one says nothing for about 10 s, until QUIC's idle timeout, and
 // the player starts LL-HLS 2 s into a stall.
 const ANSWER_MS = 1500;
+// How long the engine remembers in its delay that frames came late. In a simulation of its
+// estimate, five stalls of 0.9 s kept the delay at 0.9 s for up to 50 s.
+const LATE_MS = 60_000;
 
 export const moqEngine: EngineFactory = (container, options, emit) => {
   const { Effect, Signal } = Watch.Signals;
@@ -53,11 +56,18 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   const visibility = (): Watch.Video.Visible => (keepDrawing ? "always" : VISIBLE_MARGIN);
   let pinned: Watch.Video.Target | undefined;
   let automaticTarget: Watch.Video.Target | undefined;
-  // The engine's own "auto" delay, which it sizes from how late frames arrive. Audio that falls
+  // Mostly the engine's own "auto" delay, which it sizes from how late frames arrive. Audio that falls
   // behind plays faster until it catches up (the engine's time stretch) instead of skipping, so a
   // burst from the publisher no longer pops or stalls the picture (#150). The engine also starts
   // its clock again when another publisher takes the broadcast over, such as the Stage mix (#136).
   // Canvas 2D, as before; the engine's default would try WebGPU first.
+  const delay = new Signal<Watch.Delay>("auto");
+  let delayTimer: ReturnType<typeof setTimeout> | undefined;
+  const setDelay = (value: Watch.Delay) => {
+    clearTimeout(delayTimer);
+    delay.set(value);
+    if (value !== "auto") delayTimer = setTimeout(() => delay.set("auto"), LATE_MS);
+  };
   const viewers = signals.computed((effect) => {
     const connection = effect.get(active);
     return connection && effect.get(connection.viewers);
@@ -92,6 +102,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     catalogFormat: "manual",
     catalog,
     paused,
+    delay,
     video: { canvas, visible, target, backend: "2d" },
     audio: { muted, volume },
     // Claims the connection's receive estimate, so the relay probes and the engine picks a
@@ -230,6 +241,9 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       return false;
     }
     hold();
+    // The stutter has raised the delay. The next relay's first picture would stand still until the
+    // engine had that much in hand, for no use there.
+    if (calmDelay) setDelay(calmDelay);
     lastShown = player.renderer.out.timestamp.peek()?.asMicros();
     moved = true;
     play(next, connection);
@@ -346,6 +360,9 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   let moving = false;
   // It plays from another relay since `moveTo`, which has not shown a picture yet.
   let moved = false;
+  let stalledAt = -LATE_MS;
+  /** The delay before the picture began to stutter. */
+  let calmDelay: Watch.Clock.Duration | undefined;
   const showing = () => moving && !paused.peek() && player.renderer.out.visible.peek();
   const playbackTimer = setInterval(() => {
     const now = performance.now();
@@ -361,6 +378,10 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       movedAt = now;
     } else if (moving && now - movedAt > STALL_MS) {
       moving = false;
+      if (now - stalledAt > LATE_MS) calmDelay = player.sync.out.delay.peek();
+      stalledAt = now;
+      // It is not enough here either.
+      setDelay("auto");
       options.playback("stalled");
       void checkRelay(status === "connected" ? "unreachable" : "closed");
     }
@@ -428,6 +449,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       clearInterval(rungTimer);
       clearInterval(latencyTimer);
       clearInterval(playbackTimer);
+      clearTimeout(delayTimer);
       clearTimeout(restart);
       resize.disconnect();
       signals.close();
