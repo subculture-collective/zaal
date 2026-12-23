@@ -55,6 +55,17 @@ test("plays a recording, and its controls work", async ({ page, browserName }, t
   await expect.poll(() => read((v) => v.currentTime)).toBeGreaterThan(11);
   await seek.fill("8");
   await expect.poll(() => read((v) => v.currentTime)).toBeCloseTo(8, 0);
+  await expect(seek).toHaveValue("8");
+  // Away and back before the video says that it moved: the second seek once got lost.
+  await seek.evaluate((input: HTMLInputElement) => {
+    // The prototype's setter, as the browser would: React watches the element's own.
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    for (const value of ["11", "8"]) {
+      set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  await expect.poll(() => read((v) => v.currentTime)).toBeCloseTo(8, 0);
 
   await bar.getByRole("button", { name: "Unmute" }).click();
   await expect(bar.getByRole("button", { name: "Mute" })).toBeVisible();
