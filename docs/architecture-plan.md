@@ -111,6 +111,7 @@ Built in [services/packager](../services/packager/README.md): 1.3–2.4 s glass-
 
 - **Managed:** Cloudflare's MoQ relay network (330+ cities), the one outside relay vendor. It speaks IETF moq-transport (drafts 14, 16 and 18), not moq-lite; we reach it over draft-18. Relays are self-serve, free during the beta, with $0.05/GB announced for general availability. It is not ready for viewers: in S6 the player often got no picture when joining a stream late, and the publisher's session closed 30 s after the last viewer left. See [spikes/s6-cloudflare](../spikes/s6-cloudflare/README.md).
 - **Self-hosted:** `moq-relay` (moq-rs) clusters on bare-metal servers with unmetered or flat-rate bandwidth, in three to five regions to start. Relays form a tree: origin relay per region, edge relays below it.
+- **Where to host them (S9, 2026-12-23):** OVHcloud first, with guaranteed unmetered 10 and 25 Gbps ports in the US, Canada and Europe; DataPacket for central US, South America and Asia, by quote; Leaseweb as a third quote. No provider promises that QUIC passes its DDoS filter, so rent a trial server before any term. See [relay-hosting-2026-12](research/relay-hosting-2026-12.md).
 - Run both. The control plane hands each viewer a relay URL and a token, picked by region, vendor health and cost. If one side fails, new sessions go to the other.
 - Authentication on our relays: short-lived JWT per viewer, scoped to one broadcast. The relay checks it on subscribe.
 - Authentication on Cloudflare: it signs its own tokens, each covering a whole relay for publish and subscribe or subscribe only, at most 10 per relay. Per-viewer or per-broadcast tokens are not possible, so only public streams can go through it, with a shared subscribe-only token that the broker rotates.
@@ -205,7 +206,7 @@ Assumptions: average delivered bitrate 2.5 Mbps, so about 1.125 GB per viewer-ho
 | Delivery, CDN at large committed volume | $0.005–0.02 / GB | $1,700–6,800 |
 | Delivery, CDN at list price | $0.03–0.08 / GB | $10,000–27,000 |
 | Delivery, Cloudflare MoQ | free during beta; $0.05 / GB announced for general availability (2025-08) | about $16,900 at the announced price |
-| Delivery, own relays on bare metal | flat monthly per 10–25 Gbps port | needs about 750 Gbps at peak plus 30% headroom; get quotes |
+| Delivery, own relays on bare metal | unmetered server: $1,386 a month at 10 Gbps, $2,165 at 25 Gbps (OVHcloud list, 2026-12-23) | 750 Gbps at peak plus 30% headroom is 39 servers at 25 Gbps, $84,435 a month, if each fills its port (unmeasured) |
 | Stage tier, managed WebRTC | about $0.05 / GB and up | apply only to the small front-row audience |
 | Transcode | about one GPU per 10–20 streams for a full H.264 ladder | scales with streams, not viewers |
 | Chat | a few gateway servers per 100k connections | small next to delivery |
@@ -213,7 +214,7 @@ Assumptions: average delivered bitrate 2.5 Mbps, so about 1.125 GB per viewer-ho
 What this means:
 
 - Delivery is 80–95% of the running cost at scale, whatever the protocol. Negotiated bandwidth decides profitability.
-- Own MoQ relays on flat-rate bandwidth are the main way to beat CDN prices. They are worth it once average traffic stays high; peaks can spill to Cloudflare or the CDN.
+- Own MoQ relays on flat-rate bandwidth are the main way to beat CDN prices. They are worth it once average traffic stays high; peaks can spill to Cloudflare or the CDN. Do not buy for the 300k peak: those 39 servers cost as much as 5 such peak hours a month on Cloudflare at $0.05/GB, or 50 at $0.005/GB ([S9](research/relay-hosting-2026-12.md#300000-viewers)).
 - AV1 rungs cut delivery cost by about 30% for viewers who can decode AV1. That GPU spend pays back quickly at scale.
 
 ## 7. Phased plan
@@ -260,14 +261,15 @@ Each phase ends with a gate: measured results checked against its exit criteria 
 - Relay tree sized for about 1 Tbps; capacity contracts in place.
 - Chat sharding and sampling tested at 300k connections in one channel.
 - Chaos tests: kill relays, a CDN, a chat shard, a transcoder mid-stream.
-- Migrate to the IETF MoQ drafts if S2 chose moq-lite and the working group drafts have settled.
+- Move to the IETF MoQ transport if S12's trigger has fired (section 9).
 - Exit: 300k synthetic viewers on one stream, with chat at 50 messages a second, within targets.
 
 ## 8. Risks
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| MoQ drafts change incompatibly | Relays and players break on upgrade | Pin versions, upgrade all parts together, keep MoQ behind an interface |
+| MoQ drafts change incompatibly | Relays and players break on upgrade | Pin versions, upgrade all parts together, keep MoQ behind an interface; stay on moq-lite for our own paths until S12's trigger |
+| A hosting provider's DDoS filter drops QUIC | Viewers lose the MoQ picture during an attack or a sudden audience | Trial each provider first, use two, keep the LL-HLS fallback |
 | UDP blocked on some networks | Those viewers cannot use MoQ | LL-HLS fallback; WebSocket transport where the relay supports it |
 | Cloudflare MoQ interop failures (S6) | Viewers outside the LAN get no MoQ picture, or lose the stream | Pass `spikes/s6-cloudflare/joins.sh` on a provisioned relay before sending viewers; LL-HLS fallback |
 | Cloudflare MoQ tokens cover a whole relay | A copied viewer token opens every stream on that relay | Public streams only; rotate the token; own relays for anything restricted |
@@ -290,11 +292,16 @@ Recorded 2026-12-05:
 
 5. **Outside MoQ relay vendor:** Cloudflare, and no other. It will carry viewers outside the LAN.
 
+Recorded 2026-12-23:
+
+6. **IETF MoQ drafts (S12):** not yet. Keep moq-lite with hang on our own paths and reach Cloudflare over moq-transport draft-18. Move the transport when moq-transport has gone to the IESG and MSF has passed last call, Cloudflare and moq-dev speak that draft by default, a third implementation passes media tests against both, and S6's join test passes on a provisioned relay. See [ietf-moq-2026-12](research/ietf-moq-2026-12.md).
+
 Open:
 
 1. **Budget** per 1,000 viewer-hours is unknown. Phase 1 measures real bitrates and fallback rates; use those to price phase 3 before committing to relay hardware or CDN contracts.
 2. **Restricted streams outside the LAN:** Cloudflare's tokens cannot limit a viewer to one stream. Either only public streams go through it, or we ask Cloudflare for finer scopes.
-3. **Recording storage and retention:** S8 proposes a Cloudflare R2 bucket, every rendition, 30 days, under $10 a month at one 3-hour stream a day. See [spikes/s8-recording-storage](../spikes/s8-recording-storage/README.md#what-the-owner-must-decide-or-provide).
+3. **Relay hosting:** S9 proposes OVHcloud and DataPacket, starting with one $147-a-month server as a pilot. Choosing, buying and trialling them needs the owner. See [relay-hosting-2026-12](research/relay-hosting-2026-12.md#recommendation).
+4. **Recording storage and retention:** S8 proposes a Cloudflare R2 bucket, every rendition, 30 days, under $10 a month at one 3-hour stream a day. See [spikes/s8-recording-storage](../spikes/s8-recording-storage/README.md#what-the-owner-must-decide-or-provide).
 
 ## 10. Sources
 

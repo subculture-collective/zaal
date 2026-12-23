@@ -10,7 +10,7 @@ RECORD_STREAMS ?= $(TRANSCODE_STREAMS)
 # mix port as the fifth field in STREAMS.
 MIX_STREAMS ?= live.hang:4478
 
-.PHONY: dev ingest chat control stage mix transcode packager record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-failover e2e-record load load-chat probe-alert fmt
+.PHONY: dev ingest chat control stage mix transcode packager record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-failover e2e-record e2e-tree relay-tree load load-chat probe-alert fmt
 
 # Web dependencies, reinstalled when the lockfile changes.
 web_deps = web/node_modules/.package-lock.json
@@ -63,7 +63,7 @@ record:
 	scripts/install-moq.sh
 	services/recorder/recorder.sh $(RECORD_STREAMS)
 
-check: check-rust check-go check-ingest check-transcode check-mixer check-web check-load
+check: check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay
 
 check-rust:
 	cd services && cargo fmt --all --check
@@ -101,6 +101,10 @@ check-load: $(web_deps)
 	cd tools/load/viewer && cargo fmt --check
 	cd tools/load/viewer && cargo clippy --all-targets --locked -- -D warnings
 	cd tools/load/viewer && cargo test --locked
+
+check-relay: $(web_deps)
+	cd web && npx --no-install biome ci ../deploy/relay/*.mjs ../deploy/relay/*.json
+	node --test deploy/relay/tree.test.mjs
 
 e2e: $(web_deps)
 	scripts/install-moq.sh
@@ -166,8 +170,19 @@ e2e-record:
 	scripts/install-garage.sh
 	node --test services/recorder/record.e2e.mjs
 
+# One broadcast through relays in two regions, with relays killed under its viewers. The
+# second starts that tree and leaves it running. See deploy/relay/README.md.
+e2e-tree:
+	scripts/install-moq.sh
+	cd tools/load/viewer && cargo build --release --locked
+	node --test --test-reporter=spec deploy/relay/tree.e2e.mjs
+
+relay-tree:
+	scripts/install-moq.sh
+	node deploy/relay/local-tree.mjs
+
 fmt: $(web_deps)
 	cd services && cargo fmt --all
 	cd tools/load/viewer && cargo fmt
 	cd control && gofmt -w .
-	cd web && npm run format && npx --no-install biome check --write ../tools/load ../deploy/probe
+	cd web && npm run format && npx --no-install biome check --write ../tools/load ../deploy/probe ../deploy/relay/*.mjs ../deploy/relay/*.json

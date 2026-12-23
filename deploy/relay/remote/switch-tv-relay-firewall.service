@@ -1,0 +1,15 @@
+[Unit]
+Description=Firewall of the switch-tv relay
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/switch-tv/relay.nft
+ExecStop=/usr/sbin/nft delete table inet switch_tv_relay
+
+[Install]
+WantedBy=sysinit.target

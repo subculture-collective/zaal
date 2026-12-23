@@ -1,0 +1,36 @@
+[Unit]
+Description=switch-tv MoQ relay
+Wants=network-online.target switch-tv-relay-auth.service
+After=network-online.target switch-tv-relay-auth.service
+
+[Service]
+# A restart hands the sockets to the new relay, which serves everyone who joins from then on.
+# The old one asks its viewers to reconnect and exits when they have, or after 10 s. A stop
+# ends both ways at once. moq-relay's own process stands in as the unit's main process.
+Type=notify
+ExecStart=/usr/local/lib/switch-tv/bin/moq-relay --handoff-supervise /etc/switch-tv/relay.toml
+Environment=MOQ_HANDOFF_SOCKET=/run/switch-tv-relay/handoff.sock
+KillMode=process
+RestartKillSignal=SIGUSR2
+RuntimeDirectory=switch-tv-relay
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
+# The handoff needs QUIC on workers, and a secret both relays share.
+Environment=MOQ_RUNTIME_WORKERS=auto
+Environment=MOQ_LISTEN_RESET_SECRET=/etc/switch-tv/relay-auth/reset.key
+User=switch-relay
+Group=switch-relay
+Restart=on-failure
+RestartSec=2
+# A WebSocket viewer takes a descriptor of its own, and during a handoff there are two relays.
+LimitNOFILE=1048576
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadOnlyPaths=/var/lib/switch-tv/acme
+
+[Install]
+WantedBy=multi-user.target

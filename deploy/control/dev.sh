@@ -18,7 +18,7 @@
 #   DIRECTORY_RELAY_URL  relay the directory reads live channels from
 #                                            default http://127.0.0.1:4480
 #   VIEWER_HEARTBEAT  how often players report they are watching  default 30s
-#   RELAY_SIGNING_KEY, RELAY_URL, RELAY_TOKEN_TTL, HLS_URL
+#   RELAY_SIGNING_KEY, RELAY_URL, RELAY_TOKEN_TTL, HLS_URL, DELIVERY_CONFIG
 #                     passed to controld for viewer tokens; see control/README.md
 #   LIVEKIT_URL       the LiveKit server for Stage rooms  default ws://127.0.0.1:4473
 #   LIVEKIT_API_KEY, LIVEKIT_API_SECRET  its API key and secret

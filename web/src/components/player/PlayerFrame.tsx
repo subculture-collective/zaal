@@ -498,6 +498,9 @@ export function PlayerFrame({
                 const video = container.current?.querySelector("video");
                 if (video) {
                   video.currentTime = position;
+                  // Not at the video's next event: until then the slider would show the old place,
+                  // and moving it back there would be no change to React, which drops the seek.
+                  setMediaPosition(position);
                 }
                 if (
                   recording?.live &&

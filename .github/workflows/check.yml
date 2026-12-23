@@ -89,6 +89,30 @@ jobs:
           name: playwright-results
           path: web/test-results/
 
+  # One broadcast through relays in two regions. See deploy/relay/README.md.
+  relay-tree:
+    runs-on: ubuntu-24.04
+    # Building the pinned moq-dev revision takes most of this on a cache miss.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Restore the moq and moq-relay build
+        uses: actions/cache@v6
+        with:
+          path: |
+            .tools/bin
+            .tools/moq-rev
+          key: moq-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/install-moq.sh', 'scripts/moq-*.patch') }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+      - name: Install the pinned Rust toolchain
+        working-directory: tools/load/viewer
+        run: rustup toolchain install
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: make e2e-tree
+
   # The viewer flows that need no media stack, in each engine. See web/e2e-light/README.md.
   browsers:
     runs-on: ubuntu-24.04

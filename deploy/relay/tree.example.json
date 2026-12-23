@@ -1,0 +1,17 @@
+{
+  "home": "https://relay.example.com",
+  "regions": [
+    {
+      "id": "eu",
+      "origin": { "id": "eu-origin", "host": "eu-origin.relay.example.com" },
+      "edges": [
+        { "id": "eu-1", "host": "eu-1.relay.example.com" },
+        { "id": "eu-2", "host": "eu-2.relay.example.com" }
+      ]
+    },
+    {
+      "id": "us",
+      "origin": { "id": "us-1", "host": "us-1.relay.example.com" }
+    }
+  ]
+}
