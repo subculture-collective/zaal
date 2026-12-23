@@ -40,6 +40,7 @@ sized to its width, and starts playing.
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tier`      | `{ tier, reason }`: `"live"` (MoQ), `"fallback"` (LL-HLS) or `"stage"` (the front row), and why; once at start and at every change. See [Tiers](#tiers)                                                                                                     |
 | `transport` | The active connection. See [Checking the transport](#checking-the-transport).                                                                                                                                                                               |
+| `delivery`  | `{ transport, cause }`: the connection once it has settled, and what kept the view off a better one. See [Checking the transport](#checking-the-transport)                                                                                                  |
 | `frontRow`  | `{ available }`: whether the stream's Stage room is live with a seat free, while not in the front row. Only with a `frontRow` option                                                                                                                        |
 | `rung`      | `{ id, width, height, bitrate }` of the video on screen; before the first picture, of the one selected. Fields the stream does not declare are `undefined`                                                                                                  |
 | `latency`   | `{ ms, targetMs }`, twice a second while playing and on screen. See [Latency](#latency)                                                                                                                                                                     |
@@ -99,8 +100,8 @@ once the relay returns.
 
 On the watch page, open **Settings → Stats for nerds**. For the network
 checks in #14, record the UTC time, network, transport and delay after the
-first picture and again after any tier change. The QoE report groups both
-MoQ transports under `live`, so its tier alone cannot distinguish them.
+first picture and again after any tier change. `controld qoe-report` counts
+viewers by transport and cause ([control](../../control/README.md#qoe-report)).
 
 `player.transport` and the `transport` event report `webtransport` or
 `websocket` from the active MoQ connection, including after renewal or
@@ -112,6 +113,46 @@ Browsers without WebTransport or VideoDecoder start on LL-HLS when a fallback
 playlist is available. In supported browsers the bundled MoQ client gives
 WebTransport a head start and then tries WebSocket too. Its WebKit path
 tries WebSocket alone.
+
+The `delivery` event reports each settled transport once, with a cause unless it
+is `webtransport`:
+
+| Cause             | What kept the view off a better transport                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `no-webtransport` | The browser has no WebTransport the MoQ client uses. It uses none in WebKit or in Firefox before 153                                                                     |
+| `no-decoder`      | The browser has no `VideoDecoder`, or can decode none of the renditions                                                                                                  |
+| `permission`      | The browser denies this site the local network. Chrome asks only when the relay has a local address                                                                      |
+| `refused`         | The browser reported that the WebTransport connection failed: the network rejects UDP, or what answered does not speak WebTransport                                      |
+| `timeout`         | WebTransport was still connecting when WebSocket connected or the player gave up, as when the network drops UDP. Or MoQ was connected and showed no picture within 1.5 s |
+| `stalls`, `error` | The tier reasons of the same names                                                                                                                                       |
+
+On `ll-hls` after a start with no MoQ session at all, `refused` and `permission`
+stand for WebTransport, and WebSocket had not connected either. The MoQ client
+does not say how WebTransport lost the race, so [dial.ts](dial.ts) wraps the
+page's `WebTransport` constructor and watches the client's own dials; it makes
+none. A view that starts on LL-HLS after 1.5 s and gets MoQ over WebSocket at
+the retry reports both, in that order.
+
+`make e2e` checks four networks in
+[web/e2e/fallback.spec.ts](../e2e/fallback.spec.ts): UDP open, dropped without a
+word, rejected with ICMP, and a browser without WebTransport.
+
+Median time to the first picture in ms, over five views of one Chromium (range
+in brackets), on 2026-12-23. The browser, relay and packager shared a network
+namespace with an nftables rule on the viewer's UDP and `tc netem` for the
+round trip; load average 15–31.
+
+| Added round trip | WebTransport (UDP open)    | WebSocket (UDP dropped)    | WebSocket (UDP rejected)                              | LL-HLS (no WebTransport) |
+| ---------------- | -------------------------- | -------------------------- | ----------------------------------------------------- | ------------------------ |
+| 0 ms             | 104 (103–108)              | 705 (607–925)              | 605 (604–705)                                         | 279 (213–335)            |
+| 50 ms            | 603 (603–604)              | 1005 (1004–1018)           | 1008 (1005–1108)                                      | 1255 (1195–1400)         |
+| 100 ms           | 1105 (1104–1305)           | 1404 (1304–1407)           | 1405 (1305–1407)                                      | 2470 (2382–3007)         |
+| 150 ms           | 5202 on LL-HLS (5171–5565) | 5267 on LL-HLS (4703–5774) | 5258 on LL-HLS (4987–5312), none within 6 s in 2 of 5 | 4075 (3239–4140)         |
+
+At 150 ms no view had a MoQ picture within 1.5 s, though the MoQ session was up
+after about 0.9 s with UDP open and 1.2 s without, so all of them started on
+LL-HLS. The local relay's `http://` address costs WebTransport two round trips
+for its certificate that a production relay's does not.
 
 ### LL-HLS engine
 
@@ -268,7 +309,20 @@ until the function it returns is called. The watch page calls it right after
       "height": 720,
       "bitrate": 3000000
     },
-    { "t": 1733270400800, "type": "startup", "tier": "live", "ms": 800 },
+    {
+      "t": 1733270400600,
+      "type": "transport",
+      "tier": "live",
+      "transport": "websocket",
+      "cause": "refused"
+    },
+    {
+      "t": 1733270400800,
+      "type": "startup",
+      "tier": "live",
+      "transport": "websocket",
+      "ms": 800
+    },
     { "t": 1733270405000, "type": "latency", "tier": "live", "ms": 304, "target_ms": 300 },
     { "t": 1733270409000, "type": "rebuffer", "tier": "live", "ms": 1500 },
     {
@@ -284,6 +338,8 @@ until the function it returns is called. The watch page calls it right after
 ```
 
 - `t` is Unix milliseconds by the viewer's clock, and `tier` the tier at the time.
+- `transport` events are the `delivery` events. From the first one on, every event
+  carries the `transport` at the time, except in the front row.
 - `latency` is the latest reading every 5 s while playing, not every reading.
 - A rebuffer counts from when the player notices the stall: on MoQ, after the
   picture has held for 500 ms, so a 2 s stall reports about 1.5 s.

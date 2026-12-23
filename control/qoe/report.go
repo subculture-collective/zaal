@@ -1,6 +1,7 @@
 package qoe
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -91,6 +92,78 @@ SELECT date_bin($4::interval, received_at, $1) AS start, tier,
 FROM events GROUP BY start, tier
 ORDER BY start, tier DESC`
 
+// Per viewer: the transport they ended on, what kept them off a better one and
+// how long their first picture took. The front row has no transport of its own,
+// so it is 'stage'; 'unknown' is a player that left before one settled, or an
+// older one that does not report it.
+const reportEnded = `WITH ` + reportEvents + `,
+tiers AS (
+  SELECT DISTINCT ON (session) session, broadcast, tier FROM events
+  ORDER BY session, sent_at DESC, id DESC
+),
+transports AS (
+  SELECT DISTINCT ON (session) session, transport FROM events WHERE transport IS NOT NULL
+  ORDER BY session, sent_at DESC, id DESC
+),
+causes AS (
+  SELECT DISTINCT ON (session) session, transport, cause FROM events WHERE type = 'transport'
+  ORDER BY session, sent_at DESC, id DESC
+),
+startups AS (
+  SELECT session, min(ms) AS ms FROM events WHERE type = 'startup' GROUP BY session
+),
+ended AS (
+  SELECT broadcast, CASE WHEN tier = 'stage' THEN tier ELSE coalesce(t.transport, 'unknown') END AS transport,
+    CASE WHEN tier <> 'stage' AND c.transport = t.transport THEN c.cause END AS cause, startups.ms
+  FROM tiers LEFT JOIN transports t USING (session) LEFT JOIN causes c USING (session)
+    LEFT JOIN startups USING (session)
+)`
+
+// Counts of viewers by the transport they ended on, from a table with a
+// transport column.
+const countTransports = `count(*) AS viewers,
+  count(*) FILTER (WHERE transport = 'webtransport'),
+  count(*) FILTER (WHERE transport = 'websocket'),
+  count(*) FILTER (WHERE transport = 'll-hls'),
+  count(*) FILTER (WHERE transport = 'stage'),
+  count(*) FILTER (WHERE transport = 'unknown')`
+
+const reportTransports = reportEnded + `
+SELECT broadcast, ` + countTransports + `
+FROM ended GROUP BY broadcast ORDER BY viewers DESC, broadcast`
+
+// Over every broadcast in the report: why viewers were not on a better transport.
+const reportCauses = reportEnded + `
+SELECT transport, coalesce(cause, ''), count(*), count(*)::float8 / sum(count(*)) OVER (),
+  percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) / 1000
+FROM ended GROUP BY transport, cause
+ORDER BY array_position(ARRAY['webtransport', 'websocket', 'll-hls', 'stage', 'unknown'], transport),
+  count(*) DESC, cause`
+
+// Per interval of $4: viewers by the transport they were on at its end, or when
+// they left.
+const reportTransportsOverTime = `WITH ` + reportEvents + `,
+binned AS (SELECT *, date_bin($4::interval, received_at, $1) AS start FROM events),
+tiers AS (
+  SELECT DISTINCT ON (start, session) start, session, tier FROM binned
+  ORDER BY start, session, sent_at DESC, id DESC
+),
+transports AS (
+  SELECT DISTINCT ON (start, session) start, session, transport FROM binned WHERE transport IS NOT NULL
+  ORDER BY start, session, sent_at DESC, id DESC
+),
+ended AS (
+  SELECT start, CASE WHEN tier = 'stage' THEN tier ELSE coalesce(transport, 'unknown') END AS transport
+  FROM tiers LEFT JOIN transports USING (start, session)
+)
+SELECT start, ` + countTransports + `
+FROM ended GROUP BY start ORDER BY start`
+
+// The transports as the report shows them.
+var transportNames = map[string]string{
+	"webtransport": "WebTransport", "websocket": "WebSocket", "ll-hls": "LL-HLS", "stage": "Stage",
+}
+
 // The tiers as viewers know them.
 var tierNames = map[string]string{"live": "MoQ", "fallback": "LL-HLS", "stage": "Stage"}
 
@@ -102,9 +175,9 @@ func tierName(tier string) string {
 }
 
 // WriteReport writes a plain-text report of what players measured in the
-// window: the tier each viewer ended on and why they fell back, then startup,
-// latency and rebuffering per broadcast and tier, and with Every the same over
-// time. It reads the stored events only, so it covers QOE_RETENTION at most.
+// window: the tier each viewer ended on and why they fell back, the transport
+// they ended on and what kept them off a better one, then startup, latency and
+// rebuffering per broadcast and tier, and with Every the same over time. It reads the stored events only, so it covers QOE_RETENTION at most.
 func WriteReport(ctx context.Context, pool *pgxpool.Pool, w io.Writer, o ReportOptions) error {
 	which := "every broadcast"
 	if o.Broadcast != "" {
@@ -128,6 +201,10 @@ func WriteReport(ctx context.Context, pool *pgxpool.Pool, w io.Writer, o ReportO
 	for _, t := range tiers {
 		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\n", t.broadcast, t.viewers,
 			t.moq, t.hls, t.stage, percent(&t.share), t.unsupported, t.timeout, t.errored, t.stalls)
+	}
+
+	if err := writeTransports(ctx, pool, tw, args); err != nil {
+		return err
 	}
 
 	quality, err := tierQuality(ctx, pool, args)
@@ -166,8 +243,79 @@ func WriteReport(ctx context.Context, pool *pgxpool.Pool, w io.Writer, o ReportO
 		if err != nil {
 			return err
 		}
+		rows, err = pool.Query(ctx, reportTransportsOverTime, append(args, o.Every.String())...)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(tw, "\nEvery %s, viewers by transport\n", shortDuration(o.Every))
+		fmt.Fprint(tw, "from (UTC)\tviewers\tWebTransport\tWebSocket\tLL-HLS\tStage\tunknown\n")
+		err = forEach(rows, func(row pgx.Rows) error {
+			var start time.Time
+			var n transportCounts
+			if err := row.Scan(append([]any{&start}, n.fields()...)...); err != nil {
+				return err
+			}
+			fmt.Fprintf(tw, "%s\t%s\n", start.UTC().Format("2006-01-02 15:04"), n)
+			return nil
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return tw.Flush()
+}
+
+// transportCounts are the columns of countTransports.
+type transportCounts struct {
+	viewers, webTransport, webSocket, hls, stage, unknown int64
+}
+
+func (n *transportCounts) fields() []any {
+	return []any{&n.viewers, &n.webTransport, &n.webSocket, &n.hls, &n.stage, &n.unknown}
+}
+
+func (n transportCounts) String() string {
+	return fmt.Sprintf("%d\t%d\t%d\t%d\t%d\t%d", n.viewers, n.webTransport, n.webSocket, n.hls, n.stage, n.unknown)
+}
+
+// writeTransports writes the transports viewers ended on per broadcast, then
+// over all of them why.
+func writeTransports(ctx context.Context, pool *pgxpool.Pool, w io.Writer, args []any) error {
+	rows, err := pool.Query(ctx, reportTransports, args...)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(w, "\nViewers by the transport they ended on\n")
+	fmt.Fprint(w, "broadcast\tviewers\tWebTransport\tWebSocket\tLL-HLS\tStage\tunknown\n")
+	err = forEach(rows, func(row pgx.Rows) error {
+		var broadcast string
+		var n transportCounts
+		if err := row.Scan(append([]any{&broadcast}, n.fields()...)...); err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "%s\t%s\n", broadcast, n)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if rows, err = pool.Query(ctx, reportCauses, args...); err != nil {
+		return err
+	}
+	fmt.Fprint(w, "\nWhat kept them off a better transport\n")
+	fmt.Fprint(w, "transport\tbecause\tviewers\tshare\tstartup p50\n")
+	return forEach(rows, func(row pgx.Rows) error {
+		var transport, cause string
+		var viewers int64
+		var share float64
+		var startup50 *float64
+		if err := row.Scan(&transport, &cause, &viewers, &share, &startup50); err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\n", cmp.Or(transportNames[transport], transport),
+			cmp.Or(cause, "-"), viewers, percent(&share), inSeconds(startup50))
+		return nil
+	})
 }
 
 // tierRow is one broadcast's row of reportTiers.

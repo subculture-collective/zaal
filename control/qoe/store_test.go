@@ -53,7 +53,8 @@ func TestDBStoresAndPrunesEvents(t *testing.T) {
 		Broadcast: "alice.hang",
 		Events: []Event{
 			{T: 1_765_000_000_000, Type: "tier", Tier: "fallback", Reason: "stalls"},
-			{T: 1_765_000_001_000, Type: "latency", Tier: "fallback", Ms: &ms, TargetMs: &target},
+			{T: 1_765_000_000_000, Type: "transport", Tier: "fallback", Transport: "ll-hls", Cause: "stalls"},
+			{T: 1_765_000_001_000, Type: "latency", Tier: "fallback", Transport: "ll-hls", Ms: &ms, TargetMs: &target},
 			{T: 1_765_000_002_000, Type: "error", Tier: "fallback", Code: "connection", Message: "gone", Fatal: &fatal},
 		},
 	})
@@ -63,6 +64,8 @@ func TestDBStoresAndPrunesEvents(t *testing.T) {
 
 	var (
 		events  int
+		carried int
+		cause   string
 		reason  string
 		latency int64
 		sentAt  time.Time
@@ -70,19 +73,22 @@ func TestDBStoresAndPrunesEvents(t *testing.T) {
 	err = pool.QueryRow(ctx, `SELECT count(*),
 		max(reason) FILTER (WHERE type = 'tier'),
 		max(ms) FILTER (WHERE type = 'latency'),
-		min(sent_at)
-		FROM qoe_events WHERE broadcast = 'alice.hang'`).Scan(&events, &reason, &latency, &sentAt)
+		min(sent_at), count(transport), max(cause)
+		FROM qoe_events WHERE broadcast = 'alice.hang'`).Scan(&events, &reason, &latency, &sentAt, &carried, &cause)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if events != 3 || reason != "stalls" || latency != 304 || !sentAt.Equal(time.UnixMilli(1_765_000_000_000)) {
+	if carried != 2 || cause != "stalls" {
+		t.Errorf("%d events with a transport, cause %q", carried, cause)
+	}
+	if events != 4 || reason != "stalls" || latency != 304 || !sentAt.Equal(time.UnixMilli(1_765_000_000_000)) {
 		t.Errorf("stored %d events, reason %q, latency %d, first at %v", events, reason, latency, sentAt)
 	}
 
 	if n, err := db.Prune(ctx, time.Now().Add(-time.Hour)); err != nil || n != 0 {
 		t.Errorf("pruning an hour back: %d, %v; want 0", n, err)
 	}
-	if n, err := db.Prune(ctx, time.Now().Add(time.Minute)); err != nil || n != 3 {
-		t.Errorf("pruning everything: %d, %v; want 3", n, err)
+	if n, err := db.Prune(ctx, time.Now().Add(time.Minute)); err != nil || n != 4 {
+		t.Errorf("pruning everything: %d, %v; want 4", n, err)
 	}
 }

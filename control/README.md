@@ -565,11 +565,11 @@ The bitrate is measured from `ingestd`'s own byte counters, which controld reads
 
 `POST /api/qoe` takes the batches of quality-of-experience events that players
 send ([web/player](../web/player/README.md#qoe)): startup time, rebuffers,
-latency, tier, rung and errors. It needs no session, in `control/qoe`:
+latency, tier, transport, rung and errors. It needs no session, in `control/qoe`:
 
 - A batch must be JSON with the `application/json` media type, at most 32 KiB
   and 100 events, with no unknown fields. Each event is checked against its type:
-  known tiers (`stage`, `live`, `fallback`), reasons and error codes, durations of 0 to 1 hour, messages up to
+  known tiers (`stage`, `live`, `fallback`), transports and causes, reasons and error codes, durations of 0 to 1 hour, messages up to
   500 bytes. One bad event refuses the whole batch with 400.
 - One client address may send 50 batches at once, then 10 a second, enough for
   about 100 viewers behind it (set `TRUST_PROXY` behind a proxy). Over that it
@@ -580,12 +580,17 @@ latency, tier, rung and errors. It needs no session, in `control/qoe`:
 
 Each event is a row in `qoe_events`: the receive time, the viewer's own time
 (`sent_at`), the session, broadcast, type and tier, and the fields of its type.
+`transport` is what carried the picture then, on any event once it had settled; a
+`transport` event also has the `cause` that kept the player off a better one
+([causes](../web/player/README.md#checking-the-transport)). Both are empty for
+players from before these fields. A controld from before them refuses the new
+player's batches, so deploy controld before the web app.
 `controld qoe-report` ([below](#qoe-report)) sums them up for a window;
 [Retention and storage](#retention-and-storage) says how long they are kept.
 
 With `METRICS_ADDR` set, controld serves these at `/metrics`, for the dashboard
 in [deploy/monitoring](../deploy/monitoring/README.md). Their labels are tier,
-reason, error code and result only: broadcast names and rungs come from clients,
+reason, transport, cause, error code and result only: broadcast names and rungs come from clients,
 so they are in Postgres only.
 
 | Metric | Labels | Meaning |
@@ -594,6 +599,7 @@ so they are in Postgres only.
 | `switchtv_qoe_startup_seconds` | `tier` | Histogram of startup times |
 | `switchtv_qoe_rebuffer_seconds` | `tier` | Histogram of rebuffers |
 | `switchtv_qoe_tier_changes_total` | `tier`, `reason` | Starts on a tier and moves between tiers |
+| `switchtv_qoe_transports_total` | `transport`, `cause` | Players that settled on a transport, and what kept them off a better one |
 | `switchtv_qoe_errors_total` | `tier`, `code`, `fatal` | Player errors |
 | `switchtv_qoe_batches_total` | `result` | `stored`, `refused`, `limited` or `failed` |
 
@@ -604,7 +610,9 @@ so they are in Postgres only.
 ### QoE report
 
 `controld qoe-report` prints what players measured, from `qoe_events`, as plain
-text: the tier each viewer ended on and why viewers fell back to LL-HLS, then
+text: the tier each viewer ended on and why viewers fell back to LL-HLS, the
+transport they ended on (WebTransport, WebSocket or LL-HLS) and what kept them off
+a better one, then
 startup, latency, rebuffering and stalls (rebuffers) per viewer-hour per broadcast
 and tier. It reads the same
 `DATABASE_URL` as the server and, like the other commands, runs the migrations first.
@@ -614,9 +622,11 @@ and tier. It reads the same
 | `-since` | The window, up to `-to` | `1h` |
 | `-from`, `-to` | The window's start and end, RFC 3339 such as `2026-12-11T19:00:00Z` | `-to` now |
 | `-broadcast` | One broadcast, such as `alice.hang` | all |
-| `-every` | Add a table over time, a row per tier for each interval this long, such as `10m` | none |
+| `-every` | Add two tables over time for each interval this long, such as `1h`: a row per tier, and the viewers by transport | none |
 
-A viewer is a player session. A latency reading stands for 5 s of playing, so the
+A viewer is a player session. `unknown` in the transport tables is one that left
+before a transport settled, or whose player does not report it. The shares count
+every session, so a viewer who reloads counts again. A latency reading stands for 5 s of playing, so the
 rebuffer ratio is the time spent rebuffering over that time plus the rebuffering,
 and a viewer-hour is an hour of that same total.
 On the production server, for the last two hours in 10-minute steps:
