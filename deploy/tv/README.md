@@ -105,7 +105,7 @@ Qualify both paths independently on a disposable stack.
 | `switch-tv-chat` | `127.0.0.1:4706` | The chat service |
 | `switch-tv-chat-gateway` | `127.0.0.1:4705` | Centrifugo; accepts the origin `https://zaal.subcult.tv` only |
 | `switch-tv-ingest` | per streamer, below | `ingest.sh` and `ingestd`; checks stream keys with controld |
-| `switch-tv-transcode` | none | `moq transcode` with VA-API, as user `switchtv` |
+| `switch-tv-transcode` | none | `moq transcode` with VA-API, as user `switchtv`. One transcoder, with no [standby](../../services/transcode/README.md#standby); to have one, run a second elsewhere and set `TRANSCODE_STANDBY=1` for both |
 | `switch-tv-packager` | `127.0.0.1:4707`, MediaMTX on `127.0.0.1:4708` and 4709/udp | LL-HLS of each streamer, and of `probe.hang` so the default watch page has a fallback |
 | `switch-tv-hlsedge` | `127.0.0.1:4717` | Off by default. With [signed LL-HLS URLs](../hlsedge/README.md) on, the web front's `/hls/` goes here instead of to the packager |
 | `switch-tv-recorder` | none | Every rendition to R2, from `/etc/switch-tv/recorder/r2.env` |

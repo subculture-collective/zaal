@@ -10,7 +10,7 @@ RECORD_STREAMS ?= $(TRANSCODE_STREAMS)
 # mix port as the fifth field in STREAMS.
 MIX_STREAMS ?= live.hang:4478
 
-.PHONY: dev ingest chat control stage mix transcode packager hls-edge record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-record e2e-tree relay-tree load load-chat probe-alert fmt
+.PHONY: dev ingest chat control stage mix transcode packager hls-edge record check check-rust check-go check-ingest check-transcode check-mixer check-web check-load check-relay e2e e2e-light e2e-visual e2e-visual-update e2e-transcode e2e-failover e2e-record e2e-tree relay-tree load load-chat probe-alert fmt
 
 # Web dependencies, reinstalled when the lockfile changes.
 web_deps = web/node_modules/.package-lock.json
@@ -160,6 +160,14 @@ load-chat:
 e2e-transcode:
 	scripts/install-moq.sh
 	node --test services/transcode/ladder.e2e.mjs
+
+# Transcoders that fail while players watch the ladder. See services/transcode/README.md.
+e2e-failover: $(web_deps)
+	scripts/install-moq.sh
+	scripts/install-mediamtx.sh
+	cd services && cargo build --release --locked -p switch-tv-packager
+	cd web && npx --no-install playwright install chromium
+	node --test services/transcode/failover.e2e.mjs
 
 # A 60 s broadcast recorded to a local Garage through two recorder restarts.
 e2e-record:

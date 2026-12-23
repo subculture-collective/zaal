@@ -144,6 +144,7 @@ make e2e     # starts the stack, ingest and chat; checks them in headless Chromi
 make e2e-light       # viewer pages with made-up data, in Chromium, Firefox and WebKit
 make e2e-visual      # screenshots of the main pages against reviewed ones; needs Docker
 make e2e-transcode   # checks the rendition ladder; needs a hardware H.264 encoder
+make e2e-failover    # fails a transcoder while players watch, with a standby to take over
 make load            # 10 streams and 1,000 synthetic viewers on MoQ and LL-HLS, with a report
 make load-chat       # 50 chat messages a second to 1,000 connections, for a minute
 make probe-alert     # stops a test stream and waits for the probe's alert; needs Docker
@@ -169,8 +170,8 @@ accessibility checks, and the light tests' README says what they leave to a pers
 
 | Component | Version | Pinned in |
 |---|---|---|
-| moq-relay, built from source | moq-dev `650aae7` (unreleased, 2026-12-04) plus two patches | `scripts/install-moq.sh` |
-| moq-cli, the `moq` command, built from source with `transcode` | moq-dev `650aae7` plus two patches | `scripts/install-moq.sh` |
+| moq-relay, built from source | moq-dev `650aae7` (unreleased, 2026-12-04) plus five patches | `scripts/install-moq.sh` |
+| moq-cli, the `moq` command, built from source with `transcode` | moq-dev `650aae7` plus five patches | `scripts/install-moq.sh` |
 | `moq-net`, `moq-tokio`, `hang`, in the load test's viewer | moq-dev `650aae7` | `tools/load/viewer/Cargo.toml` |
 | `@moq/watch` (player) | 0.6.6, the latest release | `web/package.json` |
 | `@moq/hang`, `@moq/net` (via `@moq/watch`) | 0.5.4, 0.4.8 | `web/package-lock.json` |

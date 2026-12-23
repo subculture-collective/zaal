@@ -12,6 +12,10 @@
 #   RELAY_URL          relay to read from and publish to   default http://127.0.0.1:4480
 #   TRANSCODE_ENCODER  auto (hardware first, else OpenH264 in software),
 #                      hardware, software, vaapi, ...      default auto
+#   TRANSCODE_STANDBY  1 when a second transcode.sh, best on another machine, is
+#                      given the same streams and this setting too: the one that
+#                      started first serves, and the other takes over when it
+#                      fails. README.md, "Standby"         default 0
 #   MOQ_BIN            moq CLI built with transcode        default .tools/bin/moq
 #   TRANSCODE_METRICS_DIR  node-exporter's textfile collector directory; each
 #                      stream's Prometheus metrics go in a .prom file there
@@ -30,6 +34,11 @@ moq="${MOQ_BIN:-$root/.tools/bin/moq}"
 # Newer builds of the CLI reject MOQ_ variables they do not know.
 unset MOQ_BIN
 metrics_dir="${TRANSCODE_METRICS_DIR:-}"
+standby="${TRANSCODE_STANDBY:-0}"
+[[ "$standby" == [01] ]] || {
+  echo "transcode: TRANSCODE_STANDBY is 0 or 1, not '$standby'" >&2
+  exit 2
+}
 signing_key="${RELAY_SIGNING_KEY:-}"
 publish_ttl="${RELAY_PUBLISH_TTL:-720h}"
 # Rungs taller than the source are dropped, and so is a same-height rung unless
@@ -56,10 +65,22 @@ for stream in "${streams[@]}"; do
 done
 ((${#names[@]})) || exit 0
 
-"$moq" --connect "$relay_url" --broadcast probe.hang transcode --help >/dev/null 2>&1 || {
+help="$("$moq" --connect "$relay_url" --broadcast probe.hang transcode --help 2>/dev/null)" || {
   echo "transcode: $moq has no transcode command; run scripts/install-moq.sh" >&2
   exit 1
 }
+# How a transcoder shares its stream with another; see transcode_stream.
+session=()
+if ((standby)); then
+  [[ "$help" == *--cost* ]] || {
+    echo "transcode: $moq has no transcode --cost, which TRANSCODE_STANDBY needs; run scripts/install-moq.sh" >&2
+    exit 1
+  }
+  # A killed transcoder says no goodbye. The relay stops serving its ladder once it
+  # has not heard from it for 0.6 of this, and ends its subscriptions after all of
+  # it; the default is 10 s. Both ends use the shorter of their timeouts.
+  session=(--quic-idle-timeout 1s)
+fi
 
 # metrics_file <name>: where a stream's metrics go.
 metrics_file() { echo "$metrics_dir/switchtv_transcode_${1//[^A-Za-z0-9_.-]/_}.prom"; }
@@ -106,7 +127,7 @@ trap 'exit 130' INT TERM HUP
 
 # transcode_stream <name>: serve one stream's ladder, again after every exit.
 transcode_stream() {
-  local starts=0 failures=0 status token
+  local starts=0 failures=0 status token cost
   while true; do
     starts=$((starts + 1))
     write_metrics "$1" 1 "$starts" "$failures"
@@ -119,8 +140,14 @@ transcode_stream() {
       token=("MOQ_CONNECT_TOKEN=$("$moq" auth sign --key "$signing_key" \
         --subscribe "$1" --publish "$1/transcode.hang" --ttl "$publish_ttl")")
     fi
-    env "${token[@]}" "$moq" --connect "$relay_url" --connect-websocket-enabled=false --broadcast "$1" \
-      transcode "${ladder[@]}" --encoder "$encoder" || status=$?
+    # The relay serves the cheapest publisher of a name, and the newest at the same
+    # cost. Priced by its start time, a transcoder that comes back after a failure
+    # waits behind the one that took over, so viewers are switched once, not twice.
+    cost=()
+    ((standby)) && cost=(--cost "$(date +%s%3N)")
+    env "${token[@]}" "$moq" --connect "$relay_url" --connect-websocket-enabled=false \
+      "${session[@]}" --broadcast "$1" \
+      transcode "${ladder[@]}" --encoder "$encoder" "${cost[@]}" || status=$?
     if ((status)); then
       failures=$((failures + 1))
       echo "transcode: $1 failed with status $status" >&2
