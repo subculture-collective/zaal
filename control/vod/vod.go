@@ -142,6 +142,9 @@ type Handler struct {
 	user        func(*http.Request) (*auth.User, error)
 	// spawn runs what outlasts a request.
 	spawn func(func())
+	// mailer sends the warnings of recordings that go soon; see WithWarnings.
+	mailer    auth.Mailer
+	publicURL string
 	// downloads holds a place for each download under way, and pace is what they all send.
 	downloads chan struct{}
 	pace      *rate.Limiter

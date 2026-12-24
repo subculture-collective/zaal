@@ -5,14 +5,14 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { api } from "../account-api.ts";
 import { formatDuration, formatViews, pastBroadcasts, type Recording, vodPage } from "../past.ts";
 import { fileName, filePath, fileSize } from "../recording-file.ts";
-import { type Retention, removalNote, retentionPath } from "../retention.ts";
+import { type Leaving, type Retention, removalNote, retentionPath } from "../retention.ts";
 import { DeskHighlights } from "./DeskHighlights.tsx";
 import { RecordingRetention } from "./RecordingRetention.tsx";
 import { FormError, useAttempt } from "./useAttempt.tsx";
 import "../styles/recordings.css";
 
-const nameOf = (row: Recording) => row.title || "Past broadcast";
-const dateOf = (row: Recording) =>
+const nameOf = (row: Recording | Leaving) => row.title || "Past broadcast";
+const dateOf = (row: Recording | Leaving) =>
   row.started_at ? new Date(row.started_at).toLocaleString() : row.id;
 
 export function Recordings({ broadcast }: { broadcast: string }) {
@@ -47,12 +47,12 @@ export function Recordings({ broadcast }: { broadcast: string }) {
     void loadRetention();
   }, [load, loadRetention]);
 
-  async function keepFor(days: number) {
+  async function saveRetention(choice: { days: number; warn: boolean }) {
     setBusy(true);
     setStatus("");
     await attemptRetention(async () => {
-      setRetention(await api<Retention>("PUT", retentionPath, { days }));
-      setStatus("Limit saved.");
+      setRetention(await api<Retention>("PUT", retentionPath, choice));
+      setStatus("Saved.");
     });
     setBusy(false);
   }
@@ -71,13 +71,24 @@ export function Recordings({ broadcast }: { broadcast: string }) {
   }
 
   // The link downloads by itself. This says how much is coming, or why nothing is.
-  async function describeDownload(row: Recording) {
+  async function describeDownload(row: Recording | Leaving) {
     setStatus("");
     await attempt(async () => {
       const size = await fileSize(filePath(broadcast, row.id));
       setStatus(`Downloading ${nameOf(row)}, ${size}.`);
     });
   }
+
+  const downloadLink = (row: Recording | Leaving) => (
+    <a
+      className="btn"
+      href={filePath(broadcast, row.id)}
+      download={fileName(row)}
+      onClick={() => void describeDownload(row)}
+    >
+      Download
+    </a>
+  );
 
   return (
     <section aria-labelledby="recordings-title" className="recordings">
@@ -86,12 +97,31 @@ export function Recordings({ broadcast }: { broadcast: string }) {
         A hidden recording is off your channel; you and admins can still play it. Clips made from a
         recording keep working when you hide or delete it. Download one to keep it as a video file.
       </p>
+      {retention && retention.soon.length > 0 && (
+        <section aria-labelledby="recordings-soon-title" className="recordings-soon">
+          <h3 id="recordings-soon-title">Deleted within a week</h3>
+          <p>Download the ones you want to keep. A deleted recording cannot be brought back.</p>
+          <ul aria-labelledby="recordings-soon-title">
+            {retention.soon.map((row) => (
+              <li key={row.id}>
+                <div>
+                  <strong>{nameOf(row)}</strong>
+                  <p className="quiet">
+                    {dateOf(row)} · {removalNote(row)}
+                  </p>
+                </div>
+                {downloadLink(row)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {retention && (
         <RecordingRetention
-          key={retention.days}
+          key={`${retention.days} ${retention.warn}`}
           retention={retention}
           busy={busy}
-          onSave={keepFor}
+          onSave={saveRetention}
         />
       )}
       <FormError message={retentionError} />
@@ -123,14 +153,7 @@ export function Recordings({ broadcast }: { broadcast: string }) {
                   />
                 ) : (
                   <div className="clip-actions">
-                    <a
-                      className="btn"
-                      href={filePath(broadcast, row.id)}
-                      download={fileName(row)}
-                      onClick={() => void describeDownload(row)}
-                    >
-                      Download
-                    </a>
+                    {downloadLink(row)}
                     <button
                       type="button"
                       className="btn"

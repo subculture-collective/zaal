@@ -22,7 +22,9 @@ const day = 24 * time.Hour
 type retentionAnswer struct {
 	Days         int                         `json:"days"`
 	PlatformDays int                         `json:"platform_days"`
+	Warn         bool                        `json:"warn"`
 	Recordings   map[string]recordingRemoval `json:"recordings"`
+	Soon         []leaving                   `json:"soon"`
 }
 
 // retention reads the owner's settings, after putting body if it is not "".
@@ -51,12 +53,12 @@ func (ct *clipTest) expireAt(t *testing.T, at time.Time) bool {
 	return len(ct.listed(t, "owner")) == 1
 }
 
-func TestKeepsRecordingsUntilDeletedUnlessTheStreamerChooses(t *testing.T) {
+func TestLeavesThePlatformsLimitToTheBucket(t *testing.T) {
 	ct := newManageTest(t)
 	before := len(ct.m.objects)
-	// Nothing chosen, and then "until deleted" chosen: the bucket's own rule is all there is.
-	for _, body := range []string{"", `{"days":0}`} {
-		if got := ct.retention(t, body); got.Days != 0 || got.PlatformDays != 30 || !got.Recordings[rec].At.Equal(written.Add(30*day)) {
+	// Nothing chosen, and then the platform's own limit chosen.
+	for _, body := range []string{"", `{"days":30}`} {
+		if got := ct.retention(t, body); got.Days != 30 || got.PlatformDays != 30 || !got.Recordings[rec].At.Equal(written.Add(30*day)) {
 			t.Errorf("%q: %+v", body, got)
 		}
 		if !ct.expireAt(t, written.Add(400*day)) || len(ct.m.objects) != before {
@@ -138,21 +140,6 @@ func TestHighlightsKeepARecording(t *testing.T) {
 	}
 }
 
-func TestTheBucketsRuleCapsAChannelsLimit(t *testing.T) {
-	ct := newManageTest(t)
-	got := ct.retention(t, `{"days":60}`)
-	if at := got.Recordings[rec].At; !at.Equal(written.Add(30 * day)) {
-		t.Errorf("60 days: removed %v, want %v", at, written.Add(30*day))
-	}
-	// The bucket's rule does that, not the daily job, which would otherwise cut 60 days to 30.
-	if !ct.expireAt(t, written.Add(60*day-time.Second)) {
-		t.Error("the job deleted it before the channel's limit")
-	}
-	if ct.expireAt(t, written.Add(60*day)) {
-		t.Error("not deleted at the channel's limit")
-	}
-}
-
 func TestExpiresEveryRecordingByWhenItWasWritten(t *testing.T) {
 	ct := newManageTest(t)
 	ct.retention(t, `{"days":14}`)
@@ -199,7 +186,7 @@ func TestOnlyAStreamerSetsRetention(t *testing.T) {
 		ct.status(t, "", method, retentionPath, `{"days":7}`, http.StatusUnauthorized)
 		ct.status(t, "x", method, retentionPath, `{"days":7}`, http.StatusForbidden)
 	}
-	for _, body := range []string{`{}`, `{"days":1}`, `{"days":-7}`, `{"days":"7"}`, `{`} {
+	for _, body := range []string{`{}`, `{"days":0}`, `{"days":60}`, `{"warn":"no"}`, `{"days":-7}`, `{"days":"7"}`, `{`} {
 		ct.status(t, "owner", http.MethodPut, retentionPath, body, http.StatusBadRequest)
 	}
 	// An admin's limit is their own channel's, not this one's.

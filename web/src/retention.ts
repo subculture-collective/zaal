@@ -9,20 +9,26 @@ export interface Removal {
   highlighted?: boolean;
 }
 
+/** A recording that goes within a week. */
+export interface Leaving {
+  id: string;
+  title?: string;
+  started_at: string | null;
+  at: string;
+}
+
 export interface Retention {
-  /** 0 keeps recordings until they are deleted. */
   days: number;
   /** After this many days the platform removes a recording, whatever the channel chose. */
   platform_days: number;
+  /** Whether an email comes before recordings go. */
+  warn: boolean;
   recordings: Record<string, Removal>;
+  /** The first to go first. */
+  soon: Leaving[];
 }
 
-export const retentionChoices = [
-  { days: 7, label: "7 days" },
-  { days: 14, label: "14 days" },
-  { days: 60, label: "60 days" },
-  { days: 0, label: "Until I delete them" },
-];
+export const retentionChoices = [7, 14, 30];
 
 /** When a recording goes, in words. */
 export function removalNote(
