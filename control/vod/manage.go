@@ -186,13 +186,20 @@ func (h *Handler) manage(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodDelete {
 		err = h.delete(r.Context(), broadcast, recording)
 	} else {
-		_, err = h.stats.db.Exec(r.Context(), `INSERT INTO recording_stats (broadcast, recording, title, hidden_at)
-			VALUES ($1, $2, $3, CASE WHEN $4::boolean THEN $5::timestamptz END)
-			ON CONFLICT (broadcast, recording) DO UPDATE SET
-				title = coalesce($3, recording_stats.title),
-				hidden_at = CASE $4::boolean WHEN true THEN coalesce(recording_stats.hidden_at, $5) WHEN false THEN NULL
-					ELSE recording_stats.hidden_at END`,
-			broadcast, recording, change.Title, change.Hidden, h.now())
+		ctx := r.Context()
+		err = whileKept(ctx, h.stats.db, broadcast, recording, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO recording_stats (broadcast, recording, title, hidden_at)
+				VALUES ($1, $2, $3, CASE WHEN $4::boolean THEN $5::timestamptz END)
+				ON CONFLICT (broadcast, recording) DO UPDATE SET
+					title = coalesce($3, recording_stats.title),
+					hidden_at = CASE $4::boolean WHEN true THEN coalesce(recording_stats.hidden_at, $5) WHEN false THEN NULL
+						ELSE recording_stats.hidden_at END`,
+				broadcast, recording, change.Title, change.Hidden, h.now())
+			if err == nil && change.Hidden != nil && *change.Hidden {
+				_, err = tx.Exec(ctx, takeBack+"broadcast = $1 AND recording = $2 AND state NOT IN ('processing', 'done')", broadcast, recording)
+			}
+			return err
+		})
 	}
 	if err != nil {
 		h.fail(w, r, err)
@@ -262,18 +269,19 @@ func whileKept(ctx context.Context, db *pgxpool.Pool, broadcast, recording strin
 }
 
 // markDeleted takes a recording off every list at once and removes its highlights, which would
-// have nothing left to play. With keepHighlighted, one that has highlights is left as it is, and
-// it reports false.
-func (h *Handler) markDeleted(ctx context.Context, broadcast, recording string, keepHighlighted bool) (bool, error) {
+// have nothing left to play. With keepNeeded, one that has highlights, or that YouTube has not
+// taken yet, is left as it is, and it reports false.
+func (h *Handler) markDeleted(ctx context.Context, broadcast, recording string, keepNeeded bool) (bool, error) {
 	marked := false
 	err := pgx.BeginFunc(ctx, h.stats.db, func(tx pgx.Tx) error {
 		if err := lockRecording(ctx, tx, broadcast, recording); err != nil {
 			return err
 		}
-		if keepHighlighted {
-			var highlighted bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM highlights WHERE broadcast = $1 AND recording = $2)",
-				broadcast, recording).Scan(&highlighted); err != nil || highlighted {
+		if keepNeeded {
+			var needed bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM highlights WHERE broadcast = $1 AND recording = $2)
+				OR EXISTS (SELECT FROM youtube_uploads WHERE broadcast = $1 AND recording = $2 AND state IN ('waiting', 'uploading', 'processing'))`,
+				broadcast, recording).Scan(&needed); err != nil || needed {
 				return err
 			}
 		}
@@ -282,6 +290,9 @@ func (h *Handler) markDeleted(ctx context.Context, broadcast, recording string, 
 			return err
 		}
 		marked = true
+		if _, err := tx.Exec(ctx, dropUpload, broadcast, recording); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, "DELETE FROM highlights WHERE broadcast = $1 AND recording = $2", broadcast, recording)
 		return err
 	})

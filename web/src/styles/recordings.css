@@ -24,14 +24,16 @@
 .recordings li p {
   margin: 4px 0;
 }
-.recordings-soon {
+.recordings-soon,
+.recordings-youtube {
   margin: 16px 0;
   padding: 12px 16px;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
 }
 .recordings-soon h3,
-.recordings-soon > p {
+.recordings-soon > p,
+.recordings-youtube h3 {
   margin: 0 0 8px;
 }
 .recording-hidden {

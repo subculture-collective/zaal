@@ -1274,6 +1274,61 @@ recording downloads too; a deleted one answers 404, and one still being recorded
 - **A broadcast whose format changed part way**, such as sound from AAC to Opus, answers 422,
   since one file cannot hold both. A new picture size is no such change.
 
+### Recordings on YouTube
+
+A streamer links their YouTube channel in the dashboard's **Recordings** section, and controld
+uploads recordings there, one at a time: one they choose, or, once they turn it on, each that ends
+from then on. The video is the [download's file](#downloading-a-recording), and the streamer sets
+who may see it: only they (the default), anyone with the link, or everyone.
+
+- **Automatic uploads** are off at first. They wait until a recording has not been written for half
+  an hour, because the recorder goes on with the same one after a restart. A recording shorter than a
+  minute is left out, and so is a hidden one.
+- **Taking an upload back:** hiding or deleting the recording or unlinking the channel stops one that
+  has not finished, and so does turning automatic uploads off, for those that were sent that way.
+  Showing the recording again does not send it; the streamer can. Who may see the videos counts for
+  every upload that has not finished, which then starts again. What YouTube already has stays there,
+  and the dashboard says so.
+- **An upload carries on** after a restart or a lost connection from what YouTube has. It shares
+  the 50 Mbit/s of the downloads. A failed try is repeated after a minute, then two, up to an hour,
+  for about two days.
+- **A recording being uploaded, waiting for it, or still processed by YouTube** is not deleted under
+  the [channel's own limit](#how-long-recordings-are-kept), only by the platform's rule. One that
+  YouTube has is not among those the streamer is warned of.
+- **What stops an upload** shows beside the recording. `quotaExceeded` (Zaal's own limit) and
+  `uploadLimitExceeded` (the channel's) wait and go on by themselves. A link that YouTube no longer
+  accepts stops all of the channel's uploads until the streamer links again; then they go on. A
+  video that YouTube refuses fails, and the streamer can send it again.
+- **The refresh token** and the address of an unfinished upload are sealed with AES-256-GCM under
+  `TWO_FACTOR_KEY`, and neither is logged. Under a new key every streamer has to link again.
+  Unlinking also revokes the token at Google.
+
+It is off until the operator makes an OAuth client:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), make a project and enable the
+   **YouTube Data API v3**.
+2. Set up the OAuth consent screen for external users, with the scopes
+   `https://www.googleapis.com/auth/youtube.upload` and
+   `https://www.googleapis.com/auth/youtube.readonly` (the channel's name, and whether YouTube could
+   process a video).
+3. Make an OAuth client of the type **Web application**, whose redirect URI is
+   `<PUBLIC_URL>/api/channel/youtube/callback`.
+4. Set `YOUTUBE_CLIENT_ID` and `YOUTUBE_CLIENT_SECRET` to its two values and restart controld.
+5. Publish the consent screen. While it is in testing, only the accounts named there can link, and
+   Google ends each link after 7 days. Until Google has verified the app, streamers see a warning
+   and at most 100 can link.
+
+The API takes 100 uploads a day for the whole project; ask Google for more if uploads wait.
+
+| Endpoint | Body | Answers |
+|---|---|---|
+| `GET /api/channel/youtube` | | For the signed-in streamer: `available` (false when it is not set up), `channel` (`id`, `title`, or null), `auto`, `privacy`, `problem` when the link no longer works, and `uploads`, an object by recording ID of `state` (`waiting`, `uploading`, `processing`, `done` or `failed`), `percent`, `url` and `note`; 401, 403 |
+| `PATCH /api/channel/youtube` | `auto`: true or false; `privacy`: `private`, `unlisted` or `public`; one or both | The same, after saving; 400, 401, 403, 409 without a link, 415, 503 when it is not set up |
+| `DELETE /api/channel/youtube` | | The same, after unlinking; 401, 403, 503 |
+| `POST /api/channel/youtube/link` | | `url`, Google's consent page, and a cookie for the way back; 401, 403, 503 |
+| `GET /api/channel/youtube/callback` | | Google sends the streamer here. 303 to `/desk?youtube=<outcome>#recordings`: `linked`, `refused`, `scopes` (not all allowed), `no-channel`, `expired` (signed out, or another browser or too late) or `failed` |
+| `POST /api/vods/{broadcast}/{recording}/youtube` | | 202: the recording is sent, or sent again after it failed or was taken back; 401, 403, 404, 409 without a working link, when it was sent already or is still being recorded, 503 |
+
 ### Highlights
 
 A highlight is a stretch of a finished recording, up to 2 hours, that the channel's streamer
@@ -1311,6 +1366,7 @@ as [the streamer deleting it](#managing-recordings): clips keep playing, and str
 playlists or a featured recording do not.
 
 - **A recording with highlights** is never deleted by the job. The bucket's rule still removes it.
+- **One on its way to [YouTube](#recordings-on-youtube)** is deleted once it is there.
 - **A recording still being made** is not old enough: its index is rewritten every minute.
 - **One with no index** yet, or ever, is left to the bucket's rule.
 - **A new limit** deletes nothing for 24 hours, so a wrong choice can be taken back.
@@ -2191,7 +2247,7 @@ that fetches the picture much later than the page shows none.
 | `CHAT_TOKEN_SECRET` | Signs chat tokens; at least 32 bytes, shared with the chat gateways | no chat tokens (`make control` makes one) |
 | `CHAT_GATEWAYS_CONFIG` | File that lists the [chat gateways on other servers](#chat) | none, so chat stays on the gateways at home |
 | `CHAT_REMOTE_KEY` | File with the Ed25519 private key that signs tokens for them; required with `CHAT_GATEWAYS_CONFIG` | none |
-| `TWO_FACTOR_KEY` | Seals authenticator-app secrets: 32 bytes as 64 hex characters, such as `od -An -tx1 -N32 /dev/urandom \| tr -d ' \n'`. Changing it makes enrolled authenticator apps stop working (backup codes still do) | two-factor cannot be turned on |
+| `TWO_FACTOR_KEY` | Seals authenticator-app secrets and links to YouTube: 32 bytes as 64 hex characters, such as `od -An -tx1 -N32 /dev/urandom \| tr -d ' \n'`. Changing it makes enrolled authenticator apps stop working (backup codes still do), and streamers link YouTube again | two-factor cannot be turned on |
 | `TRUST_PROXY` | Rate-limit by the last `X-Forwarded-For` entry, and take a viewer's [region](#several-relays) from `CF-IPCountry`; set only behind a proxy that appends the first and sets the second | `false` |
 | `ADDRESS_PROXY_PEER` | Exact immediate HTTP peer IP | unset |
 | `ADDRESS_PROXY_TOKEN` | Independent random 32-byte secret in hex for the verified front | unset |
@@ -2219,6 +2275,7 @@ that fetches the picture much later than the page shows none.
 | `STAGE_FRONT_ROW_SEATS` | Front-row seats per stream; 0 turns the front row off | `5` |
 | `RECORD_S3_ENDPOINT`, `RECORD_S3_BUCKET`, `RECORD_S3_REGION`, `RECORD_PREFIX`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The bucket of [past broadcasts](#past-broadcasts), as the recorder's; the region defaults to `auto` | no past broadcasts |
 | `EMOTE_S3_ENDPOINT`, `EMOTE_S3_BUCKET`, `EMOTE_S3_REGION`, `EMOTE_S3_ACCESS_KEY_ID`, `EMOTE_S3_SECRET_ACCESS_KEY` | The bucket of [channel emotes](#emotes) and [avatars](#channel-avatar), which controld reads and writes; the region defaults to `auto` | no emote or avatar uploads or images |
+| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | Google's OAuth client for [recordings on YouTube](#recordings-on-youtube); needs `TWO_FACTOR_KEY` | not offered |
 | `METRICS_ADDR` | Address that serves Prometheus metrics at `/metrics`, such as `127.0.0.1:9102` | none |
 
 `controld` refuses to start without `BREVO_API_KEY` or `MAIL_DIR`, so a deployment

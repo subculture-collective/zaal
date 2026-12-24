@@ -204,3 +204,113 @@ test("a streamer chooses how long recordings are kept, and sees when each goes",
     `/api/vods/alice.hang/${recording.id}/download.mp4`,
   );
 });
+
+test("a streamer links YouTube, sends a recording there and sees it arrive", async ({ page }) => {
+  await page.clock.install();
+  const channel = { id: "UCalice", title: "Alice on YouTube" };
+  let youTube: Record<string, unknown> = {
+    available: true,
+    channel: null,
+    auto: false,
+    privacy: "private",
+    uploads: {},
+  };
+  const upload = (state: string, more = {}) => {
+    youTube = { ...youTube, uploads: { [recording.id]: { state, percent: 0, ...more } } };
+  };
+  const calls: [string, string, unknown][] = [];
+  await chatSocket(page, { "chat:catches": [], "chat:moderators": [] });
+  await page.route("https://accounts.google.test/**", (route) => {
+    youTube = { ...youTube, channel };
+    return route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: `<a href="${new URL("/desk?youtube=linked#recordings", page.url())}">Allow</a>`,
+    });
+  });
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/me") return route.fulfill({ json: { name: "Alice", role: "streamer" } });
+    if (path === "/api/directory") return route.fulfill({ json: { channels: [] } });
+    if (path === "/api/vods")
+      return route.fulfill({ json: { recordings: [{ ...recording, title: "Night one" }] } });
+    if (path.includes("youtube") && request.method() !== "GET") {
+      calls.push([request.method(), path, request.postDataJSON()]);
+      if (path === "/api/channel/youtube/link")
+        return route.fulfill({ json: { url: "https://accounts.google.test/consent" } });
+      if (path === "/api/channel/youtube")
+        youTube =
+          request.method() === "DELETE"
+            ? { ...youTube, channel: null, auto: false }
+            : { ...youTube, ...request.postDataJSON() };
+      else {
+        upload("waiting");
+        return route.fulfill({ status: 202 });
+      }
+    }
+    if (path === "/api/channel/youtube") return route.fulfill({ json: youTube });
+    if (path.endsWith("/poster.jpg")) return route.fulfill({ status: 404 });
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.goto("/desk?youtube=refused#recordings");
+  const panel = page.getByRole("region", { name: "Recordings", exact: true });
+  const settings = panel.getByRole("region", { name: "Recordings on YouTube" });
+  const row = panel.getByRole("list", { name: "Your recordings" }).getByRole("listitem");
+  const alert = panel.getByRole("alert").filter({ hasText: "you did not allow it" });
+  await expect(alert).toBeVisible();
+  await expect(page).toHaveURL(/\/desk#recordings$/);
+  await expect(row.getByRole("link", { name: "Night one" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Send to YouTube" })).toBeHidden();
+
+  await settings.getByRole("button", { name: "Link a YouTube channel" }).click();
+  await page.getByRole("link", { name: "Allow" }).click();
+  await expect(panel.getByText("Your YouTube channel is linked.")).toBeVisible();
+  await expect(page).toHaveURL(/\/desk#recordings$/);
+  await expect(settings.getByRole("link", { name: channel.title })).toHaveAttribute(
+    "href",
+    "https://www.youtube.com/channel/UCalice",
+  );
+
+  await settings.getByLabel("Send each recording after the broadcast ends").check();
+  await settings.getByLabel("Who can watch them on YouTube").selectOption("Anyone with the link");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
+
+  await row.getByRole("button", { name: "Send to YouTube" }).click();
+  await expect(row.getByText("Waiting to be sent to YouTube.")).toBeVisible();
+  await expect(row.getByRole("button", { name: /YouTube/ })).toBeHidden();
+  upload("uploading", { percent: 45 });
+  await page.clock.runFor(15_000);
+  await expect(row.getByText("Sending to YouTube, 45%.")).toBeVisible();
+  upload("failed", { note: "Verify your channel, then try again." });
+  await page.clock.runFor(15_000);
+  await expect(row.getByText("Verify your channel, then try again.")).toBeVisible();
+  await row.getByRole("button", { name: "Send to YouTube again" }).click();
+  await expect(row.getByText("Waiting to be sent to YouTube.")).toBeVisible();
+  upload("done", { percent: 100, url: "https://www.youtube.com/watch?v=video-1" });
+  await page.clock.runFor(15_000);
+  await expect(row.getByRole("link", { name: "Watch" })).toHaveAttribute(
+    "href",
+    "https://www.youtube.com/watch?v=video-1",
+  );
+
+  // YouTube stopped taking the link.
+  youTube = { ...youTube, problem: "Link your channel again.", uploads: {} };
+  await page.reload();
+  await expect(settings.getByRole("alert")).toHaveText("Link your channel again.");
+  await expect(settings.getByRole("button", { name: "Link again" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Send to YouTube" })).toBeHidden();
+  await settings.getByRole("button", { name: "Unlink" }).click();
+  await expect(panel.getByText(/YouTube is unlinked/)).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Link a YouTube channel" })).toBeVisible();
+
+  const one = `/api/vods/alice.hang/${recording.id}/youtube`;
+  expect(calls).toEqual([
+    ["POST", "/api/channel/youtube/link", null],
+    ["PATCH", "/api/channel/youtube", { auto: true, privacy: "unlisted" }],
+    ["POST", one, null],
+    ["POST", one, null],
+    ["DELETE", "/api/channel/youtube", null],
+  ]);
+});

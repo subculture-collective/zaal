@@ -19,6 +19,8 @@ type joinTrack struct {
 	// init is its initialization segment.
 	init     []byte
 	segments []Segment
+	// timed is whether its samples say how long they last, so that they can be made longer.
+	timed bool
 }
 
 func (t joinTrack) timescale() int64 { return t.segments[0].Timescale }
@@ -37,6 +39,10 @@ type joined struct {
 	tracks []joinTrack
 	parts  []joinPart
 	size   int64
+	// lead is how much later than the sound the picture starts, in its timescale. The first
+	// picture stays that much longer instead, since YouTube asks for files without edit lists
+	// (#897).
+	lead int64
 }
 
 // join lays out a file of video and, unless it has no segments, audio.
@@ -44,6 +50,9 @@ func join(video, audio joinTrack) *joined {
 	file := &joined{tracks: []joinTrack{video}}
 	if len(audio.segments) > 0 {
 		file.tracks = append(file.tracks, audio)
+	}
+	if first := earliest(file.tracks); video.timed {
+		file.lead = video.start() - first.start()*video.timescale()/first.timescale()
 	}
 	// Each video segment is followed by the sound up to the next one. The index in the file's
 	// head (sidx) has an entry for each such stretch, for players to seek by.
@@ -56,6 +65,9 @@ func join(video, audio joinTrack) *joined {
 		length := s.Duration
 		if !last {
 			length = video.segments[i+1].Start - s.Start
+		}
+		if i == 0 {
+			length += file.lead
 		}
 		for ; next < len(audio.segments); next++ {
 			a := audio.segments[next]
@@ -70,7 +82,7 @@ func join(video, audio joinTrack) *joined {
 		entries = binary.BigEndian.AppendUint32(entries, 0x9000_0000)
 	}
 
-	file.head = append(joinInit(file.tracks), joinIndex(file.tracks[0], entries)...)
+	file.head = append(joinInit(file.tracks, file.lead), joinIndex(file.tracks[0], entries)...)
 	for i := range file.parts {
 		file.parts[i].at += int64(len(file.head))
 	}
@@ -84,11 +96,16 @@ func (f *joined) add(track, segment int) {
 	f.size += size
 }
 
-// joinInit is the start of the file: ftyp, and a moov with every track.
-func joinInit(tracks []joinTrack) []byte {
-	first := slices.MinFunc(tracks, func(a, b joinTrack) int {
+// earliest is the track that starts first.
+func earliest(tracks []joinTrack) joinTrack {
+	return slices.MinFunc(tracks, func(a, b joinTrack) int {
 		return cmp.Compare(a.start()*b.timescale(), b.start()*a.timescale())
 	})
+}
+
+// joinInit is the start of the file: ftyp, and a moov with every track.
+func joinInit(tracks []joinTrack, lead int64) []byte {
+	first := earliest(tracks)
 	// ms is a time in t's timescale from the start of the file, in the movie's timescale.
 	ms := func(t joinTrack, at int64) int64 {
 		return at*1000/t.timescale() - first.start()*1000/first.timescale()
@@ -123,7 +140,10 @@ func joinInit(tracks []joinTrack) []byte {
 			switch kind {
 			case "tkhd":
 				setTrack(body, id)
-				trak = append(append(trak, box(kind, body)...), delay(ms(t, t.start()))...)
+				trak = append(trak, box(kind, body)...)
+				if late := ms(t, t.start()); late > 0 && (i > 0 || lead == 0) {
+					trak = append(trak, delay(late)...)
+				}
 			case "edts":
 			default:
 				trak = append(trak, box(kind, body)...)
@@ -156,16 +176,11 @@ func setTrack(tkhd []byte, id uint32) {
 // delay is the edit list of a track that begins ms into the file. Its samples count from zero,
 // because Apple's players take the first of a track to be at zero whatever its fragment says.
 func delay(ms int64) []byte {
-	type edit struct{ duration, media int64 }
-	// No duration: to the end of the fragments.
-	edits := []edit{{0, 0}}
-	if ms > 0 {
-		edits = []edit{{ms, -1}, {0, 0}}
-	}
-	elst := binary.BigEndian.AppendUint32([]byte{1, 0, 0, 0}, uint32(len(edits)))
-	for _, e := range edits {
-		elst = binary.BigEndian.AppendUint64(elst, uint64(e.duration))
-		elst = binary.BigEndian.AppendUint64(elst, uint64(e.media))
+	elst := []byte{1, 0, 0, 0, 0, 0, 0, 2} // version 1, two edits
+	// Nothing for ms, and then the samples to the end of the fragments, which has no duration.
+	for _, edit := range [][2]int64{{ms, -1}, {0, 0}} {
+		elst = binary.BigEndian.AppendUint64(elst, uint64(edit[0]))
+		elst = binary.BigEndian.AppendUint64(elst, uint64(edit[1]))
 		elst = binary.BigEndian.AppendUint32(elst, 0x1_0000) // at normal speed
 	}
 	return box("edts", box("elst", elst))
@@ -244,14 +259,22 @@ func (f *joined) place(data []byte, n int) ([]byte, error) {
 		return nil, errSegment
 	}
 	// The same up to the next segment: for players that only add up what the samples last.
-	if next := f.parts[n].segment + 1; next < len(t.segments) {
-		stretch(runs[len(runs)-1], t.segments[next].Start-end)
+	number := f.parts[n].segment
+	if number+1 < len(t.segments) {
+		stretch(runs[len(runs)-1], t.segments[number+1].Start-end)
+	}
+	// Times from the track's start.
+	start := t.start()
+	if f.parts[n].track == 0 && number > 0 {
+		start -= f.lead
+	} else if f.parts[n].track == 0 {
+		lengthen(runs[0], 0, f.lead)
 	}
 	binary.BigEndian.PutUint32(tfhd[4:], uint32(f.parts[n].track+1))
 	if tfdt[0] == 1 {
-		binary.BigEndian.PutUint64(tfdt[4:], binary.BigEndian.Uint64(tfdt[4:])-uint64(t.start()))
+		binary.BigEndian.PutUint64(tfdt[4:], binary.BigEndian.Uint64(tfdt[4:])-uint64(start))
 	} else {
-		binary.BigEndian.PutUint32(tfdt[4:], binary.BigEndian.Uint32(tfdt[4:])-uint32(t.start()))
+		binary.BigEndian.PutUint32(tfdt[4:], binary.BigEndian.Uint32(tfdt[4:])-uint32(start))
 	}
 	size := 8 + 16 + 8 + 8 + len(tfhd) + 8 + len(tfdt)
 	for _, run := range runs {
@@ -278,19 +301,30 @@ func (f *joined) place(data []byte, n int) ([]byte, error) {
 
 // stretch adds to the duration of a trun's last sample, where the trun gives durations.
 func stretch(run []byte, by int64) {
+	lengthen(run, int(binary.BigEndian.Uint32(run[4:]))-1, by)
+}
+
+// lengthen adds to the duration of a trun's sample number n, from 0.
+func lengthen(run []byte, n int, by int64) {
 	flags := binary.BigEndian.Uint32(run) & 0xffffff
 	if flags&0x100 == 0 {
 		return
 	}
-	// Each sample has a 32-bit field for each of these flags that is set, the duration first.
-	fields := 0
+	// The data offset and the first sample's flags are optional, and each sample has a 32-bit
+	// field for each of the other flags that is set, the duration first.
+	at, fields := 8, 0
+	for _, flag := range []uint32{1, 4} {
+		if flags&flag != 0 {
+			at += 4
+		}
+	}
 	for _, flag := range []uint32{0x100, 0x200, 0x400, 0x800} {
 		if flags&flag != 0 {
 			fields++
 		}
 	}
-	last := run[len(run)-4*fields:]
-	binary.BigEndian.PutUint32(last, uint32(max(0, int64(binary.BigEndian.Uint32(last))+by)))
+	sample := run[at+4*fields*n:]
+	binary.BigEndian.PutUint32(sample, uint32(max(0, int64(binary.BigEndian.Uint32(sample))+by)))
 }
 
 var sampleEntry = []string{"moov", "trak", "mdia", "minf", "stbl", "stsd"}

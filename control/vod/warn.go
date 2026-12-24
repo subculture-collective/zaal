@@ -46,10 +46,18 @@ func (h *Handler) WithWarnings(mailer auth.Mailer, publicURL string) *Handler {
 }
 
 // leaving returns those of a stream's recordings that go within this time, the first to go first.
+// Those that YouTube has are not lost, so they are left out.
 func (h *Handler) leaving(ctx context.Context, broadcast string, removals map[string]recordingRemoval, within time.Duration) ([]leaving, error) {
+	uploads, err := h.uploadStates(ctx, broadcast)
+	if err != nil {
+		return nil, err
+	}
 	found := []leaving{}
 	var ids []string
 	for name, removal := range removals {
+		if uploads[name] == "done" {
+			continue
+		}
 		// One still being written goes later than this.
 		if removal.At.Sub(h.now()) > within || h.now().Sub(removal.written) < staleAfter {
 			continue

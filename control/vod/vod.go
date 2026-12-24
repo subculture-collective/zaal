@@ -145,6 +145,8 @@ type Handler struct {
 	// mailer sends the warnings of recordings that go soon; see WithWarnings.
 	mailer    auth.Mailer
 	publicURL string
+	// youtube is nil where streamers cannot link a channel; see WithYouTube.
+	youtube *youTube
 	// downloads holds a place for each download under way, and pace is what they all send.
 	downloads chan struct{}
 	pace      *rate.Limiter
@@ -196,6 +198,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/vods/{broadcast}/{recording}", manage)
 	mux.Handle("DELETE /api/vods/{broadcast}/{recording}", manage)
 	h.highlightRoutes(mux)
+	h.uploadRoutes(mux)
 	settings := http.NewCrossOriginProtection().Handler(http.HandlerFunc(h.retentionSettings))
 	mux.Handle("GET /api/channel/recording-retention", settings)
 	mux.Handle("PUT /api/channel/recording-retention", settings)

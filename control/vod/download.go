@@ -73,24 +73,36 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 	header.Set("Content-Type", "video/mp4")
 	header.Set("Content-Disposition", "attachment")
 	header.Set("Cache-Control", "private, no-store")
-	// The head has every segment's size and time, so it names the rest too.
-	header.Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(file.head)))
-	http.ServeContent(w, r, "", time.Time{}, &joinedReader{
+	header.Set("ETag", `"`+file.sum()+`"`)
+	http.ServeContent(w, r, "", time.Time{}, h.reader(r.Context(), broadcast, recording, file, func() {
+		_ = conn.SetWriteDeadline(time.Now().Add(downloadStall))
+	}))
+}
+
+// sum names the file by its head, which has every segment's size and time.
+func (f *joined) sum() string { return fmt.Sprintf("%x", sha256.Sum256(f.head)) }
+
+// reader reads the file of a recording at the pace that all of them share. It calls sending
+// before each part, if not nil.
+func (h *Handler) reader(ctx context.Context, broadcast, recording string, file *joined, sending func()) *joinedReader {
+	return &joinedReader{
 		joined: file,
 		part:   -1,
 		load: func(rendition string, s Segment) ([]byte, error) {
 			key := h.folder(broadcast, recording, rendition) + s.URI
-			data, _, err := h.store.ReadAll(r.Context(), key, s.Bytes)
+			data, _, err := h.store.ReadAll(ctx, key, s.Bytes)
 			if err == nil && int64(len(data)) != s.Bytes {
 				err = fmt.Errorf("%s: %d bytes, and %d in the index", key, len(data), s.Bytes)
 			}
 			return data, err
 		},
 		pace: func(n int) error {
-			_ = conn.SetWriteDeadline(time.Now().Add(downloadStall))
-			return h.pace.WaitN(r.Context(), n)
+			if sending != nil {
+				sending()
+			}
+			return h.pace.WaitN(ctx, n)
 		},
-	})
+	}
 }
 
 // mayDownload refuses all but the channel's streamer and admins.
@@ -130,6 +142,8 @@ func (h *Handler) joined(ctx context.Context, broadcast, recording string) (*joi
 		return nil, err
 	}
 	video.init = avc1(video.init, first)
+	run := descend(first, "moof", "traf", "trun")
+	video.timed = len(run) >= 4 && run[2]&1 != 0
 
 	audio := joinTrack{rendition: audioRendition}
 	index, finished, err := h.index(ctx, broadcast, recording, audioRendition)
@@ -226,7 +240,7 @@ func (f *joinedReader) Read(p []byte) (int, error) {
 				data, err = f.place(data, n)
 			}
 			if err != nil {
-				// The answer has begun, so the browser only sees it end early.
+				// The answer has begun, so a browser only sees it end early.
 				if !errors.Is(err, context.Canceled) {
 					log.Printf("vod: download: %s segment %d: %v", t.rendition, s+1, err)
 				}
