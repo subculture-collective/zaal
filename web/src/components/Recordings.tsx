@@ -1,24 +1,29 @@
 // The dashboard's list of the streamer's recordings, to download, rename, hide and delete them.
-// controld checks who asks; see control/README.md (Managing recordings).
+// controld checks who asks; see control/README.md (Managing recordings). They can go to the
+// streamer's YouTube channel too.
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../account-api.ts";
 import { formatDuration, formatViews, pastBroadcasts, type Recording, vodPage } from "../past.ts";
 import { fileName, filePath, fileSize } from "../recording-file.ts";
 import { type Leaving, type Retention, removalNote, retentionPath } from "../retention.ts";
+import { isSending, linkOutcome, uploadNote, type YouTube, youTubePath } from "../youtube.ts";
 import { DeskHighlights } from "./DeskHighlights.tsx";
 import { RecordingRetention } from "./RecordingRetention.tsx";
 import { FormError, useAttempt } from "./useAttempt.tsx";
+import { YouTubeLink } from "./YouTubeLink.tsx";
 import "../styles/recordings.css";
 
 const nameOf = (row: Recording | Leaving) => row.title || "Past broadcast";
 const dateOf = (row: Recording | Leaving) =>
   row.started_at ? new Date(row.started_at).toLocaleString() : row.id;
 
+// How often the state of the uploads is read while one is under way.
+const uploadPollMs = 15_000;
+
 export function Recordings({ broadcast }: { broadcast: string }) {
   // Undefined while loading, null when the server keeps none.
   const [rows, setRows] = useState<Recording[] | null>();
-  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState("");
   const [deleting, setDeleting] = useState<Recording>();
@@ -27,6 +32,33 @@ export function Recordings({ broadcast }: { broadcast: string }) {
   // Undefined until read, and where the server does not say.
   const [retention, setRetention] = useState<Retention>();
   const [retentionError, attemptRetention] = useAttempt();
+
+  const [youTube, setYouTube] = useState<YouTube>();
+  const [youTubeError, attemptYouTube] = useAttempt();
+  // How linking went, when Google has just sent the streamer back here.
+  const [outcome] = useState(() => new URLSearchParams(location.search).get("youtube"));
+  const linked = outcome === null ? undefined : linkOutcome(outcome);
+  const [status, setStatus] = useState(linked?.linked ? linked.text : "");
+  const sending = youTube !== undefined && isSending(youTube);
+
+  const loadYouTube = useCallback(
+    () =>
+      attemptYouTube(async () => {
+        setYouTube(await api<YouTube>("GET", youTubePath));
+      }),
+    [attemptYouTube],
+  );
+  useEffect(() => {
+    // A reload does not say it again.
+    if (outcome !== null)
+      history.replaceState(history.state, "", location.pathname + location.hash);
+    void loadYouTube();
+  }, [outcome, loadYouTube]);
+  useEffect(() => {
+    if (!sending) return;
+    const timer = setInterval(() => void loadYouTube(), uploadPollMs);
+    return () => clearInterval(timer);
+  }, [sending, loadYouTube]);
 
   const loadRetention = useCallback(
     () =>
@@ -53,6 +85,37 @@ export function Recordings({ broadcast }: { broadcast: string }) {
     await attemptRetention(async () => {
       setRetention(await api<Retention>("PUT", retentionPath, choice));
       setStatus("Saved.");
+    });
+    setBusy(false);
+  }
+
+  async function changeYouTube(method: string, body: unknown, done: string) {
+    setBusy(true);
+    setStatus("");
+    await attemptYouTube(async () => {
+      setYouTube(await api<YouTube>(method, youTubePath, body));
+      setStatus(done);
+    });
+    setBusy(false);
+  }
+
+  async function linkYouTube() {
+    setBusy(true);
+    await attemptYouTube(async () => {
+      const { url } = await api<{ url: string }>("POST", `${youTubePath}/link`);
+      location.assign(url);
+    });
+    setBusy(false);
+  }
+
+  async function sendToYouTube(row: Recording | Leaving) {
+    setBusy(true);
+    setStatus("");
+    await attempt(async () => {
+      const path = `/api/vods/${encodeURIComponent(broadcast)}/${encodeURIComponent(row.id)}`;
+      await api("POST", `${path}/youtube`);
+      setStatus(`${nameOf(row)} will be sent to YouTube.`);
+      await loadYouTube();
     });
     setBusy(false);
   }
@@ -90,6 +153,27 @@ export function Recordings({ broadcast }: { broadcast: string }) {
     </a>
   );
 
+  const youTubeState = ({ id }: Recording | Leaving) => {
+    const upload = youTube?.uploads[id];
+    return (
+      upload && (
+        <p className="quiet">
+          {uploadNote(upload)}{" "}
+          {upload.url && <a href={upload.url}>{upload.state === "failed" ? "See it" : "Watch"}</a>}
+        </p>
+      )
+    );
+  };
+  const youTubeButton = (row: Recording | Leaving) => {
+    const upload = youTube?.uploads[row.id];
+    if (!youTube?.channel || youTube.problem || (upload && upload.state !== "failed")) return null;
+    return (
+      <button type="button" className="btn" disabled={busy} onClick={() => sendToYouTube(row)}>
+        {upload ? "Send to YouTube again" : "Send to YouTube"}
+      </button>
+    );
+  };
+
   return (
     <section aria-labelledby="recordings-title" className="recordings">
       <h2 id="recordings-title">Recordings</h2>
@@ -109,8 +193,10 @@ export function Recordings({ broadcast }: { broadcast: string }) {
                   <p className="quiet">
                     {dateOf(row)} · {removalNote(row)}
                   </p>
+                  {youTubeState(row)}
                 </div>
                 {downloadLink(row)}
+                {youTubeButton(row)}
               </li>
             ))}
           </ul>
@@ -125,6 +211,24 @@ export function Recordings({ broadcast }: { broadcast: string }) {
         />
       )}
       <FormError message={retentionError} />
+      {youTube?.available && (
+        <YouTubeLink
+          key={`${youTube.channel?.id} ${youTube.auto} ${youTube.privacy}`}
+          youTube={youTube}
+          busy={busy}
+          onLink={linkYouTube}
+          onUnlink={() =>
+            changeYouTube(
+              "DELETE",
+              undefined,
+              "YouTube is unlinked. Videos that are there already stay.",
+            )
+          }
+          onSave={(choice) => changeYouTube("PATCH", choice, "Saved.")}
+        />
+      )}
+      {linked && !linked.linked && <FormError message={linked.text} />}
+      <FormError message={youTubeError} />
       {rows === undefined && !loadError && <p>Loading recordings…</p>}
       {rows === null && <p>Recordings unavailable.</p>}
       {rows?.length === 0 && <p>No finished broadcasts yet.</p>}
@@ -144,6 +248,7 @@ export function Recordings({ broadcast }: { broadcast: string }) {
                 {retention?.recordings[row.id] && (
                   <p className="quiet">{removalNote(retention.recordings[row.id])}</p>
                 )}
+                {youTubeState(row)}
                 {renaming === row.id ? (
                   <Rename
                     row={row}
@@ -154,6 +259,7 @@ export function Recordings({ broadcast }: { broadcast: string }) {
                 ) : (
                   <div className="clip-actions">
                     {downloadLink(row)}
+                    {youTubeButton(row)}
                     <button
                       type="button"
                       className="btn"

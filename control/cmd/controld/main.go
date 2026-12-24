@@ -224,6 +224,12 @@ func main() {
 		log.Fatal(err)
 	}
 	recordings.WithStats(db).WithUsers(service.SessionUser).WithWarnings(cfg.Mailer, cfg.PublicURL)
+	if id := os.Getenv("YOUTUBE_CLIENT_ID"); id != "" {
+		if err := recordings.WithYouTube(id, os.Getenv("YOUTUBE_CLIENT_SECRET"), cfg.PublicURL, cfg.TwoFactorKey); err != nil {
+			log.Fatalf("YOUTUBE_CLIENT_ID: %v", err)
+		}
+		go recordings.RunUploads(ctx)
+	}
 	go recordings.RunChapters(ctx)
 	go recordings.RunRetention(ctx)
 	clips := vod.NewClips(recordings, db, func(r *http.Request) (string, error) {

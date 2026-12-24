@@ -261,6 +261,13 @@ export const settings: readonly Setting[] = [
   },
   {
     section: "recordings",
+    label: "Recordings on YouTube",
+    keywords: "link channel upload automatic export archive",
+    // Where the server has no YouTube.
+    otherwise: "Recordings",
+  },
+  {
+    section: "recordings",
     label: "Highlights",
     keywords: "vod moments remove past broadcast",
     control: "Highlights",

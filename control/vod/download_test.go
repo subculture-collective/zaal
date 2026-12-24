@@ -248,14 +248,15 @@ func TestTakesParametersFromThePicture(t *testing.T) {
 }
 
 // ffmpegRecording stores a real recording of this many seconds in 1 s segments, whose picture
-// begins half a second after its sound. The segments with the missing numbers, from 0, are left out.
-func ffmpegRecording(t *testing.T, m *memStore, seconds int, missing ...int) {
+// begins half a second after its sound and goes through a filter. The segments with the missing
+// numbers, from 0, are left out.
+func ffmpegRecording(t *testing.T, m *memStore, seconds int, filter string, missing ...int) {
 	t.Helper()
 	for _, r := range []struct {
 		name, kind string
 		args       []string
 	}{
-		{"source", "video", []string{"-f", "lavfi", "-i", "testsrc=size=320x180:rate=30", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-g", "30", "-bf", "0", "-output_ts_offset", "5.5"}},
+		{"source", "video", []string{"-f", "lavfi", "-i", "testsrc=size=320x180:rate=30", "-vf", filter, "-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-g", "30", "-bf", "0", "-output_ts_offset", "5.5"}},
 		{"audio", "audio", []string{"-f", "lavfi", "-i", "sine=sample_rate=48000", "-c:a", "aac", "-output_ts_offset", "5"}},
 	} {
 		dir := t.TempDir()
@@ -312,10 +313,23 @@ func TestFFmpegReadsADownload(t *testing.T) {
 			t.Skip("no " + tool)
 		}
 	}
-	for _, missing := range [][]int{nil, {1, 2}} {
+	for _, c := range []struct {
+		filter  string
+		missing []int
+		// picture is when the first one shows.
+		picture float64
+	}{
+		// ffmpeg writes no durations for a steady picture, so its late start takes an edit list.
+		{"null", nil, 0.5},
+		{"null", []int{1, 2}, 0.5},
+		// The recorder writes them for every picture, as ffmpeg does for an unsteady one. The
+		// first is then shown from the start, for longer.
+		{"select='mod(n,7)-3'", nil, 0},
+		{"select='mod(n,7)-3'", []int{1, 2}, 0},
+	} {
 		m, h := newTest(t)
 		h.WithUsers(func(*http.Request) (*auth.User, error) { return &auth.User{Name: "alice", Role: auth.Streamer}, nil })
-		ffmpegRecording(t, m, 5, missing...)
+		ffmpegRecording(t, m, 5, c.filter, c.missing...)
 		w := serve(h, downloadPath, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("%d %s", w.Code, w.Body)
@@ -325,19 +339,21 @@ func TestFFmpegReadsADownload(t *testing.T) {
 			t.Fatal(err)
 		}
 		if out, err := exec.Command("ffmpeg", "-v", "warning", "-xerror", "-i", name, "-f", "null", "-").CombinedOutput(); err != nil || len(out) > 0 {
-			t.Errorf("ffmpeg, without segments %v: %v\n%s", missing, err, out)
+			t.Errorf("ffmpeg, %s without segments %v: %v\n%s", c.filter, c.missing, err, out)
 		}
-		// The first and last picture and sound are where they were: the picture half a second in.
-		for stream, want := range map[string][2]float64{"v": {0.5, 5.467}, "a": {0, 5}} {
+		if got := bytes.Contains(w.Body.Bytes(), []byte("elst")); got != (c.picture > 0) {
+			t.Errorf("%s: an edit list: %v", c.filter, got)
+		}
+		// The first and last picture and sound are where they were, the second picture too.
+		for stream, want := range map[string][3]float64{"v": {c.picture, 0.533, 5.467}, "a": {0, 0.021, 5}} {
 			out, err := exec.Command("ffprobe", "-v", "error", "-select_streams", stream, "-show_entries", "packet=pts_time", "-of", "csv=p=0", name).Output()
 			if err != nil {
 				t.Fatal(err)
 			}
 			times := strings.Fields(strings.ReplaceAll(string(out), ",", " "))
-			for i, at := range []string{times[0], times[len(times)-1]} {
+			for i, at := range []string{times[0], times[1], times[len(times)-1]} {
 				if got, _ := strconv.ParseFloat(at, 64); got < want[i]-0.05 || got > want[i]+0.05 {
-					t.Errorf("%s, without segments %v: from %s to %s, want %v", stream, missing, times[0], times[len(times)-1], want)
-					break
+					t.Errorf("%s %s without segments %v: %s, want %v", c.filter, stream, c.missing, at, want[i])
 				}
 			}
 		}

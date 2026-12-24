@@ -3,7 +3,7 @@ package vod
 // How long a channel keeps its past broadcasts (#786). Its streamer chooses 7, 14 or 30 days, and
 // a channel that chose nothing gets 30, the bucket's own rule. Once a day, recordings past a
 // shorter limit are deleted as their streamer would delete them (manage.go), so clips keep
-// playing. A recording with highlights is left alone.
+// playing. A recording with highlights is left alone, and so is one being uploaded (upload.go).
 
 import (
 	"context"
@@ -142,6 +142,10 @@ func (h *Handler) expire(ctx context.Context, broadcast string, limit retention)
 	if err != nil {
 		return 0, err
 	}
+	uploads, err := h.uploadStates(ctx, broadcast)
+	if err != nil {
+		return 0, err
+	}
 	deleted := 0
 	for _, name := range names {
 		if !recordingName.MatchString(name) || marks[name].deleted {
@@ -158,6 +162,10 @@ func (h *Handler) expire(ctx context.Context, broadcast string, limit retention)
 		}
 		// The channel's own limit, not removal's: what the bucket's rule deletes is left to it.
 		if h.now().Before(limit.due(written)) {
+			continue
+		}
+		// One on its way to YouTube goes once it is there.
+		if state := uploads[name]; state == "waiting" || state == "uploading" {
 			continue
 		}
 		// Highlights are looked for as the recording is marked, so one saved just now counts.

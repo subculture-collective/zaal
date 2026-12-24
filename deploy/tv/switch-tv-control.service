@@ -46,6 +46,9 @@ EnvironmentFile=-/etc/switch-tv/control/ai.env
 EnvironmentFile=-/etc/switch-tv/streams.env
 # The emote bucket, EMOTE_S3_* (control/README.md#emotes).
 EnvironmentFile=-/etc/switch-tv/control/emote.env
+# YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET, for recordings on YouTube
+# (control/README.md#recordings-on-youtube).
+EnvironmentFile=-/etc/switch-tv/control/youtube.env
 ExecStart=/usr/local/lib/switch-tv/bin/controld
 Restart=always
 RestartSec=2

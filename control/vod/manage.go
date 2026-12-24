@@ -193,6 +193,9 @@ func (h *Handler) manage(w http.ResponseWriter, r *http.Request) {
 				hidden_at = CASE $4::boolean WHEN true THEN coalesce(recording_stats.hidden_at, $5) WHEN false THEN NULL
 					ELSE recording_stats.hidden_at END`,
 			broadcast, recording, change.Title, change.Hidden, h.now())
+		if err == nil && change.Hidden != nil && *change.Hidden {
+			_, err = h.stats.db.Exec(r.Context(), dropUpload, broadcast, recording)
+		}
 	}
 	if err != nil {
 		h.fail(w, r, err)
@@ -282,6 +285,9 @@ func (h *Handler) markDeleted(ctx context.Context, broadcast, recording string, 
 			return err
 		}
 		marked = true
+		if _, err := tx.Exec(ctx, dropUpload, broadcast, recording); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, "DELETE FROM highlights WHERE broadcast = $1 AND recording = $2", broadcast, recording)
 		return err
 	})

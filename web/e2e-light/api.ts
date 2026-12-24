@@ -117,6 +117,8 @@ async function answer(route: Route, url: URL): Promise<boolean> {
   if (pathname === "/api/highlights") return json({ highlights: [] });
   if (pathname === "/api/channel/recording-retention")
     return json({ days: 30, platform_days: 30, warn: true, recordings: {}, soon: [] });
+  if (pathname === "/api/channel/youtube")
+    return json({ available: true, channel: null, auto: false, privacy: "private", uploads: {} });
   if (pathname === "/api/clips") {
     const channel = query.get("channel");
     return json({ clips: !channel || channel === clip.broadcast ? [clip] : [] });
