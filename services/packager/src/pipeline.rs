@@ -1,6 +1,7 @@
 //! One copy pipeline per rendition, `moq export fmp4 | ffmpeg -c copy` into
 //! MediaMTX, started and stopped as the stream's catalogs say.
 
+use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -30,6 +31,12 @@ const LATE: Duration = Duration::from_millis(1500);
 /// and a copy of it ends at once.
 const RETRY: Duration = Duration::from_secs(3);
 
+/// How long a copy runs before its end no longer counts as another failure in a row.
+const STEADY: Duration = Duration::from_secs(10);
+
+/// The longest wait before a copy that keeps failing is started again.
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
+
 /// How long a rung whose transcoder failed waits for another to carry it on. With a
 /// standby the next export starts when the last one ends and has a picture within a
 /// group, 1 s; without one, a player's 2 s or so of buffer are gone by then anyway.
@@ -39,9 +46,16 @@ const TAKEOVER: Duration = Duration::from_secs(3);
 pub async fn supervise(app: Arc<App>, index: usize) {
     let stream = &app.config.streams[index];
     let ladder_name = format!("{}/transcode.hang", stream.name);
-    let mut running: Vec<(Served, JoinHandle<()>)> = Vec::new();
+    let mut running: Vec<Running> = Vec::new();
+    let mut failing = Failing::default();
     loop {
-        running.retain(|(_, task)| !task.is_finished());
+        for ended in running.extract_if(.., |copy| copy.task.is_finished()) {
+            let name = &ended.served.rendition.name;
+            match ended.task.await {
+                Ok(true) => failing.forget(name),
+                _ => failing.ended(name, ended.started, Instant::now()),
+            }
+        }
         // Whether the ladder has appeared, or the stream gets none.
         let mut laddered = stream.source_only;
         if let Some(source) = fetch_catalog(&app, &stream.name, Duration::from_secs(3)).await {
@@ -66,44 +80,96 @@ pub async fn supervise(app: Arc<App>, index: usize) {
                 .collect();
             // Stop what a catalog read just now no longer lists. A catalog that
             // could not be read stops nothing: an export ends with its broadcast.
-            running.retain_mut(|(served, task)| {
-                let read = served.rendition.broadcast == stream.name || ladder.is_some();
-                let listed = desired.iter().find(|d| d.rendition == served.rendition);
+            running.retain_mut(|copy| {
+                let rendition = &copy.served.rendition;
+                let read = rendition.broadcast == stream.name || ladder.is_some();
+                let listed = desired.iter().find(|d| d.rendition == *rendition);
                 match listed {
-                    Some(now) => served.zero = now.zero,
-                    None if read => task.abort(),
+                    Some(now) => copy.served.zero = now.zero,
+                    None if read => {
+                        copy.task.abort();
+                        failing.ended(&rendition.name, copy.started, Instant::now());
+                    }
                     None => {}
                 }
                 listed.is_some() || !read
             });
             for served in desired {
                 let name = &served.rendition.name;
-                if running.iter().all(|(r, _)| &r.rendition.name != name) {
+                let now = Instant::now();
+                if running.iter().all(|r| &r.served.rendition.name != name)
+                    && failing.may_start(name, now)
+                {
                     let task = tokio::spawn(pipeline(
                         app.clone(),
                         stream.name.clone(),
                         served.rendition.clone(),
                     ));
-                    running.push((served, task));
+                    running.push(Running {
+                        served,
+                        started: now,
+                        task,
+                    });
                 }
             }
             app.set_audio_bitrate(&stream.name, catalog::audio_bitrate(&source));
+        } else {
+            // The stream is gone, and one that comes back starts at once.
+            failing = Failing::default();
         }
         laddered |= running
             .iter()
-            .any(|(r, _)| r.rendition.broadcast == ladder_name);
+            .any(|r| r.served.rendition.broadcast == ladder_name);
         let status = (!running.is_empty()).then(|| Status {
             laddered,
-            renditions: running.iter().map(|(served, _)| served.clone()).collect(),
+            renditions: running.iter().map(|r| r.served.clone()).collect(),
         });
         app.set_status(&stream.name, status);
         sleep(Duration::from_secs(1)).await;
     }
 }
 
+/// A rendition's copy. Its task says whether the broadcast finished rather than failed.
+struct Running {
+    served: Served,
+    started: Instant,
+    task: JoinHandle<bool>,
+}
+
+/// The renditions whose copy failed soon after it started: how often in a row, and when
+/// the next may start. A streamer's browser writes the catalog itself and can list tracks
+/// that do not exist, and starting ffmpeg for each of them every second costs everyone.
+#[derive(Default)]
+struct Failing(HashMap<String, (u32, Instant)>);
+
+impl Failing {
+    /// Notes that a copy ended without its broadcast finishing.
+    fn ended(&mut self, name: &str, started: Instant, now: Instant) {
+        if now - started >= STEADY {
+            return self.forget(name);
+        }
+        let (times, next) = self.0.entry(name.to_owned()).or_insert((0, now));
+        // The first one starts again at once: the relay may have restarted.
+        let wait = match *times {
+            0 => Duration::ZERO,
+            times => Duration::from_secs(1 << times.min(5)).min(LONGEST_WAIT),
+        };
+        *times += 1;
+        *next = now + wait;
+    }
+
+    fn forget(&mut self, name: &str) {
+        self.0.remove(name);
+    }
+
+    fn may_start(&self, name: &str, now: Instant) -> bool {
+        self.0.get(name).is_none_or(|&(_, next)| now >= next)
+    }
+}
+
 /// Copies one rendition into MediaMTX until its broadcast ends, and calibrates
-/// it so that the origin can serve it.
-async fn pipeline(app: Arc<App>, stream: String, rendition: Rendition) {
+/// it so that the origin can serve it. Says whether the broadcast finished.
+async fn pipeline(app: Arc<App>, stream: String, rendition: Rendition) -> bool {
     let path = format!("{stream}/{}", rendition.name);
     // Withdraws the rendition however this task ends, an abort included.
     let _withdraw = Withdraw(&app, &path);
@@ -111,7 +177,7 @@ async fn pipeline(app: Arc<App>, stream: String, rendition: Rendition) {
         Ok(started) => started,
         Err(error) => {
             eprintln!("packager: {path}: {error}");
-            return;
+            return false;
         }
     };
     println!(
@@ -138,6 +204,7 @@ async fn pipeline(app: Arc<App>, stream: String, rendition: Rendition) {
         app.set_calibration(&path, None);
         sleep(RETRY).await;
     }
+    finished
 }
 
 struct Withdraw<'a>(&'a App, &'a str);
@@ -421,6 +488,47 @@ mod tests {
         );
         assert_eq!(keyframe(r#"{"frame":0,"payload":"jw=="}"#), None);
         assert_eq!(keyframe("not json"), None);
+    }
+
+    /// The seconds at which a copy starts within 30 s, when it runs `lasts` seconds and the
+    /// supervisor looks once a second.
+    fn starts(failing: &mut Failing, begin: Instant, lasts: u64) -> Vec<u64> {
+        let mut starts = Vec::new();
+        let mut running = None;
+        for second in 0..30 {
+            let now = begin + Duration::from_secs(second);
+            if let Some(started) = running.take_if(|&mut at| now >= at + Duration::from_secs(lasts))
+            {
+                failing.ended("ghost", started, now);
+            }
+            if running.is_none() && failing.may_start("ghost", now) {
+                running = Some(now);
+                starts.push(second);
+            }
+        }
+        starts
+    }
+
+    #[test]
+    fn a_track_that_does_not_exist_is_tried_less_and_less() {
+        let mut failing = Failing::default();
+        let begin = Instant::now();
+        assert_eq!(starts(&mut failing, begin, 1), [0, 1, 4, 9, 18]);
+        // For as long as the stream is live, and never less often than this.
+        let later = begin + Duration::from_secs(3600);
+        for _ in 0..40 {
+            failing.ended("ghost", later, later);
+        }
+        assert!(!failing.may_start("ghost", later + LONGEST_WAIT - Duration::from_secs(1)));
+        assert!(failing.may_start("ghost", later + LONGEST_WAIT));
+        // It keeps no other rendition waiting.
+        assert!(failing.may_start("source", later));
+    }
+
+    #[test]
+    fn a_copy_that_ran_for_a_while_starts_again_at_once() {
+        let mut failing = Failing::default();
+        assert_eq!(starts(&mut failing, Instant::now(), 10), [0, 10, 20]);
     }
 
     fn found(captured: u64, shift: i64, near: bool) -> Match {
