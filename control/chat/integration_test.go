@@ -253,7 +253,7 @@ func offer[T any](to chan T, value T) {
 // settle is how long subscribe waits once the gateway accepts. The gateway says so just
 // before NATS has the subscription, and the first member of a channel on a gateway does not
 // get what is published in between. Real clients then load the history, which has it. About
-// 1 in 100 members missed an event sent right after they joined, and none of 1,200 did when
+// 1 in 100 members missed an event sent right after they joined, and none of 700 did when
 // it came 5 ms later.
 const settle = 25 * time.Millisecond
 
