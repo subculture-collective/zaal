@@ -153,10 +153,12 @@ test("a camera goes live from the desk, for MoQ and LL-HLS viewers and the recor
     [first, wentLive],
     [second, live],
   ] as const) {
-    const after = Date.parse(recording.started_at) - from;
     // Named by when the encoders began, which is before anyone could find the stream.
-    expect(after).toBeGreaterThan(-20_000);
-    expect(after).toBeLessThan(1_000);
+    const named = namedAt(recording) - from;
+    expect(named).toBeGreaterThan(-20_000);
+    expect(named).toBeLessThan(1_000);
+    // It starts with the first picture it has. The recorder looks for a stream once a second.
+    expect(Date.parse(recording.started_at) - from).toBeLessThan(3_000);
   }
   expect(first.duration_ms).toBeGreaterThan(lasted - 3_000);
   const kept = await (await page.request.get(first.playlist)).text();
@@ -308,6 +310,10 @@ interface Recording {
   duration_ms: number;
   playlist: string;
 }
+
+/** The time in a recording's name, such as 20261205T211135.123456Z. */
+const namedAt = ({ id }: Recording) =>
+  Date.parse(id.replace(/^(....)(..)(..T..)(..)(..\....).*$/, "$1-$2-$3:$4:$5Z"));
 
 /** The channel's finished recordings, newest first. */
 async function recordings(page: Page, stream: string): Promise<Recording[]> {
