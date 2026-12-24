@@ -1,12 +1,15 @@
 // The check before joining Stage: the camera's picture, a choice of camera and microphone, a level
 // meter, and two buttons to join with the microphone muted or the camera off. It asks the browser
 // for the devices, says what to do when it cannot have them, and joins only when at least one works.
+// Going live from the browser shows the same preview (GoLiveDialog.tsx).
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { deviceChoices, rememberedDevice, selectedDevice, setupState } from "../stage-devices.ts";
-import { DeviceSelect, MuteButton } from "./DeviceControls.tsx";
-import { useDevicePreview } from "./useDevicePreview.ts";
+import { DeviceSelect } from "./DeviceControls.tsx";
+import { MuteButton } from "./MuteButton.tsx";
+import { type DevicePreview, useDevicePreview } from "./useDevicePreview.ts";
 import type { StageMedia } from "./useStageRoom.ts";
+import "../styles/setup.css";
 
 export function DeviceSetup({
   children,
@@ -23,8 +26,61 @@ export function DeviceSetup({
 }) {
   const preview = useDevicePreview();
   const state = setupState(preview.access);
+  const waiting = state.reason || (preview.opening ? "Starting your device…" : "");
   const [joining, setJoining] = useState(false);
   const reason = useId();
+
+  return (
+    <form
+      className="setup"
+      aria-label="Check your camera and microphone"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!state.canJoin || preview.opening || joining) return;
+        setJoining(true);
+        onJoin(preview.handOver);
+      }}
+      onPointerDown={preview.wake}
+      onKeyDown={preview.wake}
+    >
+      {children}
+      <DeviceCheck preview={preview} />
+      <p id={reason} className="setup-reason quiet" aria-live="polite">
+        {waiting}
+      </p>
+      <div className="row">
+        {state.retry && (
+          <button type="button" className="btn" onClick={preview.start}>
+            Try again
+          </button>
+        )}
+        <button
+          type="submit"
+          className="btn fill"
+          disabled={!state.canJoin || preview.opening || joining}
+          aria-describedby={waiting ? reason : undefined}
+        >
+          {joinLabel}
+        </button>
+        {onCancel && (
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** The picture, the level meter, and the choice and mute of each device. */
+export function DeviceCheck({
+  preview,
+  cameraRequired = false,
+}: {
+  preview: DevicePreview;
+  /** Leaves out the button that turns the camera off. */
+  cameraRequired?: boolean;
+}) {
   const picture = useRef<HTMLVideoElement>(null);
   const cameraTrack = preview.tracks.camera;
 
@@ -44,19 +100,7 @@ export function DeviceSetup({
   const showsPicture = hasCamera && preview.on.camera;
 
   return (
-    <form
-      className="setup"
-      aria-label="Check your camera and microphone"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!state.canJoin || joining) return;
-        setJoining(true);
-        onJoin(preview.handOver);
-      }}
-      onPointerDown={preview.wake}
-      onKeyDown={preview.wake}
-    >
-      {children}
+    <>
       <div className="preview">
         {/* Your own picture; its sound is never played back. */}
         <video ref={picture} autoPlay playsInline muted hidden={!showsPicture} />
@@ -89,11 +133,13 @@ export function DeviceSetup({
               value={selectedDevice(cameras, preview.current.camera, rememberedDevice("camera"))}
               onChange={(id) => void preview.choose("camera", id)}
             />
-            <MuteButton
-              kind="camera"
-              off={!preview.on.camera}
-              onToggle={() => void preview.toggle("camera")}
-            />
+            {!cameraRequired && (
+              <MuteButton
+                kind="camera"
+                off={!preview.on.camera}
+                onToggle={() => void preview.toggle("camera")}
+              />
+            )}
           </>
         )}
         {hasMicrophone && (
@@ -116,29 +162,6 @@ export function DeviceSetup({
           </>
         )}
       </div>
-      <p id={reason} className="setup-reason quiet" aria-live="polite">
-        {state.reason}
-      </p>
-      <div className="row">
-        {state.retry && (
-          <button type="button" className="btn" onClick={preview.start}>
-            Try again
-          </button>
-        )}
-        <button
-          type="submit"
-          className="btn fill"
-          disabled={!state.canJoin || joining}
-          aria-describedby={state.reason ? reason : undefined}
-        >
-          {joinLabel}
-        </button>
-        {onCancel && (
-          <button type="button" className="btn" onClick={onCancel}>
-            Cancel
-          </button>
-        )}
-      </div>
-    </form>
+    </>
   );
 }

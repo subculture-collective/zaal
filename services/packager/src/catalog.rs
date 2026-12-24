@@ -1,6 +1,7 @@
 //! What the packager reads from a broadcast's hang catalog.
 
 use serde_json::Value;
+use switch_tv_media::catalog::MOST_TRACKS;
 pub(crate) use switch_tv_media::catalog::{clock, plausible};
 
 /// One video rendition to serve as an HLS variant.
@@ -36,6 +37,7 @@ pub fn renditions(stream: &str, source: &Value, ladder: Option<&Value>) -> Vec<R
         rungs.sort_by_key(|rung| std::cmp::Reverse(rung.height));
         found.extend(rungs);
     }
+    found.truncate(MOST_TRACKS);
     found
 }
 
@@ -144,5 +146,8 @@ mod tests {
             [("source", "a.hang", "0.avc3", true)]
         );
         assert!(renditions("a.hang", &json!({}), None).is_empty());
+        let many: serde_json::Map<_, _> = (0..99).map(|i| (i.to_string(), json!({}))).collect();
+        let source = json!({"video": {"renditions": many}});
+        assert_eq!(renditions("a.hang", &source, None).len(), MOST_TRACKS);
     }
 }

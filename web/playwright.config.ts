@@ -5,6 +5,7 @@ import {
   control,
   ensureRelayKey,
   frontRowSeats,
+  golive,
   ingestHost,
   keyed,
   listed,
@@ -16,6 +17,7 @@ import {
   relayToken,
   relayUrl,
   slot,
+  slowlive,
   stage,
   streams,
   webUrl,
@@ -51,6 +53,7 @@ export default defineConfig({
         "clip.spec.ts",
         "playlist.spec.ts",
         "chatsync.spec.ts",
+        "golive.spec.ts",
       ],
     },
     // Every copy publishes to the one clock stream, so `--repeat-each` must not run two at once.
@@ -90,6 +93,8 @@ export default defineConfig({
     },
     // It records a stream of its own to rewind into, so it runs after the others.
     { name: "chatsync", testMatch: "chatsync.spec.ts", dependencies: ["clip"] },
+    // The browser that streams encodes 720p video itself, beside a packager and a recorder.
+    { name: "golive", testMatch: "golive.spec.ts", workers: 1, dependencies: ["chatsync"] },
   ],
   webServer: [
     {
@@ -177,7 +182,7 @@ export default defineConfig({
         LIVEKIT_URL: stage.url,
         // The account page shows each streamer their slot's addresses.
         INGEST_HOST: ingestHost,
-        INGEST_STREAMS: [keyed.spec, listed.spec, slot.spec].join(" "),
+        INGEST_STREAMS: [keyed, listed, slot, golive, slowlive].map((s) => s.spec).join(" "),
         STAGE_FRONT_ROW_SEATS: String(frontRowSeats),
         // Past broadcasts and clips, from the store vod.spec.ts and clip.spec.ts record to.
         ...recordings.env,

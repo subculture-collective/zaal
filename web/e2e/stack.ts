@@ -202,6 +202,22 @@ export const slot = {
 };
 export const ingestHost = "127.0.0.1";
 
+// Streamers who go live from the browser (golive.spec.ts). Each needs a slot, on whose ports
+// nothing listens. The tests package one at a time, so both use the same packager ports.
+const browserStreamer = (owner: string, firstPort: number) => {
+  const name = `${owner}.hang`;
+  return {
+    owner,
+    spec: `${name}:${firstPort}:${firstPort + 1}`,
+    ...packaged(name, controlPort + 34),
+  };
+};
+export const golive = browserStreamer("golive_e2e", controlPort + 43);
+export const slowlive = {
+  ...browserStreamer("slowlive_e2e", controlPort + 45),
+  proxyPort: controlPort + 37,
+};
+
 export const moq = process.env.MOQ_BIN ?? path.resolve(import.meta.dirname, "../../.tools/bin/moq");
 /** The environment for the moq CLI, which refuses to start with an unknown MOQ_* variable. */
 export const moqEnv = Object.fromEntries(

@@ -3,8 +3,8 @@
 // is here, so a search asks no server. No framework here, so node:test covers it.
 //
 // A setting names its control by the words on screen: the start of a label, a group's legend, a
-// card's heading or a disclosure's summary. When you add a setting to the desk, add it here too;
-// e2e-light/desk-search.spec.ts opens every entry and fails on one that finds nothing.
+// card's heading, a disclosure's summary or a button. When you add a setting to the desk, add it
+// here too; e2e-light/desk-search.spec.ts opens every entry and fails on one that finds nothing.
 
 import { type DeskSection, deskSections, type Section } from "./sections.ts";
 
@@ -17,9 +17,18 @@ export interface Setting {
   control?: string;
   /** What to focus when the control is not on screen, such as a form that is not open now. */
   otherwise?: string;
+  /** It stands in the desk's strip above the sections, not in the section. */
+  above?: true;
 }
 
 export const settings: readonly Setting[] = [
+  {
+    section: "live",
+    label: "Go live from this browser",
+    keywords: "start stream camera webcam microphone",
+    otherwise: "Stop streaming",
+    above: true,
+  },
   {
     section: "live",
     label: "Layout",
@@ -281,6 +290,8 @@ export interface Result {
   section: Section<DeskSection>;
   /** The words of the control to focus, best first; none for a whole section. */
   controls: readonly string[];
+  /** Set for a control in the strip above the sections. */
+  above?: true;
 }
 
 const found = (text: string, words: string[]) => {
@@ -304,6 +315,7 @@ export function searchDesk(query: string): Result[] {
         label: s.label,
         section: section(s.section),
         controls: [s.control ?? s.label, ...(s.otherwise ? [s.otherwise] : [])],
+        above: s.above,
       })),
     ...deskSections
       .filter((s) => found(`${s.label} ${s.group} ${s.about} ${s.aliases?.join(" ") ?? ""}`, words))

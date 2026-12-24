@@ -146,6 +146,16 @@ export function setupState({ camera, microphone }: Setup): SetupState {
   };
 }
 
+/** As setupState, for a stream from this browser: it needs the camera, and can do without sound. */
+export function goLiveState(setup: Setup): SetupState {
+  const state = setupState(setup);
+  // Only one of the two is ready otherwise.
+  if (!state.canJoin || state.reason === "") return state;
+  return setup.camera === "ready"
+    ? { ...state, reason: `${problem("microphone", setup.microphone)} Or go live without sound.` }
+    : { ...state, canJoin: false, reason: problem("camera", setup.camera) };
+}
+
 /** The keys this page keeps the chosen devices under, in this browser. */
 export const deviceKeys: Record<DeviceKind, string> = {
   camera: "zaal-stage-camera",

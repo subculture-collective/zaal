@@ -1,7 +1,9 @@
 //! What the recorder reads from a stream's hang catalogs.
 
+use std::time::SystemTime;
+
 use serde_json::Value;
-pub(crate) use switch_tv_media::catalog::{clock, plausible};
+pub(crate) use switch_tv_media::catalog::{MOST_TRACKS, clock, plausible};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -17,6 +19,23 @@ pub struct Rendition {
     pub broadcast: String,
     pub track: String,
     pub kind: Kind,
+}
+
+/// When a broadcast from the browser started (web/src/golive/publisher.ts). Its clock is the page's,
+/// and one page can make many broadcasts, each a recording of its own.
+fn started(catalog: &Value) -> Option<SystemTime> {
+    let started = catalog["tv.subcult.zaal"]["started"].as_str()?;
+    humantime::parse_rfc3339(started).ok()
+}
+
+/// The time a recording is named by. A streamer's browser writes the catalog itself, and the site
+/// lists the newest names first, so a time that is yet to come is not taken: such a recording would
+/// stay above everyone else's.
+pub fn named_by(catalog: &Value, now: SystemTime) -> Option<SystemTime> {
+    [started(catalog), clock(catalog)]
+        .into_iter()
+        .flatten()
+        .find(|&start| start <= now || plausible(start, now))
 }
 
 /// Every track of a stream worth keeping: the source's video and audio, then the
@@ -100,7 +119,7 @@ fn hashed_folder(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, SystemTime};
+    use std::time::Duration;
 
     use super::*;
     use serde_json::json;
@@ -138,6 +157,37 @@ mod tests {
         let zero = clock(&json!({"clock": {"wall": 218592000000000u64}})).unwrap();
         assert!(!plausible(zero, now));
         assert!(plausible(zero + Duration::from_secs(7200), now));
+    }
+
+    #[test]
+    fn reads_when_a_browser_broadcast_started() {
+        let catalog = json!({"tv.subcult.zaal": {"started": "2026-12-05T21:11:35.123Z"}});
+        assert_eq!(started(&catalog), Some(at("2026-12-05T21:11:35.123Z")));
+        // Streaming software gives none.
+        assert_eq!(started(&json!({"sync": {}})), None);
+        assert_eq!(
+            started(&json!({"tv.subcult.zaal": {"started": "../"}})),
+            None
+        );
+    }
+
+    #[test]
+    fn names_no_recording_by_a_time_to_come() {
+        let now = at("2026-12-05T22:00:00Z");
+        let zero = at("2026-12-05T05:45:27.793536Z");
+        let named = |started: &str| {
+            let clock = json!({"wall": 218612727793536u64});
+            let catalog = json!({"tv.subcult.zaal": {"started": started}, "clock": clock});
+            named_by(&catalog, now)
+        };
+        // A stream may have been live for weeks, and a computer's clock may be a little ahead.
+        for believed in ["2026-11-05T21:11:35Z", "2026-12-05T22:10:00Z"] {
+            assert_eq!(named(believed), Some(at(believed)));
+        }
+        assert_eq!(named("2099-01-01T00:00:00Z"), Some(zero));
+        // Past the last year that can be written.
+        let far = json!({"clock": {"wall": 1u64 << 60}});
+        assert_eq!(named_by(&far, now), None);
     }
 
     #[test]

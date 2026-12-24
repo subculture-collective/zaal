@@ -15,6 +15,9 @@
     "e2e:visual": "playwright test -c playwright.visual.config.ts"
   },
   "dependencies": {
+    "@moq/net": "0.22.0",
+    "@moq/publish": "0.22.0",
+    "@moq/qmux": "0.4.0",
     "@moq/watch": "0.22.0",
     "centrifuge": "5.8.0",
     "hls.js": "1.7.4",

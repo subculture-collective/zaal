@@ -85,6 +85,7 @@
 
     <h2 id="go-live">Go live</h2>
     <p>On SUBCULT's instance, a channel is set up by hand: each streamer gets their own ingest ports. Email <a href="mailto:info@subcult.tv">info@subcult.tv</a> to request one. Once your account has the streamer role:</p>
+    <p>There are two ways to stream: with a camera and microphone <a href="#browser">from your browser</a>, or from OBS and other streaming software, with a stream key:</p>
     <ol class="steps">
       <li>Open the Channel section of the producer desk and make a stream key. Keep it private: anyone with it can stream on your channel.</li>
       <li>Set up your encoder with the address SUBCULT gave you and your key, as below.</li>
@@ -99,6 +100,17 @@
         <tr><td>RTMP</td><td>Stream Key: <code>rtmp://host:port/live/&lt;key&gt;</code></td><td>tools that have nothing newer; not encrypted</td></tr>
       </tbody>
     </table></div>
+
+    <h3 id="browser">From your browser</h3>
+    <ol class="steps">
+      <li>On the <a href="../desk">producer desk</a>, press Go live from this browser, and allow the camera and microphone.</li>
+      <li>Check your picture, pick the camera and microphone, and set the title and category.</li>
+      <li>Pick a quality. 720p at 30 frames a second suits most computers and home connections, and needs about 4&nbsp;Mbit/s of upload.</li>
+      <li>Press Go live. Keep the desk open and the computer awake: leaving the page ends the stream, and the page asks first.</li>
+      <li>Press Stop streaming to end it.</li>
+    </ol>
+    <p>If your connection or computer cannot keep up, Zaal lowers the picture's quality by itself and says so on the desk. After a short network drop, the stream goes on. It ends when the connection is gone for more than a minute.</p>
+    <p>This needs an up-to-date Chrome, Edge or Safari that can encode H.264. In a browser that cannot, the page says so. Use streaming software there.</p>
 
     <h3 id="obs">OBS settings</h3>
     <ul>

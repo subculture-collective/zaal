@@ -346,7 +346,7 @@ internal `POST /internal/moderators`.
 | `/api/me`, `/api/chat/token`, `/api/passkeys…`, `POST /api/clips`, `PATCH /api/clips/{id}` | any signed-in user |
 | `DELETE /api/clips/{id}` | the clip's creator, the streamer of its channel; see [Clips](#clips) |
 | `GET /api/follows`, `GET /api/following/videos`, `PUT` and `DELETE /api/channels/{channel}/follow` | any signed-in user; see [Follows](#follows) |
-| `/api/stream-key`, `/api/stage/room`, `/api/stage/invites` | streamer, admin |
+| `/api/stream-key`, `/api/channel/publish`, `/api/stage/room`, `/api/stage/invites` | streamer, admin |
 | `POST` and `DELETE /api/channels/{channel}/emotes…` | the channel's streamer, any admin; see [Emotes](#emotes) |
 | `PUT /api/channels/{channel}/info` | the channel's streamer, any admin; see [Channel info](#channel-info) |
 | `PUT` and `DELETE /api/channels/{channel}/avatar` | the channel's streamer, any admin; see [Channel avatar](#channel-avatar) |
@@ -408,6 +408,8 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `PUT /api/admin/users/{id}/role` | `role` | 200 user |
 | `GET /api/stream-key` | | `broadcast`, `created_at` or null if there is no key, and `ingest` (below) |
 | `POST /api/stream-key` | | 201 `broadcast`, `created_at`, `key` and `ingest`; replaces any old key |
+| `POST /api/channel/publish` | `session`, `take_over` | 200 `broadcast`, `session`, `relay_url`, `token`, `expires_in` (seconds), `server_time`; 409 with `live` when the channel is live already; 410 when the session has ended; see [Going live from the browser](#going-live-from-the-browser) |
+| `DELETE /api/channel/publish` | `session` | 204; the session gets no more tokens |
 | `POST /api/stage/room` | | 200 `room`, `url`, `token`, `identity`, `expires_at`: the streamer joins their own room; see [Stage](#stage) |
 | `POST /api/stage/invites` | `expires_in` (seconds, optional) | 201 `room`, `invite_url`, `expires_at` |
 | `DELETE /api/stage/invites` | | 204; every invite link of the streamer stops working |
@@ -452,6 +454,43 @@ never route it through the public proxy.
 | `GET /internal/emotes/{channel}` | | 200 `emotes`, as `GET /api/channels/{channel}/emotes` lists them; 404 for no such channel |
 | `GET /internal/follows/{channel}/{user ID}` | | 200 `followed_at`, when the user followed the channel, where `{channel}` is the lowercase channel name; 404 if the user does not follow it or either identifier is invalid |
 | `GET /healthz` | | 200 |
+
+## Going live from the browser
+
+The producer desk can publish a camera and microphone straight to the relay
+([web/src/golive](../web/src/golive/README.md)). The stream key and the ingest gateway take no
+part in it. `POST /api/channel/publish` gives the page a relay token (`control/golive`):
+
+- It is for a signed-in streamer or admin whose channel has a slot in `INGEST_STREAMS`. The
+  recorder, the transcoder and the packager serve only the streams in that list, so a stream
+  without a slot would reach MoQ viewers alone.
+- The token may publish `<name>.hang` and the paths beneath it. It cannot watch anything, and it
+  cannot publish another channel.
+- It lasts `RELAY_TOKEN_TTL`. The page renews it after three quarters of that time by sending
+  the `session` from the first reply. Signing out, losing the role or the slot, and Stop each end
+  the renewals, and then the relay closes the connection when the last token runs out: after 5
+  minutes at most, with the default.
+- A channel has one session. A new one replaces it, so a stream from another browser stops
+  getting tokens. If the new one ends before its first renewal, for example because its page could
+  not reach the relay, the earlier session goes on. The current session is in memory only: after a
+  restart of controld, the first session that renews is the channel's.
+- A request without a session asks the relay whether the channel is live. If it is, from streaming
+  software or another browser, the reply is 409, and the page asks the streamer before it sends
+  `take_over`. The relay serves the newest of two streams with one name. The older one comes
+  back when the newer one ends.
+- `server_time` lets the page correct a wrong clock, because the stream's timestamps come from
+  the streamer's computer.
+- An account may ask 15 times at once, and then once every 2 s.
+
+Tokens are not logged. The log has the user ID when a stream starts and stops.
+`switchtv_publish_token_requests_total` at `/metrics` counts the requests by `result`:
+`started`, `renewed`, `stopped`, `live` (409), `ended` (410), `no_slot`, `role`, `signed_out`,
+`limited`, `bad_request` or `error`.
+
+The relay closes a connection when its token expires. moq-lite 07 takes a new token on the open
+connection, and [the relay's configuration](../deploy/relay/relay.toml) turns that version on.
+On an older version the page connects again with the new token, and viewers miss up to half a
+second.
 
 ## Directory and viewer counts
 
@@ -2260,10 +2299,10 @@ that fetches the picture much later than the page shows none.
 | `MAIL_FROM`, `MAIL_FROM_NAME` | Sender; must be verified in Brevo | `info@subcult.tv`, `Zaal` |
 | `BREVO_BASE_URL` | Brevo API root | `https://api.brevo.com/v3` |
 | `MAIL_DIR` | Writes emails to files instead; for development | |
-| `RELAY_SIGNING_KEY` | The relay's private signing key (`moq auth generate --algorithm EdDSA`), for viewer tokens | |
-| `RELAY_URL` | The relay URL handed to viewers, without relays in `DELIVERY_CONFIG` | `http://127.0.0.1:4480` |
+| `RELAY_SIGNING_KEY` | The relay's private signing key (`moq auth generate --algorithm EdDSA`), for viewers' tokens and those of streamers who [go live from the browser](#going-live-from-the-browser) | |
+| `RELAY_URL` | The relay URL handed to viewers, without relays in `DELIVERY_CONFIG`, and always to streamers who go live from the browser | `http://127.0.0.1:4480` |
 | `DELIVERY_CONFIG` | JSON file of [several relays](#several-relays) and [several CDNs](#several-cdns) to pick from | every viewer gets `RELAY_URL` and `HLS_URL` |
-| `RELAY_TOKEN_TTL` | Viewer token lifetime, a Go duration up to `10m` | `5m` |
+| `RELAY_TOKEN_TTL` | Lifetime of those tokens, a Go duration up to `10m` | `5m` |
 | `HLS_URL` | LL-HLS playlist URL, without CDNs in `DELIVERY_CONFIG`, with `{broadcast}` for the broadcast name and, with a key, `{token}` before it | |
 | `HLS_SIGNING_KEY` | Private key that signs [LL-HLS URLs](#ll-hls-urls) | unsigned URLs |
 | `HLS_TOKEN_TTL` | How long a signed LL-HLS URL works, a Go duration from `5m` to `24h` | `1h` |
@@ -2271,7 +2310,7 @@ that fetches the picture much later than the page shows none.
 | `LIVEKIT_URL` | The LiveKit signalling URL handed to browsers, `ws://` or `wss://` | |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | LiveKit's API key and secret (at least 32 bytes), for Stage join tokens | no Stage (`make control` uses the local ones) |
 | `INGEST_HOST` | The address streaming software connects to, a host name or IP address with no scheme or port; the Channel section of the producer desk shows it with each streamer's ports | no addresses |
-| `INGEST_STREAMS` | The streamers' ports, the list [ingest.sh](../services/ingest/README.md#several-streams) takes: `<name>.hang:<srt>:<whip>[:<rtmp>[:<mix>]]`, space-separated. controld refuses to start on a bad list | no slots |
+| `INGEST_STREAMS` | The streamers' ports, the list [ingest.sh](../services/ingest/README.md#several-streams) takes: `<name>.hang:<srt>:<whip>[:<rtmp>[:<mix>]]`, space-separated. controld refuses to start on a bad list. Only these streamers can go live from the browser | no slots |
 | `STAGE_FRONT_ROW_SEATS` | Front-row seats per stream; 0 turns the front row off | `5` |
 | `RECORD_S3_ENDPOINT`, `RECORD_S3_BUCKET`, `RECORD_S3_REGION`, `RECORD_PREFIX`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | The bucket of [past broadcasts](#past-broadcasts), as the recorder's; the region defaults to `auto` | no past broadcasts |
 | `EMOTE_S3_ENDPOINT`, `EMOTE_S3_BUCKET`, `EMOTE_S3_REGION`, `EMOTE_S3_ACCESS_KEY_ID`, `EMOTE_S3_SECRET_ACCESS_KEY` | The bucket of [channel emotes](#emotes) and [avatars](#channel-avatar), which controld reads and writes; the region defaults to `auto` | no emote or avatar uploads or images |

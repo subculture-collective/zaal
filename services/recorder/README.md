@@ -76,7 +76,10 @@ For each stream, recording and rendition:
 - `<recording>` is the catalog's clock, the capture time of presentation time
   zero, such as `20261205T211135.123456Z`. A broadcast keeps one name for as
   long as it is live, so a restarted recorder continues the same recording. A
-  publisher that gives no clock gets the time the recorder first saw it, and a
+  broadcast from the browser is named by `started` in its catalog's
+  `tv.subcult.zaal` section instead: its clock is the page's, and every
+  broadcast from one page shares it. A publisher that gives no clock, or a time
+  more than an hour ahead, gets the time the recorder first saw it, and a
   restart then starts a new recording.
 - Renditions are `source` and `audio` from the stream's catalog, and each rung
   of `<stream>/transcode.hang` by name, such as `480p`. Each is one track.
@@ -202,8 +205,12 @@ stop. Every rung ended with the source; the sound ended 0.9 s after it.
   ([control/README.md](../../control/README.md#past-broadcasts)). Clips point at
   a recording's segments, so they go with it
   ([clips](../../control/README.md#clips)).
+- A stream's catalog can start 16 exports at a time and no more. A streamer who
+  goes live from a browser writes that catalog, so its length is not ours.
 - Streams are named on the command line; nothing asks the control plane which
   are live.
 - If the upload backlog passes 64 segments (about 4 minutes), the export waits
   and media is lost. Nothing alerts on that yet.
-- Only H.264 with AAC from the test pattern was tested; WHIP with Opus was not.
+- H.264 with AAC was tested from the test pattern, and H.264 with Opus from a
+  [browser](../../web/src/golive/README.md), through a change of picture size too
+  (`make e2e`). WHIP was not.

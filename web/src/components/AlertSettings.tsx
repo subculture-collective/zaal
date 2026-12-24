@@ -1,5 +1,4 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { useBlocker } from "react-router";
 import { api, messageOf } from "../account-api.ts";
 import {
   type AlertKind,
@@ -14,6 +13,7 @@ import { AlertPreview } from "./AlertPreview.tsx";
 import { AlertStyleFields } from "./AlertStyleFields.tsx";
 import { AlertList, type Selected, VariantRules } from "./AlertVariants.tsx";
 import { CopyField } from "./CopyField.tsx";
+import { useAskBeforeLeaving } from "./useAskBeforeLeaving.ts";
 
 const path = "/api/channel/alerts";
 
@@ -47,27 +47,6 @@ const types: Record<AlertKind, { label: string; standard: string; hint: string }
 const written = (settings: Settings) =>
   JSON.stringify(settings, (key, value) => (key.endsWith("_url") ? undefined : value));
 
-/** Asks before the page is left with unsaved changes. A change of section keeps them. */
-function useAskBeforeLeaving(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    addEventListener("beforeunload", warn);
-    return () => removeEventListener("beforeunload", warn);
-  }, [dirty]);
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirty &&
-      (currentLocation.pathname !== nextLocation.pathname ||
-        currentLocation.search !== nextLocation.search),
-  );
-  useEffect(() => {
-    if (blocker.state !== "blocked") return;
-    if (confirm("Leave without saving your alert changes?")) blocker.proceed();
-    else blocker.reset();
-  }, [blocker]);
-}
-
 /** What the paired alerts source shows for each type of event: variants, preview and style. */
 export function AlertSettings() {
   const [settings, setSettings] = useState<Settings>();
@@ -76,7 +55,7 @@ export function AlertSettings() {
   const [message, setMessage] = useState("Loading alert settings…");
   const [busy, setBusy] = useState(false);
   const dirty = !!settings && !!saved && written(settings) !== written(saved);
-  useAskBeforeLeaving(dirty);
+  useAskBeforeLeaving(dirty && "Leave without saving your alert changes?");
   useEffect(() => {
     void api<{ alerts?: Settings }>("GET", path).then(
       (data) => {

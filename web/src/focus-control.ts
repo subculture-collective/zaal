@@ -17,7 +17,8 @@ function find(root: ParentNode, words: string): HTMLElement | null {
     if (element.tagName !== "SUMMARY") element.tabIndex = -1;
     return element;
   }
-  return null;
+  const buttons = [...root.querySelectorAll("button")];
+  return buttons.find((button) => button.textContent.trim().startsWith(words)) ?? null;
 }
 
 let stop = () => {};

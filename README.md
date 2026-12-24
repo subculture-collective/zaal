@@ -10,7 +10,8 @@ relay plays a test pattern, or a WHIP, SRT or RTMP stream, into a watch page, wi
 stream's chat beside it. Signed-in users chat, with
 moderation. A transcoder publishes a rendition ladder for each stream, and a
 packager serves it as LL-HLS too. Users can sign up, sign in with a password or a
-passkey, and hold a role. Streamers go live with a stream key, and a directory
+passkey, and hold a role. Streamers go live with a stream key, or with a camera
+[from the browser](web/src/golive/README.md), and a directory
 page lists the live channels with their viewer counts. Home links to the six most watched live
 categories and to the full list on Browse. The row disappears when no visible live
 channel has a category. Signed-in viewers can expand the sidebar to see followed
@@ -79,6 +80,10 @@ in the Channel section of the producer desk (`/desk#channel`), and open
 <http://127.0.0.1:5180/?broadcast=<name>.hang>.
 `INGEST_AUTH=off make ingest` skips keys for a quick local try with `live.hang`.
 URLs, keys and encoder settings are in [services/ingest](services/ingest/README.md).
+
+To go live from the browser, run `make control` and `make dev` with the same
+[`RELAY_SIGNING_KEY`](control/README.md#relay-sessions), and give `make control` your slot, such as
+`INGEST_STREAMS=<name>.hang:4481:4482`. Then press Go live from this browser on the producer desk.
 
 For 720p, 480p and 360p rungs of `live.hang`, run `make transcode` in another
 terminal and open <http://127.0.0.1:5180/?broadcast=live.hang/transcode.hang>.

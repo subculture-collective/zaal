@@ -1,0 +1,67 @@
+/* Going live from the browser: the strip above the desk's sections, and its dialog. */
+.go-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-start;
+  margin-bottom: 24px;
+}
+.go-live p {
+  margin: 0;
+}
+.go-live .hint {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.go-live-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.go-live > video {
+  width: 160px;
+  aspect-ratio: 16 / 9;
+  background: var(--player);
+  border-radius: var(--radius);
+}
+.go-live > video[data-off] {
+  opacity: 0;
+}
+.go-live-running {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: 8px;
+  min-width: 0;
+}
+.go-live-lost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+dialog.go-live-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  color: var(--ink);
+}
+/* .panel lays its card out as a grid, also when the dialog is closed. */
+dialog.go-live-dialog:not([open]) {
+  display: none;
+}
+dialog.go-live-dialog::backdrop {
+  background: color-mix(in srgb, var(--player) 60%, transparent);
+}
+dialog.go-live-dialog .preview {
+  margin-inline: 0;
+}
+.go-live-quality {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 12px;
+}
+.go-live-taken {
+  display: grid;
+  gap: 12px;
+}

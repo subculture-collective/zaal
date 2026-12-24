@@ -1,11 +1,4 @@
 /* The Stage page: the join controls, then one tile for each person in the room. */
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin: 0 0 12px;
-}
 .row input {
   min-width: 0;
   font: 14px var(--mono);
@@ -42,14 +35,6 @@
   flex: 1 1 100%;
   margin: 0;
 }
-.row select {
-  font: inherit;
-  color: var(--ink);
-  background: var(--board);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  padding: 7px 8px;
-}
 .row .invite-expiry {
   flex: 1 1 100%;
   margin: 0;
@@ -70,64 +55,11 @@
   background: var(--board);
   border-radius: var(--radius);
 }
-.setup {
-  margin: 0 0 12px;
-}
-.setup .preview {
-  position: relative;
-  max-width: 24rem;
-  margin: 0 0 8px;
-}
-.setup .preview video {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: var(--player);
-  border-radius: var(--radius);
-}
-.setup .preview .away {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  color: var(--ink);
-  background: var(--board);
-  border-radius: var(--radius);
-}
-.setup .meter {
-  display: block;
-  width: 100%;
-  max-width: 24rem;
-  height: 10px;
-  margin: 0 0 8px;
-  background: var(--board);
-  border: 1px solid var(--rule);
-  border-radius: 5px;
-}
-.setup .meter::-webkit-meter-bar {
-  background: var(--board);
-  border: 0;
-  border-radius: 5px;
-}
-.setup .meter::-webkit-meter-optimum-value {
-  background: var(--mint);
-  border-radius: 5px;
-}
-.setup .meter::-moz-meter-bar {
-  background: var(--mint);
-}
-.setup .setup-reason {
-  margin: 0 0 8px;
-}
 .devices .device {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-}
-.btn.mute[aria-pressed="true"] {
-  border-color: var(--mint);
 }
 /* What the streamer can do to a guest's tile. */
 .tiles .host-actions {

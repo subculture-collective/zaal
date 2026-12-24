@@ -11,7 +11,9 @@ Watching and publishing both need a token signed by the relay's key (issue #26).
 Viewers get a token for one broadcast from the control plane's session endpoint
 (`GET /api/session`, [control](../../control/README.md#relay-sessions)); it lasts
 at most 10 minutes and the player renews it. Publishers get a token for their
-own broadcast.
+own broadcast. A streamer who [goes live from a browser](../../web/src/golive/README.md) gets
+theirs from the control plane as well, for a few minutes at a time, and renews it on the open
+connection. Only moq-lite 07 can do that, so `version` in [relay.toml](relay.toml) turns it on.
 
 ## Parts
 

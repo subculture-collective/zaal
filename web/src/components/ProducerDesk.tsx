@@ -31,6 +31,7 @@ import { FeaturedSettings } from "./FeaturedSettings.tsx";
 import { FollowersDesk } from "./FollowersDesk.tsx";
 import { GiveawayDesk } from "./GiveawayDesk.tsx";
 import { Goals } from "./Goals.tsx";
+import { GoLive } from "./GoLive.tsx";
 import { LiveStats } from "./LiveStats.tsx";
 import { Markers } from "./Markers.tsx";
 import { Metadata } from "./Metadata.tsx";
@@ -58,6 +59,7 @@ import { StreamPlayback } from "./StreamPlayback.tsx";
 import { StreamSources } from "./StreamSources.tsx";
 import { TestAlerts } from "./TestAlerts.tsx";
 import { useActivity } from "./useActivity.ts";
+import { useLeaveGuard } from "./useAskBeforeLeaving.ts";
 // The settings forms are the account page's panels (.panel), so they bring its styles.
 import "../styles/account.css";
 import "../styles/desk.css";
@@ -130,6 +132,7 @@ interface DeskProps {
 function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
   const broadcast = broadcastOf(channel);
   const activity = useActivity();
+  useLeaveGuard();
   const [air, setAir] = useState("Checking stream…");
   useEffect(
     () =>
@@ -161,6 +164,7 @@ function Desk({ channel, streamer, onUser, switcher }: DeskProps) {
       notice={
         <>
           {switcher}
+          <GoLive channel={channel} />
           <LiveStats channel={channel} />
         </>
       }

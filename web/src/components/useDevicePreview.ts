@@ -4,12 +4,14 @@
 // opened once.
 
 import {
+  type AudioCaptureOptions,
   createLocalAudioTrack,
   createLocalVideoTrack,
   type LocalAudioTrack,
   type LocalVideoTrack,
+  type VideoCaptureOptions,
 } from "livekit-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
   type Access,
   accessFromError,
@@ -45,7 +47,32 @@ type Tracks = { camera?: LocalVideoTrack; microphone?: LocalAudioTrack };
 /** How often the meter reads the microphone. */
 const meterEvery = 50;
 
-export function useDevicePreview() {
+/** What to ask of the devices beside which one. A change opens the device again. */
+export interface CaptureOptions {
+  camera?: Omit<VideoCaptureOptions, "deviceId">;
+  microphone?: Omit<AudioCaptureOptions, "deviceId">;
+}
+
+/**
+ * Opens a device again when it was opened with something else than is asked of it now. One the
+ * browser did not give stays closed.
+ */
+function useReopen(
+  kind: DeviceKind,
+  options: object | undefined,
+  opened: RefObject<Partial<Record<DeviceKind, string>>>,
+  access: Access,
+  reopen: (kind: DeviceKind) => Promise<void>,
+) {
+  const asked = JSON.stringify(options);
+  useEffect(() => {
+    if (access === "ready" && opened.current[kind] !== asked) void reopen(kind);
+  }, [kind, asked, opened, access, reopen]);
+}
+
+export type DevicePreview = ReturnType<typeof useDevicePreview>;
+
+export function useDevicePreview(options: CaptureOptions = {}) {
   const [access, setAccess] = useState<Record<DeviceKind, Access>>({
     camera: "asking",
     microphone: "asking",
@@ -63,8 +90,16 @@ export function useDevicePreview() {
   onRef.current = on;
   const [level, setLevel] = useState(0);
   const { list, refresh } = useDeviceList();
+  const capture = useRef(options);
+  capture.current = options;
+  /** What each device was last opened with, as JSON. */
+  const opened = useRef<Partial<Record<DeviceKind, string>>>({});
+  /** How many devices are being opened again. Their old tracks have ended. */
+  const [opening, setOpening] = useState(0);
   /** Counts starts, so an answer that arrives after a retry or a close is thrown away. */
   const run = useRef(0);
+  /** Counts each device's requests: answers can come out of order, and the last request wins. */
+  const requests = useRef<Record<DeviceKind, number>>({ camera: 0, microphone: 0 });
   const context = useRef<AudioContext | null>(null);
 
   /** Keeps a track; `asked` is the device it was opened for, or "" for the browser's default. */
@@ -86,11 +121,14 @@ export function useDevicePreview() {
   const open = useCallback(
     async (kind: DeviceKind, id?: string): Promise<void> => {
       const mine = run.current;
+      const request = ++requests.current[kind];
+      const late = () => mine !== run.current || request !== requests.current[kind];
+      opened.current[kind] = JSON.stringify(capture.current[kind]);
       const wanted = id ?? rememberedDevice(kind);
       const create = (deviceId?: { exact: string }) =>
         kind === "camera"
-          ? createLocalVideoTrack({ deviceId })
-          : createLocalAudioTrack({ deviceId });
+          ? createLocalVideoTrack({ ...capture.current.camera, deviceId })
+          : createLocalAudioTrack({ ...capture.current.microphone, deviceId });
       try {
         let track: LocalVideoTrack | LocalAudioTrack;
         let asked = wanted ?? "";
@@ -101,18 +139,16 @@ export function useDevicePreview() {
           track = await create();
           asked = "";
         }
-        if (mine !== run.current) {
+        // A device that was off stays off when its source changes.
+        if (!onRef.current[kind]) await track.mute();
+        if (late()) {
           track.stop();
           return;
         }
-        // Two quick changes of source can finish out of order; the later answer wins.
-        live.current[kind]?.stop();
-        // A device that was off stays off when its source changes.
-        if (!onRef.current[kind]) await track.mute();
         keep(kind, track, asked);
         setAccess((now) => ({ ...now, [kind]: "ready" }));
       } catch (error) {
-        if (mine === run.current) setAccess((now) => ({ ...now, [kind]: accessFromError(error) }));
+        if (!late()) setAccess((now) => ({ ...now, [kind]: accessFromError(error) }));
       }
     },
     [keep],
@@ -144,17 +180,30 @@ export function useDevicePreview() {
     return stopAll;
   }, [start, stopAll]);
 
+  /** Closes a device and opens it again, or the one with this id. */
+  const reopen = useCallback(
+    async (kind: DeviceKind, id?: string) => {
+      const old = live.current[kind];
+      live.current = { ...live.current, [kind]: undefined };
+      old?.stop();
+      setOpening((count) => count + 1);
+      await open(kind, id);
+      setOpening((count) => count - 1);
+    },
+    [open],
+  );
+
   const choose = useCallback(
     async (kind: DeviceKind, id: string) => {
       rememberDevice(kind, id);
       setCurrent((now) => ({ ...now, [kind]: id }));
-      const old = live.current[kind];
-      live.current = { ...live.current, [kind]: undefined };
-      old?.stop();
-      await open(kind, id);
+      await reopen(kind, id);
     },
-    [open],
+    [reopen],
   );
+
+  useReopen("camera", options.camera, opened, access.camera, reopen);
+  useReopen("microphone", options.microphone, opened, access.microphone, reopen);
 
   const toggle = useCallback(async (kind: DeviceKind) => {
     const track = live.current[kind];
@@ -217,5 +266,18 @@ export function useDevicePreview() {
     return media;
   }, [list, current]);
 
-  return { access, tracks, current, on, level, list, start, choose, toggle, wake, handOver };
+  return {
+    access,
+    opening: opening > 0,
+    tracks,
+    current,
+    on,
+    level,
+    list,
+    start,
+    choose,
+    toggle,
+    wake,
+    handOver,
+  };
 }

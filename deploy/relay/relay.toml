@@ -9,8 +9,17 @@
 [log]
 level = "info"
 
+# The versions moq-relay offers by itself, and first moq-lite-07-wip, which it leaves out. A
+# streamer who goes live from a browser renews the token on the open connection, which only that
+# version can (issue #759). Without it the connection ends with each token, and viewers see a
+# short break every few minutes. Viewers ask for it only over WebTransport in a browser that cannot
+# name versions as it connects, such as Firefox before 155.
 [listen]
 bind = "@LAN_ADDRESS@:443"
+version = [
+  "moq-lite-07-wip", "moq-lite-06", "moq-lite-05", "moq-lite-04", "moq-lite-03",
+  "moq-lite-02", "moq-lite-01", "moq-transport-22", "moq-transport-20", "moq-transport-18",
+]
 
 [listen.tls]
 cert = "/var/lib/switch-tv/acme/certificates/relay.subcult.tv.crt"
