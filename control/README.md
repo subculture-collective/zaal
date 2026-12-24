@@ -1178,6 +1178,7 @@ a clip keep the player. The chat column stays as it was.
 | `GET /api/vods?broadcast=NAME[&live=1][&category=NAME]` | `recordings`, newest first: `id`, `started_at` (capture time of the first frame, or null), `duration_ms`, `playlist`, `views` (plays of the finished recording, counted when its multivariant playlist is fetched), `title` and `category` (what the channel said when the list or a play first saw the recording, left out when unset; the live recording is listed while its stream is live); with `live=1`, the recording the stream is making now comes first, with `"live": true`; `category` keeps the recordings under that category, as a name or slug in any case; 503 without a bucket |
 | `GET /api/vods[?category=NAME]` | With no `broadcast`: the newest 24 finished recordings of any stream, or only those made under that category (a name or slug, any case), as the stats table knows them (a recording has a row once a list or play saw it), each as above plus `broadcast`; 503 without a bucket |
 | `GET /api/vods/{broadcast}/{recording}/index.m3u8` | Multivariant playlist: every video rendition, the source first, with the sound as their audio group |
+| `GET /api/vods/{broadcast}/{recording}/download.mp4` | The recording as one file, for its streamer and admins; see [below](#downloading-a-recording) |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/index.m3u8` | Media playlist: `EXT-X-PLAYLIST-TYPE:VOD` and `ENDLIST` when finished, `EVENT` and no `ENDLIST` while the recording is in progress |
 | `GET /api/vods/{broadcast}/{recording}/{rendition}/{init or segment}` | The object from the bucket, `Range` passed through |
 | `PATCH /api/vods/{broadcast}/{recording}` | The channel's streamer renames (`title`, 1 to 140 characters) or hides and shows (`hidden`) a finished recording; 204, 401 signed out, 403 for anyone else, 409 while it is being recorded |
@@ -1235,7 +1236,8 @@ a clip keep the player. The chat column stays as it was.
 ### Managing recordings
 
 The dashboard's **Recordings** section (`/desk#recordings`) lists the streamer's finished
-recordings, the newest 50, and renames, hides and deletes them.
+recordings, the newest 50, and [downloads](#downloading-a-recording), renames, hides and deletes
+them.
 
 - **A hidden recording** is off the channel page, the lists, link previews and followers'
   videos, and its playlists and poster answer 404, except to its streamer and admins. Their
@@ -1252,6 +1254,25 @@ recordings, the newest 50, and renames, hides and deletes them.
   a few seconds on either side of a clip stay fetchable by someone who has its address.
   Playlist entries that are a stretch of the recording, not a clip, stop playing, and its
   [highlights](#highlights) are removed.
+
+### Downloading a recording
+
+`GET /api/vods/{broadcast}/{recording}/download.mp4` is a finished recording as one MP4 file, the
+`source` picture and the sound as they were sent, for the channel's streamer and admins. A hidden
+recording downloads too; a deleted one answers 404, and one still being recorded 409.
+
+- **Nothing is stored or encoded.** controld makes the file as it sends it, from the stored
+  segments: a header, an index to seek by, then each segment as one fragment, picture and sound
+  in turn. Each keeps its size, so the length is known at the start and a browser that lost the
+  connection asks for the rest (`Range`, with the `ETag`).
+- **It is a fragmented MP4 (H.264 with AAC from OBS).** ffmpeg, Chromium and Apple's media
+  framework read it, with picture and sound in step also after a gap in the recording. Should an
+  editor refuse it, `ffmpeg -i download.mp4 -c copy plain.mp4` makes a plain one without encoding.
+- **All downloads share 50 Mbit/s** (`downloadRate` in `vod/download.go`), so that they take
+  little from the people watching live: an hour at 3 Mbit/s is 1.4 GB and four minutes. At most
+  16 run at once; the next answers 503. A connection that takes nothing for a minute is closed.
+- **A broadcast whose format changed part way**, such as sound from AAC to Opus, answers 422,
+  since one file cannot hold both. A new picture size is no such change.
 
 ### Highlights
 

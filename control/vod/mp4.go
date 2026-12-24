@@ -1,6 +1,7 @@
 package vod
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 )
@@ -147,6 +148,34 @@ func nextBox(data []byte) (string, []byte, bool) {
 		return "", nil, false
 	}
 	return string(data[4:8]), data[8:size], true
+}
+
+// box makes a box of this kind from the parts of its body.
+func box(kind string, parts ...[]byte) []byte {
+	body := bytes.Join(parts, nil)
+	out := binary.BigEndian.AppendUint32(nil, uint32(8+len(body)))
+	return append(append(out, kind...), body...)
+}
+
+// rewrite returns data with the body of the box at the path as change makes it.
+func rewrite(data []byte, change func([]byte) []byte, path ...string) []byte {
+	var out []byte
+	for len(data) > 0 {
+		kind, body, ok := nextBox(data)
+		if !ok {
+			return append(out, data...)
+		}
+		data = data[8+len(body):]
+		if kind == path[0] {
+			if len(path) == 1 {
+				body = change(body)
+			} else {
+				body = rewrite(body, change, path[1:]...)
+			}
+		}
+		out = append(out, box(kind, body)...)
+	}
+	return out
 }
 
 // defaults are the sample duration and flags a fragment falls back on, from

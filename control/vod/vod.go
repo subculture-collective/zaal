@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"github.com/subculture-collective/zaal/control/auth"
 	"github.com/subculture-collective/zaal/control/channel"
 	"github.com/subculture-collective/zaal/control/internal/ratelimit"
@@ -140,6 +142,9 @@ type Handler struct {
 	user        func(*http.Request) (*auth.User, error)
 	// spawn runs what outlasts a request.
 	spawn func(func())
+	// downloads holds a place for each download under way, and pace is what they all send.
+	downloads chan struct{}
+	pace      *rate.Limiter
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -162,6 +167,9 @@ func New(store Store, prefix string, clientIP func(*http.Request) string) *Handl
 		now:   time.Now,
 		cache: map[string]cached{},
 		spawn: func(f func()) { go f() },
+
+		downloads: make(chan struct{}, maxDownloads),
+		pace:      rate.NewLimiter(downloadRate, downloadBurst),
 	}
 }
 
@@ -179,6 +187,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/vods", h.list)
 	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/poster.jpg", h.poster)
 	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/index.m3u8", h.multivariant)
+	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/download.mp4", h.download)
 	mux.HandleFunc("GET /api/vods/{broadcast}/{recording}/{rendition}/{file}", h.file)
 	manage := http.NewCrossOriginProtection().Handler(http.HandlerFunc(h.manage))
 	mux.Handle("PATCH /api/vods/{broadcast}/{recording}", manage)

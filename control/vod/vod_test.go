@@ -98,12 +98,6 @@ func (m *memStore) Delete(ctx context.Context, key string) error {
 	return m.objects.Delete(ctx, key)
 }
 
-func box(kind string, parts ...[]byte) []byte {
-	body := bytes.Join(parts, nil)
-	out := binary.BigEndian.AppendUint32(nil, uint32(8+len(body)))
-	return append(append(out, kind...), body...)
-}
-
 // initSegment is a moov holding one sample entry.
 func initSegment(entry []byte) []byte {
 	stsd := box("stsd", []byte{0, 0, 0, 0, 0, 0, 0, 1}, entry)
