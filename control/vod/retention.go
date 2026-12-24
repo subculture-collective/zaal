@@ -1,9 +1,9 @@
 package vod
 
-// How long a channel keeps its past broadcasts (#786). Its streamer chooses 7, 14 or 60 days, or
-// until they delete them, which is also what a channel that chose nothing gets. Once a day,
-// recordings past the limit are deleted as their streamer would delete them (manage.go), so clips
-// keep playing. A recording with highlights is left alone.
+// How long a channel keeps its past broadcasts (#786). Its streamer chooses 7, 14 or 30 days, and
+// a channel that chose nothing gets 30, the bucket's own rule. Once a day, recordings past a
+// shorter limit are deleted as their streamer would delete them (manage.go), so clips keep
+// playing. A recording with highlights is left alone.
 
 import (
 	"context"
@@ -31,8 +31,8 @@ const (
 	retentionGrace = 24 * time.Hour
 )
 
-// retentionDays are the limits a channel may choose, in days; 0 keeps recordings until deleted.
-var retentionDays = []int{0, 7, 14, 60}
+// retentionDays are the limits a channel may choose, in days.
+var retentionDays = []int{7, 14, platformDays}
 
 // retention is one channel's limit.
 type retention struct {
@@ -53,7 +53,7 @@ func (p retention) due(written time.Time) time.Time {
 // the bucket's rule, and whether its highlights are what keep it past the channel's limit.
 func (p retention) removal(written time.Time, highlighted bool) (at time.Time, kept bool) {
 	at = written.Add(platformDays * 24 * time.Hour)
-	if p.days == 0 || !p.due(written).Before(at) {
+	if !p.due(written).Before(at) {
 		return at, false
 	}
 	if highlighted {
@@ -95,15 +95,15 @@ func (h *Handler) highlighted(ctx context.Context, broadcast string) (map[string
 	return found, err
 }
 
-// Expire deletes every recording that is past its channel's limit. One channel's failure does
-// not stop the others.
+// Expire deletes every recording that is past its channel's limit, where that is shorter than the
+// bucket's rule. One channel's failure does not stop the others.
 func (h *Handler) Expire(ctx context.Context) error {
 	if h.store == nil || h.stats == nil {
 		return nil
 	}
 	rows, err := h.stats.db.Query(ctx, `SELECT lower(u.name) || '.hang', p.days, p.since
 		FROM recording_retention p JOIN users u ON u.id = p.user_id
-		WHERE p.days > 0 AND u.role IN ('streamer', 'admin') ORDER BY 1`)
+		WHERE p.days < $1 AND u.role IN ('streamer', 'admin') ORDER BY 1`, platformDays)
 	if err != nil {
 		return err
 	}
@@ -181,7 +181,7 @@ func (h *Handler) expire(ctx context.Context, broadcast string, limit retention)
 	return deleted, nil
 }
 
-// RunRetention runs Expire once a day until ctx ends, first an hour after it starts.
+// RunRetention runs Expire and Warn once a day until ctx ends, first an hour after it starts.
 func (h *Handler) RunRetention(ctx context.Context) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
@@ -196,7 +196,7 @@ func (h *Handler) RunRetention(ctx context.Context) {
 		if today == done {
 			continue
 		}
-		if err := h.Expire(ctx); err != nil {
+		if err := errors.Join(h.Expire(ctx), h.Warn(ctx)); err != nil {
 			log.Printf("vod: retention: %v", err) // tried again in an hour
 			continue
 		}
@@ -208,10 +208,11 @@ type recordingRemoval struct {
 	At time.Time `json:"at"`
 	// Highlighted is set when highlights keep the recording past the channel's limit.
 	Highlighted bool `json:"highlighted,omitempty"`
+	written     time.Time
 }
 
 // retentionSettings answers GET and PUT /api/channel/recording-retention for the signed-in
-// streamer: their limit, and when each of their listed recordings will be removed.
+// streamer: their limit, when each of their recordings will be removed, and which go soon.
 func (h *Handler) retentionSettings(w http.ResponseWriter, r *http.Request) {
 	if h.store == nil || h.stats == nil {
 		h.fail(w, r, &httpError{http.StatusServiceUnavailable, "recordings are not configured"})
@@ -228,10 +229,11 @@ func (h *Handler) retentionSettings(w http.ResponseWriter, r *http.Request) {
 	if err == nil && r.Method == http.MethodPut {
 		err = h.setRetention(w, r, u.ID)
 	}
-	var limit retention
+	limit := retention{days: platformDays}
+	warn := true
 	if err == nil {
-		err = h.stats.db.QueryRow(r.Context(), "SELECT days, since FROM recording_retention WHERE user_id = $1",
-			u.ID).Scan(&limit.days, &limit.since)
+		err = h.stats.db.QueryRow(r.Context(), "SELECT days, since, warn FROM recording_retention WHERE user_id = $1",
+			u.ID).Scan(&limit.days, &limit.since, &warn)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = nil
 		}
@@ -239,6 +241,10 @@ func (h *Handler) retentionSettings(w http.ResponseWriter, r *http.Request) {
 	var removals map[string]recordingRemoval
 	if err == nil {
 		removals, err = h.removals(r.Context(), auth.Broadcast(u.Name), limit)
+	}
+	var going []leaving
+	if err == nil {
+		going, err = h.leaving(r.Context(), auth.Broadcast(u.Name), removals, soon)
 	}
 	if err != nil {
 		h.fail(w, r, err)
@@ -249,13 +255,16 @@ func (h *Handler) retentionSettings(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(struct {
 		Days         int                         `json:"days"`
 		PlatformDays int                         `json:"platform_days"`
+		Warn         bool                        `json:"warn"`
 		Recordings   map[string]recordingRemoval `json:"recordings"`
-	}{limit.days, platformDays, removals})
+		Soon         []leaving                   `json:"soon"`
+	}{limit.days, platformDays, warn, removals, going})
 }
 
 func (h *Handler) setRetention(w http.ResponseWriter, r *http.Request, userID string) error {
 	var req struct {
-		Days *int `json:"days"`
+		Days *int  `json:"days"`
+		Warn *bool `json:"warn"`
 	}
 	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
 		return &httpError{http.StatusUnsupportedMediaType, "send application/json"}
@@ -263,27 +272,34 @@ func (h *Handler) setRetention(w http.ResponseWriter, r *http.Request, userID st
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
 		return &httpError{http.StatusBadRequest, "invalid JSON body"}
 	}
-	if req.Days == nil || !slices.Contains(retentionDays, *req.Days) {
-		return &httpError{http.StatusBadRequest, "days: need 0, 7, 14 or 60"}
+	if req.Days == nil && req.Warn == nil {
+		return &httpError{http.StatusBadRequest, "need days, warn or both"}
+	}
+	if req.Days != nil && !slices.Contains(retentionDays, *req.Days) {
+		return &httpError{http.StatusBadRequest, "days: need 7, 14 or 30"}
 	}
 	// Saving the same limit again does not start the day's grace again.
-	_, err := h.stats.db.Exec(r.Context(), `INSERT INTO recording_retention (user_id, days, since) VALUES ($1, $2, $3)
-		ON CONFLICT (user_id) DO UPDATE SET days = $2,
-			since = CASE WHEN recording_retention.days = $2 THEN recording_retention.since ELSE $3 END`,
-		userID, *req.Days, h.now())
+	var days int
+	err := h.stats.db.QueryRow(r.Context(), `INSERT INTO recording_retention AS kept (user_id, days, since, warn)
+		VALUES ($1, coalesce($2::integer, $5::integer), $3, coalesce($4::boolean, true))
+		ON CONFLICT (user_id) DO UPDATE SET days = coalesce($2, kept.days), warn = coalesce($4, kept.warn),
+			since = CASE WHEN kept.days = coalesce($2, kept.days) THEN kept.since ELSE $3 END
+		RETURNING days`,
+		userID, req.Days, h.now(), req.Warn, platformDays).Scan(&days)
 	if err == nil {
-		log.Printf("vod: user %s keeps recordings for %d days", userID, *req.Days)
+		log.Printf("vod: user %s keeps recordings for %d days", userID, days)
 	}
 	return err
 }
 
-// removals says when each recording on the streamer's list will be removed.
+// removals says when each of a stream's recordings will be removed.
 func (h *Handler) removals(ctx context.Context, broadcast string, limit retention) (map[string]recordingRemoval, error) {
 	marks, err := h.marks(ctx, broadcast)
 	if err != nil {
 		return nil, err
 	}
-	names, err := h.recordings(ctx, broadcast, func(id string) bool { return marks[id].deleted })
+	// All of them: the first to go are the last on the list, or past its end.
+	names, err := h.folders(ctx, h.prefix+broadcast+"/")
 	if err != nil {
 		return nil, err
 	}
@@ -293,6 +309,9 @@ func (h *Handler) removals(ctx context.Context, broadcast string, limit retentio
 	}
 	found := map[string]recordingRemoval{}
 	for _, name := range names {
+		if !recordingName.MatchString(name) || marks[name].deleted {
+			continue
+		}
 		written, err := h.written(ctx, broadcast, name)
 		if err != nil {
 			return nil, err
@@ -301,7 +320,7 @@ func (h *Handler) removals(ctx context.Context, broadcast string, limit retentio
 			continue
 		}
 		at, kept := limit.removal(written, highlighted[name])
-		found[name] = recordingRemoval{at, kept}
+		found[name] = recordingRemoval{at, kept, written}
 	}
 	return found, nil
 }

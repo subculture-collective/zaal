@@ -152,7 +152,8 @@ test("a streamer saves a highlight from a recording, and it shows on the videos 
 test("a streamer chooses how long recordings are kept, and sees when each goes", async ({
   page,
 }) => {
-  let days = 0;
+  let days = 30;
+  let warn = true;
   const saved: unknown[] = [];
   await chatSocket(page, { "chat:catches": [], "chat:moderators": [] });
   await page.route("**/api/**", (route) => {
@@ -164,11 +165,13 @@ test("a streamer chooses how long recordings are kept, and sees when each goes",
     if (path === "/api/channel/recording-retention") {
       if (request.method() === "PUT") {
         saved.push(request.postDataJSON());
-        days = request.postDataJSON().days;
+        ({ days, warn } = request.postDataJSON());
       }
-      const at = days ? "2099-01-07T12:00:00Z" : "2099-01-30T12:00:00Z";
+      const at = days === 7 ? "2099-01-07T12:00:00Z" : "2099-01-30T12:00:00Z";
       const recordings = { [recording.id]: { at } };
-      return route.fulfill({ json: { days, platform_days: 30, recordings } });
+      const { id, title, started_at } = recording;
+      const soon = days === 7 ? [{ id, title, started_at, at }] : [];
+      return route.fulfill({ json: { days, platform_days: 30, warn, recordings, soon } });
     }
     if (path.endsWith("/poster.jpg")) return route.fulfill({ status: 404 });
     return route.fulfill({ status: 503, json: { error: "unavailable" } });
@@ -176,15 +179,28 @@ test("a streamer chooses how long recordings are kept, and sees when each goes",
   await page.goto("/desk#recordings");
   const panel = page.getByRole("region", { name: "Recordings" });
   const limit = panel.getByLabel("Keep past broadcasts");
-  await expect(limit).toHaveValue("0");
+  await expect(limit).toHaveValue("30");
   await expect(panel.getByText(/every recording after 30 days/)).toBeVisible();
   const row = panel.getByRole("list", { name: "Your recordings" }).getByRole("listitem");
   await expect(row).toContainText(/Removed after .*30/);
 
+  const soon = panel.getByRole("region", { name: "Deleted within a week" });
+  await expect(soon).toBeHidden();
+
+  const email = panel.getByLabel("Email me before recordings are deleted");
+  await expect(email).toBeChecked();
   await limit.selectOption({ label: "7 days" });
-  await panel.getByRole("button", { name: "Save limit" }).click();
-  await expect(panel.getByText("Limit saved.")).toBeVisible();
+  await email.uncheck();
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();
   await expect(limit).toHaveValue("7");
+  await expect(email).not.toBeChecked();
   await expect(row).toContainText(/Removed after .*\b0?7\b/);
-  expect(saved).toEqual([{ days: 7 }]);
+  expect(saved).toEqual([{ days: 7, warn: false }]);
+  // What goes within a week is said first, to download while it is there.
+  await expect(soon.getByRole("listitem")).toContainText(/Removed after .*\b0?7\b/);
+  await expect(soon.getByRole("link", { name: "Download" })).toHaveAttribute(
+    "href",
+    `/api/vods/alice.hang/${recording.id}/download.mp4`,
+  );
 });

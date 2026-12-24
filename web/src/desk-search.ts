@@ -255,6 +255,12 @@ export const settings: readonly Setting[] = [
   },
   {
     section: "recordings",
+    label: "Emails before recordings are deleted",
+    keywords: "warning reminder notification expire retention",
+    control: "Email me before recordings are deleted",
+  },
+  {
+    section: "recordings",
     label: "Highlights",
     keywords: "vod moments remove past broadcast",
     control: "Highlights",
