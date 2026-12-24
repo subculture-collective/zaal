@@ -66,7 +66,7 @@ export function YouTubeLink({
                 checked={auto}
                 onChange={(event) => setAuto(event.currentTarget.checked)}
               />{" "}
-              Send each recording when the broadcast ends
+              Send each recording after the broadcast ends
             </label>
             <label>
               Who can watch them on YouTube

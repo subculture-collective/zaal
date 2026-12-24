@@ -12,6 +12,8 @@ test("says where an upload is", () => {
   assert.equal(uploadNote(upload("waiting")), "Waiting to be sent to YouTube.");
   assert.equal(uploadNote(upload("waiting", { note: "The daily limit." })), "The daily limit.");
   assert.equal(uploadNote(upload("uploading", { percent: 45 })), "Sending to YouTube, 45%.");
+  assert.equal(uploadNote(upload("done")), "On YouTube.");
+  assert.equal(uploadNote(upload("done", { note: "Too late." })), "Too late.");
   assert.equal(uploadNote(upload("failed", { note: "No." })), "Not on YouTube. No.");
   assert.equal(uploadNote(upload("failed")), "Not on YouTube.");
 });

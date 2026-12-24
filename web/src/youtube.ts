@@ -16,7 +16,7 @@ export interface Upload {
   percent: number;
   /** The video's page, once YouTube has all of it. */
   url?: string;
-  /** Why it waits or failed. */
+  /** Why it waits or failed, or what to know about one that is there. */
   note?: string;
 }
 
@@ -48,7 +48,7 @@ export function uploadNote({ state, percent, note }: Upload): string {
     case "processing":
       return "On YouTube, which is still processing it.";
     case "done":
-      return "On YouTube.";
+      return note || "On YouTube.";
     case "failed":
       return `Not on YouTube. ${note ?? ""}`.trim();
   }

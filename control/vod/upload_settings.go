@@ -86,7 +86,7 @@ type uploadState struct {
 	Percent int    `json:"percent"`
 	// URL is the video's page on YouTube, once YouTube has all of it.
 	URL string `json:"url,omitempty"`
-	// Note says why it waits or failed.
+	// Note says why it waits or failed, or what to know about one that is there.
 	Note string `json:"note,omitempty"`
 }
 
@@ -141,7 +141,7 @@ func (h *Handler) readUploads(ctx context.Context, u *auth.User, settings *uploa
 	// Without a link too: what was sent before is still on YouTube.
 	rows, err := h.stats.db.Query(ctx, `SELECT recording, state, CASE WHEN size > 0 THEN (100 * sent / size)::integer ELSE 0 END,
 			coalesce(video_id, ''), coalesce(note, '')
-		FROM youtube_uploads WHERE broadcast = $1`, auth.Broadcast(u.Name))
+		FROM youtube_uploads WHERE broadcast = $1 AND state <> 'dropped'`, auth.Broadcast(u.Name))
 	if err != nil {
 		return err
 	}
@@ -175,14 +175,31 @@ func (h *Handler) setUploads(w http.ResponseWriter, r *http.Request, userID stri
 	if req.Privacy != nil && !slices.Contains(videoPrivacy, *req.Privacy) {
 		return &httpError{http.StatusBadRequest, "privacy: need private, unlisted or public"}
 	}
-	// Turning on what is on already does not pass over what has ended since.
-	tag, err := h.stats.db.Exec(r.Context(), `UPDATE youtube_links SET privacy = coalesce($3, privacy),
-			auto_since = CASE $2::boolean WHEN true THEN coalesce(auto_since, $4) WHEN false THEN NULL ELSE auto_since END
-		WHERE user_id = $1`, userID, req.Auto, req.Privacy, h.now())
-	if err == nil && tag.RowsAffected() == 0 {
-		return errNoLink
-	}
-	return err
+	ctx := r.Context()
+	return pgx.BeginFunc(ctx, h.stats.db, func(tx pgx.Tx) error {
+		// Turning on what is on already does not pass over what has ended since.
+		tag, err := tx.Exec(ctx, `UPDATE youtube_links SET privacy = coalesce($3, privacy),
+				auto_since = CASE $2::boolean WHEN true THEN coalesce(auto_since, $4) WHEN false THEN NULL ELSE auto_since END
+			WHERE user_id = $1`, userID, req.Auto, req.Privacy, h.now())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errNoLink
+		}
+		// Both count for what is not on YouTube yet. A video's privacy is set as its upload begins,
+		// so one under way begins again.
+		if req.Privacy != nil {
+			if _, err := tx.Exec(ctx, `UPDATE youtube_uploads SET state = 'waiting', privacy = $2, sealed_session = NULL, sent = 0, job = DEFAULT
+				WHERE user_id = $1 AND state IN ('waiting', 'uploading') AND privacy <> $2`, userID, *req.Privacy); err != nil {
+				return err
+			}
+		}
+		if req.Auto != nil && !*req.Auto {
+			_, err = tx.Exec(ctx, takeBack+"user_id = $1 AND by_itself AND state IN ('waiting', 'uploading')", userID)
+		}
+		return err
+	})
 }
 
 // unlinkYouTube forgets the link, here and at Google, and what was not sent yet.
@@ -192,7 +209,7 @@ func (h *Handler) unlinkYouTube(ctx context.Context, userID string) error {
 		if err := tx.QueryRow(ctx, "DELETE FROM youtube_links WHERE user_id = $1 RETURNING sealed_token", userID).Scan(&sealed); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM youtube_uploads WHERE user_id = $1 AND state IN ('waiting', 'uploading', 'failed')", userID); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM youtube_uploads WHERE user_id = $1 AND state NOT IN ('processing', 'done')", userID); err != nil {
 			return err
 		}
 		// YouTube has these, and nobody can ask about them any more.
@@ -299,7 +316,7 @@ func (h *Handler) link(r *http.Request) (string, error) {
 		}
 		if before != "" && before != id {
 			// What the other channel has begun or has does not go on here.
-			if _, err := tx.Exec(ctx, `UPDATE youtube_uploads SET sealed_session = NULL, sent = 0,
+			if _, err := tx.Exec(ctx, `UPDATE youtube_uploads SET sealed_session = NULL, sent = 0, job = DEFAULT,
 					state = CASE state WHEN 'processing' THEN 'done' ELSE 'waiting' END
 				WHERE user_id = $1 AND state IN ('waiting', 'uploading', 'processing')`, u.ID); err != nil {
 				return err
@@ -323,7 +340,7 @@ func (h *Handler) giveUp(ctx context.Context, grant youTubeGrant) {
 }
 
 // uploadOne answers POST /api/vods/{broadcast}/{recording}/youtube: its streamer sends one
-// recording, or one that failed again.
+// recording, or again one that failed or that they took back.
 func (h *Handler) uploadOne(w http.ResponseWriter, r *http.Request) {
 	broadcast, recording, err := pathParts(r)
 	var user string
@@ -349,24 +366,26 @@ func (h *Handler) uploadOne(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) queueOne(ctx context.Context, userID, broadcast, recording string) error {
-	var privacy string
-	var working bool
-	err := h.stats.db.QueryRow(ctx, "SELECT privacy, problem IS NULL FROM youtube_links WHERE user_id = $1", userID).Scan(&privacy, &working)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return errNoLink
-	case err != nil:
+	return whileKept(ctx, h.stats.db, broadcast, recording, func(tx pgx.Tx) error {
+		var privacy string
+		var working bool
+		err := tx.QueryRow(ctx, "SELECT privacy, problem IS NULL FROM youtube_links WHERE user_id = $1 FOR SHARE", userID).Scan(&privacy, &working)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return errNoLink
+		case err != nil:
+			return err
+		case !working:
+			return &httpError{http.StatusConflict, "link your YouTube channel again first"}
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO youtube_uploads AS old (broadcast, recording, user_id, privacy, next_at)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (broadcast, recording) DO UPDATE SET user_id = $3, by_itself = false, state = 'waiting', privacy = $4,
+				sealed_session = NULL, sent = 0, size = 0, video_id = NULL, note = NULL, attempts = 0, next_at = $5, job = DEFAULT
+			WHERE old.state IN ('failed', 'dropped')`, broadcast, recording, userID, privacy, h.now())
+		if err == nil && tag.RowsAffected() == 0 {
+			return &httpError{http.StatusConflict, "this recording has already been sent to YouTube"}
+		}
 		return err
-	case !working:
-		return &httpError{http.StatusConflict, "link your YouTube channel again first"}
-	}
-	tag, err := h.stats.db.Exec(ctx, `INSERT INTO youtube_uploads AS old (broadcast, recording, user_id, privacy, next_at, created_at)
-		VALUES ($1, $2, $3, $4, $5, $5)
-		ON CONFLICT (broadcast, recording) DO UPDATE SET user_id = $3, state = 'waiting', privacy = $4, sealed_session = NULL,
-			sent = 0, size = 0, video_id = NULL, note = NULL, attempts = 0, next_at = $5, created_at = $5
-		WHERE old.state = 'failed'`, broadcast, recording, userID, privacy, h.now())
-	if err == nil && tag.RowsAffected() == 0 {
-		return &httpError{http.StatusConflict, "this recording has already been sent to YouTube"}
-	}
-	return err
+	})
 }

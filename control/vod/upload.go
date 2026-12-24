@@ -33,14 +33,20 @@ const (
 	// shortest is what is sent by itself. A shorter one, such as a broadcast that failed to
 	// start, can still be sent by hand.
 	shortest = time.Minute
-	// longestCheck is how often YouTube is asked whether it could process a video, at growing
-	// intervals of an hour at most: about two days.
-	longestCheck = 50
+	// settled is how long the recorder has not written a recording that is sent by itself. After
+	// a restart it goes on with the same one, and YouTube takes nothing more for a video it has.
+	settled = 30 * time.Minute
+	// mostTries is how often in a row something may go wrong, or YouTube not have processed a
+	// video, at growing intervals of an hour at most: about two days.
+	mostTries = 50
 )
 
-// upload is a row of youtube_uploads, and the link it goes through.
+// upload is a row of youtube_uploads, and the link it goes through. Whatever is written about it
+// names its job: a request that changes the row gives it another, and what was under way for the
+// old one then no longer counts.
 type upload struct {
 	broadcast, recording, userID, name string
+	job                                string
 	state, privacy, video              string
 	session, token                     []byte
 	attempts                           int
@@ -92,7 +98,7 @@ func (h *Handler) RunUploads(ctx context.Context) {
 
 // queueUploads adds the recordings that have ended since their streamer turned this on.
 func (h *Handler) queueUploads(ctx context.Context, skip map[string]bool) error {
-	rows, err := h.stats.db.Query(ctx, `SELECT u.id, u.name, l.auto_since, l.privacy
+	rows, err := h.stats.db.Query(ctx, `SELECT u.id, u.name, l.auto_since
 		FROM youtube_links l JOIN users u ON u.id = l.user_id
 		WHERE l.auto_since IS NOT NULL AND l.problem IS NULL AND u.role IN ('streamer', 'admin') ORDER BY 2`)
 	if err != nil {
@@ -101,7 +107,6 @@ func (h *Handler) queueUploads(ctx context.Context, skip map[string]bool) error 
 	type streamer struct {
 		ID, Name string
 		Since    time.Time
-		Privacy  string
 	}
 	streamers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[streamer])
 	if err != nil {
@@ -109,14 +114,14 @@ func (h *Handler) queueUploads(ctx context.Context, skip map[string]bool) error 
 	}
 	var failed []error
 	for _, s := range streamers {
-		if err := h.queueUploadsOf(ctx, s.ID, auth.Broadcast(s.Name), s.Since, s.Privacy, skip); err != nil {
+		if err := h.queueUploadsOf(ctx, s.ID, auth.Broadcast(s.Name), s.Since, skip); err != nil {
 			failed = append(failed, fmt.Errorf("%s: %w", s.Name, err))
 		}
 	}
 	return errors.Join(failed...)
 }
 
-func (h *Handler) queueUploadsOf(ctx context.Context, userID, broadcast string, since time.Time, privacy string, skip map[string]bool) error {
+func (h *Handler) queueUploadsOf(ctx context.Context, userID, broadcast string, since time.Time, skip map[string]bool) error {
 	marks, err := h.marks(ctx, broadcast)
 	if err != nil {
 		return err
@@ -136,13 +141,15 @@ func (h *Handler) queueUploadsOf(ctx context.Context, userID, broadcast string, 
 		if err != nil {
 			return err
 		}
-		if written.IsZero() {
+		if written.IsZero() || h.now().Sub(written) < settled {
 			continue
 		}
 		if written.Before(since) {
 			skip[broadcast+"/"+name] = true
 			continue
 		}
+		// What is remembered of it may be from before the recorder went on with it.
+		h.forget(broadcast, name)
 		index, finished, err := h.index(ctx, broadcast, name, sourceRendition)
 		if err != nil {
 			return err
@@ -158,8 +165,16 @@ func (h *Handler) queueUploadsOf(ctx context.Context, userID, broadcast string, 
 		if _, err := h.stats.seen(ctx, broadcast, []string{name}); err != nil {
 			return err
 		}
-		if _, err := h.stats.db.Exec(ctx, `INSERT INTO youtube_uploads (broadcast, recording, user_id, privacy, next_at, created_at)
-			VALUES ($1, $2, $3, $4, $5, $5) ON CONFLICT DO NOTHING`, broadcast, name, userID, privacy, h.now()); err != nil {
+		// Its streamer may have changed their mind since the first look, so these ask again.
+		err = whileKept(ctx, h.stats.db, broadcast, name, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO youtube_uploads (broadcast, recording, user_id, by_itself, privacy, next_at)
+				SELECT $1, $2, user_id, true, privacy, $4 FROM youtube_links
+				WHERE user_id = $3 AND auto_since <= $5 AND NOT EXISTS (SELECT FROM recording_stats
+					WHERE broadcast = $1 AND recording = $2 AND hidden_at IS NOT NULL)
+				FOR SHARE ON CONFLICT DO NOTHING`, broadcast, name, userID, h.now(), written)
+			return err
+		})
+		if err != nil && err != errNoRecording {
 			return err
 		}
 	}
@@ -181,19 +196,23 @@ func (h *Handler) uploadStates(ctx context.Context, broadcast string) (map[strin
 	return states, err
 }
 
-// dropUpload takes back the upload of a recording that its streamer hides or deletes, unless
-// YouTube has all of it.
-const dropUpload = "DELETE FROM youtube_uploads WHERE broadcast = $1 AND recording = $2 AND state IN ('waiting', 'uploading', 'failed')"
+const (
+	// dropUpload forgets the upload of a deleted recording, unless YouTube has all of it.
+	dropUpload = "DELETE FROM youtube_uploads WHERE broadcast = $1 AND recording = $2 AND state NOT IN ('processing', 'done')"
+	// takeBack is for an upload that its streamer does not want any more. The row stays, so that
+	// the recording is not sent by itself again, only when they ask.
+	takeBack = "UPDATE youtube_uploads SET state = 'dropped', sealed_session = NULL, note = NULL, job = DEFAULT WHERE "
+)
 
 // uploadNext takes the upload that is due the longest as far as it goes, and reports whether
 // there was one.
 func (h *Handler) uploadNext(ctx context.Context) (bool, error) {
 	var u upload
-	err := h.stats.db.QueryRow(ctx, `SELECT p.broadcast, p.recording, p.user_id, u.name, p.state, p.privacy,
+	err := h.stats.db.QueryRow(ctx, `SELECT p.broadcast, p.recording, p.job, p.user_id, u.name, p.state, p.privacy,
 			coalesce(p.video_id, ''), p.sealed_session, l.sealed_token, p.attempts
 		FROM youtube_uploads p JOIN youtube_links l USING (user_id) JOIN users u ON u.id = p.user_id
 		WHERE p.state IN ('waiting', 'uploading', 'processing') AND p.next_at <= $1 AND l.problem IS NULL
-		ORDER BY p.next_at LIMIT 1`, h.now()).Scan(&u.broadcast, &u.recording, &u.userID, &u.name, &u.state, &u.privacy,
+		ORDER BY p.next_at LIMIT 1`, h.now()).Scan(&u.broadcast, &u.recording, &u.job, &u.userID, &u.name, &u.state, &u.privacy,
 		&u.video, &u.session, &u.token, &u.attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -216,19 +235,25 @@ func (h *Handler) uploadNext(ctx context.Context) (bool, error) {
 	if err != errStillProcessing {
 		log.Printf("vod: youtube: %s/%s: %v", u.broadcast, u.recording, err)
 	}
-	if u.state == "processing" && stop.wait > 0 {
+	switch {
+	case u.state == "processing" && stop.wait > 0:
 		stop.note = "" // YouTube has it, so nothing here is for the streamer to know.
+	case stop.wait > 0 && stop.note == "" && u.attempts >= mostTries:
+		stop = &uploadStop{note: "Zaal tried for two days and could not send this video. You can try again."}
 	}
 	switch {
 	case stop.gone:
-		_, err = h.stats.db.Exec(ctx, "DELETE FROM youtube_uploads WHERE broadcast = $1 AND recording = $2", u.broadcast, u.recording)
+		_, err = h.stats.db.Exec(ctx, "DELETE FROM youtube_uploads WHERE job = $1", u.job)
 	case stop.link:
-		_, err = h.stats.db.Exec(ctx, "UPDATE youtube_links SET problem = $2 WHERE user_id = $1", u.userID, stop.note)
+		// Unless they have linked again meanwhile.
+		_, err = h.stats.db.Exec(ctx, "UPDATE youtube_links SET problem = $3 WHERE user_id = $1 AND sealed_token = $2", u.userID, u.token, stop.note)
 	default:
-		_, err = h.stats.db.Exec(ctx, `UPDATE youtube_uploads SET note = nullif($3, ''), attempts = attempts + 1, next_at = $4,
-				state = CASE WHEN $5 THEN 'failed' WHEN state = 'uploading' THEN 'waiting' ELSE state END
-			WHERE broadcast = $1 AND recording = $2`,
-			u.broadcast, u.recording, stop.note, h.now().Add(stop.wait), stop.wait == 0)
+		// A limit is YouTube's answer, not something that goes wrong.
+		_, err = h.stats.db.Exec(ctx, `UPDATE youtube_uploads SET note = nullif($2, ''), next_at = $3,
+				attempts = CASE $2 WHEN '' THEN attempts + 1 ELSE 0 END,
+				state = CASE WHEN $4 THEN 'failed' WHEN state = 'uploading' THEN 'waiting' ELSE state END
+			WHERE job = $1`,
+			u.job, stop.note, h.now().Add(stop.wait), stop.wait == 0)
 	}
 	return true, err
 }
@@ -275,6 +300,7 @@ func whyStopped(err error, attempts int) *uploadStop {
 
 // send uploads a recording, going on where an earlier try stopped.
 func (h *Handler) send(ctx context.Context, u upload) error {
+	h.forget(u.broadcast, u.recording) // The recorder may have gone on with it.
 	if err := h.finishedForManaging(ctx, u.broadcast, u.recording); err != nil {
 		return err
 	}
@@ -329,6 +355,7 @@ func (h *Handler) send(ctx context.Context, u upload) error {
 		}
 		had := has
 		chunk, cancel := context.WithTimeout(ctx, chunkTimeout)
+		go h.stopWhenTakenBack(chunk, cancel, u)
 		// A new reader for each part: the last request may still be reading when its answer is in.
 		reader := h.reader(chunk, u.broadcast, u.recording, file, nil)
 		reader.at = had
@@ -342,10 +369,36 @@ func (h *Handler) send(ctx context.Context, u upload) error {
 		}
 	}
 	log.Printf("vod: youtube: sent %s/%s, %d bytes", u.broadcast, u.recording, file.size)
-	_, err = h.stats.db.Exec(ctx, `UPDATE youtube_uploads SET state = 'processing', video_id = $3, sent = size, sealed_session = NULL,
-			note = NULL, attempts = 0, next_at = $4
-		WHERE broadcast = $1 AND recording = $2`, u.broadcast, u.recording, video, h.now().Add(time.Minute))
+	tag, err := h.stats.db.Exec(ctx, `UPDATE youtube_uploads SET state = 'processing', video_id = $2, sent = size, sealed_session = NULL,
+			note = NULL, attempts = 0, next_at = $3
+		WHERE job = $1`, u.job, video, h.now().Add(time.Minute))
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
+	}
+	// Taken back or changed too late. The video is there, so its streamer has to know.
+	_, err = h.stats.db.Exec(ctx, `INSERT INTO youtube_uploads (broadcast, recording, user_id, privacy, next_at, state, video_id, note)
+		VALUES ($1, $2, $3, $4, $5, 'done', $6, $7)
+		ON CONFLICT (broadcast, recording) DO UPDATE SET state = 'done', video_id = $6, note = $7, sealed_session = NULL, job = DEFAULT`,
+		u.broadcast, u.recording, u.userID, u.privacy, h.now(), video,
+		"YouTube already had this video when you changed your mind. Change or delete it in YouTube Studio.")
 	return err
+}
+
+// stopWhenTakenBack ends a part that is being sent once its upload is not wanted any more, so
+// that the last one does not make a video of it.
+func (h *Handler) stopWhenTakenBack(ctx context.Context, stop context.CancelFunc, u upload) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(h.youtube.look):
+		}
+		var wanted bool
+		if err := h.stats.db.QueryRow(ctx, "SELECT EXISTS (SELECT FROM youtube_uploads WHERE job = $1)", u.job).Scan(&wanted); err == nil && !wanted {
+			stop()
+			return
+		}
+	}
 }
 
 // beginUpload tells YouTube what is coming and keeps where to send it.
@@ -371,16 +424,16 @@ func (h *Handler) beginUpload(ctx context.Context, u upload, access string, file
 	if err != nil {
 		return "", err
 	}
-	_, err = h.stats.db.Exec(ctx, "UPDATE youtube_uploads SET sealed_session = $3, size = $4, sent = 0 WHERE broadcast = $1 AND recording = $2",
-		u.broadcast, u.recording, h.youtube.seal(session, u.sessionName(file)), file.size)
+	_, err = h.stats.db.Exec(ctx, "UPDATE youtube_uploads SET sealed_session = $2, size = $3, sent = 0 WHERE job = $1",
+		u.job, h.youtube.seal(session, u.sessionName(file)), file.size)
 	return session, err
 }
 
 // noteProgress keeps how much YouTube has, and stops an upload that its streamer took back.
 func (h *Handler) noteProgress(ctx context.Context, u upload, has int64) error {
 	tag, err := h.stats.db.Exec(ctx, `UPDATE youtube_uploads SET state = 'uploading', note = NULL,
-			attempts = CASE WHEN $3 > sent THEN 0 ELSE attempts END, sent = $3
-		WHERE broadcast = $1 AND recording = $2 AND state IN ('waiting', 'uploading')`, u.broadcast, u.recording, has)
+			attempts = CASE WHEN $2 > sent THEN 0 ELSE attempts END, sent = $2
+		WHERE job = $1`, u.job, has)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = &uploadStop{gone: true, note: "taken back"}
 	}
@@ -413,10 +466,9 @@ func (h *Handler) checkVideo(ctx context.Context, u upload) error {
 		return err
 	}
 	switch {
-	case state == "processed", state == "uploaded" && u.attempts >= longestCheck:
+	case state == "processed", state == "uploaded" && u.attempts >= mostTries:
 		log.Printf("vod: youtube: %s/%s is on YouTube", u.broadcast, u.recording)
-		_, err = h.stats.db.Exec(ctx, "UPDATE youtube_uploads SET state = 'done', note = NULL WHERE broadcast = $1 AND recording = $2",
-			u.broadcast, u.recording)
+		_, err = h.stats.db.Exec(ctx, "UPDATE youtube_uploads SET state = 'done', note = NULL WHERE job = $1", u.job)
 		return err
 	case state == "uploaded":
 		return errStillProcessing

@@ -42,6 +42,8 @@ type youTube struct {
 	client                *http.Client
 	// chunk is how much of a file goes in one request.
 	chunk int64
+	// look is how often the part being sent looks whether its streamer still wants it.
+	look time.Duration
 	// key seals refresh tokens and the addresses of unfinished uploads.
 	key cipher.AEAD
 }
@@ -63,7 +65,7 @@ func newYouTube(id, secret, site string, key []byte) (*youTube, error) {
 	return &youTube{
 		id: id, secret: secret, site: strings.TrimSuffix(site, "/"), key: gcm,
 		accounts: "https://accounts.google.com", tokens: "https://oauth2.googleapis.com", api: "https://www.googleapis.com",
-		chunk: uploadChunk,
+		chunk: uploadChunk, look: 2 * time.Second,
 		client: &http.Client{
 			// 308 is how an upload says that it wants more.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

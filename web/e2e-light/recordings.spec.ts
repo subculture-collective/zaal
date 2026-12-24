@@ -272,7 +272,7 @@ test("a streamer links YouTube, sends a recording there and sees it arrive", asy
     "https://www.youtube.com/channel/UCalice",
   );
 
-  await settings.getByLabel("Send each recording when the broadcast ends").check();
+  await settings.getByLabel("Send each recording after the broadcast ends").check();
   await settings.getByLabel("Who can watch them on YouTube").selectOption("Anyone with the link");
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(panel.getByText("Saved.", { exact: true })).toBeVisible();

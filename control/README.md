@@ -1281,14 +1281,20 @@ uploads recordings there, one at a time: one they choose, or, once they turn it 
 from then on. The video is the [download's file](#downloading-a-recording), and the streamer sets
 who may see it: only they (the default), anyone with the link, or everyone.
 
-- **Automatic uploads** are off at first. A recording shorter than a minute is left out, and so is
-  a hidden one. Hiding or deleting a recording, or unlinking the channel, takes back an upload that
-  has not finished. What YouTube has stays there.
+- **Automatic uploads** are off at first. They wait until a recording has not been written for half
+  an hour, because the recorder goes on with the same one after a restart. A recording shorter than a
+  minute is left out, and so is a hidden one.
+- **Taking an upload back:** hiding or deleting the recording or unlinking the channel stops one that
+  has not finished, and so does turning automatic uploads off, for those that were sent that way.
+  Showing the recording again does not send it; the streamer can. Who may see the videos counts for
+  every upload that has not finished, which then starts again. What YouTube already has stays there,
+  and the dashboard says so.
 - **An upload carries on** after a restart or a lost connection from what YouTube has. It shares
-  the 50 Mbit/s of the downloads. A failed try is repeated after a minute, then two, up to an hour.
-- **A recording being uploaded, or waiting for it,** is not deleted under the
-  [channel's own limit](#how-long-recordings-are-kept), only by the platform's rule. One that YouTube
-  has is not among those the streamer is warned of.
+  the 50 Mbit/s of the downloads. A failed try is repeated after a minute, then two, up to an hour,
+  for about two days.
+- **A recording being uploaded, waiting for it, or still processed by YouTube** is not deleted under
+  the [channel's own limit](#how-long-recordings-are-kept), only by the platform's rule. One that
+  YouTube has is not among those the streamer is warned of.
 - **What stops an upload** shows beside the recording. `quotaExceeded` (Zaal's own limit) and
   `uploadLimitExceeded` (the channel's) wait and go on by themselves. A link that YouTube no longer
   accepts stops all of the channel's uploads until the streamer links again; then they go on. A
@@ -1321,7 +1327,7 @@ The API takes 100 uploads a day for the whole project; ask Google for more if up
 | `DELETE /api/channel/youtube` | | The same, after unlinking; 401, 403, 503 |
 | `POST /api/channel/youtube/link` | | `url`, Google's consent page, and a cookie for the way back; 401, 403, 503 |
 | `GET /api/channel/youtube/callback` | | Google sends the streamer here. 303 to `/desk?youtube=<outcome>#recordings`: `linked`, `refused`, `scopes` (not all allowed), `no-channel`, `expired` (signed out, or another browser or too late) or `failed` |
-| `POST /api/vods/{broadcast}/{recording}/youtube` | | 202: the recording is sent, or sent again after it failed; 401, 403, 404, 409 without a working link, when it was sent already or is still being recorded, 503 |
+| `POST /api/vods/{broadcast}/{recording}/youtube` | | 202: the recording is sent, or sent again after it failed or was taken back; 401, 403, 404, 409 without a working link, when it was sent already or is still being recorded, 503 |
 
 ### Highlights
 

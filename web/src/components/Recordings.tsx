@@ -35,6 +35,8 @@ export function Recordings({ broadcast }: { broadcast: string }) {
 
   const [youTube, setYouTube] = useState<YouTube>();
   const [youTubeError, attemptYouTube] = useAttempt();
+  // Apart, so that reading the state again does not clear what a change said.
+  const [youTubeLoadError, attemptYouTubeLoad] = useAttempt();
   // How linking went, when Google has just sent the streamer back here.
   const [outcome] = useState(() => new URLSearchParams(location.search).get("youtube"));
   const linked = outcome === null ? undefined : linkOutcome(outcome);
@@ -43,10 +45,10 @@ export function Recordings({ broadcast }: { broadcast: string }) {
 
   const loadYouTube = useCallback(
     () =>
-      attemptYouTube(async () => {
+      attemptYouTubeLoad(async () => {
         setYouTube(await api<YouTube>("GET", youTubePath));
       }),
-    [attemptYouTube],
+    [attemptYouTubeLoad],
   );
   useEffect(() => {
     // A reload does not say it again.
@@ -228,7 +230,7 @@ export function Recordings({ broadcast }: { broadcast: string }) {
         />
       )}
       {linked && !linked.linked && <FormError message={linked.text} />}
-      <FormError message={youTubeError} />
+      <FormError message={youTubeError ?? youTubeLoadError} />
       {rows === undefined && !loadError && <p>Loading recordings…</p>}
       {rows === null && <p>Recordings unavailable.</p>}
       {rows?.length === 0 && <p>No finished broadcasts yet.</p>}

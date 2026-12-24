@@ -20,7 +20,12 @@ CREATE TABLE youtube_uploads (
     recording text NOT NULL,
     user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     -- processing: YouTube has all of it and has not said yet that it plays.
-    state text NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'uploading', 'processing', 'done', 'failed')),
+    -- dropped: its streamer took it back, and it goes only when they ask.
+    state text NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'uploading', 'processing', 'done', 'failed', 'dropped')),
+    -- Another one with each change from outside, which ends what is under way for the row.
+    job uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    -- Whether it is sent because the streamer turned on automatic uploads.
+    by_itself boolean NOT NULL DEFAULT false,
     privacy text NOT NULL,
     -- Where YouTube takes the rest of this file, how much it has, and of how much.
     sealed_session bytea,
@@ -31,7 +36,6 @@ CREATE TABLE youtube_uploads (
     note text,
     attempts integer NOT NULL DEFAULT 0,
     next_at timestamptz NOT NULL,
-    created_at timestamptz NOT NULL,
     PRIMARY KEY (broadcast, recording)
 );
 

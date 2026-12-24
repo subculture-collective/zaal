@@ -142,10 +142,6 @@ func (h *Handler) expire(ctx context.Context, broadcast string, limit retention)
 	if err != nil {
 		return 0, err
 	}
-	uploads, err := h.uploadStates(ctx, broadcast)
-	if err != nil {
-		return 0, err
-	}
 	deleted := 0
 	for _, name := range names {
 		if !recordingName.MatchString(name) || marks[name].deleted {
@@ -164,11 +160,8 @@ func (h *Handler) expire(ctx context.Context, broadcast string, limit retention)
 		if h.now().Before(limit.due(written)) {
 			continue
 		}
-		// One on its way to YouTube goes once it is there.
-		if state := uploads[name]; state == "waiting" || state == "uploading" {
-			continue
-		}
-		// Highlights are looked for as the recording is marked, so one saved just now counts.
+		// Highlights and uploads are looked for as the recording is marked, so one from just now
+		// counts.
 		marked, err := h.markDeleted(ctx, broadcast, name, true)
 		if err != nil {
 			return deleted, err

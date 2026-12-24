@@ -33,6 +33,9 @@ type google struct {
 	size      int
 	parts     int
 	dropAfter int
+	// during runs while a part is on its way, by how many came before it. If the request has ended
+	// when it returns, YouTube does not have the part.
+	during map[int]func(context.Context)
 	// status is what YouTube says about a video.
 	status  map[string]string
 	revoked []string
@@ -139,11 +142,17 @@ func (g *google) put(w http.ResponseWriter, r *http.Request) {
 			g.dropAfter = -1
 			panic(http.ErrAbortHandler)
 		}
-		g.parts++
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			g.t.Error(err)
 		}
+		if during := g.during[g.parts]; during != nil {
+			delete(g.during, g.parts)
+			if during(r.Context()); r.Context().Err() != nil {
+				panic(http.ErrAbortHandler)
+			}
+		}
+		g.parts++
 		got = append(got, body...)
 		g.got[r.URL.Path] = got
 	} else if r.Header.Get("Content-Range") != fmt.Sprintf("bytes */%d", g.size) {
@@ -172,6 +181,7 @@ func newUploadTest(t *testing.T) (*clipTest, *google) {
 		t.Fatal(err)
 	}
 	ct.pointAt(g)
+	ct.h.youtube.look = 10 * time.Millisecond
 	user := ct.h.user
 	// The callback carries a cookie of its own beside the session's.
 	ct.h.user = func(r *http.Request) (*auth.User, error) {
@@ -394,9 +404,10 @@ func TestSendsByItselfWhatEndsAfterItWasTurnedOn(t *testing.T) {
 	}
 	// One that failed to start, one hidden, one still going on, and one that counts.
 	short, hidden, live, counts := "20260201T000000Z", "20260202T000000Z", "20260203T000000Z", "20260204T000000Z"
-	for _, id := range []string{hidden, live, counts} {
+	for _, id := range []string{hidden, counts} {
 		ct.record(id, turnedOn.Add(time.Hour))
 	}
+	ct.record(live, turnedOn.Add(time.Hour+settled))
 	clipRecording(ct.m, 4, 4, true, turnedOn.Add(time.Hour))
 	ct.record(short, turnedOn.Add(time.Hour))
 	index := "rec/alice.hang/" + live + "/source/index.json"
@@ -406,12 +417,16 @@ func TestSendsByItselfWhatEndsAfterItWasTurnedOn(t *testing.T) {
 	ct.status(t, "owner", http.MethodPatch, "/api/vods/alice.hang/"+hidden, `{"hidden":true}`, http.StatusNoContent)
 	delete(ct.m.objects, "rec/alice.hang/"+rec+"/source/index.json")
 
-	ct.run(t, time.Minute)
+	ct.run(t, settled-time.Second)
+	if uploads := ct.youTube(t, http.MethodGet, "").Uploads; len(uploads) != 0 {
+		t.Errorf("too early: %+v", uploads)
+	}
+	ct.run(t, time.Second)
 	uploads := ct.youTube(t, http.MethodGet, "").Uploads
 	if len(uploads) != 1 || uploads[counts].State != "processing" || len(g.made) != 1 {
 		t.Errorf("sent %+v", uploads)
 	}
-	ct.run(t, staleAfter)
+	ct.run(t, settled)
 	if uploads := ct.youTube(t, http.MethodGet, "").Uploads; len(uploads) != 2 || uploads[live].State == "" {
 		t.Errorf("after it ended: %+v", uploads)
 	}
@@ -588,6 +603,257 @@ func TestTakenBackUploads(t *testing.T) {
 	}
 }
 
+// waitFor waits until YouTube's part is cut off.
+func waitFor(t *testing.T, part context.Context) {
+	select {
+	case <-part.Done():
+	case <-time.After(10 * time.Second):
+		t.Error("goes on with the part")
+	}
+}
+
+func TestChangesWhileAPartIsSent(t *testing.T) {
+	const byItself = "20260204T000000Z"
+	for name, c := range map[string]struct {
+		change func(*testing.T, *clipTest, *google)
+		// privacy is what the video is made with after the change, if it still goes.
+		privacy string
+	}{
+		"hidden": {change: func(t *testing.T, ct *clipTest, _ *google) {
+			ct.status(t, "owner", http.MethodPatch, "/api/vods/alice.hang/"+byItself, `{"hidden":true}`, http.StatusNoContent)
+		}},
+		"deleted": {change: func(t *testing.T, ct *clipTest, _ *google) {
+			ct.status(t, "owner", http.MethodDelete, "/api/vods/alice.hang/"+byItself, "", http.StatusNoContent)
+		}},
+		"unlinked":      {change: func(t *testing.T, ct *clipTest, _ *google) { ct.youTube(t, http.MethodDelete, "") }},
+		"turned off":    {change: func(t *testing.T, ct *clipTest, _ *google) { ct.youTube(t, http.MethodPatch, `{"auto":false}`) }},
+		"other privacy": {func(t *testing.T, ct *clipTest, _ *google) { ct.youTube(t, http.MethodPatch, `{"privacy":"private"}`) }, "private"},
+		"other channel": {func(t *testing.T, ct *clipTest, g *google) {
+			g.channel = "UCother"
+			ct.linkUp(t)
+		}, "public"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ct, g := newUploadTest(t)
+			ct.linkUp(t)
+			ct.youTube(t, http.MethodPatch, `{"auto":true,"privacy":"public"}`)
+			ct.record(byItself, ct.now)
+			// The last part, which would make a video of it.
+			file := ct.as("owner", http.MethodGet, "/api/vods/alice.hang/"+byItself+"/download.mp4", "").Body.Len()
+			g.during = map[int]func(context.Context){(file+1023)/1024 - 1: func(part context.Context) {
+				c.change(t, ct, g)
+				waitFor(t, part)
+			}}
+			ct.run(t, settled)
+			got := ct.youTube(t, http.MethodGet, "").Uploads[byItself]
+			if len(g.during) != 0 {
+				t.Fatalf("not sent: %+v", got)
+			}
+			if c.privacy == "" {
+				if got != (uploadState{}) || len(g.made) != 1 {
+					t.Errorf("%+v after %d uploads", got, len(g.made))
+				}
+				return
+			}
+			if got.State != "processing" || len(g.made) != 2 || g.made[1]["status"]["privacyStatus"] != c.privacy {
+				t.Errorf("%+v, made %v", got, g.made)
+			}
+		})
+	}
+}
+
+// changingStore runs change once, as a recording's index is looked at.
+type changingStore struct {
+	*memStore
+	change func()
+}
+
+func (s *changingStore) Head(ctx context.Context, key string) (http.Header, error) {
+	if change := s.change; change != nil && strings.HasSuffix(key, "/source/index.json") {
+		s.change = nil
+		change()
+	}
+	return s.memStore.Head(ctx, key)
+}
+
+func TestChangesJustBeforeItIsQueued(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*testing.T, *clipTest)
+		// privacy is what the video is made with after the change, if it still goes.
+		privacy string
+	}{
+		"hidden": {change: func(t *testing.T, ct *clipTest) {
+			ct.status(t, "owner", http.MethodPatch, recordingPath, `{"hidden":true}`, http.StatusNoContent)
+		}},
+		"deleted": {change: func(t *testing.T, ct *clipTest) {
+			ct.status(t, "owner", http.MethodDelete, recordingPath, "", http.StatusNoContent)
+		}},
+		"unlinked":      {change: func(t *testing.T, ct *clipTest) { ct.youTube(t, http.MethodDelete, "") }},
+		"turned off":    {change: func(t *testing.T, ct *clipTest) { ct.youTube(t, http.MethodPatch, `{"auto":false}`) }},
+		"other privacy": {func(t *testing.T, ct *clipTest) { ct.youTube(t, http.MethodPatch, `{"privacy":"private"}`) }, "private"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ct, g := newUploadTest(t)
+			ct.linkUp(t)
+			ct.youTube(t, http.MethodPatch, `{"auto":true,"privacy":"public"}`)
+			clipRecording(ct.m, 20, 20, true, ct.now)
+			ct.now = ct.now.Add(settled)
+			store := &changingStore{memStore: ct.m}
+			store.change = func() { c.change(t, ct) }
+			ct.h.store = store
+			ctx := context.Background()
+			// What a deletion leaves to do in the background may take the index away first.
+			if err := ct.h.queueUploads(ctx, map[string]bool{}); err != nil && name != "deleted" {
+				t.Fatal(err)
+			}
+			if store.change != nil {
+				t.Fatal("not looked at")
+			}
+			if _, err := ct.h.uploadNext(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if c.privacy == "" && len(g.made) != 0 {
+				t.Errorf("sent: %v", g.made)
+			}
+			if c.privacy != "" && (len(g.made) != 1 || g.made[0]["status"]["privacyStatus"] != c.privacy) {
+				t.Errorf("made %v", g.made)
+			}
+		})
+	}
+}
+
+func TestTakenBackStaysTakenBack(t *testing.T) {
+	ct, g := newUploadTest(t)
+	ct.linkUp(t)
+	ct.youTube(t, http.MethodPatch, `{"auto":true,"privacy":"public"}`)
+	clipRecording(ct.m, 20, 20, true, ct.now)
+	g.dropAfter = 2
+	if got := ct.run(t, settled); got.State != "waiting" {
+		t.Fatalf("%+v", got)
+	}
+	ct.status(t, "owner", http.MethodPatch, recordingPath, `{"hidden":true}`, http.StatusNoContent)
+	ct.status(t, "owner", http.MethodPatch, recordingPath, `{"hidden":false}`, http.StatusNoContent)
+	if got := ct.run(t, time.Hour); got != (uploadState{}) || len(g.made) != 1 {
+		t.Errorf("shown again: %+v after %d uploads", got, len(g.made))
+	}
+	ct.youTube(t, http.MethodPatch, `{"privacy":"private"}`)
+	if got := ct.send(t); got.State != "processing" || len(g.made) != 2 || g.made[1]["status"]["privacyStatus"] != "private" {
+		t.Errorf("asked for: %+v, made %v", got, g.made)
+	}
+}
+
+func TestTakenBackTooLate(t *testing.T) {
+	ct, g := newUploadTest(t)
+	ct.h.youtube.look = time.Hour
+	ct.linkUp(t)
+	file := ct.as("owner", http.MethodGet, downloadPath, "").Body.Len()
+	g.during = map[int]func(context.Context){(file+1023)/1024 - 1: func(context.Context) {
+		ct.status(t, "owner", http.MethodPatch, recordingPath, `{"hidden":true}`, http.StatusNoContent)
+	}}
+	if got := ct.send(t); got.State != "done" || got.URL == "" || !strings.Contains(got.Note, "changed your mind") {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestChoicesCountForWhatWaits(t *testing.T) {
+	ct, g := newUploadTest(t)
+	ct.linkUp(t)
+	ct.youTube(t, http.MethodPatch, `{"auto":true,"privacy":"public"}`)
+	byItself := "20260204T000000Z"
+	ct.record(byItself, ct.now)
+	g.refuse["/upload/youtube/v3/videos"] = says(403, reason("quotaExceeded"))
+	ct.send(t)
+	ct.run(t, settled)
+	if uploads := ct.youTube(t, http.MethodGet, "").Uploads; len(uploads) != 2 {
+		t.Fatalf("%+v", uploads)
+	}
+	if uploads := ct.youTube(t, http.MethodPatch, `{"auto":false,"privacy":"unlisted"}`).Uploads; len(uploads) != 1 || uploads[rec].State != "waiting" {
+		t.Errorf("turned off: %+v", uploads)
+	}
+	delete(g.refuse, "/upload/youtube/v3/videos")
+	if got := ct.run(t, time.Hour); got.State != "processing" || len(g.made) != 1 || g.made[0]["status"]["privacyStatus"] != "unlisted" {
+		t.Errorf("%+v, made %v", got, g.made)
+	}
+}
+
+func TestSendsAllOfARecordingThatWentOn(t *testing.T) {
+	id := "20260204T000000Z"
+	path := "/api/vods/alice.hang/" + id
+	for name, c := range map[string]struct {
+		// before is how many segments there were when the recorder stopped, for longer than
+		// staleAfter. Then it went on with the same recording.
+		before int
+		byHand bool
+	}{"by itself": {4, false}, "by hand": {16, true}} {
+		t.Run(name, func(t *testing.T) {
+			ct, g := newUploadTest(t)
+			ct.linkUp(t)
+			ct.youTube(t, http.MethodPatch, fmt.Sprintf(`{"auto":%t}`, !c.byHand))
+			clipRecording(ct.m, 20, c.before, false, ct.now)
+			ct.record(id, ct.now)
+			ct.now = ct.now.Add(2 * staleAfter)
+			part := ct.as("owner", http.MethodGet, path+"/download.mp4", "").Body.Len()
+			clipRecording(ct.m, 20, 20, true, ct.now)
+			ct.record(id, ct.now)
+			ct.run(t, settled-time.Second)
+			if len(g.made) != 0 {
+				t.Fatal("sent before the recorder was done")
+			}
+			if c.byHand {
+				ct.status(t, "owner", http.MethodPost, path+"/youtube", "", http.StatusAccepted)
+			}
+			ct.run(t, time.Second)
+			if whole := ct.as("owner", http.MethodGet, path+"/download.mp4", "").Body.Len(); whole <= part || g.size != whole {
+				t.Errorf("sent %d bytes of %d, with %d before it went on", g.size, whole, part)
+			}
+		})
+	}
+}
+
+func TestLinkedAgainWhileThePartIsSent(t *testing.T) {
+	ct, g := newUploadTest(t)
+	ct.linkUp(t)
+	put := "/put/" + sessionID + "-1"
+	g.during = map[int]func(context.Context){1: func(context.Context) {
+		ct.linkUp(t)
+		// Google ends what the link before gave.
+		g.refuse[put] = func(w http.ResponseWriter) {
+			delete(g.refuse, put)
+			says(401, `{"error":{"errors":[{"reason":"authError"}]}}`)(w)
+		}
+	}}
+	if got := ct.send(t); got.State != "processing" || ct.youTube(t, http.MethodGet, "").Problem != "" {
+		t.Errorf("%+v, %+v", got, ct.youTube(t, http.MethodGet, ""))
+	}
+}
+
+func TestGivesUpAfterTwoDays(t *testing.T) {
+	ct, g := newUploadTest(t)
+	ct.linkUp(t)
+	const begin = "/upload/youtube/v3/videos"
+	g.refuse[begin] = says(403, reason("quotaExceeded"))
+	ct.send(t)
+	for range 2 * mostTries {
+		if got := ct.run(t, time.Hour); got.State != "waiting" {
+			t.Fatalf("gave up on a limit: %+v", got)
+		}
+	}
+	g.refuse[begin] = says(503, "")
+	start := ct.now
+	for got := ct.run(t, time.Hour); got.State != "failed"; got = ct.run(t, time.Hour) {
+		if ct.now.Sub(start) > 3*day {
+			t.Fatalf("still trying: %+v", got)
+		}
+	}
+	if tried := ct.now.Sub(start); tried < 2*day {
+		t.Errorf("gave up after %v", tried)
+	}
+	delete(g.refuse, begin)
+	if got := ct.send(t); got.State != "processing" {
+		t.Errorf("sent again: %+v", got)
+	}
+}
+
 func TestRetentionWaitsForAnUpload(t *testing.T) {
 	ct, g := newUploadTest(t)
 	ct.linkUp(t)
@@ -602,6 +868,9 @@ func TestRetentionWaitsForAnUpload(t *testing.T) {
 	}
 	delete(g.refuse, "/upload/youtube/v3/videos")
 	ct.run(t, 0)
+	if !ct.expireAt(t, ct.now) {
+		t.Fatal("deleted before YouTube said that it can use it")
+	}
 	if got := ct.run(t, time.Minute); got.State != "done" {
 		t.Fatalf("%+v", got)
 	}
