@@ -244,7 +244,7 @@ export const settings: readonly Setting[] = [
   {
     section: "recordings",
     label: "Manage recordings",
-    keywords: "vod delete rename publish",
+    keywords: "vod download save file delete rename publish",
     control: "Recordings",
   },
   {

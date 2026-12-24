@@ -193,7 +193,7 @@ export const deskSections: Section<DeskSection>[] = [
     id: "recordings",
     label: "Recordings",
     group: "Output",
-    about: "Rename, hide or delete the recordings of your streams.",
+    about: "Download, rename, hide or delete the recordings of your streams.",
   },
 ];
 
