@@ -160,6 +160,11 @@ broadcast readable (`moq import srt` does for 30 s without `--linger 0s`) makes
 the packager try it again about every 4 s, logging a start and a stop each time,
 until it goes.
 
+A copy that fails is started again within about a second. If it fails again before it has
+run for 10 s, the packager waits 2 s, then 4, 8, 16 and at most 30 s, because a catalog
+can list a track that does not exist. A copy that has run for 10 s, or a stream that went
+and came back, starts at once.
+
 ## Latency
 
 Measured on the production server on 2026-12-05 with [latency.mjs](latency.mjs): a 720p30 stream

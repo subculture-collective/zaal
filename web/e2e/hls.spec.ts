@@ -5,6 +5,7 @@ import { type ChildProcess, execFile, spawn, spawnSync } from "node:child_proces
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
@@ -151,6 +152,38 @@ test("a live stream plays as LL-HLS with every rendition, dated by MoQ's capture
 
   publisher.kill("SIGINT");
   await expect.poll(async () => (await fetch(hls.url)).status, { timeout: 20_000 }).toBe(404);
+});
+
+test("a track that a catalog lists and nobody has is tried ever less often", async () => {
+  test.setTimeout(90_000);
+  const ghost = [file("./ghost-tracks.ts"), publishUrl(hls.stream), hls.stream];
+  children.push(spawn(process.execPath, ghost, { env: moqEnv, stdio: "ignore" }));
+  const packager = spawn(
+    file("../../services/packager/packager.sh"),
+    [`${hls.stream}:source-only`],
+    {
+      env: {
+        ...process.env,
+        RELAY_URL: relayUrl,
+        ...hls.env,
+        RELAY_SIGNING_KEY: relayAuth.signingKey,
+      },
+      stdio: ["ignore", "pipe", "ignore"],
+    },
+  );
+  children.push(packager);
+  const starts: number[] = [];
+  createInterface({ input: packager.stdout }).on("line", (line) => {
+    if (line.endsWith(`<- ${hls.stream} ghost`)) starts.push(Date.now());
+  });
+  await expect.poll(() => starts.length, { timeout: 45_000 }).toBeGreaterThan(0);
+  await sleep(30_000);
+  const tried = starts.map((at) => Math.round((at - starts[0]) / 100) / 10);
+  console.log(`llhls: a track nobody has was tried at ${tried.join(", ")} s`);
+  // Again within 3 s, as after a relay's restart, then after waits that grow. It was every second.
+  expect(tried[1]).toBeLessThan(3);
+  expect(tried.length).toBeGreaterThan(2);
+  expect(tried.length).toBeLessThan(8);
 });
 
 /**
