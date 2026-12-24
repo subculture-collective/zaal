@@ -31,8 +31,11 @@ export interface RelaySwitch {
   from: string;
   /** Unset when no other relay took over. */
   to?: string;
-  /** `moved`: the control plane named another relay when the token was renewed. */
-  cause: RelayLoss | "moved";
+  /**
+   * `slow`: the picture stuttered although the relay answered. `moved`: the control plane named
+   * another relay when the token was renewed.
+   */
+  cause: RelayLoss | "slow" | "moved";
 }
 
 /** A video rendition. Size and bitrate are whatever the stream declares. */
@@ -153,6 +156,8 @@ export interface RelayGrant {
 export interface RelayAsk {
   /** The relay it is on, to stay there. */
   relay?: string;
+  /** The picture stutters on that relay, so another is wanted if one has room. */
+  slow?: boolean;
   /** Relays it lost in the last few minutes, to be given another. */
   failed?: string[];
   /** The CDN of its LL-HLS playlist, and those it lost, in the same way. */
@@ -247,6 +252,12 @@ export interface Engine {
   transportCause?(): TransportCause;
   /** Asks for a relay again and moves to it, keeping the last frame up until it plays. */
   changeRelay?(): void;
+  /**
+   * Moves to the relay of `grant`, playing on until the new connection sees the broadcast. False
+   * when it does not in time: the engine stays where it is. The next `playing` after true is the
+   * new relay's.
+   */
+  moveTo?(grant: RelayGrant): Promise<boolean>;
   /** The capture wall-clock time of the frame on screen, in Unix milliseconds. */
   wallClock(): number | undefined;
   /** Stops playing and removes what the engine added to the container. */
@@ -282,6 +293,11 @@ const FAILED_MS = 180_000;
 // control plane for another. They wait a random part of this first, so 10,000 of them ask at
 // about 3,300 a second.
 const SPREAD_MS = 3_000;
+// A slow relay's viewers stutter at different moments, so they need less spreading.
+const SLOW_SPREAD_MS = 1_000;
+// How long a player that asked for a faster relay does not ask again. Its own link may be what is
+// slow, and then no relay is faster.
+const SLOW_AGAIN_MS = 300_000;
 // How long the next relay has to show a picture, from when it is asked for.
 const MOVE_TIMEOUT_MS = 3_000;
 // An engine started behind the one on screen: playing, silent and invisible.
@@ -302,10 +318,10 @@ interface Slot {
   played: boolean;
 }
 
-/** A relay found lost, until a picture moves again or the player gives up on relays. */
+/** A relay found lost or slow, until a picture moves again or the player gives up on relays. */
 interface Move {
   from: string;
-  cause: RelayLoss;
+  cause: RelayLoss | "slow";
   /** The relay granted in its place. */
   to?: string;
   /** Another relay has been asked for. */
@@ -355,6 +371,8 @@ export class Player {
   #frontRowTimer: ReturnType<typeof setTimeout> | undefined;
   #moveTimer: ReturnType<typeof setTimeout> | undefined;
   #move: Move | undefined;
+  /** When it may ask for a faster relay again. */
+  #slowAgainAt = 0;
   /** Relays lost lately, and until when to avoid each. */
   readonly #failed = new Map<string, number>();
   readonly #failedCdns = new Map<string, number>();
@@ -677,8 +695,22 @@ export class Player {
     if (!this.#stalled) return;
     const now = Date.now();
     this.#stalls = [...this.#stalls.filter((at) => now - at < STALL_WINDOW_MS), now];
+    // Another relay is being looked for, and LL-HLS comes if there is none.
+    if (this.#move?.cause === "slow") return;
+    if (this.#stalls.length === STALLS - 1 && this.#leaveSlow(slot)) return;
+    this.#judgeStalls();
+  }
+
+  /** LL-HLS starts at the third stall, or once one has lasted 2 s. */
+  #judgeStalls(): void {
     if (this.#stalls.length >= STALLS) this.#startTrial("fallback", "stalls");
-    else this.#stallTimer = setTimeout(() => this.#startTrial("fallback", "stalls"), LONG_STALL_MS);
+    else if (this.#stalled) {
+      const lasted = Date.now() - (this.#stalledAt ?? Date.now());
+      this.#stallTimer = setTimeout(
+        () => this.#startTrial("fallback", "stalls"),
+        LONG_STALL_MS - lasted,
+      );
+    }
   }
 
   /**
@@ -701,7 +733,8 @@ export class Player {
     const from = slot.relay;
     slot.relay = relay;
     if (this.#closed || slot !== this.#active) return;
-    const move = this.#move;
+    // A renewal does not end the search for a faster one.
+    const move = this.#move?.cause === "slow" ? undefined : this.#move;
     if (move && relay && !this.#failed.has(relay)) {
       move.to = relay;
       // The answer can take a second: controld first makes sure that the relay answers.
@@ -716,8 +749,7 @@ export class Player {
 
   /**
    * The relay of this slot does not answer. During playback the player asks for another, and
-   * keeps the last frame up meanwhile. A slow link is not this: the relay still answers, so
-   * another would be no faster, and stalls lead to LL-HLS as ever.
+   * keeps the last frame up meanwhile.
    */
   #relayLost(slot: Slot, cause: RelayLoss): void {
     const from = slot.relay;
@@ -728,8 +760,8 @@ export class Player {
     // LL-HLS may be starting already, after stalls.
     if (slot !== this.#active || this.#trial) return;
     if (this.#move) {
-      // The second relay is lost as well.
-      if (this.#move.asked) this.#noRelay();
+      // The second relay is lost as well, unless this is a slow one that is being left anyway.
+      if (this.#move.cause === "slow" ? this.#move.to : this.#move.asked) this.#noRelay();
       return;
     }
     clearTimeout(this.#stallTimer);
@@ -737,6 +769,44 @@ export class Player {
     // At the start there is no crowd to spread and no picture to keep, and the 1.5 s limit runs.
     const wait = slot.played ? Math.random() * SPREAD_MS : 0;
     this.#moveTimer = setTimeout(() => this.#changeRelay(slot), wait);
+  }
+
+  /**
+   * The picture stutters on a relay that answers. Either the relay has more to do than it can, or
+   * the viewer's link is slow. So the player tries another once, and plays on meanwhile. If the
+   * picture stutters there too, LL-HLS follows as ever. False when it may not try now.
+   */
+  #leaveSlow(slot: Slot): boolean {
+    const { relay, engine } = slot;
+    if (!relay || !engine.moveTo || this.#move || this.#trial || Date.now() < this.#slowAgainAt) {
+      return false;
+    }
+    this.#slowAgainAt = Date.now() + SLOW_AGAIN_MS;
+    const move: Move = { from: relay, cause: "slow", asked: false };
+    this.#move = move;
+    const look = async () => {
+      move.asked = true;
+      const to = await this.#moveTo(slot, relay);
+      if (this.#closed || this.#move !== move) return;
+      if (to) {
+        move.to = to;
+        slot.relay = to;
+        this.#awaitPicture();
+        return;
+      }
+      this.#move = undefined;
+      this.#judgeStalls();
+    };
+    this.#moveTimer = setTimeout(look, Math.random() * SLOW_SPREAD_MS);
+    return true;
+  }
+
+  /** Moves the slot to a faster relay than `from`, if the session has one, and returns its ID. */
+  async #moveTo(slot: Slot, from: string): Promise<string | undefined> {
+    const grant = await this.#relay({ ...this.#ask(from), slow: true }).catch(() => undefined);
+    if (!grant?.relay || grant.relay === from || grant.moqRetryMs) return;
+    if (this.#closed || slot !== this.#active) return;
+    return (await slot.engine.moveTo?.(grant)) ? grant.relay : undefined;
   }
 
   #changeRelay(slot: Slot): void {
@@ -772,9 +842,10 @@ export class Player {
 
   /** No other relay plays, so LL-HLS takes over, behind the last frame if there is one. */
   #noRelay(): void {
+    const slow = this.#move?.cause === "slow";
     this.#endMove();
     if (!this.#hlsUrl) return;
-    if (this.#active.played) this.#startTrial("fallback", "error");
+    if (this.#active.played) this.#startTrial("fallback", slow ? "stalls" : "error");
     else this.#fallBack("error");
   }
 
@@ -783,10 +854,13 @@ export class Player {
     const move = this.#move;
     if (!move) return;
     if (move.to) {
-      this.#stalls = [];
+      // A link that is slow stalls on the next relay too, and then the next stall is the last.
+      if (move.cause !== "slow") this.#stalls = [];
       this.#endMove(move.to);
       return;
     }
+    // The slow one stutters on.
+    if (move.cause === "slow") return;
     this.#move = undefined;
     clearTimeout(this.#moveTimer);
     this.#failed.delete(move.from);

@@ -13,7 +13,7 @@ var (
 	}, []string{"relay"})
 	relaySessions = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "switchtv_relay_sessions_total",
-		Help: "Relay sessions handed out: new to the relay, a renewal on it, or full when the viewer was told to start on LL-HLS.",
+		Help: "Relay sessions handed out: new to the relay, slow to it from a relay that stuttered, a renewal on it, or full when the viewer was told to start on LL-HLS.",
 	}, []string{"relay", "kind"})
 	relayFull = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "switchtv_relay_full",

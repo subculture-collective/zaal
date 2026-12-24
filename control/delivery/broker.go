@@ -97,6 +97,9 @@ type Viewer struct {
 	Country string
 	// Relay is the ID of the relay the viewer is on, when they renew a token.
 	Relay string
+	// Slow says that Relay answers and the viewer's picture stutters: they should
+	// get another, if one has room.
+	Slow bool
 	// Failed are the IDs of relays the viewer's player just lost.
 	Failed []string
 	// CDN and FailedCDNs are the same for CDNs.
@@ -134,6 +137,7 @@ func (b *Broker) Choose(ctx context.Context, v Viewer) Choice {
 		region = b.defaultRegion
 	}
 	ownOnly := b.Privacy.OwnOnly(ctx, v.Broadcast)
+	v.Slow = v.Slow && b.mayLeave(v.Relay)
 	tokens := map[*relay]string{}
 	pick := func() (*relay, int) {
 		var best []*relay
@@ -179,6 +183,9 @@ func (b *Broker) Choose(ctx context.Context, v Viewer) Choice {
 	case chosen.ID == v.Relay:
 		kind = "renewal"
 	case !v.HLSOnly:
+		if v.Slow {
+			kind = "slow"
+		}
 		chosen.usage.hand()
 	}
 	relaySessions.WithLabelValues(chosen.ID, kind).Inc()
@@ -193,6 +200,7 @@ const (
 	rankMove      = 1 << iota // the viewer is not on it
 	rankRegion                // it is in another region
 	rankVendor                // it is another vendor's
+	rankSlow                  // the viewer is on it, and their picture stutters
 	rankDrained               // it has weight 0
 	rankLeave                 // the viewer is on it, and it is unhealthy
 	rankFull                  // it is at its capacity
@@ -208,10 +216,13 @@ func (r *relay) rank(v Viewer, region string) int {
 	// A renewal stays where it is, full or not, so that a viewer is not moved for
 	// nothing. They leave an unhealthy relay only for one that has room.
 	if r.ID == v.Relay && !failed {
-		if healthy {
-			return 0
+		switch {
+		case !healthy:
+			return rankLeave
+		case v.Slow:
+			return rankSlow
 		}
-		return rankLeave
+		return 0
 	}
 	rank := rankMove
 	for _, against := range []struct {
@@ -231,6 +242,36 @@ func (r *relay) rank(v Viewer, region string) int {
 		}
 	}
 	return rank
+}
+
+// Viewers leave a slow relay a few at a time. All of them at once would make the
+// next one slow, and the relay recovers once enough have left. In a second one in
+// leaveShare of its sessions may, or leaveLeast when that is more, as when nothing
+// says how many it has.
+const (
+	leaveShare = 100
+	leaveLeast = 5
+)
+
+// mayLeave reports whether one more viewer may leave the relay for being slow, and
+// counts them.
+func (b *Broker) mayLeave(id string) bool {
+	i := slices.IndexFunc(b.relays, func(r *relay) bool { return r.ID == id })
+	if i < 0 {
+		return false
+	}
+	r := b.relays[i]
+	limit := max(leaveLeast, r.usage.connected()/leaveShare)
+	r.leaveMu.Lock()
+	defer r.leaveMu.Unlock()
+	if now := time.Now(); now.Sub(r.leavingSince) >= time.Second {
+		r.leavingSince, r.leaving = now, 0
+	}
+	if r.leaving >= limit {
+		return false
+	}
+	r.leaving++
+	return true
 }
 
 // byWeight picks one of items, each as often as its weight says.

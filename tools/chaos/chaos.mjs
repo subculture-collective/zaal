@@ -13,19 +13,17 @@ import { exceeded, table } from "./impact.mjs";
 import { failRelay } from "./relay.mjs";
 import { stopTranscoder } from "./transcoder.mjs";
 
-/**
- * What each failure is run with; `byName` is why one runs only when it is asked for.
- */
+/** What runs each failure. */
 const failures = {
-  relay: { run: failRelay },
-  "relay-frozen": { run: failRelay },
-  "relay-overloaded": { run: failRelay, byName: "players do not leave a slow relay in time" },
-  cdn: { run: failCdn },
-  "cdn-frozen": { run: failCdn },
-  chat: { run: killGateway },
-  transcoder: { run: stopTranscoder },
-  "transcoder-vanished": { run: stopTranscoder },
-  "transcoder-ll-hls": { run: stopTranscoder },
+  relay: failRelay,
+  "relay-frozen": failRelay,
+  "relay-overloaded": failRelay,
+  cdn: failCdn,
+  "cdn-frozen": failCdn,
+  chat: killGateway,
+  transcoder: stopTranscoder,
+  "transcoder-vanished": stopTranscoder,
+  "transcoder-ll-hls": stopTranscoder,
 };
 
 const { values, positionals } = parseArgs({
@@ -55,7 +53,7 @@ const options = {
   slow: values.slow,
 };
 const all = Object.keys(failures);
-const names = positionals.length > 0 ? positionals : all.filter((name) => !failures[name].byName);
+const names = positionals.length > 0 ? positionals : all;
 for (const name of names) {
   if (!failures[name]) {
     throw new Error(`no failure ${name}; there are ${all.join(", ")}`);
@@ -71,7 +69,7 @@ mkdirSync(out, { recursive: true });
 const rows = [];
 const reasons = [];
 for (const name of names) {
-  const { run } = failures[name];
+  const run = failures[name];
   console.error(`chaos: ${name}, load average ${loadavg()[0].toFixed(0)}`);
   const dir = path.join(out, name);
   mkdirSync(dir, { recursive: true });
@@ -88,7 +86,6 @@ for (const name of names) {
   }
 }
 
-const apart = positionals.length > 0 ? [] : all.filter((name) => failures[name].byName);
 const missed = rows.flatMap((row) => row.detail?.missed ?? []).sort((a, b) => a - b);
 const report = [
   `# Chaos run, ${startedAt}`,
@@ -103,7 +100,6 @@ const report = [
         "",
       ]
     : []),
-  ...apart.map((name) => `- NOT RUN, ask for it by name: ${name}. ${failures[name].byName}.`),
   ...reasons.map((reason) => `- FAIL: ${reason}`),
 ].join("\n");
 writeFileSync(path.join(out, "report.md"), `${report}\n`);

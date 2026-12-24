@@ -39,6 +39,8 @@ interface Fake {
   calls: unknown[][];
   /** What its dials met. */
   cause: TransportCause;
+  /** Whether a faster relay is there to move to. */
+  there: boolean;
 }
 
 /** A player over fake engines. */
@@ -55,6 +57,7 @@ function play(options: Partial<PlayerOptions> = {}, liveSupported = true) {
         layer: container as never,
         calls,
         cause: "timeout",
+        there: true,
       };
       engines.push(fake);
       return {
@@ -68,6 +71,10 @@ function play(options: Partial<PlayerOptions> = {}, liveSupported = true) {
           changeRelay: () => {
             calls.push(["changeRelay"]);
             void engineOptions.relay().catch(() => {});
+          },
+          moveTo: async ({ relay }) => {
+            calls.push(["moveTo", relay]);
+            return fake.there;
           },
         }),
         wallClock: () => 1_733_270_400_000,
@@ -573,8 +580,9 @@ async function named(
     session: async (ask) => {
       asks.push(ask);
       if (answer.afterMs) await new Promise((resolve) => setTimeout(resolve, answer.afterMs));
-      const kept = relays.find((id) => id === ask.relay);
-      const relay = kept ?? relays.find((id) => !ask.failed?.includes(id)) ?? relays[0];
+      const kept = !(ask.slow && relays.length > 1) && relays.find((id) => id === ask.relay);
+      const left = [...(ask.failed ?? []), ask.relay];
+      const relay = kept || (relays.find((id) => !left.includes(id)) ?? relays[0]);
       return { url: `https://${relay}.example/`, ttlMs: 60_000, relay, ...fallback };
     },
   });
@@ -723,6 +731,142 @@ test("stalls on a relay that answers lead to LL-HLS as ever", async (t) => {
   tick(5_000);
   assert.equal(asked(moq), 0);
   assert.equal(asks.length, 1);
+});
+
+/** The picture stalls for 600 ms after having moved for 400 ms, `times` times. */
+function stutter({ moq, tick }: { moq: Fake; tick: (ms: number) => void }, times: number) {
+  for (let i = 0; i < times; i++) {
+    moq.options.playback("playing");
+    tick(400);
+    moq.options.playback("stalled");
+    if (i < times - 1) tick(600);
+  }
+}
+
+test("moves to another relay when its own is only slow, and plays on meanwhile", async (t) => {
+  const game = await named(t, ["a", "b"]);
+  const { player, engines, tiers, moq, tick, asks, switches } = game;
+  const rebuffers: number[] = [];
+  player.on("rebuffer", ({ ms }) => rebuffers.push(ms));
+  stutter(game, 2);
+  // Half of the second over which its viewers spread. A third stall changes nothing.
+  tick(300);
+  moq.options.playback("playing");
+  tick(100);
+  moq.options.playback("stalled");
+  tick(99);
+  assert.equal(asks.length, 1);
+  tick(1);
+  assert.deepEqual(asks[1], { relay: "a", slow: true });
+  moq.options.playback("playing");
+  await settle();
+  assert.deepEqual(moq.calls, [["moveTo", "b"]]);
+  assert.deepEqual(switches, []);
+  tick(200);
+  moq.options.playback("playing");
+  assert.deepEqual(switches, [{ from: "a", to: "b", cause: "slow" }]);
+  assert.deepEqual(rebuffers, [600, 300, 100]);
+  assert.deepEqual(tiers, [{ tier: "live", reason: "start" }]);
+  await moq.options.relay();
+  assert.deepEqual(asks.at(-1), { relay: "b" });
+  tick(5_000);
+  assert.equal(engines.length, 1);
+
+  // The link is what is slow, so the next stall brings LL-HLS and no third relay.
+  moq.options.playback("stalled");
+  assert.equal(engines.length, 2);
+  engines[1].options.playback("playing");
+  assert.deepEqual(tiers.at(-1), { tier: "fallback", reason: "stalls" });
+  assert.equal(asks.length, 3);
+  assert.equal(switches.length, 1);
+});
+
+test("asks for a faster relay once in five minutes", async (t) => {
+  const game = await named(t, ["a", "b"]);
+  const { engines, moq, tick, asks } = game;
+  const slow = () => asks.filter((ask) => ask.slow).length;
+  stutter(game, 2);
+  tick(500);
+  await settle();
+  moq.options.playback("playing");
+  assert.equal(slow(), 1);
+  tick(60_000);
+  stutter(game, 2);
+  tick(1_000);
+  await settle();
+  assert.equal(slow(), 1);
+  moq.options.playback("playing");
+  tick(240_000);
+  stutter(game, 2);
+  tick(500);
+  await settle();
+  assert.equal(slow(), 2);
+  assert.equal(engines.length, 1);
+});
+
+test("stalls lead to LL-HLS as ever when there is no faster relay", async (t) => {
+  // The control plane has no other. The stall it asked in has lasted 2 s.
+  const one = await named(t, ["a"]);
+  stutter(one, 2);
+  one.tick(500);
+  await settle();
+  assert.deepEqual(one.moq.calls, []);
+  one.tick(1_499);
+  assert.equal(one.engines.length, 1);
+  one.tick(1);
+  assert.equal(one.last().tier, "fallback");
+  assert.deepEqual(one.switches, []);
+  one.player.close();
+  t.mock.reset();
+
+  // The other one is not there, and the third stall came meanwhile.
+  const gone = await named(t, ["a", "b"]);
+  gone.moq.there = false;
+  stutter(gone, 2);
+  gone.tick(200);
+  stutter(gone, 1);
+  gone.tick(100);
+  await settle();
+  assert.deepEqual(gone.moq.calls, [["moveTo", "b"]]);
+  assert.equal(gone.last().tier, "fallback");
+  await gone.moq.options.relay();
+  assert.deepEqual(gone.asks.at(-1), { relay: "a" });
+  gone.player.close();
+  t.mock.reset();
+
+  // The other one shows no picture within 3 s.
+  const silent = await named(t, ["a", "b"]);
+  stutter(silent, 2);
+  silent.tick(500);
+  await settle();
+  silent.tick(2_999);
+  assert.equal(silent.engines.length, 1);
+  silent.tick(1);
+  silent.last().options.playback("playing");
+  assert.deepEqual(silent.tiers.at(-1), { tier: "fallback", reason: "stalls" });
+  assert.deepEqual(silent.switches, [{ from: "a", cause: "slow" }]);
+});
+
+test("a slow relay that is lost while another is looked for is left all the same", async (t) => {
+  const game = await named(t, ["a", "b"]);
+  const { engines, moq, tick, asks, switches } = game;
+  stutter(game, 2);
+  tick(100);
+  moq.options.lost("unreachable");
+  tick(400);
+  await settle();
+  assert.deepEqual(asks.at(-1), { failed: ["a"], slow: true });
+  moq.options.playback("playing");
+  assert.deepEqual(switches, [{ from: "a", to: "b", cause: "slow" }]);
+  assert.equal(asked(moq), 0);
+
+  // The other one is lost before it shows a picture.
+  tick(300_000);
+  stutter(game, 2);
+  tick(500);
+  await settle();
+  moq.options.lost("closed");
+  assert.equal(engines.at(-1)?.tier, "fallback");
 });
 
 test("asks at once for another relay at the start, within the same 1.5 s", async (t) => {

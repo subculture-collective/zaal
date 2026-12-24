@@ -1,4 +1,5 @@
-// A player whose relay dies moves to another one, without LL-HLS (issue #82). The stack's relay
+// A player whose relay dies, or is only slow, moves to another one, without LL-HLS (issues #82 and
+// #884). The stack's relay
 // is the origin, and an edge relay of the test's own, linked to it, carries the same broadcast.
 // The session endpoint is played by the test, which names the relays as control/delivery does.
 import { type ChildProcess, spawn } from "node:child_process";
@@ -98,8 +99,8 @@ async function kill(child: ChildProcess | undefined): Promise<void> {
 }
 
 /**
- * Plays the broadcast from the first of `relays` that has not failed, or from the first when
- * each has. Returns what the page asked for and sent.
+ * Plays the broadcast from the first of `relays` that has not failed and is not slow, or from the
+ * first when each has. Returns what the page asked for and sent.
  */
 async function mount(page: Page, relays: { id: string; url: string }[]) {
   // It outlasts the test: a renewal would paint a black frame of its own.
@@ -108,8 +109,9 @@ async function mount(page: Page, relays: { id: string; url: string }[]) {
   await page.route("**/api/session?**", async (route) => {
     const { search, searchParams } = new URL(route.request().url());
     seen.asks.push(search);
-    const failed = searchParams.getAll("failed");
-    const relay = relays.find(({ id }) => !failed.includes(id)) ?? relays[0];
+    const avoid = searchParams.getAll("failed");
+    if (searchParams.has("slow")) avoid.push(searchParams.get("relay") ?? "");
+    const relay = relays.find(({ id }) => !avoid.includes(id)) ?? relays[0];
     const json: SessionReply = {
       broadcast,
       relay: relay.id,
@@ -239,6 +241,38 @@ test("moves to another relay when its own dies, without LL-HLS", async ({ page }
       ]),
     );
   expect(seen.refused).toBe(0);
+});
+
+test("moves off a relay that only stutters, without LL-HLS", async ({ page }) => {
+  const seen = await mount(page, [
+    { id: "edge", url: edgeUrl },
+    { id: "origin", url: relayUrl },
+  ]);
+  await page.waitForTimeout(1_000);
+  // It runs for a second at a time: the picture stops again and again, and it still answers. Each
+  // stop is longer, because the player puts more in hand after every one.
+  for (let turn = 0; turn < 4 && (await probe(page)).switches.length === 0; turn++) {
+    edge?.kill("SIGSTOP");
+    await page.waitForTimeout(900 + turn * 300);
+    edge?.kill("SIGCONT");
+    await page.waitForTimeout(1_000);
+  }
+  await expect
+    .poll(async () => (await probe(page)).switches, { timeout: 5_000 })
+    .toEqual([{ from: "edge", to: "origin", cause: "slow" }]);
+  expect(seen.asks.slice(1)).toEqual([`?broadcast=${broadcast}&relay=edge&slow=1`]);
+  // Nothing depends on the slow relay any more, and the picture does not wait for the delay that the
+  // stutter called for.
+  await page.evaluate(() => {
+    window.failover.longestStillMs = 0;
+  });
+  edge?.kill("SIGSTOP");
+  await page.waitForTimeout(4_000);
+  const { tiers, longestStillMs, black } = await probe(page);
+  expect(tiers).toEqual([{ tier: "live", reason: "start" }]);
+  expect(seen.hls).toBe(0);
+  expect(black).toBe(false);
+  expect(longestStillMs).toBeLessThan(500);
 });
 
 test("goes to LL-HLS when there is no other relay", async ({ page }) => {

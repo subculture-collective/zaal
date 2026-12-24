@@ -17,9 +17,13 @@ const VISIBLE_MARGIN = "20%";
 const STALL_MS = 500;
 // How long a renewed connection may take to see the broadcast before the player switches anyway.
 const HANDOVER_TIMEOUT_MS = 5000;
-// How long a relay that stopped sending has to answer a new connection. A dead one says nothing
-// for about 10 s, until QUIC's idle timeout, and the player starts LL-HLS 2 s into a stall.
+// How long a relay that stopped sending has to answer a new connection, and a faster one to show
+// that it has the broadcast. A dead one says nothing for about 10 s, until QUIC's idle timeout, and
+// the player starts LL-HLS 2 s into a stall.
 const ANSWER_MS = 1500;
+// How long the engine remembers in its delay that frames came late. In a simulation of its
+// estimate, five stalls of 0.9 s kept the delay at 0.9 s for up to 50 s.
+const LATE_MS = 60_000;
 
 export const moqEngine: EngineFactory = (container, options, emit) => {
   const { Effect, Signal } = Watch.Signals;
@@ -52,11 +56,18 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   const visibility = (): Watch.Video.Visible => (keepDrawing ? "always" : VISIBLE_MARGIN);
   let pinned: Watch.Video.Target | undefined;
   let automaticTarget: Watch.Video.Target | undefined;
-  // The engine's own "auto" delay, which it sizes from how late frames arrive. Audio that falls
+  // Mostly the engine's own "auto" delay, which it sizes from how late frames arrive. Audio that falls
   // behind plays faster until it catches up (the engine's time stretch) instead of skipping, so a
   // burst from the publisher no longer pops or stalls the picture (#150). The engine also starts
   // its clock again when another publisher takes the broadcast over, such as the Stage mix (#136).
   // Canvas 2D, as before; the engine's default would try WebGPU first.
+  const delay = new Signal<Watch.Delay>("auto");
+  let delayTimer: ReturnType<typeof setTimeout> | undefined;
+  const setDelay = (value: Watch.Delay) => {
+    clearTimeout(delayTimer);
+    delay.set(value);
+    if (value !== "auto") delayTimer = setTimeout(() => delay.set("auto"), LATE_MS);
+  };
   const viewers = signals.computed((effect) => {
     const connection = effect.get(active);
     return connection && effect.get(connection.viewers);
@@ -91,6 +102,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     catalogFormat: "manual",
     catalog,
     paused,
+    delay,
     video: { canvas, visible, target, backend: "2d" },
     audio: { muted, volume },
     // Claims the connection's receive estimate, so the relay probes and the engine picks a
@@ -188,11 +200,16 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       connection.close();
       return;
     }
-    grant = next;
-    fetchedAt = Date.now();
     // The last frame stays up until the next relay's first.
     if (replacing) hold();
     replacing = false;
+    play(next, connection);
+  };
+  /** Makes `connection` the active one. */
+  const play = (next: RelayGrant, connection: Watch.Net.Connection) => {
+    const previous = active.peek();
+    grant = next;
+    fetchedAt = Date.now();
     if (previous) handoverUntil = performance.now() + HANDOVER_TIMEOUT_MS;
     active.set(connection);
     previous?.close();
@@ -200,6 +217,38 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
     if (renewIn !== undefined) renewLater(renewIn);
   };
   void renew();
+
+  // Moves to a relay that may be faster. Unlike a renewal it gives up when that is not there.
+  const moveTo = async (next: RelayGrant): Promise<boolean> => {
+    clearTimeout(renewTimer);
+    const change = ++changes;
+    renewing = true;
+    dialing = { url: next.url, since: Date.now() };
+    const connection = new Watch.Net.Connection({ url: new URL(next.url), enabled: true });
+    const there = await Promise.race([
+      sees(connection, options.broadcast, ANSWER_MS),
+      connection.error.changed().then(() => false),
+    ]);
+    if (closed || change !== changes) {
+      connection.close();
+      return false;
+    }
+    renewing = false;
+    if (!there) {
+      connection.close();
+      const renewIn = renewDelay(grant?.ttlMs);
+      if (renewIn !== undefined) renewLater(fetchedAt + renewIn - Date.now());
+      return false;
+    }
+    hold();
+    // The stutter has raised the delay. The next relay's first picture would stand still until the
+    // engine had that much in hand, for no use there.
+    if (calmDelay) setDelay(calmDelay);
+    lastShown = player.renderer.out.timestamp.peek()?.asMicros();
+    moved = true;
+    play(next, connection);
+    return true;
+  };
 
   // The last frame, kept up while a lost relay is replaced: the engine paints its canvas black as
   // soon as the session ends or the connection changes.
@@ -307,23 +356,48 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
   // Tells the player when the picture starts moving and when it stalls. A picture held on
   // purpose, by pause or off screen, has not stalled.
   let lastShown: number | undefined;
+  // When the picture last changed, or was last held on purpose.
   let movedAt = 0;
   let moving = false;
+  // It plays from another relay since `moveTo`, which has not shown a picture yet.
+  let moved = false;
+  let stalledAt = -LATE_MS;
+  /** The delay before the picture began to stutter. */
+  let calmDelay: Watch.Clock.Duration | undefined;
   const showing = () => moving && !paused.peek() && player.renderer.out.visible.peek();
-  const playbackTimer = setInterval(() => {
+  /** Tells the player of a stall, once the picture has not changed for long enough. */
+  const noticeStall = () => {
     const now = performance.now();
+    if (!showing() || now - movedAt <= STALL_MS) return false;
+    moving = false;
+    if (now - stalledAt > LATE_MS) calmDelay = player.sync.out.delay.peek();
+    stalledAt = now;
+    // It is not enough here either.
+    setDelay("auto");
+    options.playback("stalled");
+    return true;
+  };
+  signals.run((effect) => {
+    effect.get(paused);
+    effect.get(player.renderer.out.visible);
+    movedAt = performance.now();
+  });
+  // At every frame, because the timer alone would miss stalls that end before it looks again. An
+  // overloaded relay causes many of 500 to 700 ms.
+  signals.run((effect) => {
+    if (effect.get(player.renderer.out.timestamp) === undefined) return;
+    noticeStall();
+    movedAt = performance.now();
+  });
+  const playbackTimer = setInterval(() => {
     const shown = player.renderer.out.timestamp.peek()?.asMicros();
     if (shown !== undefined && shown !== lastShown) {
       lastShown = shown;
-      movedAt = now;
       letGo();
-      if (!moving) options.playback("playing");
+      if (!moving || moved) options.playback("playing");
       moving = true;
-    } else if (paused.peek() || !player.renderer.out.visible.peek()) {
-      movedAt = now;
-    } else if (moving && now - movedAt > STALL_MS) {
-      moving = false;
-      options.playback("stalled");
+      moved = false;
+    } else if (noticeStall()) {
       void checkRelay(status === "connected" ? "unreachable" : "closed");
     }
   }, RUNG_INTERVAL_MS);
@@ -372,6 +446,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       replacing = true;
       void renew();
     },
+    moveTo,
     transportCause: () => {
       if (!Watch.Net.Connection.isWebTransportSupported()) return "no-webtransport";
       if (permissionDenied()) return "permission";
@@ -389,6 +464,7 @@ export const moqEngine: EngineFactory = (container, options, emit) => {
       clearInterval(rungTimer);
       clearInterval(latencyTimer);
       clearInterval(playbackTimer);
+      clearTimeout(delayTimer);
       clearTimeout(restart);
       resize.disconnect();
       signals.close();
@@ -426,15 +502,19 @@ async function answers(url: string): Promise<boolean> {
   }
 }
 
-/** Resolves once `connection` sees `broadcast` announced, or after `timeoutMs`. */
-async function sees(connection: Watch.Net.Connection, broadcast: string, timeoutMs: number) {
+/** Whether `connection` sees `broadcast` announced within `timeoutMs`. Resolves as soon as it does. */
+async function sees(
+  connection: Watch.Net.Connection,
+  broadcast: string,
+  timeoutMs: number,
+): Promise<boolean> {
   const announced = connection.announced(Watch.Net.Path.from(broadcast));
   const timeout = new Promise<undefined>((resolve) => setTimeout(resolve, timeoutMs));
   try {
     for (;;) {
       const update = await Promise.race([announced.next(), timeout]);
-      if (!update) return;
-      if (update.kind === "present") return;
+      if (!update) return false;
+      if (update.kind === "present") return true;
     }
   } finally {
     announced.close();

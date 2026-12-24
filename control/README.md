@@ -418,7 +418,7 @@ All bodies are JSON. Errors are `{"error": "…"}`.
 | `DELETE /api/stage/front-row/{seat}` | | 204, gives the seat back |
 | `GET /api/desk/layouts` | | the signed-in person's `active` (a layout's `id` or `preset:<id>`) and `layouts` (`id`, `name`, `base` preset, `panels` of `id` and `width` 1–4); empty when nothing is saved |
 | `PUT /api/desk/layouts` | the same document | 204, replacing what was saved; 400 for a document out of shape or over the limits |
-| `GET /api/session?broadcast=NAME[&relay=ID][&failed=ID]…[&cdn=ID][&failed_cdn=ID]…[&hls_only=1]` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, `relay` with [several relays](#several-relays), `cdn` with [several CDNs](#several-cdns), and `moq_retry_in` (seconds) while [every relay is full](#a-full-relay); see [Relay sessions](#relay-sessions) |
+| `GET /api/session?broadcast=NAME[&relay=ID][&slow=1][&failed=ID]…[&cdn=ID][&failed_cdn=ID]…[&hls_only=1]` | | `broadcast`, `relay_url`, `token`, `expires_at`, `expires_in` (seconds), `hls_url` if configured, `hls_expires_in` (seconds) if that is signed, `relay` with [several relays](#several-relays), `cdn` with [several CDNs](#several-cdns), and `moq_retry_in` (seconds) while [every relay is full](#a-full-relay); see [Relay sessions](#relay-sessions) |
 
 `credential` is the browser's `PublicKeyCredential.toJSON()`. A user is `id`,
 `email`, `name`, `role`, `email_verified` and `created_at`.
@@ -795,6 +795,16 @@ looks down it keeps it too. `failed=ID`, once for each, names relays the player 
 wins over `relay`. The [web player](../web/player/README.md#when-a-relay-is-lost) sends both, and
 remembers a failed relay for three minutes.
 
+**A slow relay.** An overloaded relay can still answer everybody, its health check too, while
+the pictures it sends stutter. `slow=1` beside `relay=ID` says that this happens to the viewer.
+Any other healthy relay they may use then comes first, in the order above, if it has room. If
+there is none the reply names the same relay again, and the player goes to LL-HLS. In any second
+one in a hundred of a relay's sessions may leave it like this, by its last
+[reading](#a-full-relay), or five when that is more or unknown. All of them at once would make
+the next relay slow too, and the first one recovers once enough have left. The report changes
+nothing for others, except that anyone can use up those places with false ones; viewers who are
+refused go to LL-HLS, as they would without a second relay.
+
 **Region.** The viewer's country is Cloudflare's `CF-IPCountry` header, read only with
 `TRUST_PROXY`. It is used for this one choice, and neither it nor the address is stored or
 logged.
@@ -824,7 +834,7 @@ At `/metrics` (`METRICS_ADDR`), by relay ID:
 | Metric | Labels | Meaning |
 |---|---|---|
 | `switchtv_relay_healthy` | `relay` | 1 while the relay passes its checks |
-| `switchtv_relay_sessions_total` | `relay`, `kind` | Sessions handed out: `new` to the relay, `renewal` on it, or `full` when the viewer was told to start on LL-HLS |
+| `switchtv_relay_sessions_total` | `relay`, `kind` | Sessions handed out: `new` to the relay, `slow` to it from a relay that stuttered, `renewal` on it, or `full` when the viewer was told to start on LL-HLS |
 | `switchtv_relay_full` | `relay` | 1 while the relay is at its [capacity](#a-full-relay). Only for relays that have one |
 | `switchtv_relay_load_ratio` | `relay` | Share of its capacity in use. Absent while controld cannot read it |
 | `switchtv_relay_viewer_token_expires_timestamp_seconds` | `relay` | When the token that another vendor's viewers get runs out |

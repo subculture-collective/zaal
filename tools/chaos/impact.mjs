@@ -30,18 +30,23 @@ export function newPictures(pictures) {
  * One viewer of a picture, from the times (Unix ms, in order) of the pictures they saw.
  * `stillMs` is the longest wait for a new one that ended after the failure. `recoveredMs` is
  * from the failure to the end of the last wait long enough to be seen as a stall: 0 when there
- * was none, and Infinity when the picture stood still at the end.
+ * was none, and Infinity when the picture stood still at the end. `stalls` are those waits: when
+ * each began, in ms after the failure, and how long it took.
  */
 export function pictureImpact(times, failedAt, until) {
   let stillMs = 0;
   let recoveredMs = 0;
+  const stalls = [];
   let last = times.findLast((at) => at <= failedAt) ?? failedAt;
   for (const at of [...times.filter((at) => at > failedAt && at <= until), until]) {
     stillMs = Math.max(stillMs, at - last);
-    if (at - last > FREEZE_MS) recoveredMs = at === until ? Infinity : at - failedAt;
+    if (at - last > FREEZE_MS) {
+      stalls.push({ after: Math.round(last - failedAt), ms: Math.round(at - last) });
+      recoveredMs = at === until ? Infinity : at - failedAt;
+    }
     last = at;
   }
-  return { stillMs: Math.round(stillMs), recoveredMs: Math.round(recoveredMs) };
+  return { stillMs: Math.round(stillMs), recoveredMs: Math.round(recoveredMs), stalls };
 }
 
 /**

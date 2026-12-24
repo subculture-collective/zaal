@@ -1,6 +1,6 @@
 // Fails the edge relay that every viewer is on. The relays are deploy/relay/local-tree.mjs's:
 // home, a region's origin and its two edges. Most viewers are the load test's; a few are real
-// players in Chromium, which decide for themselves whether the relay is lost and move.
+// players in Chromium, which decide for themselves whether the relay is lost or slow and move.
 import { execFileSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -16,8 +16,11 @@ const broadcast = "chaos.hang";
 const relays = ["home", "eu-origin", "eu-1", "eu-2"];
 /** For Chromium to start, Vite to bundle the player, and everyone to join. */
 const SETTLE_MS = 20_000;
-/** What an overloaded relay keeps of the processor time it was using. */
-const STARVED = 0.25;
+/**
+ * What an overloaded relay keeps of the processor time it was using. With less of it a relay sends
+ * more at a time and needs less: on some machines a quarter is enough.
+ */
+const STARVED = 0.12;
 /** Nothing listens there: what counts is whether a player gives up on MoQ and asks for it. */
 const hlsUrl = "http://127.0.0.1:1/never/index.m3u8";
 
@@ -31,13 +34,14 @@ const failures = {
     fail: (pid) => process.kill(pid, "SIGSTOP"),
   },
   "relay-overloaded": {
-    fails: `an edge relay gets ${STARVED * 100}% of the processor time it needs`,
+    fails: `an edge relay gets ${STARVED * 100}% of the processor time it was using`,
     fail: starve,
+    slows: true,
   },
 };
 
 export async function failRelay(name, { viewers, players, seconds, slow, port, dir }) {
-  const { fails, fail } = failures[name];
+  const { fails, fail, slows } = failures[name];
   const description = localTree(port);
   prepare(dir, description);
   const tree = new LocalTree(dir, description);
@@ -69,8 +73,9 @@ export async function failRelay(name, { viewers, players, seconds, slow, port, d
         until,
         args: [`--ignore-certificate-errors-spki-list=${pin}`],
       }),
-      // A relay that dies takes its viewers' second try too, when recovery is to fail.
-      tree.watch(["eu-1", slow ? "eu-1" : "eu-2"], {
+      // A relay that dies takes its viewers' second try too, when recovery is to fail. On one
+      // that is only slow they stay, so that it gets no better and only leaving it helps.
+      tree.watch(slows ? ["eu-1"] : ["eu-1", slow ? "eu-1" : "eu-2"], {
         broadcast,
         count: viewers,
         ms: until - from,
@@ -80,8 +85,8 @@ export async function failRelay(name, { viewers, players, seconds, slow, port, d
     watching.catch(() => {});
     await sleep(failAt - Date.now());
     const load = loadavg()[0];
-    const failedAt = Date.now();
-    const detail = await fail(tree.pid("eu-1"));
+    const killedAt = Date.now();
+    const { failedAt = killedAt, ...detail } = await fail(tree.pid("eu-1"));
     const [browsers, headless] = await watching;
 
     const row = (who, times, more) => {
@@ -99,49 +104,55 @@ export async function failRelay(name, { viewers, players, seconds, slow, port, d
         fails,
         who,
         load,
-        recoveredMs: impact.map((viewer) => viewer.recoveredMs),
-        stillMs: impact.map((viewer) => viewer.stillMs),
+        // A slowed relay's viewers play on until it has fallen behind.
+        recoveredMs: impact.map((v) => v.recoveredMs - (slows ? (v.stalls[0]?.after ?? 0) : 0)),
+        stillMs: impact.map((v) => v.stillMs),
+        stalls: impact.map((v) => v.stalls),
         ...more,
       };
     };
     const after = (events) => events.filter(({ at }) => at >= failedAt);
     const asked = browsers.filter((b) => b.hlsAsks.some((at) => at >= failedAt)).length;
+    const played = row(
+      "players in Chromium",
+      browsers.map((b) => b.shown.map(([at]) => at)),
+      {
+        // 0.5 s until a picture counts as stalled, 1.5 s for the relay to answer, up to 3 s so
+        // that not everybody asks for another relay at once, and the plan's 1.5 s to start.
+        limit: { share: 1, recoveredMs: slows ? 5_000 : 6_500 },
+        detail: {
+          ...detail,
+          moves: browsers.map((b) =>
+            after(b.moves).map(({ at, ...move }) => ({ after: at - failedAt, ...move })),
+          ),
+          hlsAsks: browsers.map((b) =>
+            b.hlsAsks.filter((at) => at >= failedAt).map((at) => at - failedAt),
+          ),
+        },
+      },
+    );
+    // A run in which the slowed relay disturbs nobody says nothing.
+    if (slows && played.recoveredMs.every((ms) => ms === 0)) {
+      throw new Error("the slow relay stopped no player's picture");
+    }
     const moved = browsers.filter((b) => after(b.moves).some((move) => move.to === "eu-2")).length;
-    const problems = [];
-    if (asked > 0) problems.push(`${asked} of ${players} players asked for LL-HLS`);
-    if (moved < players) problems.push(`${players - moved} of ${players} players did not move`);
+    played.problems = [];
+    if (asked > 0) played.problems.push(`${asked} of ${players} players asked for LL-HLS`);
+    // Not every player need notice that a relay is slow.
+    if (moved < (slows ? 1 : players)) {
+      played.problems.push(`${players - moved} of ${players} players did not move`);
+    }
+    if (slows) return [played];
+    const synthetic = headless.map((viewer) => newPictures(viewer.media));
     return [
-      row(
-        "players in Chromium",
-        browsers.map((b) => b.shown.map(([at]) => at)),
-        {
-          // 0.5 s until a picture counts as stalled, 1.5 s for the relay to answer, up to 3 s so
-          // that not everybody asks for another relay at once, and the plan's 1.5 s to start.
-          limit: { share: 1, recoveredMs: 6_500 },
-          problems,
-          detail: {
-            ...detail,
-            moves: browsers.map((b) =>
-              after(b.moves).map(({ at, ...move }) => ({ after: at - failedAt, ...move })),
-            ),
-            hlsAsks: browsers.map((b) =>
-              b.hlsAsks.filter((at) => at >= failedAt).map((at) => at - failedAt),
-            ),
-          },
+      played,
+      row("synthetic viewers", synthetic, {
+        // They leave a relay after 2 s without a picture, and have the plan's 1.5 s to start.
+        limit: { share: 0.95, recoveredMs: 3_500 },
+        detail: {
+          joins: headless.map((v) => v.joined.filter(({ at }) => at >= failedAt).length),
         },
-      ),
-      row(
-        "synthetic viewers",
-        headless.map((viewer) => newPictures(viewer.media)),
-        {
-          // They leave a relay after 2 s without a picture, and have the plan's 1.5 s to start.
-          limit: { share: 0.95, recoveredMs: 3_500 },
-          detail: {
-            ...detail,
-            joins: headless.map((v) => v.joined.filter(({ at }) => at >= failedAt).length),
-          },
-        },
-      ),
+      }),
     ];
   } finally {
     await tree.stopAll();
@@ -173,5 +184,5 @@ async function starve(pid) {
     ["--user", "call", ...manager, "org.freedesktop.systemd1.Manager", ...call, ...settings],
     { stdio: "pipe" },
   );
-  return { cpusBefore: cpus, cpuQuota: quota / 1e6 };
+  return { failedAt: Date.now(), cpusBefore: cpus, cpuQuota: quota / 1e6 };
 }
