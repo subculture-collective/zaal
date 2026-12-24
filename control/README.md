@@ -471,8 +471,9 @@ part in it. `POST /api/channel/publish` gives the page a relay token (`control/g
   the renewals, and then the relay closes the connection when the last token runs out: after 5
   minutes at most, with the default.
 - A channel has one session. A new one replaces it, so a stream from another browser stops
-  getting tokens. The current session is in memory only: after a restart of controld, the first
-  session that renews is the channel's.
+  getting tokens. If the new one ends before its first renewal, for example because its page could
+  not reach the relay, the earlier session goes on. The current session is in memory only: after a
+  restart of controld, the first session that renews is the channel's.
 - A request without a session asks the relay whether the channel is live. If it is, from streaming
   software or another browser, the reply is 409, and the page asks the streamer before it sends
   `take_over`. The relay serves the newest of two streams with one name. The older one comes

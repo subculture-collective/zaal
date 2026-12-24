@@ -78,8 +78,9 @@ For each stream, recording and rendition:
   long as it is live, so a restarted recorder continues the same recording. A
   broadcast from the browser is named by `started` in its catalog's
   `tv.subcult.zaal` section instead: its clock is the page's, and every
-  broadcast from one page shares it. A publisher that gives no clock gets the
-  time the recorder first saw it, and a restart then starts a new recording.
+  broadcast from one page shares it. A publisher that gives no clock, or a time
+  more than an hour ahead, gets the time the recorder first saw it, and a
+  restart then starts a new recording.
 - Renditions are `source` and `audio` from the stream's catalog, and each rung
   of `<stream>/transcode.hang` by name, such as `480p`. Each is one track.
   [AV1 rungs](../transcode/README.md#av1) are left out: the H.264 rung of the

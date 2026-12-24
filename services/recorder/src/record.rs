@@ -82,7 +82,7 @@ pub async fn supervise(app: Arc<App>, index: usize) {
     while !app.stopping() {
         running.retain(|(_, task)| !task.is_finished());
         if let Some(source) = fetch_catalog(&app, &stream.name, Duration::from_secs(3)).await {
-            let recording = match catalog::started(&source).or_else(|| catalog::clock(&source)) {
+            let recording = match catalog::named_by(&source, SystemTime::now()) {
                 Some(start) => compact(start),
                 None => unclocked
                     .get_or_insert_with(|| compact(SystemTime::now()))

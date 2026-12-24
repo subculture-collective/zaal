@@ -12,6 +12,7 @@ takes no part in it.
 | `support.ts`                     | Whether this browser can make a stream every viewer can watch                                                                          |
 | `quality.ts`                     | The qualities to pick from, their hints, and the lower steps                                                                           |
 | `publisher.ts`                   | The stream: encoders, catalog, connecting again, and why it ends                                                                       |
+| `pictures.ts`                    | The camera's pictures for the encoder, black while the camera is off or gone                                                           |
 | `relay.ts`, `arrivals.ts`        | The connection to the relay, which counts what has arrived and whose token can be renewed                                              |
 | `gate.ts`                        | Holds the picture back on a slow connection, and never the sound                                                                       |
 | `permit.ts`                      | The token from [controld](../../../control/README.md#going-live-from-the-browser), and when a refusal ends the stream                  |
@@ -73,8 +74,12 @@ the lowest step.
 - **A lost connection** is tried again for a minute. Then the stream ends, and the strip says so.
   Once it is back, the relay first asks for the last 10 seconds again.
 - **A computer that slept** for more than 90 seconds ends the stream.
-- **A camera or microphone that goes** leaves the stream live. The strip says which one went and has
-  a button to open it again.
+- **A camera that is off** sends black pictures. The page makes them itself (`pictures.ts`), because
+  turning the track off does not do it in Safari: the library reads a copy of the track there, and
+  a copy stays on.
+- **A camera or microphone that goes** leaves the stream live, with a black picture or silence. The
+  strip says which one went and has a button to open it again. The encoder keeps its source, so the
+  recording and LL-HLS go on in one piece.
 - **Another stream on the channel** takes the viewers, because the relay serves the newest. The
   strip says so after 10 seconds, and the page does not take the channel back by itself.
 - **Signing out, or losing the role or the slot,** ends the stream at the next renewal.
@@ -85,4 +90,4 @@ the lowest step.
 `node --test "src/golive/*.test.ts"` covers the quality steps, the renewals and the connection's
 limits. `e2e-light/golive.spec.ts` covers the dialog and its refusals. `e2e/golive.spec.ts` streams
 Chromium's fake camera to the relay, and watches it over MoQ and LL-HLS and as a recording, on a
-good, a slow and a dropped connection.
+good, a slow and a dropped connection, and with the camera off, gone and opened again.

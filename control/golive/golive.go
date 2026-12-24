@@ -63,18 +63,27 @@ type Handler struct {
 	limit *ratelimit.Limiter
 
 	mu sync.Mutex
-	// current is the browser session each broadcast may be published by, or ""
-	// after the streamer ended it. It holds one entry a streamer at most. It is
-	// kept in memory: after a restart of this process the first session to renew
-	// is taken for the current one, so that a restart ends nobody's stream.
-	current map[string]string
+	// current is who may publish each broadcast from a browser. It holds one
+	// entry a streamer at most. It is kept in memory: after a restart of this
+	// process the first session to renew is taken for the current one, so that a
+	// restart ends nobody's stream.
+	current map[string]publisher
+}
+
+type publisher struct {
+	// session is the browser session that may go on, or "" after its end.
+	session string
+	// before is the session this one replaced, until it renews. A page that never
+	// got on air, because its camera failed or it cannot reach the relay, ends its
+	// session at once, and the stream it was to replace goes on.
+	before string
 }
 
 // New returns a handler.
 func New(cfg Config) *Handler {
 	// A page renews about once in three quarters of a token's lifetime. The rest
 	// is room for retries on a bad connection.
-	return &Handler{Config: cfg, limit: ratelimit.New(2*time.Second, 15), current: map[string]string{}}
+	return &Handler{Config: cfg, limit: ratelimit.New(2*time.Second, 15), current: map[string]publisher{}}
 }
 
 // Routes adds POST and DELETE /api/channel/publish.
@@ -165,7 +174,7 @@ func (h *Handler) issue(w http.ResponseWriter, r *http.Request) {
 		}
 		result, req.Session = "started", rand.Text()
 		h.mu.Lock()
-		h.current[broadcast] = req.Session
+		h.current[broadcast] = publisher{session: req.Session, before: h.current[broadcast].session}
 		h.mu.Unlock()
 		log.Printf("go live: user %s went live from a browser (took over: %v)", u.ID, req.TakeOver)
 	} else if !h.renews(broadcast, req.Session) {
@@ -211,10 +220,23 @@ func (h *Handler) free(w http.ResponseWriter, r *http.Request, broadcast string)
 func (h *Handler) renews(broadcast, id string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, known := h.current[broadcast]; !known {
-		h.current[broadcast] = id
+	if now, known := h.current[broadcast]; known && now.session != id {
+		return false
 	}
-	return h.current[broadcast] == id
+	h.current[broadcast] = publisher{session: id}
+	return true
+}
+
+// ends takes the right to publish from a session, and reports whether it had it.
+func (h *Handler) ends(broadcast, id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now, known := h.current[broadcast]
+	if known && now.session != id {
+		return false
+	}
+	h.current[broadcast] = publisher{session: now.before}
+	return true
 }
 
 // end stops a session's renewals, so that no copy of the page can go on. The
@@ -224,10 +246,7 @@ func (h *Handler) end(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if req.Session != "" && h.renews(broadcast, req.Session) {
-		h.mu.Lock()
-		h.current[broadcast] = ""
-		h.mu.Unlock()
+	if req.Session != "" && h.ends(broadcast, req.Session) {
 		tokens.WithLabelValues("stopped").Inc()
 		log.Printf("go live: user %s ended their browser stream", u.ID)
 	}

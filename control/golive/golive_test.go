@@ -211,6 +211,22 @@ func TestTakingOverIsAChoice(t *testing.T) {
 	s.start(t, `{"session":"`+second.Session+`"}`)
 }
 
+// A page that asked to replace a stream and never got on air leaves it alone.
+func TestFailedTakeOverEndsNothing(t *testing.T) {
+	s := newSite(t)
+	first := s.start(t, "{}")
+	failed := s.start(t, `{"take_over":true}`)
+	s.want(t, s.do("DELETE", `{"session":"`+failed.Session+`"}`), 204)
+	s.want(t, s.do("POST", `{"session":"`+failed.Session+`"}`), 410)
+	s.start(t, `{"session":"`+first.Session+`"}`)
+
+	// One that renewed was live, and nothing comes back after it.
+	second := s.start(t, `{"take_over":true}`)
+	s.start(t, `{"session":"`+second.Session+`"}`)
+	s.want(t, s.do("DELETE", `{"session":"`+second.Session+`"}`), 204)
+	s.want(t, s.do("POST", `{"session":"`+first.Session+`"}`), 410)
+}
+
 func TestRenewal(t *testing.T) {
 	s := newSite(t)
 	first := s.start(t, "{}")

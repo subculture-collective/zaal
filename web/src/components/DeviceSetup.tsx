@@ -26,6 +26,7 @@ export function DeviceSetup({
 }) {
   const preview = useDevicePreview();
   const state = setupState(preview.access);
+  const waiting = state.reason || (preview.opening ? "Starting your device…" : "");
   const [joining, setJoining] = useState(false);
   const reason = useId();
 
@@ -35,7 +36,7 @@ export function DeviceSetup({
       aria-label="Check your camera and microphone"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!state.canJoin || joining) return;
+        if (!state.canJoin || preview.opening || joining) return;
         setJoining(true);
         onJoin(preview.handOver);
       }}
@@ -45,7 +46,7 @@ export function DeviceSetup({
       {children}
       <DeviceCheck preview={preview} />
       <p id={reason} className="setup-reason quiet" aria-live="polite">
-        {state.reason}
+        {waiting}
       </p>
       <div className="row">
         {state.retry && (
@@ -56,8 +57,8 @@ export function DeviceSetup({
         <button
           type="submit"
           className="btn fill"
-          disabled={!state.canJoin || joining}
-          aria-describedby={state.reason ? reason : undefined}
+          disabled={!state.canJoin || preview.opening || joining}
+          aria-describedby={waiting ? reason : undefined}
         >
           {joinLabel}
         </button>

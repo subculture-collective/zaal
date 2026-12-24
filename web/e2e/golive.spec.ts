@@ -14,6 +14,7 @@ import { signUpStreamer } from "./streamer.ts";
 declare global {
   interface Window {
     watched: Watched;
+    loseCamera: () => void;
   }
 }
 
@@ -57,8 +58,9 @@ test("a camera goes live from the desk, for MoQ and LL-HLS viewers and the recor
   page,
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const { stream } = golive;
+  await page.addInitScript(copyCamera);
   const recorder = record(stream, children);
   startPackager(golive.env, stream);
   await signUpStreamer(page, golive.owner);
@@ -100,6 +102,27 @@ test("a camera goes live from the desk, for MoQ and LL-HLS viewers and the recor
   expect(moqStill).toBeLessThan(1_000);
   // hls.js waits now and then on a busy test machine, whatever the publisher does.
   expect(hlsStill).toBeLessThan(2_000);
+
+  // A camera that is off shows viewers nothing. One that went is opened again in the same stream,
+  // which stays one recording (below).
+  const picture = async (is: "there" | "black") => {
+    for (const each of [viewer, hls]) {
+      const light = expect.poll(() => brightness(each), { timeout: 30_000 });
+      if (is === "black") await light.toBeLessThan(10);
+      else await light.toBeGreaterThan(50);
+    }
+  };
+  await picture("there");
+  await strip.getByRole("button", { name: "Turn camera off" }).click();
+  await picture("black");
+  await strip.getByRole("button", { name: "Turn camera off" }).click();
+  await picture("there");
+  await page.evaluate(() => window.loseCamera());
+  await expect(strip.getByRole("alert")).toContainText("Your camera stopped.");
+  await picture("black");
+  await strip.getByRole("button", { name: "Try again" }).click();
+  await expect(strip.getByRole("alert")).toBeHidden();
+  await picture("there");
   // The same connection all the time.
   expect(sockets).toHaveLength(1);
 
@@ -254,6 +277,29 @@ test("a slow connection lowers the quality, a dropped one comes back, and a sign
   }
 });
 
+/**
+ * Makes the page read copies of its camera tracks, as Safari does: a copy stays on when the track
+ * is turned off. `loseCamera` ends the last one, as unplugging the camera does.
+ */
+function copyCamera(): void {
+  const page = window as unknown as {
+    MediaStreamTrackProcessor: new (init: { track: MediaStreamTrack }) => object;
+  };
+  const Processor = page.MediaStreamTrackProcessor;
+  page.MediaStreamTrackProcessor = class {
+    constructor({ track }: { track: MediaStreamTrack }) {
+      const copy = track.clone();
+      track.addEventListener("ended", () => copy.stop());
+      window.loseCamera = () => {
+        track.stop();
+        track.dispatchEvent(new Event("ended"));
+      };
+      // biome-ignore lint/correctness/noConstructorReturn: it stands in for the browser's own.
+      return new Processor({ track: copy });
+    }
+  };
+}
+
 const RECORDED = { timeout: 90_000, intervals: [1_000] };
 
 interface Recording {
@@ -368,6 +414,26 @@ async function expectMoving(page: Page, width?: number): Promise<void> {
   const from = await at();
   await expect.poll(at, { timeout: 20_000 }).toBeGreaterThan(from + 1);
 }
+
+/** How light the page's picture is, from 0 to 255. */
+const brightness = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) =>
+        requestAnimationFrame(() => {
+          const small = Object.assign(document.createElement("canvas"), { width: 32, height: 18 });
+          const context = small.getContext("2d");
+          const picture = document.querySelector<HTMLCanvasElement | HTMLVideoElement>(
+            "#player canvas, video",
+          );
+          if (!context || !picture) return resolve(-1);
+          context.drawImage(picture, 0, 0, 32, 18);
+          const { data } = context.getImageData(0, 0, 32, 18);
+          const light = data.reduce((sum, value, i) => (i % 4 === 3 ? sum : sum + value), 0);
+          resolve(light / (32 * 18 * 3));
+        }),
+      ),
+  );
 
 const longest = ({ stills }: Watched) => Math.max(0, ...stills.map(({ ms }) => ms));
 

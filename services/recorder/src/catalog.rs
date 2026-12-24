@@ -23,9 +23,19 @@ pub struct Rendition {
 
 /// When a broadcast from the browser started (web/src/golive/publisher.ts). Its clock is the page's,
 /// and one page can make many broadcasts, each a recording of its own.
-pub fn started(catalog: &Value) -> Option<SystemTime> {
+fn started(catalog: &Value) -> Option<SystemTime> {
     let started = catalog["tv.subcult.zaal"]["started"].as_str()?;
     humantime::parse_rfc3339(started).ok()
+}
+
+/// The time a recording is named by. A streamer's browser writes the catalog itself, and the site
+/// lists the newest names first, so a time that is yet to come is not taken: such a recording would
+/// stay above everyone else's.
+pub fn named_by(catalog: &Value, now: SystemTime) -> Option<SystemTime> {
+    [started(catalog), clock(catalog)]
+        .into_iter()
+        .flatten()
+        .find(|&start| start <= now || plausible(start, now))
 }
 
 /// Every track of a stream worth keeping: the source's video and audio, then the
@@ -159,6 +169,25 @@ mod tests {
             started(&json!({"tv.subcult.zaal": {"started": "../"}})),
             None
         );
+    }
+
+    #[test]
+    fn names_no_recording_by_a_time_to_come() {
+        let now = at("2026-12-05T22:00:00Z");
+        let zero = at("2026-12-05T05:45:27.793536Z");
+        let named = |started: &str| {
+            let clock = json!({"wall": 218612727793536u64});
+            let catalog = json!({"tv.subcult.zaal": {"started": started}, "clock": clock});
+            named_by(&catalog, now)
+        };
+        // A stream may have been live for weeks, and a computer's clock may be a little ahead.
+        for believed in ["2026-11-05T21:11:35Z", "2026-12-05T22:10:00Z"] {
+            assert_eq!(named(believed), Some(at(believed)));
+        }
+        assert_eq!(named("2099-01-01T00:00:00Z"), Some(zero));
+        // Past the last year that can be written.
+        let far = json!({"clock": {"wall": 1u64 << 60}});
+        assert_eq!(named_by(&far, now), None);
     }
 
     #[test]

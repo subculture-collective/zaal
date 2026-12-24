@@ -68,6 +68,22 @@ function fakeBrowser(refused: string) {
   Object.defineProperty(navigator, "mediaDevices", { value: devices });
 }
 
+/** Makes the devices wait before they answer, from the start and after each `hold`. */
+function slowDevices() {
+  const devices = navigator.mediaDevices;
+  const open = devices.getUserMedia;
+  let ready: Promise<void>;
+  const hold = () => {
+    ready = new Promise((resolve) => Object.assign(window, { letGo: resolve }));
+  };
+  hold();
+  Object.assign(window, { hold });
+  devices.getUserMedia = async (wanted) => {
+    await ready;
+    return open(wanted);
+  };
+}
+
 const never = () => ({ status: 500, json: { error: "not expected" } });
 
 test("a blocked camera says how to allow it, and nothing goes live", async ({ page }) => {
@@ -141,6 +157,36 @@ test("the dialog explains each quality and saves the title before the server ref
   expect(saved).toMatchObject([{ title: "Morning coffee", category: "Music" }]);
 });
 
+test("Go live waits for a device that starts again, and a choice made meanwhile counts", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "needs a camera made of a canvas");
+  await page.addInitScript(fakeBrowser, "");
+  await page.addInitScript(slowDevices);
+  const { dialog } = await desk(page, never);
+  const go = dialog.getByRole("button", { name: "Go live" });
+  const call = (name: "hold" | "letGo") =>
+    page.evaluate((name) => (window as unknown as Record<string, () => void>)[name](), name);
+  const height = () =>
+    page.evaluate(
+      () => (window as unknown as { wanted: { video?: { height: number } } }).wanted.video?.height,
+    );
+  await dialog.getByLabel("Size").selectOption("1080");
+  await call("letGo");
+  await expect.poll(height).toBe(1080);
+  await expect(go).toBeEnabled();
+
+  await call("hold");
+  await dialog.getByLabel("Size").selectOption("480");
+  await expect(go).toBeDisabled();
+  await expect(dialog.getByText("Starting your device…")).toBeVisible();
+  await dialog.getByLabel("Size").selectOption("720");
+  await call("letGo");
+  await expect(go).toBeEnabled();
+  expect(await height()).toBe(720);
+});
+
 test("a channel that is live already is replaced only when the streamer says so", async ({
   page,
   browserName,
@@ -154,6 +200,7 @@ test("a channel that is live already is replaced only when the streamer says so"
   );
   await dialog.getByRole("button", { name: "Go live" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Your channel is live already");
+  await expect(dialog.getByRole("alert")).toContainText("A stream from another browser ends.");
   expect(asked).toEqual([{ take_over: false }]);
   await dialog.getByRole("button", { name: "Replace it with this camera" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Going live is unavailable");

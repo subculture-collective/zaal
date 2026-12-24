@@ -12,6 +12,7 @@ import { permissionDenied, watchPermission } from "../../player/dial.ts";
 import { retryDelay } from "../../player/renew.ts";
 import { accessFromError, type DeviceKind } from "../stage-devices.ts";
 import { Permit } from "./permit.ts";
+import { Pictures } from "./pictures.ts";
 import { AUDIO_KBPS, type Quality, widthOf } from "./quality.ts";
 import { Relay } from "./relay.ts";
 import { goLive, type Live } from "./state.ts";
@@ -43,6 +44,7 @@ const ASLEEP_MS = 90_000;
 /** The relay asks for nothing for this many seconds: it plays another stream on this channel. */
 const UNWATCHED = 10;
 
+const NOT_ENCODED = "This computer could not encode the picture. Pick a lower quality.";
 const UNREACHABLE =
   "The streaming server cannot be reached. Check your connection. A network that blocks WebSocket also stops this.";
 const NOT_PERMITTED =
@@ -71,7 +73,7 @@ class Publisher {
   readonly #pick: Quality;
   readonly #origin = new Moq.Origin.Producer();
   readonly #announce = new Signals.Signal(false);
-  readonly #camera: Signals.Signal<Video.Source | undefined>;
+  readonly #pictures: Pictures;
   readonly #microphone: Signals.Signal<Audio.Source | undefined>;
   readonly #capture: { video: Video.Capture; audio: Audio.Capture };
   readonly #broadcast: Broadcast;
@@ -101,10 +103,10 @@ class Publisher {
       media.microphone ??
       this.#silence?.createMediaStreamDestination().stream.getAudioTracks().at(0);
     this.#media = media;
-    this.#camera = new Signals.Signal<Video.Source | undefined>(media.camera as Video.StreamTrack);
+    this.#pictures = new Pictures(media.camera);
     this.#microphone = new Signals.Signal<Audio.Source | undefined>(sound as Audio.StreamTrack);
     this.#capture = {
-      video: new Video.Capture({ source: this.#camera }),
+      video: new Video.Capture({ source: this.#pictures.source }),
       audio: new Audio.Capture({ source: this.#microphone }),
     };
     this.#broadcast = new Broadcast({
@@ -156,14 +158,20 @@ class Publisher {
   async #settled(): Promise<void> {
     const deadline = Date.now() + SETTLE_MS;
     while (!this.#video.out.catalog.peek() || !this.#audio.out.catalog.peek()) {
-      if (this.#video.out.error.peek())
-        throw new Error("This computer could not encode the picture. Pick a lower quality.");
+      if (this.#video.out.error.peek()) throw new Error(NOT_ENCODED);
       if (this.#audio.out.error.peek())
         throw new Error("This browser could not encode the sound. Pick another microphone.");
-      if (Date.now() > deadline)
-        throw new Error("The camera gives no picture. Close other apps that use it and try again.");
+      if (Date.now() > deadline) throw new Error(this.#missing());
       await sleep(50);
     }
+  }
+
+  /** What to tell the streamer when an encoder says nothing. It gives no error of its own then. */
+  #missing(): string {
+    if (this.#video.out.catalog.peek())
+      return "The microphone gives no sound. Pick another one and try again.";
+    if (this.#pictures.seen) return NOT_ENCODED;
+    return "The camera gives no picture. Close other apps that use it and try again.";
   }
 
   /** What the catalog says beside the tracks: when this stream started, and the right time. */
@@ -257,6 +265,8 @@ class Publisher {
       );
       return;
     }
+    // A microphone that is opened again starts a new encoder.
+    if (this.#audio.out.error.peek()) this.#lost.add("microphone");
     this.#apply();
     this.#rate += (second.arrived - this.#rate) / 3;
     this.#pace(second.waiting ? this.#rate : undefined);
@@ -338,6 +348,7 @@ class Publisher {
     track?.addEventListener("ended", () => {
       if (this.#over || this.#media[kind] !== track) return;
       this.#lost.add(kind);
+      if (kind === "camera") this.#pictures.lost();
       goLive.update({ lost: [...this.#lost] });
     });
   }
@@ -357,10 +368,12 @@ class Publisher {
         );
       });
     const [track] = stream.getTracks();
-    if (this.#over) return track.stop();
+    // Over, or a second Try again was faster.
+    if (this.#over || !this.#lost.has(kind)) return track.stop();
+    old?.stop();
     track.enabled = old?.enabled ?? true;
     this.#media[kind] = track;
-    if (kind === "camera") this.#camera.set(track as Video.StreamTrack);
+    if (kind === "camera") this.#pictures.use(track);
     else this.#microphone.set(track as Audio.StreamTrack);
     this.#lost.delete(kind);
     this.#watch(kind);
@@ -383,6 +396,7 @@ class Publisher {
     this.#video.close();
     this.#audio.close();
     this.#broadcast.close();
+    this.#pictures.close();
     this.#capture.video.close();
     this.#capture.audio.close();
     void this.#silence?.close();

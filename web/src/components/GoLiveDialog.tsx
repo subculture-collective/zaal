@@ -103,6 +103,7 @@ function Setup({
     microphone: { ...sound, voiceIsolation: sound.noiseSuppression },
   });
   const state = goLiveState(preview.access);
+  const waiting = state.reason || (preview.opening ? "Starting your device…" : "");
   const details = useStreamDetails(channel);
   // Only what was typed here is saved: the desk may hold a newer title than this dialog.
   const [typed, setTyped] = useState(false);
@@ -120,7 +121,7 @@ function Setup({
 
   async function start(takeOver: boolean) {
     const camera = preview.tracks.camera?.mediaStreamTrack;
-    if (!camera || !state.canJoin || busy) return;
+    if (!camera || !state.canJoin || preview.opening || busy) return;
     setBusy(true);
     setError(undefined);
     setTaken(false);
@@ -254,21 +255,26 @@ function Setup({
         </p>
       </fieldset>
       <p id={reason} className="setup-reason quiet" aria-live="polite">
-        {state.reason}
+        {waiting}
       </p>
       <FormError message={error} />
       {taken ? (
         <div role="alert" className="go-live-taken">
           <p>
             Your channel is live already, from streaming software or another browser. If you go on,
-            viewers see this camera instead. The other stream comes back when you stop, if it still
-            runs.
+            viewers see this camera instead. Streaming software that still runs comes back when you
+            stop. A stream from another browser ends.
           </p>
           <div className="actions">
             <button className="btn" type="button" onClick={close}>
               Keep the other stream
             </button>
-            <button className="btn fill" type="button" onClick={() => void start(true)}>
+            <button
+              className="btn fill"
+              type="button"
+              disabled={preview.opening}
+              onClick={() => void start(true)}
+            >
               Replace it with this camera
             </button>
           </div>
@@ -283,8 +289,8 @@ function Setup({
           <button
             className="btn fill"
             type="submit"
-            disabled={!state.canJoin || busy}
-            aria-describedby={state.reason ? reason : undefined}
+            disabled={!state.canJoin || preview.opening || busy}
+            aria-describedby={waiting ? reason : undefined}
           >
             {busy ? "Going live…" : "Go live"}
           </button>

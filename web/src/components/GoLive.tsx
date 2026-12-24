@@ -105,8 +105,8 @@ function Running({ live }: { live: Live }) {
           <div className="go-live-lost" key={kind} role="alert">
             <p>
               Your {kind} stopped.{" "}
-              {kind === "camera" ? "Viewers see the last picture." : "Viewers hear nothing."} Plug
-              it in again or close the app that took it, then press Try again.
+              {kind === "camera" ? "Viewers see a black picture." : "Viewers hear nothing."} Plug it
+              in again or close the app that took it, then press Try again.
             </p>
             <button className="btn" type="button" onClick={() => void reopen(kind)}>
               Try again
