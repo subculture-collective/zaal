@@ -4,6 +4,7 @@ import {
   bitrates,
   DEFAULT_QUALITY,
   HEIGHTS,
+  pictureSize,
   qualityHint,
   RATES,
   rememberChoices,
@@ -55,4 +56,10 @@ test("the last choices come back, and a quality that is no choice any more does 
   assert.deepEqual(rememberedChoices(storage).quality, DEFAULT_QUALITY);
   kept.set("zaal-golive", "{");
   assert.deepEqual(rememberedChoices(storage).quality, DEFAULT_QUALITY);
+});
+
+test("the picture is 16:9 in steps the encoder takes, and upright for a camera held upright", () => {
+  assert.deepEqual(pictureSize(1080, false), { width: 1920, height: 1080 });
+  assert.deepEqual(pictureSize(480, false), { width: 848, height: 480 });
+  assert.deepEqual(pictureSize(720, true), { width: 720, height: 1280 });
 });

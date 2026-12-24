@@ -1,7 +1,8 @@
-// The browser stream itself: it encodes the camera and microphone, publishes them to the relay as
-// the streamer's own channel, and keeps that going until the streamer stops. It lowers the quality
-// when the connection cannot carry it (uplink.ts), renews the relay token (permit.ts) and connects
-// again after a drop. The desk loads this file with the dialog, and reads the store in state.ts.
+// The browser stream itself: it encodes the picture (pictures.ts) and the sound (sound.ts),
+// publishes them to the relay as the streamer's own channel, and keeps that going until the
+// streamer stops. It lowers the quality when the connection cannot carry it (uplink.ts), renews the
+// relay token (permit.ts) and connects again after a drop. The desk loads this file with the dialog,
+// and reads the store in state.ts.
 //
 // The channel looks the same to everything behind the relay as one from streaming software: H.264
 // and AAC (or Opus), a keyframe a second, one video and one audio track.
@@ -11,12 +12,15 @@ import { Audio, Broadcast, Hang, Signals, Video } from "@moq/publish";
 import { permissionDenied, watchPermission } from "../../player/dial.ts";
 import { retryDelay } from "../../player/renew.ts";
 import { accessFromError, type DeviceKind } from "../stage-devices.ts";
+import { openOverlay } from "./overlays.ts";
 import { Permit } from "./permit.ts";
-import { Pictures } from "./pictures.ts";
-import { AUDIO_KBPS, type Quality, widthOf } from "./quality.ts";
+import { type Overlay, Pictures } from "./pictures.ts";
+import { AUDIO_KBPS, pictureSize, type Quality, widthOf } from "./quality.ts";
 import { Relay } from "./relay.ts";
-import { goLive, type Live } from "./state.ts";
-import { audioCodec } from "./support.ts";
+import { scene } from "./scene.ts";
+import { Sound } from "./sound.ts";
+import { goLive, type Live, type OverlayKind } from "./state.ts";
+import { audioCodec, goesOnHidden } from "./support.ts";
 import { type Second, Uplink } from "./uplink.ts";
 
 export { isLiveAlready } from "./permit.ts";
@@ -43,7 +47,11 @@ const RECONNECT_MS = 60_000;
 const ASLEEP_MS = 90_000;
 /** The relay asks for nothing for this many seconds: it plays another stream on this channel. */
 const UNWATCHED = 10;
+/** How often the channel's scene is read, in seconds. Another control may have changed it. */
+const SCENE_EVERY = 3;
 
+const NO_SCENE =
+  "Your channel's scene could not be read, so viewers might see your camera too early. Check your connection and try again.";
 const NOT_ENCODED = "This computer could not encode the picture. Pick a lower quality.";
 const UNREACHABLE =
   "The streaming server cannot be reached. Check your connection. A network that blocks WebSocket also stops this.";
@@ -56,8 +64,12 @@ const NOT_PERMITTED =
  */
 export async function publish(media: Media, pick: Quality, takeOver: boolean): Promise<void> {
   watchPermission();
+  // The scene first: a camera behind "Starting Soon" must not show for a moment.
+  await scene.refresh();
+  if (!scene.sure()) throw new Error(NO_SCENE);
   const permit = await Permit.request(takeOver);
-  const stream = new Publisher(media, pick, permit, await audioCodec());
+  const canShare = "getDisplayMedia" in navigator.mediaDevices && (await goesOnHidden());
+  const stream = new Publisher(media, pick, permit, await audioCodec(), canShare);
   try {
     await stream.begin();
   } catch (error) {
@@ -71,43 +83,52 @@ class Publisher {
   readonly #permit: Permit;
   readonly #uplink: Uplink;
   readonly #pick: Quality;
+  readonly #canShare: boolean;
   readonly #origin = new Moq.Origin.Producer();
   readonly #announce = new Signals.Signal(false);
   readonly #pictures: Pictures;
-  readonly #microphone: Signals.Signal<Audio.Source | undefined>;
+  readonly #sound: Sound;
+  readonly #heard: Signals.Signal<Audio.Source | undefined>;
   readonly #capture: { video: Video.Capture; audio: Audio.Capture };
   readonly #broadcast: Broadcast;
   readonly #video: Video.Encoder;
   readonly #audio: Audio.Encoder;
-  readonly #silence: AudioContext | undefined;
+  readonly #overlays = new Map<OverlayKind, Overlay>();
+  #shared: MediaStream | undefined;
+  #volume = 100;
   #relay: Relay | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
   #over = false;
   #lost = new Set<DeviceKind>();
   #unwatched = 0;
+  #seconds = 0;
   /** When the last tick was, by the clock that goes on while the computer sleeps. */
   #awake = Date.now();
   #last = { at: 0, arrived: 0, encoded: 0, frames: 0, skipped: 0 };
   /** What arrives in a second, in kbit/s, over the last few of them. */
   #rate = 0;
 
-  constructor(media: Media, pick: Quality, permit: Permit, codec: "aac" | "opus") {
+  constructor(
+    media: Media,
+    pick: Quality,
+    permit: Permit,
+    codec: "aac" | "opus",
+    canShare: boolean,
+  ) {
     this.#pick = pick;
+    this.#canShare = canShare;
     this.#permit = permit;
     this.#uplink = new Uplink(pick);
-    if (!media.microphone) {
-      this.#silence = new AudioContext();
-      void this.#silence.resume();
-    }
-    const sound =
-      media.microphone ??
-      this.#silence?.createMediaStreamDestination().stream.getAudioTracks().at(0);
     this.#media = media;
-    this.#pictures = new Pictures(media.camera);
-    this.#microphone = new Signals.Signal<Audio.Source | undefined>(sound as Audio.StreamTrack);
+    this.#pictures = new Pictures(media.camera, pick, {
+      scene: scene.get,
+      overlays: () => [...this.#overlays.values()],
+    });
+    this.#sound = new Sound(media.microphone);
+    this.#heard = new Signals.Signal<Audio.Source | undefined>(this.#sound.track);
     this.#capture = {
       video: new Video.Capture({ source: this.#pictures.source }),
-      audio: new Audio.Capture({ source: this.#microphone }),
+      audio: new Audio.Capture({ source: this.#heard }),
     };
     this.#broadcast = new Broadcast({
       origin: this.#origin,
@@ -144,6 +165,15 @@ class Publisher {
     goLive.began(this.#snapshot(), {
       toggle: (kind) => this.#toggle(kind),
       reopen: (kind) => this.#reopen(kind),
+      share: () => this.#share(),
+      unshare: () => this.#unshare(),
+      volume: (percent) => {
+        this.#volume = percent;
+        this.#sound.volume(percent);
+        goLive.update({ volume: percent });
+      },
+      overlay: (kind) => this.#overlay(kind),
+      preview: (canvas) => this.#pictures.show(canvas),
       stop: (message) => this.#stop(message),
     });
   }
@@ -160,7 +190,7 @@ class Publisher {
     while (!this.#video.out.catalog.peek() || !this.#audio.out.catalog.peek()) {
       if (this.#video.out.error.peek()) throw new Error(NOT_ENCODED);
       if (this.#audio.out.error.peek())
-        throw new Error("This browser could not encode the sound. Pick another microphone.");
+        throw new Error("This browser could not encode the sound. Reload the page and try again.");
       if (Date.now() > deadline) throw new Error(this.#missing());
       await sleep(50);
     }
@@ -169,7 +199,7 @@ class Publisher {
   /** What to tell the streamer when an encoder says nothing. It gives no error of its own then. */
   #missing(): string {
     if (this.#video.out.catalog.peek())
-      return "The microphone gives no sound. Pick another one and try again.";
+      return "This browser gives no sound. Reload the page and try again.";
     if (this.#pictures.seen) return NOT_ENCODED;
     return "The camera gives no picture. Close other apps that use it and try again.";
   }
@@ -251,6 +281,9 @@ class Publisher {
       return;
     }
     void this.#renew();
+    if (++this.#seconds % SCENE_EVERY === 0) void scene.refresh();
+    this.#pictures.refresh();
+    this.#sound.resume();
     const relay = this.#relay;
     if (!relay) return;
     const { arrived, waiting } = relay.measure();
@@ -265,7 +298,7 @@ class Publisher {
       );
       return;
     }
-    // A microphone that is opened again starts a new encoder.
+    // Opening the microphone again starts a new encoder.
     if (this.#audio.out.error.peek()) this.#lost.add("microphone");
     this.#apply();
     this.#rate += (second.arrived - this.#rate) / 3;
@@ -324,15 +357,11 @@ class Publisher {
       kbps: 0,
       on: { camera: camera.enabled, microphone: microphone?.enabled },
       lost: [...this.#lost],
-      picture: this.#picture(),
+      canShare: this.#canShare,
+      screen: this.#shared && { sound: this.#shared.getAudioTracks().length > 0 },
+      volume: this.#volume,
+      overlays: { chat: this.#overlays.has("chat"), alerts: this.#overlays.has("alerts") },
     };
-  }
-
-  #shown: MediaStream | undefined;
-  #picture(): MediaStream {
-    if (this.#shown?.getVideoTracks()[0] !== this.#media.camera)
-      this.#shown = new MediaStream([this.#media.camera]);
-    return this.#shown;
   }
 
   /** A track that is off sends black pictures or silence, so the stream itself goes on. */
@@ -348,7 +377,7 @@ class Publisher {
     track?.addEventListener("ended", () => {
       if (this.#over || this.#media[kind] !== track) return;
       this.#lost.add(kind);
-      if (kind === "camera") this.#pictures.lost();
+      if (kind === "camera") this.#pictures.camera();
       goLive.update({ lost: [...this.#lost] });
     });
   }
@@ -373,17 +402,76 @@ class Publisher {
     old?.stop();
     track.enabled = old?.enabled ?? true;
     this.#media[kind] = track;
-    if (kind === "camera") this.#pictures.use(track);
-    else this.#microphone.set(track as Audio.StreamTrack);
+    if (kind === "camera") this.#pictures.camera(track);
+    else {
+      this.#sound.microphone(track);
+      if (this.#audio.out.error.peek()) this.#heard.set(this.#sound.renew());
+    }
     this.#lost.delete(kind);
     this.#watch(kind);
-    goLive.update({ lost: [...this.#lost], on: this.#snapshot().on, picture: this.#picture() });
+    goLive.update({ lost: [...this.#lost], on: this.#snapshot().on });
+  }
+
+  /** Shows a screen or a window that the streamer picks. */
+  async #share(): Promise<void> {
+    const { width, height } = pictureSize(this.#pick.height, false);
+    const wanted = {
+      video: { frameRate: this.#pick.fps, width: { max: width }, height: { max: height } },
+      // What a browser does to a voice takes music and games apart.
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      // The desk itself would show its own picture in its own picture.
+      selfBrowserSurface: "exclude",
+      surfaceSwitching: "include",
+      systemAudio: "include",
+    };
+    const stream = await navigator.mediaDevices.getDisplayMedia(wanted).catch((error) => {
+      if (accessFromError(error) !== "denied")
+        throw new Error("The screen could not be shared. Try again.");
+      // The streamer picked nothing. Only the system's own refusal needs words.
+      if (!/system/i.test(error.message)) return;
+      throw new Error(
+        "Your computer does not let this browser record the screen. Allow it in the computer's privacy settings, then try again.",
+      );
+    });
+    if (!stream) return;
+    if (this.#over) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    this.#unshare();
+    this.#shared = stream;
+    const [picture] = stream.getVideoTracks();
+    // The browser's own "Stop sharing" button, or a window that closed.
+    picture.addEventListener("ended", () => {
+      if (this.#shared === stream) this.#unshare();
+    });
+    this.#pictures.screen(picture);
+    this.#sound.screen(stream.getAudioTracks()[0]);
+    goLive.update({ screen: this.#snapshot().screen });
+  }
+
+  #unshare(): void {
+    for (const track of this.#shared?.getTracks() ?? []) track.stop();
+    this.#shared = undefined;
+    this.#pictures.screen();
+    this.#sound.screen();
+    goLive.update({ screen: undefined });
+  }
+
+  /** Lays the chat or the alerts over the picture, or takes them off. */
+  #overlay(kind: OverlayKind): void {
+    const open = this.#overlays.get(kind);
+    open?.close();
+    if (open) this.#overlays.delete(kind);
+    else this.#overlays.set(kind, openOverlay(kind, this.#permit.broadcast));
+    goLive.update({ overlays: this.#snapshot().overlays });
   }
 
   #stop(message?: string): void {
     if (this.#over) return;
     this.#over = true;
     clearInterval(this.#timer);
+    this.#unshare();
     this.#release();
     this.#media.camera.stop();
     this.#media.microphone?.stop();
@@ -397,9 +485,10 @@ class Publisher {
     this.#audio.close();
     this.#broadcast.close();
     this.#pictures.close();
+    for (const overlay of this.#overlays.values()) overlay.close();
     this.#capture.video.close();
     this.#capture.audio.close();
-    void this.#silence?.close();
+    this.#sound.close();
     this.#relay?.close();
     this.#relay = undefined;
   }

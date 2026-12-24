@@ -1,5 +1,6 @@
 // What the chat overlay (overlay.html) reads from its address: the broadcast, the text size and
 // the fade-out. No DOM, so it runs under `node --test`. See README.md#overlay-for-obs.
+import type { ChatLine } from "./message-log.ts";
 
 /** The text size in pixels, and its limits. */
 export const DEFAULT_SIZE = 24;
@@ -49,4 +50,12 @@ export function overlayOptions(query: string): OverlayOptions {
     size: Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(size))),
     fade: fade <= 0 ? 0 : Math.min(MAX_FADE, Math.max(1, fade)),
   };
+}
+
+/**
+ * Whether a line belongs on a stream's picture. A held message is the sender's own, so a guest has
+ * none. The chat panel keeps a deleted one as a placeholder; on the picture it goes.
+ */
+export function onPicture(line: ChatLine): boolean {
+  return !line.pending && !line.deleted && !line.gap && !line.notice;
 }

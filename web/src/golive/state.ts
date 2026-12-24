@@ -22,8 +22,17 @@ export interface Live {
   on: { camera: boolean; microphone?: boolean };
   /** The devices that stopped by themselves. */
   lost: DeviceKind[];
-  picture: MediaStream;
+  /** Phones share no screen, and in some browsers the picture stops while the page is hidden. */
+  canShare: boolean;
+  /** The shared screen, and whether its sound comes with it. */
+  screen?: { sound: boolean };
+  /** How loud the screen's sound is, from 0 to 100. */
+  volume: number;
+  overlays: Record<OverlayKind, boolean>;
 }
+
+/** What can lie over the picture (overlays.ts). */
+export type OverlayKind = "chat" | "alerts";
 
 /** `ended` says why a stream ended that the streamer did not stop. */
 export type State = { phase: "idle"; ended?: string } | Live;
@@ -32,6 +41,13 @@ export type State = { phase: "idle"; ended?: string } | Live;
 export interface Controls {
   toggle(kind: DeviceKind): void;
   reopen(kind: DeviceKind): Promise<void>;
+  /** Lets the streamer pick a screen or a window to show. Nothing changes if they pick none. */
+  share(): Promise<void>;
+  unshare(): void;
+  volume(percent: number): void;
+  overlay(kind: OverlayKind): void;
+  /** Draws what viewers get on this canvas, until it is called without one. */
+  preview(canvas?: HTMLCanvasElement): void;
   /** Ends the stream. A message says why when the streamer did not ask for it. */
   stop(message?: string): void;
 }

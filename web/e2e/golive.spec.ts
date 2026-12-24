@@ -1,6 +1,7 @@
 // Going live from the producer desk (issue #759): a camera published straight to the relay, as
 // viewers get it over MoQ and LL-HLS and as the recorder keeps it, through token renewals, a slow
-// connection, a dropped one, and the ends a streamer or a sign-out makes.
+// connection, a dropped one, and the ends a streamer or a sign-out makes. And what the streamer adds
+// to it (#791): a shared screen with its sound, a scene, the chat and alerts.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
@@ -58,9 +59,10 @@ test("a camera goes live from the desk, for MoQ and LL-HLS viewers and the recor
   page,
   browser,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(400_000);
   const { stream } = golive;
   await page.addInitScript(copyCamera);
+  await page.addInitScript(blueScreen);
   const recorder = record(stream, children);
   startPackager(golive.env, stream);
   await signUpStreamer(page, golive.owner);
@@ -123,6 +125,9 @@ test("a camera goes live from the desk, for MoQ and LL-HLS viewers and the recor
   await strip.getByRole("button", { name: "Try again" }).click();
   await expect(strip.getByRole("alert")).toBeHidden();
   await picture("there");
+
+  await addToPicture(page, [viewer, hls]);
+  await picture("there");
   // The same connection all the time.
   expect(sockets).toHaveLength(1);
 
@@ -166,6 +171,82 @@ test("a camera goes live from the desk, for MoQ and LL-HLS viewers and the recor
   await viewer.goto(`${control.webUrl}/?broadcast=${stream}&recording=${first.id}`);
   await expectMoving(viewer, 1280);
 });
+
+/** Shares a screen, picks a scene and lays the chat and alerts over it, as every viewer sees it. */
+async function addToPicture(page: Page, viewers: Page[]): Promise<void> {
+  const [, hls] = viewers;
+  const strip = page.getByRole("region", { name: "Stream from this browser" });
+  const soon = { timeout: 30_000, intervals: [250] };
+  const everyone = (check: (viewer: Page) => Promise<void>) => Promise.all(viewers.map(check));
+
+  // The screen fills the picture, with the camera in its corner, and its sound is heard.
+  const isBlue = () =>
+    everyone((each) =>
+      expect
+        .poll(async () => distance((await look(each, MIDDLE)).mean, [0, 0, 255]), soon)
+        .toBeLessThan(90),
+    );
+  await expect.poll(() => tone(hls), soon).toBeLessThan(-50);
+  await strip.getByRole("button", { name: "Share your screen" }).click();
+  await isBlue();
+  await everyone(async (each) => {
+    expect(distance((await look(each, CAMERA)).mean, [0, 0, 255])).toBeGreaterThan(90);
+  });
+  await expect.poll(() => tone(hls), soon).toBeGreaterThan(-40);
+  await strip.getByLabel("Volume of your screen").fill("0");
+  await expect.poll(() => tone(hls), soon).toBeLessThan(-50);
+
+  // A scene covers all of it, and is the channel's scene everywhere.
+  await strip.getByRole("button", { name: "Be Right Back" }).click();
+  await everyone((each) =>
+    expect
+      .poll(async () => distance((await look(each, CAMERA)).mean, [22, 36, 60]), soon)
+      .toBeLessThan(25),
+  );
+  const presentation = await page.request.get(`${control.webUrl}/api/channel/presentation`);
+  expect((await presentation.json()).screen).toBe("brb");
+
+  // The chat and alerts are light on the dark scene.
+  for (const area of [CHAT, ALERTS])
+    await everyone(async (each) => {
+      expect((await look(each, area)).brightest).toBeLessThan(100);
+    });
+  await strip.getByLabel("Chat", { exact: true }).check();
+  const chat = await page.context().newPage();
+  await chat.goto(`${control.webUrl}/chat.html?broadcast=${golive.stream}`);
+  await chat.getByLabel("Message", { exact: true }).fill("Hello from the chat");
+  await chat.getByRole("button", { name: "Send" }).click();
+  await everyone((each) =>
+    expect.poll(async () => (await look(each, CHAT)).brightest, soon).toBeGreaterThan(150),
+  );
+  await chat.close();
+  await strip.getByLabel("Alerts", { exact: true }).check();
+  // One sent before the desk has joined the channel's events is not shown.
+  await expect(async () => {
+    const sent = await page.evaluate(async () => {
+      const headers = { "Content-Type": "application/json" };
+      const body = JSON.stringify({ type: "follow" });
+      return (await fetch("/api/channel/alerts/test", { method: "POST", headers, body })).status;
+    });
+    expect(sent).toBeLessThan(300);
+    await everyone((each) =>
+      expect
+        .poll(async () => (await look(each, ALERTS)).brightest, { ...soon, timeout: 12_000 })
+        .toBeGreaterThan(150),
+    );
+  }).toPass({ timeout: 60_000 });
+
+  await strip.getByLabel("Chat", { exact: true }).uncheck();
+  await strip.getByLabel("Alerts", { exact: true }).uncheck();
+  await strip.getByRole("button", { name: "Live video" }).click();
+  await isBlue();
+  await strip.getByRole("button", { name: "Stop sharing your screen" }).click();
+  await everyone((each) =>
+    expect
+      .poll(async () => distance((await look(each, MIDDLE)).mean, [0, 0, 255]), soon)
+      .toBeGreaterThan(90),
+  );
+}
 
 test("a slow connection lowers the quality, a dropped one comes back, and a sign-out ends it", async ({
   page,
@@ -302,6 +383,24 @@ function copyCamera(): void {
   };
 }
 
+/** Stands in for the browser's choice of a screen: a blue one with a tone of 3000 Hz. */
+function blueScreen(): void {
+  navigator.mediaDevices.getDisplayMedia = async () => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 1280, height: 720 });
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("no canvas");
+    context.fillStyle = "blue";
+    // A canvas gives a picture when something is drawn.
+    setInterval(() => context.fillRect(0, 0, 1280, 720), 100);
+    const audio = new AudioContext();
+    const out = audio.createMediaStreamDestination();
+    const tone = new OscillatorNode(audio, { frequency: 3000 });
+    tone.connect(out);
+    tone.start();
+    return new MediaStream([...canvas.captureStream().getTracks(), ...out.stream.getTracks()]);
+  };
+}
+
 const RECORDED = { timeout: 90_000, intervals: [1_000] };
 
 interface Recording {
@@ -421,25 +520,75 @@ async function expectMoving(page: Page, width?: number): Promise<void> {
   await expect.poll(at, { timeout: 20_000 }).toBeGreaterThan(from + 1);
 }
 
-/** How light the page's picture is, from 0 to 255. */
-const brightness = (page: Page) =>
+/** A part of the picture, from its top left corner, as parts of its size. */
+type Area = { x: number; y: number; width: number; height: number };
+const WHOLE: Area = { x: 0, y: 0, width: 1, height: 1 };
+const MIDDLE: Area = { x: 0.3, y: 0.3, width: 0.3, height: 0.3 };
+/** Inside the camera's corner while a screen is shared. */
+const CAMERA: Area = { x: 0.78, y: 0.78, width: 0.18, height: 0.18 };
+const CHAT: Area = { x: 0.01, y: 0.64, width: 0.35, height: 0.35 };
+const ALERTS: Area = { x: 0.63, y: 0.03, width: 0.36, height: 0.1 };
+
+type Color = [red: number, green: number, blue: number];
+
+/** The page's picture there: its mean colour, and how light its lightest pixel is, up to 255. */
+const look = (page: Page, area: Area) =>
   page.evaluate(
-    () =>
-      new Promise<number>((resolve) =>
+    ({ x, y, width, height }) =>
+      new Promise<{ mean: Color; brightest: number }>((resolve, reject) =>
         requestAnimationFrame(() => {
-          const small = Object.assign(document.createElement("canvas"), { width: 32, height: 18 });
-          const context = small.getContext("2d");
+          const size = { width: 640, height: 360 };
+          const context = Object.assign(document.createElement("canvas"), size).getContext("2d");
           const picture = document.querySelector<HTMLCanvasElement | HTMLVideoElement>(
             "#player canvas, video",
           );
-          if (!context || !picture) return resolve(-1);
-          context.drawImage(picture, 0, 0, 32, 18);
-          const { data } = context.getImageData(0, 0, 32, 18);
-          const light = data.reduce((sum, value, i) => (i % 4 === 3 ? sum : sum + value), 0);
-          resolve(light / (32 * 18 * 3));
+          if (!context || !picture) return reject(new Error("no picture"));
+          context.drawImage(picture, 0, 0, 640, 360);
+          const { data } = context.getImageData(640 * x, 360 * y, 640 * width, 360 * height);
+          const sum: Color = [0, 0, 0];
+          let brightest = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const color = data.subarray(i, i + 3);
+            for (const part of [0, 1, 2]) sum[part] += color[part];
+            brightest = Math.max(brightest, (color[0] + color[1] + color[2]) / 3);
+          }
+          const mean = sum.map((total) => total / (data.length / 4)) as Color;
+          resolve({ mean, brightest });
         }),
       ),
+    area,
   );
+
+/** How light the page's picture is, from 0 to 255. */
+async function brightness(page: Page): Promise<number> {
+  const { mean } = await look(page, WHOLE);
+  return (mean[0] + mean[1] + mean[2]) / 3;
+}
+
+const distance = (a: Color, b: Color) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/**
+ * How loud the page's video was at 3000 Hz at most in two seconds, in decibels. Its own volume does
+ * not count. Not a number if the video stood still, which is silent too.
+ */
+const tone = (page: Page) =>
+  page.locator("video").evaluate(async (video) => {
+    const { captureStream } = video as unknown as { captureStream: () => MediaStream };
+    const context = new AudioContext();
+    const analyser = new AnalyserNode(context, { fftSize: 2048 });
+    const sound = new MediaStream(captureStream.call(video).getAudioTracks());
+    context.createMediaStreamSource(sound).connect(analyser);
+    const levels = new Float32Array(analyser.frequencyBinCount);
+    const from = (video as HTMLVideoElement).currentTime;
+    let loudest = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < 20; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      analyser.getFloatFrequencyData(levels);
+      loudest = Math.max(loudest, levels[Math.round((3000 * 2048) / context.sampleRate)]);
+    }
+    await context.close();
+    return (video as HTMLVideoElement).currentTime > from + 1 ? loudest : Number.NaN;
+  });
 
 const longest = ({ stills }: Watched) => Math.max(0, ...stills.map(({ ms }) => ms));
 

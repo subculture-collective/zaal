@@ -57,6 +57,15 @@ export function widthOf(height: number): number {
 }
 
 /**
+ * The size of the stream's picture at a height, which it keeps for the whole stream. A camera held
+ * upright gives an upright picture. The encoder takes widths in steps of 16.
+ */
+export function pictureSize(height: number, upright: boolean): { width: number; height: number } {
+  const width = Math.floor(widthOf(height) / 16) * 16;
+  return upright ? { width: height, height: width } : { width, height };
+}
+
+/**
  * The qualities to fall back to, from the pick down to the least worth sending. Each asks for less
  * than the one before, first at the same size. The frame rate stays: the encoder may write it into
  * its codec string, and a new one is a new track, which the packager and the recorder start over.
