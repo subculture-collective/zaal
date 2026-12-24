@@ -59,6 +59,7 @@ function chat(broadcast: string): Overlay {
   const images = new Map<string, HTMLImageElement>();
   let emotes: ReadonlyMap<string, Emote> | undefined;
   let rows: Word[][] = [];
+  let stopEmoji = () => {};
 
   const word = (text: string, color?: string): Word => {
     if (ruler) ruler.font = color ? NAME_FONT : FONT;
@@ -75,18 +76,25 @@ function chat(broadcast: string): Overlay {
     }
     return { text: code, image, width: (ROW * width) / height };
   };
+  /** In parts of at most half a row: an address, or a sentence without spaces, is often longer. */
+  const parts = (text: string): Word[] => {
+    const whole = word(text);
+    const letters = Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
+    if (whole.width <= WIDTH / 2 || letters.length < 2) return [whole];
+    const half = Math.ceil(letters.length / 2);
+    return [letters.slice(0, half), letters.slice(half)].flatMap((part) => parts(part.join("")));
+  };
   const words = (text: string): Word[] =>
     tokenize(text, { emoji: emojiByShortcode(), emotes }).flatMap((token) => {
       if (token.kind === "emote") return [picture(token.emote)];
       if (token.kind === "emoji") return [word(token.emoji)];
-      // In parts of at most 32 characters: an address is often longer than a row.
-      return (token.text.match(/\S{1,32}\s*|\s+/g) ?? []).map((part) => word(part));
+      return (token.text.match(/\S+\s*|\s+/g) ?? []).flatMap(parts);
     });
   const layOut = () => {
     rows = [];
     const lines = room.getState().lines.filter(onPicture).slice(-ROWS);
     for (const line of lines.reverse()) {
-      if (hasShortcode(line.text)) subscribeEmoji(layOut);
+      if (hasShortcode(line.text)) stopEmoji = subscribeEmoji(layOut);
       const name = word(`${line.user}: `, NAMES[line.color] ?? "white");
       const message = wrap([name, ...words(line.text)], WIDTH);
       if (message.length > ROWS_EACH) {
@@ -129,6 +137,7 @@ function chat(broadcast: string): Overlay {
       }
     },
     close() {
+      stopEmoji();
       stopEmotes();
       room.stop();
     },

@@ -20,7 +20,7 @@ import { Relay } from "./relay.ts";
 import { scene } from "./scene.ts";
 import { Sound } from "./sound.ts";
 import { goLive, type Live, type OverlayKind } from "./state.ts";
-import { audioCodec } from "./support.ts";
+import { audioCodec, goesOnHidden } from "./support.ts";
 import { type Second, Uplink } from "./uplink.ts";
 
 export { isLiveAlready } from "./permit.ts";
@@ -50,6 +50,8 @@ const UNWATCHED = 10;
 /** How often the channel's scene is read, in seconds. Another control may have changed it. */
 const SCENE_EVERY = 3;
 
+const NO_SCENE =
+  "Your channel's scene could not be read, so viewers might see your camera too early. Check your connection and try again.";
 const NOT_ENCODED = "This computer could not encode the picture. Pick a lower quality.";
 const UNREACHABLE =
   "The streaming server cannot be reached. Check your connection. A network that blocks WebSocket also stops this.";
@@ -63,8 +65,11 @@ const NOT_PERMITTED =
 export async function publish(media: Media, pick: Quality, takeOver: boolean): Promise<void> {
   watchPermission();
   // The scene first: a camera behind "Starting Soon" must not show for a moment.
-  const [permit] = await Promise.all([Permit.request(takeOver), scene.refresh()]);
-  const stream = new Publisher(media, pick, permit, await audioCodec());
+  await scene.refresh();
+  if (!scene.sure()) throw new Error(NO_SCENE);
+  const permit = await Permit.request(takeOver);
+  const canShare = "getDisplayMedia" in navigator.mediaDevices && (await goesOnHidden());
+  const stream = new Publisher(media, pick, permit, await audioCodec(), canShare);
   try {
     await stream.begin();
   } catch (error) {
@@ -78,6 +83,7 @@ class Publisher {
   readonly #permit: Permit;
   readonly #uplink: Uplink;
   readonly #pick: Quality;
+  readonly #canShare: boolean;
   readonly #origin = new Moq.Origin.Producer();
   readonly #announce = new Signals.Signal(false);
   readonly #pictures: Pictures;
@@ -102,8 +108,15 @@ class Publisher {
   /** What arrives in a second, in kbit/s, over the last few of them. */
   #rate = 0;
 
-  constructor(media: Media, pick: Quality, permit: Permit, codec: "aac" | "opus") {
+  constructor(
+    media: Media,
+    pick: Quality,
+    permit: Permit,
+    codec: "aac" | "opus",
+    canShare: boolean,
+  ) {
     this.#pick = pick;
+    this.#canShare = canShare;
     this.#permit = permit;
     this.#uplink = new Uplink(pick);
     this.#media = media;
@@ -344,6 +357,7 @@ class Publisher {
       kbps: 0,
       on: { camera: camera.enabled, microphone: microphone?.enabled },
       lost: [...this.#lost],
+      canShare: this.#canShare,
       screen: this.#shared && { sound: this.#shared.getAudioTracks().length > 0 },
       volume: this.#volume,
       overlays: { chat: this.#overlays.has("chat"), alerts: this.#overlays.has("alerts") },

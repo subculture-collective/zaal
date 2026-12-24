@@ -22,6 +22,8 @@ export interface Live {
   on: { camera: boolean; microphone?: boolean };
   /** The devices that stopped by themselves. */
   lost: DeviceKind[];
+  /** Phones share no screen, and in some browsers the picture stops while the page is hidden. */
+  canShare: boolean;
   /** The shared screen, and whether its sound comes with it. */
   screen?: { sound: boolean };
   /** How loud the screen's sound is, from 0 to 100. */

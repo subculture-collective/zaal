@@ -19,7 +19,7 @@ import {
 } from "../golive/quality.ts";
 import { scene } from "../golive/scene.ts";
 import { goLive } from "../golive/state.ts";
-import { unsupported } from "../golive/support.ts";
+import { goesOnHidden, unsupported } from "../golive/support.ts";
 import { goLiveState } from "../stage-devices.ts";
 import { DeviceCheck } from "./DeviceSetup.tsx";
 import { CategoryField, TitleField, useStreamDetails } from "./Metadata.tsx";
@@ -112,11 +112,13 @@ function Setup({
   const [error, setError] = useState<string>();
   /** Somebody streams on this channel already, and the streamer has not chosen yet. */
   const [taken, setTaken] = useState(false);
+  const [stops, setStops] = useState(false);
   const reason = useId();
   const gone = useRef(false);
   useEffect(() => {
     gone.current = false;
     void scene.refresh();
+    void goesOnHidden().then((goesOn) => setStops(!goesOn));
     return () => {
       gone.current = true;
     };
@@ -171,6 +173,12 @@ function Setup({
       <fieldset disabled={busy}>
         <DeviceCheck preview={preview} cameraRequired />
       </fieldset>
+      {stops && (
+        <p className="hint">
+          This browser stops your picture while this page is not in view, so keep it open and
+          visible. It cannot share your screen for the same reason. Chrome, Edge and Safari can.
+        </p>
+      )}
       <CameraNote track={preview.tracks.camera?.mediaStreamTrack} wanted={quality} />
       {details.info && (
         <>

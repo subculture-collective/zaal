@@ -53,7 +53,9 @@ shape gets black bars, and a camera that turns does not turn the stream.
 over it. Otherwise the page draws the picture on a canvas: the shared screen with the camera in its
 bottom right corner, then the scene, then the chat and alerts. A new frame from the camera or the
 screen starts the next picture, so this goes on in a hidden tab, where timers and animation frames
-hardly run. The desk is hidden whenever the streamer looks at what they share.
+hardly run. The desk is hidden whenever the streamer looks at what they share. Firefox gives a page no
+camera pictures while it is hidden, so there the dialog says to keep the page in view, and the strip
+has no button to share a screen.
 
 **Sharing** uses the browser's own choice of a screen, a window or a tab. Its sound goes through a
 volume slider and joins the microphone's. Only some browsers offer that sound, and mostly for tabs;
@@ -64,8 +66,9 @@ the sound about 40 ms later than the microphone alone.
 and countdown set elsewhere on the desk. The buttons send the same command as the desk's other
 controls, so OBS sources and the Stage mix switch too. The page reads the scene before it goes live
 and every 3 seconds after. A scene picked here shows at once, even when the server refuses it,
-because it may be there to hide the camera. The microphone stays on behind a scene, and the strip
-says so.
+because it may be there to hide the camera. For the same reason a late answer does not undo a pick,
+and nothing goes live before the page has read the scene once. The microphone stays on behind a scene,
+and the strip says so.
 
 **The chat and alerts** are off until the streamer turns them on, because they become part of the
 picture: every viewer and every recording has them. The chat shows what the

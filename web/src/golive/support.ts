@@ -26,6 +26,32 @@ export async function unsupported(): Promise<string> {
 }
 
 /**
+ * Whether the picture goes on while this page is hidden. Firefox cannot read a camera there, so
+ * @moq/publish takes the pictures of a <video>, which stands still while nobody sees the page.
+ */
+export async function goesOnHidden(): Promise<boolean> {
+  if ("MediaStreamTrackProcessor" in globalThis) return true;
+  // Safari has it in workers only.
+  const code = new Blob(["postMessage('MediaStreamTrackProcessor' in self)"], {
+    type: "text/javascript",
+  });
+  const url = URL.createObjectURL(code);
+  let worker: Worker | undefined;
+  try {
+    return await new Promise((resolve, reject) => {
+      worker = new Worker(url);
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = reject;
+    });
+  } catch {
+    return false;
+  } finally {
+    worker?.terminate();
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
  * AAC, or Opus where the browser cannot encode AAC. AAC is what streaming software sends, and the
  * older of the two for LL-HLS players.
  */

@@ -8,15 +8,15 @@ interface Answer {
   json: unknown;
 }
 
+type Others = (path: string, body: unknown) => Answer | undefined;
+const noScene: Others = (path) =>
+  path === "/api/channel/presentation" ? { status: 200, json: {} } : undefined;
+
 /**
  * Opens the desk as a streamer. `publish` answers each request to go live, whose bodies come back,
  * and `others` those that have no answer here.
  */
-async function desk(
-  page: Page,
-  publish: (body: unknown) => Answer,
-  others: (path: string, body: unknown) => Answer | undefined = () => undefined,
-) {
+async function desk(page: Page, publish: (body: unknown) => Answer, others = noScene) {
   const asked: unknown[] = [];
   const saved: unknown[] = [];
   let info = { title: "Old", category: "Music", tags: [], language: "", mature: false };
@@ -193,6 +193,24 @@ test("the dialog shows the channel's scene and switches it, whatever the server 
     "Your stream from this browser shows “Live video”. Other sources do not: Channel events are unavailable.",
   );
   await expect(shown).toHaveText("Live video");
+});
+
+test("nothing goes live while the channel's scene is unknown", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "needs a camera made of a canvas");
+  await page.addInitScript(fakeBrowser, "");
+  const { dialog, asked } = await desk(page, never, () => undefined);
+  await dialog.getByRole("button", { name: "Go live" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("scene could not be read");
+  expect(asked).toEqual([]);
+});
+
+test("a browser whose picture stops in a hidden page says so", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "differs from Safari here");
+  await page.addInitScript(fakeBrowser, "NotFoundError");
+  const { dialog } = await desk(page, never);
+  await expect(dialog.getByText(/No camera or microphone was found/)).toBeVisible();
+  const note = dialog.getByText(/stops your picture while this page is not in view/);
+  await expect(note).toHaveCount(browserName === "firefox" ? 1 : 0);
 });
 
 test("Go live waits for a device that starts again, and a choice made meanwhile counts", async ({

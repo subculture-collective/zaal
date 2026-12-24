@@ -97,8 +97,7 @@ function Running({ channel, live }: { channel: string; live: Live }) {
             off={!live.on.camera}
             onToggle={() => goLive.controls?.toggle("camera")}
           />
-          {/* A phone's browser shares no screen. */}
-          {"getDisplayMedia" in navigator.mediaDevices && (
+          {live.canShare && (
             <button
               className="btn"
               type="button"

@@ -33,13 +33,19 @@ export class Pictures {
   readonly #height: number;
   /** How far apart the pictures are at least, in microseconds: two sources give twice as many. */
   readonly #gap: number;
-  readonly #camera = new Feed((frame) => this.#next(frame.timestamp));
-  readonly #screen = new Feed((frame) => this.#next(frame.timestamp));
+  readonly #camera = new Feed(({ timestamp }) => {
+    this.#ahead = timestamp - MediaClock.now().asMicros();
+    this.#next(timestamp);
+  });
+  readonly #screen = new Feed(() => this.#next(this.#now()));
   #track: MediaStreamTrack;
   #out: ReadableStreamDefaultController<VideoFrame> | undefined;
   /** Made with the camera's first picture, which says whether the camera is held upright. */
   #canvas: OffscreenCanvas | undefined;
   #sent = Number.NEGATIVE_INFINITY;
+  /** How far the camera's times are ahead of the clock. Each source has its own such error, and with
+   * the screen's times too, the camera's pictures would seem late and be left out. */
+  #ahead = 0;
   #preview: HTMLCanvasElement | undefined;
 
   constructor(camera: MediaStreamTrack, { height, fps }: Quality, layers: Layers) {
@@ -65,14 +71,13 @@ export class Pictures {
   camera(track?: MediaStreamTrack): void {
     if (track) this.#track = track;
     this.#camera.use(track);
-    // The library repeats the last picture until the next one, and that still has the camera's.
-    this.#sent = Number.NEGATIVE_INFINITY;
-    if (!track) this.refresh();
+    if (!track) this.#replace();
   }
 
   /** Shows a screen or a window, or no longer. */
   screen(track?: MediaStreamTrack): void {
     this.#screen.use(track);
+    if (!track) this.#replace();
   }
 
   /** Draws what is sent on this canvas too. */
@@ -82,7 +87,7 @@ export class Pictures {
 
   /** Makes a picture if neither the camera nor the screen has given one lately. */
   refresh(): void {
-    const now = MediaClock.now().asMicros();
+    const now = this.#now();
     if (now - this.#sent > 500_000) this.#next(now);
   }
 
@@ -90,6 +95,17 @@ export class Pictures {
     this.#out = undefined;
     this.#camera.close();
     this.#screen.close();
+  }
+
+  /** Sends a picture now: the library repeats the last one, which still has what is gone. */
+  #replace(): void {
+    this.#sent = Number.NEGATIVE_INFINITY;
+    this.refresh();
+  }
+
+  /** The time of a picture made now, in the camera's times. */
+  #now(): number {
+    return Math.round(MediaClock.now().asMicros() + this.#ahead);
   }
 
   #next(timestamp: number): void {

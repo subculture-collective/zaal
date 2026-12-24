@@ -186,7 +186,7 @@ async function addToPicture(page: Page, viewers: Page[]): Promise<void> {
         .poll(async () => distance((await look(each, MIDDLE)).mean, [0, 0, 255]), soon)
         .toBeLessThan(90),
     );
-  expect(await tone(hls)).toBeLessThan(-50);
+  await expect.poll(() => tone(hls), soon).toBeLessThan(-50);
   await strip.getByRole("button", { name: "Share your screen" }).click();
   await isBlue();
   await everyone(async (each) => {
@@ -567,7 +567,10 @@ async function brightness(page: Page): Promise<number> {
 
 const distance = (a: Color, b: Color) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** How loud the page's video is at 3000 Hz, in decibels. Its own volume does not count. */
+/**
+ * How loud the page's video was at 3000 Hz at most in two seconds, in decibels. Its own volume does
+ * not count. Not a number if the video stood still, which is silent too.
+ */
 const tone = (page: Page) =>
   page.locator("video").evaluate(async (video) => {
     const { captureStream } = video as unknown as { captureStream: () => MediaStream };
@@ -575,12 +578,16 @@ const tone = (page: Page) =>
     const analyser = new AnalyserNode(context, { fftSize: 2048 });
     const sound = new MediaStream(captureStream.call(video).getAudioTracks());
     context.createMediaStreamSource(sound).connect(analyser);
-    await new Promise((resolve) => setTimeout(resolve, 500));
     const levels = new Float32Array(analyser.frequencyBinCount);
-    analyser.getFloatFrequencyData(levels);
-    const level = levels[Math.round((3000 * 2048) / context.sampleRate)];
+    const from = (video as HTMLVideoElement).currentTime;
+    let loudest = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < 20; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      analyser.getFloatFrequencyData(levels);
+      loudest = Math.max(loudest, levels[Math.round((3000 * 2048) / context.sampleRate)]);
+    }
     await context.close();
-    return level;
+    return (video as HTMLVideoElement).currentTime > from + 1 ? loudest : Number.NaN;
   });
 
 const longest = ({ stills }: Watched) => Math.max(0, ...stills.map(({ ms }) => ms));
