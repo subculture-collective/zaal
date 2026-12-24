@@ -82,8 +82,8 @@ pub async fn supervise(app: Arc<App>, index: usize) {
     while !app.stopping() {
         running.retain(|(_, task)| !task.is_finished());
         if let Some(source) = fetch_catalog(&app, &stream.name, Duration::from_secs(3)).await {
-            let recording = match catalog::clock(&source) {
-                Some(zero) => compact(zero),
+            let recording = match catalog::started(&source).or_else(|| catalog::clock(&source)) {
+                Some(start) => compact(start),
                 None => unclocked
                     .get_or_insert_with(|| compact(SystemTime::now()))
                     .clone(),
@@ -97,7 +97,11 @@ pub async fn supervise(app: Arc<App>, index: usize) {
                     "{}{}/{recording}/{}/",
                     app.config.prefix, stream.name, rendition.name
                 );
-                if running.iter().any(|(f, _)| *f == folder) || app.stopping() {
+                // The limit holds for a catalog that keeps changing its start time, too.
+                if running.iter().any(|(f, _)| *f == folder)
+                    || running.len() >= catalog::MOST_TRACKS
+                    || app.stopping()
+                {
                     continue;
                 }
                 let from = match rendition.broadcast == stream.name {

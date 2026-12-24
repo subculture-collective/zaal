@@ -40,7 +40,7 @@ export function bitrate({ state, kbps }: { state: IngestState; kbps: number }): 
     case "low":
       return { value, note: "Low" };
     case "none":
-      return { value: "None", note: "Nothing is arriving from your encoder" };
+      return { value: "None", note: "Nothing arrives from streaming software" };
     case "unmeasured":
       return { value: "—", note: "Not measured over WHIP" };
     default:

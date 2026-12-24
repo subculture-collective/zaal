@@ -1,7 +1,9 @@
 //! What the recorder reads from a stream's hang catalogs.
 
+use std::time::SystemTime;
+
 use serde_json::Value;
-pub(crate) use switch_tv_media::catalog::{clock, plausible};
+pub(crate) use switch_tv_media::catalog::{MOST_TRACKS, clock, plausible};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -17,6 +19,13 @@ pub struct Rendition {
     pub broadcast: String,
     pub track: String,
     pub kind: Kind,
+}
+
+/// When a broadcast from the browser started (web/src/golive/publisher.ts). Its clock is the page's,
+/// and one page can make many broadcasts, each a recording of its own.
+pub fn started(catalog: &Value) -> Option<SystemTime> {
+    let started = catalog["tv.subcult.zaal"]["started"].as_str()?;
+    humantime::parse_rfc3339(started).ok()
 }
 
 /// Every track of a stream worth keeping: the source's video and audio, then the
@@ -100,7 +109,7 @@ fn hashed_folder(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, SystemTime};
+    use std::time::Duration;
 
     use super::*;
     use serde_json::json;
@@ -138,6 +147,18 @@ mod tests {
         let zero = clock(&json!({"clock": {"wall": 218592000000000u64}})).unwrap();
         assert!(!plausible(zero, now));
         assert!(plausible(zero + Duration::from_secs(7200), now));
+    }
+
+    #[test]
+    fn reads_when_a_browser_broadcast_started() {
+        let catalog = json!({"tv.subcult.zaal": {"started": "2026-12-05T21:11:35.123Z"}});
+        assert_eq!(started(&catalog), Some(at("2026-12-05T21:11:35.123Z")));
+        // Streaming software gives none.
+        assert_eq!(started(&json!({"sync": {}})), None);
+        assert_eq!(
+            started(&json!({"tv.subcult.zaal": {"started": "../"}})),
+            None
+        );
     }
 
     #[test]

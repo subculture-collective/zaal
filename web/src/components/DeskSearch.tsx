@@ -34,7 +34,7 @@ export function DeskSearch({ broadcast }: { broadcast: string }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  function choose({ section, controls }: Result) {
+  function choose({ section, controls, above }: Result) {
     setText("");
     setOpen(false);
     input.current?.blur();
@@ -45,7 +45,8 @@ export function DeskSearch({ broadcast }: { broadcast: string }) {
       location.assign(section.href);
     } else {
       void navigate({ search, hash: section.id });
-      const panel = () => document.querySelector(`[data-section="${section.id}"]`);
+      const root = above ? ".go-live" : `[data-section="${section.id}"]`;
+      const panel = () => document.querySelector(root);
       focusControl(panel, controls);
     }
   }

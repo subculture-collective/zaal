@@ -64,7 +64,7 @@ There are two separate moves. **Transport** (moq-lite to moq-transport) keeps th
 
 | Part | Transport move | Catalog move |
 |---|---|---|
-| Relay (`deploy/relay/relay.toml`) | None to accept drafts 18, 20 and 22: no version list is set. Add one only to refuse moq-lite | None |
+| Relay (`deploy/relay/relay.toml`) | None to accept drafts 18, 20 and 22: the version list has them. Shorten it only to refuse moq-lite | None |
 | Ingest (`services/ingest`) | `--connect-version` on each `moq` process | Publish `.msf` names or MSF catalogs; our names end `.hang`, so control, tokens and players change with them |
 | Transcoder (`services/transcode`) | Version flag | **Blocked:** `moq transcode` reads and writes only the hang catalog |
 | Packager (`services/packager`) | Version flag. Test `moq fetch` of the newest group: moq-dev refuses some fetches at the live edge over moq-transport | Parse MSF instead of hang; `moq export --catalog-format msf` exists |

@@ -1,8 +1,9 @@
 // The strip across the top of the producer desk: how the stream under way is going. It shows the
 // streamer's own channel only, and counts, never who.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../account-api.ts";
+import { goLive } from "../golive/state.ts";
 import {
   bitrate,
   duration,
@@ -21,6 +22,7 @@ export function LiveStats({ channel }: { channel: string }) {
   const [reply, setReply] = useState<{ stats: Stats; at: number } | null>();
   const [now, setNow] = useState(() => Date.now());
   const [hidden, setHidden] = useState(() => hiddenTiles(channel));
+  const browser = useSyncExternalStore(goLive.subscribe, goLive.get);
 
   useEffect(() => {
     let stopped = false;
@@ -64,6 +66,12 @@ export function LiveStats({ channel }: { channel: string }) {
       case "follows":
         return { value: String(stats.follows) };
       case "bitrate":
+        // A stream from this browser goes past the ingest gateway, which measures the others.
+        if (browser.phase !== "idle")
+          return {
+            value: bitrate({ state: "healthy", kbps: browser.kbps }).value,
+            note: "From this browser",
+          };
         return { ...bitrate(stats.ingest), state: stats.ingest.state };
     }
   }

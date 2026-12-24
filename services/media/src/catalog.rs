@@ -12,6 +12,11 @@ const MOQ_EPOCH: u64 = 1_577_836_800;
 /// draws the same line (web/player/clock.ts).
 const PLAUSIBLE: Duration = Duration::from_secs(60 * 60);
 
+/// The most tracks of one stream that are recorded or served at a time. Each is a process here,
+/// and a streamer who goes live from a browser writes the catalog themselves (control/golive).
+/// A full ladder beside its source has fewer than ten.
+pub const MOST_TRACKS: usize = 16;
+
 /// The wall-clock time of presentation time zero: `sync.clock`, or the root
 /// `clock` of older publishers, as web/player/clock.ts reads it.
 pub fn clock(catalog: &Value) -> Option<SystemTime> {

@@ -263,11 +263,17 @@ frame callbacks at 1280×720, with advancing frames in every sample.
   renditions. hls.js switches correctly; Safari's behaviour is unknown.
 - Every rung of a packaged stream is encoded for as long as the stream is live,
   whether or not anyone watches, because the packager reads them all.
-- The segment settings assume 1 s keyframes. Only H.264 with AAC has been
-  tested, from SRT ingest and `moq import ts`; WHIP with Opus has not. An RTMP
-  stream played too (a manual check, without a ladder), but its timestamps are
-  whole milliseconds, and MediaMTX warned that a part's duration changed from
-  333 to 334 ms, which it says iOS clients reject. An SRT run beside it did not.
+- At most 16 renditions of a stream are served, as in the
+  [recorder](../recorder/README.md#limits).
+- The segment settings assume 1 s keyframes. H.264 with AAC has been tested from
+  SRT ingest and `moq import ts`, and H.264 with Opus from a
+  [browser](../../web/src/golive/README.md) (`make e2e`, hls.js in Chromium);
+  WHIP has not. An RTMP stream played too (a manual check, without a ladder).
+- MediaMTX warns when a part's duration changes, which it says iOS clients reject.
+  It did for RTMP, whose timestamps are whole milliseconds (333 to 334 ms), and
+  for a browser, whose camera frames are not evenly spaced (372 to 431 ms). An SRT
+  run did not. This concerns iPhones that play the playlist themselves, those too
+  old for Media Source; the others use hls.js. No iPhone has been tried.
 - No access control on the HLS itself: anyone who can reach the packager can
   watch, token or not. The [edge](../../deploy/hlsedge/README.md) in front checks
   tokens and spares the packager the crowd; it is off by default.

@@ -5,6 +5,7 @@ import {
   type DeviceInfo,
   deviceChoices,
   deviceKeys,
+  goLiveState,
   levelOf,
   rememberDevice,
   rememberedDevice,
@@ -135,4 +136,18 @@ test("the chosen devices are remembered, and storage that fails is ignored", () 
   };
   assert.equal(rememberedDevice("camera", broken), null);
   assert.doesNotThrow(() => rememberDevice("camera", "c1", broken));
+});
+
+test("a stream from the browser needs the camera and can do without the microphone", () => {
+  const ready = { canJoin: true, retry: false, reason: "" };
+  assert.deepEqual(goLiveState({ camera: "ready", microphone: "ready" }), ready);
+  assert.equal(goLiveState({ camera: "ready", microphone: "asking" }).canJoin, false);
+  const silent = goLiveState({ camera: "ready", microphone: "denied" });
+  assert.equal(silent.canJoin, true);
+  assert.match(silent.reason, /microphone is blocked.*go live without sound/);
+  const blind = goLiveState({ camera: "missing", microphone: "ready" });
+  assert.equal(blind.canJoin, false);
+  assert.equal(blind.retry, true);
+  assert.match(blind.reason, /No camera was found/);
+  assert.match(goLiveState({ camera: "denied", microphone: "denied" }).reason, /are blocked/);
 });

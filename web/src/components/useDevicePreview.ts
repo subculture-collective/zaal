@@ -4,10 +4,12 @@
 // opened once.
 
 import {
+  type AudioCaptureOptions,
   createLocalAudioTrack,
   createLocalVideoTrack,
   type LocalAudioTrack,
   type LocalVideoTrack,
+  type VideoCaptureOptions,
 } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -45,7 +47,31 @@ type Tracks = { camera?: LocalVideoTrack; microphone?: LocalAudioTrack };
 /** How often the meter reads the microphone. */
 const meterEvery = 50;
 
-export function useDevicePreview() {
+/** What to ask of the devices beside which one. A change opens the device again. */
+export interface CaptureOptions {
+  camera?: Omit<VideoCaptureOptions, "deviceId">;
+  microphone?: Omit<AudioCaptureOptions, "deviceId">;
+}
+
+/** Opens a device again when what is asked of it changes. One the browser did not give stays closed. */
+function useReopen(
+  kind: DeviceKind,
+  options: object | undefined,
+  access: Access,
+  reopen: (kind: DeviceKind) => Promise<void>,
+) {
+  const asked = JSON.stringify(options);
+  const last = useRef(asked);
+  useEffect(() => {
+    if (last.current === asked) return;
+    last.current = asked;
+    if (access === "ready") void reopen(kind);
+  }, [kind, asked, access, reopen]);
+}
+
+export type DevicePreview = ReturnType<typeof useDevicePreview>;
+
+export function useDevicePreview(options: CaptureOptions = {}) {
   const [access, setAccess] = useState<Record<DeviceKind, Access>>({
     camera: "asking",
     microphone: "asking",
@@ -63,6 +89,8 @@ export function useDevicePreview() {
   onRef.current = on;
   const [level, setLevel] = useState(0);
   const { list, refresh } = useDeviceList();
+  const capture = useRef(options);
+  capture.current = options;
   /** Counts starts, so an answer that arrives after a retry or a close is thrown away. */
   const run = useRef(0);
   const context = useRef<AudioContext | null>(null);
@@ -89,8 +117,8 @@ export function useDevicePreview() {
       const wanted = id ?? rememberedDevice(kind);
       const create = (deviceId?: { exact: string }) =>
         kind === "camera"
-          ? createLocalVideoTrack({ deviceId })
-          : createLocalAudioTrack({ deviceId });
+          ? createLocalVideoTrack({ ...capture.current.camera, deviceId })
+          : createLocalAudioTrack({ ...capture.current.microphone, deviceId });
       try {
         let track: LocalVideoTrack | LocalAudioTrack;
         let asked = wanted ?? "";
@@ -144,10 +172,9 @@ export function useDevicePreview() {
     return stopAll;
   }, [start, stopAll]);
 
-  const choose = useCallback(
-    async (kind: DeviceKind, id: string) => {
-      rememberDevice(kind, id);
-      setCurrent((now) => ({ ...now, [kind]: id }));
+  /** Closes a device and opens it again, or the one with this id. */
+  const reopen = useCallback(
+    async (kind: DeviceKind, id?: string) => {
       const old = live.current[kind];
       live.current = { ...live.current, [kind]: undefined };
       old?.stop();
@@ -155,6 +182,18 @@ export function useDevicePreview() {
     },
     [open],
   );
+
+  const choose = useCallback(
+    async (kind: DeviceKind, id: string) => {
+      rememberDevice(kind, id);
+      setCurrent((now) => ({ ...now, [kind]: id }));
+      await reopen(kind, id);
+    },
+    [reopen],
+  );
+
+  useReopen("camera", options.camera, access.camera, reopen);
+  useReopen("microphone", options.microphone, access.microphone, reopen);
 
   const toggle = useCallback(async (kind: DeviceKind) => {
     const track = live.current[kind];

@@ -47,6 +47,7 @@ import (
 	"github.com/subculture-collective/zaal/control/evasion"
 	"github.com/subculture-collective/zaal/control/follow"
 	"github.com/subculture-collective/zaal/control/giveaway"
+	"github.com/subculture-collective/zaal/control/golive"
 	"github.com/subculture-collective/zaal/control/history"
 	"github.com/subculture-collective/zaal/control/ingest"
 	"github.com/subculture-collective/zaal/control/internal/metrics"
@@ -415,6 +416,17 @@ func main() {
 	decks.Routes(public)
 	commands.Routes(public)
 	livestats.Handler{DB: db, User: service.SessionUser, Live: live.Live, Bitrate: meter.Bitrate}.Routes(public)
+	golive.New(golive.Config{
+		User: service.SessionUser,
+		Slotted: func(broadcast string) bool {
+			_, ok := cfg.Ingest.Slots[broadcast]
+			return ok
+		},
+		Announced: announced.Announced,
+		Signer:    sessions.Signer,
+		RelayURL:  sessions.Config.RelayURL,
+		TTL:       sessions.Config.TTL,
+	}).Routes(public)
 	vod.Markers{DB: db, User: service.SessionUser, Since: liveSince(live.Live)}.Routes(public)
 	reader, err := extract.New(db, cfg.PublicURL, "")
 	if err != nil {
