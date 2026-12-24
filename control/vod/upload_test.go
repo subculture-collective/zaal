@@ -903,3 +903,20 @@ func TestLinksNeedTheirKey(t *testing.T) {
 		}
 	}
 }
+
+func TestDeletedAsItIsQueued(t *testing.T) {
+	ct, _ := newUploadTest(t)
+	ct.linkUp(t)
+	ctx := context.Background()
+	var user string
+	if err := ct.pool.QueryRow(ctx, "SELECT user_id FROM youtube_links").Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	// Retention takes it between the request's first look and this.
+	if marked, err := ct.h.markDeleted(ctx, "alice.hang", rec, true); !marked || err != nil {
+		t.Fatal(marked, err)
+	}
+	if err := ct.h.queueOne(ctx, user, "alice.hang", rec); err != errNoRecording {
+		t.Errorf("queued: %v", err)
+	}
+}
