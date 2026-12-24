@@ -5,7 +5,7 @@
 import { emojiByShortcode, hasShortcode, subscribeEmoji } from "../chat/emoji.ts";
 import { watchEmotes } from "../chat/emotes.ts";
 import { BADGES } from "../chat/identity.ts";
-import { overlayOptions } from "../chat/overlay.ts";
+import { onPicture, overlayOptions } from "../chat/overlay.ts";
 import { type ChatLine, ChatRoom } from "../chat/room.ts";
 import { tokenize } from "../chat/tokens.ts";
 import { chatConfig } from "./config.ts";
@@ -126,13 +126,7 @@ function start(log: HTMLElement, size: number, fade: number): void {
   const config = chatConfig(import.meta.env, location.search);
   const room = new ChatRoom(config, { guest: true });
   const render = () => {
-    // A held message is the sender's own, so a guest has none. The panel keeps a deleted one as a
-    // placeholder; here it goes.
-    const lines = room
-      .getState()
-      .lines.filter(
-        (line) => !line.pending && !line.deleted && !line.gap && !line.notice && !gone.has(line.id),
-      );
+    const lines = room.getState().lines.filter((line) => onPicture(line) && !gone.has(line.id));
     const ids = new Set(lines.map((line) => line.id));
     for (const id of rows.keys()) if (!ids.has(id)) retire(id);
     lines.forEach((line, index) => {

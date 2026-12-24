@@ -17,11 +17,13 @@ import {
   usualBitrate,
   widthOf,
 } from "../golive/quality.ts";
+import { scene } from "../golive/scene.ts";
 import { goLive } from "../golive/state.ts";
 import { unsupported } from "../golive/support.ts";
 import { goLiveState } from "../stage-devices.ts";
 import { DeviceCheck } from "./DeviceSetup.tsx";
 import { CategoryField, TitleField, useStreamDetails } from "./Metadata.tsx";
+import { SceneButtons } from "./SceneButtons.tsx";
 import { FormError } from "./useAttempt.tsx";
 import { useDevicePreview } from "./useDevicePreview.ts";
 
@@ -114,6 +116,7 @@ function Setup({
   const gone = useRef(false);
   useEffect(() => {
     gone.current = false;
+    void scene.refresh();
     return () => {
       gone.current = true;
     };
@@ -184,6 +187,7 @@ function Setup({
         </>
       )}
       <FormError message={details.error} />
+      <SceneButtons channel={channel} hint="What viewers see first. You can switch while live." />
       <fieldset disabled={busy}>
         <legend>Picture quality</legend>
         <div className="go-live-quality">
@@ -310,7 +314,8 @@ function CameraNote({ track, wanted }: { track?: MediaStreamTrack; wanted: Quali
   if (height >= wanted.height && frameRate > wanted.fps * 0.9) return null;
   return (
     <p className="hint">
-      Your camera gives {height}p, {Math.round(frameRate)} fps, so viewers get no more than that.
+      Your camera gives {height}p, {Math.round(frameRate)} fps, so viewers get no more detail than
+      that.
     </p>
   );
 }

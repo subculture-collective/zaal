@@ -19,19 +19,55 @@
   gap: 8px 16px;
   align-items: center;
 }
-.go-live > video {
-  width: 160px;
-  aspect-ratio: 16 / 9;
+.go-live > canvas {
+  max-width: min(100%, 320px);
+  max-height: 240px;
   background: var(--player);
   border-radius: var(--radius);
-}
-.go-live > video[data-off] {
-  opacity: 0;
 }
 .go-live-running {
   display: grid;
   flex: 1 1 18rem;
   gap: 8px;
+  min-width: 0;
+}
+.go-live-picture {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+.go-live-running fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.go-live-running legend {
+  padding: 0 0 4px;
+  font-weight: 700;
+}
+.go-live-scenes .hint {
+  margin-top: 8px;
+}
+.go-live-scenes .btn[aria-pressed="true"] {
+  border-color: var(--mint-text);
+  box-shadow: inset 0 0 0 1px var(--mint-text);
+}
+.go-live-overlays label {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-end: 16px;
+}
+.go-live-volume {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+.go-live-volume input {
+  flex: 0 1 200px;
   min-width: 0;
 }
 .go-live-lost {

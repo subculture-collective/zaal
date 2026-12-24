@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, messageOf, upload } from "../account-api.ts";
 import { type Emote, emotesPath } from "../emotes.ts";
-import { screens } from "../presentation-state.ts";
+import { scenes } from "../presentation-state.ts";
 import { MixRules } from "./MixRules.tsx";
 
 type Item = { file: string; label: string };
@@ -64,7 +64,7 @@ export function StreamCommands({ channel }: { channel: string }) {
           <label>
             Presentation scene
             <select value={scene} onChange={(e) => setScene(e.target.value)}>
-              {Object.entries({ ...screens, live: "Live video" }).map(([key, name]) => (
+              {Object.entries(scenes).map(([key, name]) => (
                 <option key={key} value={key}>
                   {name}
                 </option>

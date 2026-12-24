@@ -1,5 +1,5 @@
-// "Before you go live" on the producer desk (#759): what the dialog asks and what it says when the
-// camera, the browser or the server refuses. e2e/golive.spec.ts streams for real.
+// "Before you go live" on the producer desk (#759, #791): what the dialog asks and what it says when
+// the camera, the browser or the server refuses. e2e/golive.spec.ts streams for real.
 import type { Page } from "@playwright/test";
 import { chatSocket, expect, test } from "./api.ts";
 
@@ -8,8 +8,15 @@ interface Answer {
   json: unknown;
 }
 
-/** Opens the desk as a streamer. `publish` answers each request to go live, whose bodies come back. */
-async function desk(page: Page, publish: (body: unknown) => Answer) {
+/**
+ * Opens the desk as a streamer. `publish` answers each request to go live, whose bodies come back,
+ * and `others` those that have no answer here.
+ */
+async function desk(
+  page: Page,
+  publish: (body: unknown) => Answer,
+  others: (path: string, body: unknown) => Answer | undefined = () => undefined,
+) {
   const asked: unknown[] = [];
   const saved: unknown[] = [];
   let info = { title: "Old", category: "Music", tags: [], language: "", mature: false };
@@ -31,7 +38,8 @@ async function desk(page: Page, publish: (body: unknown) => Answer) {
       asked.push(body);
       return route.fulfill(publish(body));
     }
-    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    const body = method === "POST" ? route.request().postDataJSON() : undefined;
+    return route.fulfill(others(path, body) ?? { status: 503, json: { error: "unavailable" } });
   });
   await page.goto("/desk");
   await page.getByRole("button", { name: "Go live from this browser" }).click();
@@ -155,6 +163,36 @@ test("the dialog explains each quality and saves the title before the server ref
   await expect(dialog.getByRole("button", { name: "Go live" })).toBeEnabled();
   expect(asked).toEqual([{ take_over: false }]);
   expect(saved).toMatchObject([{ title: "Morning coffee", category: "Music" }]);
+});
+
+test("the dialog shows the channel's scene and switches it, whatever the server says", async ({
+  page,
+}) => {
+  await page.addInitScript(fakeBrowser, "NotFoundError");
+  const commands: unknown[] = [];
+  let screen = "starting";
+  let refused = false;
+  const { dialog } = await desk(page, never, (path, body) => {
+    if (path === "/api/channel/presentation") return { status: 200, json: { screen } };
+    if (path !== "/api/channels/alice/commands") return;
+    commands.push(body);
+    if (refused) return { status: 422, json: { error: "Channel events are unavailable." } };
+    screen = (body as { value: string }).value;
+    return { status: 200, json: {} };
+  });
+  const scenes = dialog.getByRole("group", { name: "Scene" });
+  const shown = scenes.getByRole("button", { pressed: true });
+  await expect(shown).toHaveText("Starting Soon");
+  await scenes.getByRole("button", { name: "Be Right Back" }).click();
+  await expect(shown).toHaveText("Be Right Back");
+  await expect.poll(() => commands).toEqual([{ action: "scene", value: "brb" }]);
+
+  refused = true;
+  await scenes.getByRole("button", { name: "Live video" }).click();
+  await expect(scenes.getByRole("alert")).toHaveText(
+    "Your stream from this browser shows “Live video”. Other sources do not: Channel events are unavailable.",
+  );
+  await expect(shown).toHaveText("Live video");
 });
 
 test("Go live waits for a device that starts again, and a choice made meanwhile counts", async ({

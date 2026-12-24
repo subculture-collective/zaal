@@ -1,23 +1,31 @@
 # Going live from the browser
 
 The producer desk has a button, "Go live from this browser" (issue #759). It opens a dialog with
-the camera's picture, the choice of camera and microphone, the title and category, the quality and
-the sound settings. Go live then publishes the stream straight to the relay. The ingest gateway
-takes no part in it.
+the camera's picture, the choice of camera and microphone, the title and category, the scene, the
+quality and the sound settings. Go live then publishes the stream straight to the relay. The ingest
+gateway takes no part in it.
 
-| File                             | What it does                                                                                                                           |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `../components/GoLive.tsx`       | The strip above the desk's sections: the button, and while live the picture, what is sent, the microphone and camera buttons, and Stop |
-| `../components/GoLiveDialog.tsx` | The dialog. It loads when the button is pressed, and the encoders and the relay client come with it                                    |
-| `support.ts`                     | Whether this browser can make a stream every viewer can watch                                                                          |
-| `quality.ts`                     | The qualities to pick from, their hints, and the lower steps                                                                           |
-| `publisher.ts`                   | The stream: encoders, catalog, connecting again, and why it ends                                                                       |
-| `pictures.ts`                    | The camera's pictures for the encoder, black while the camera is off or gone                                                           |
-| `relay.ts`, `arrivals.ts`        | The connection to the relay, which counts what has arrived and whose token can be renewed                                              |
-| `gate.ts`                        | Holds the picture back on a slow connection, and never the sound                                                                       |
-| `permit.ts`                      | The token from [controld](../../../control/README.md#going-live-from-the-browser), and when a refusal ends the stream                  |
-| `uplink.ts`                      | Which quality the connection and the computer can carry                                                                                |
-| `state.ts`                       | What the strip and the bitrate tile show                                                                                               |
+While live, the streamer can share a screen, switch scenes, and lay the chat and alerts over the
+picture (issue #791).
+
+| File                             | What it does                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `../components/GoLive.tsx`       | The strip above the desk's sections: the button, and while live the picture viewers get and every control             |
+| `../components/SceneButtons.tsx` | The scene buttons, in the strip and in the dialog                                                                     |
+| `../components/GoLiveDialog.tsx` | The dialog. It loads when the button is pressed, and the encoders and the relay client come with it                   |
+| `support.ts`                     | Whether this browser can make a stream every viewer can watch                                                         |
+| `quality.ts`                     | The qualities to pick from, their hints, and the lower steps                                                          |
+| `publisher.ts`                   | The stream: encoders, catalog, connecting again, and why it ends                                                      |
+| `pictures.ts`                    | The pictures for the encoder: the camera, the shared screen, the scene, and what lies over them                       |
+| `../scene-picture.ts`            | Draws scenes and alerts, here and in the [Stage mix](../mix-overlays.ts)                                              |
+| `scene.ts`                       | The channel's scene, and switching it                                                                                 |
+| `overlays.ts`, `wrap.ts`         | The chat and the alerts for the picture                                                                               |
+| `sound.ts`                       | Mixes the microphone and the shared screen's sound into one track                                                     |
+| `relay.ts`, `arrivals.ts`        | The connection to the relay, which counts what has arrived and whose token can be renewed                             |
+| `gate.ts`                        | Holds the picture back on a slow connection, and never the sound                                                      |
+| `permit.ts`                      | The token from [controld](../../../control/README.md#going-live-from-the-browser), and when a refusal ends the stream |
+| `uplink.ts`                      | Which quality the connection and the computer can carry                                                               |
+| `state.ts`                       | What the strip and the bitrate tile show                                                                              |
 
 ## What it publishes
 
@@ -33,6 +41,36 @@ takes no part in it.
 
 If the computer's clock is more than a second off, the catalog's clock is corrected with the
 server's time.
+
+## Screen, scenes and overlays
+
+**One size and one source.** The picture keeps the size it began with, and the encoder keeps its two
+sources. A bigger picture can be a new track, and a new source leaves the catalog for a moment. The
+packager and the recorder take either for the end of the stream. So a screen or a camera of another
+shape gets black bars, and a camera that turns does not turn the stream.
+
+**What is in the picture.** The camera's own frame goes to the encoder when it fits and nothing lies
+over it. Otherwise the page draws the picture on a canvas: the shared screen with the camera in its
+bottom right corner, then the scene, then the chat and alerts. A new frame from the camera or the
+screen starts the next picture, so this goes on in a hidden tab, where timers and animation frames
+hardly run. The desk is hidden whenever the streamer looks at what they share.
+
+**Sharing** uses the browser's own choice of a screen, a window or a tab. Its sound goes through a
+volume slider and joins the microphone's. Only some browsers offer that sound, and mostly for tabs;
+the strip says when there is none. Phones share no screen, so the button is not there. Mixing makes
+the sound about 40 ms later than the microphone alone.
+
+**Scenes** are the channel's own: Starting Soon, Live video, Be Right Back and Ending, with the title
+and countdown set elsewhere on the desk. The buttons send the same command as the desk's other
+controls, so OBS sources and the Stage mix switch too. The page reads the scene before it goes live
+and every 3 seconds after. A scene picked here shows at once, even when the server refuses it,
+because it may be there to hide the camera. The microphone stays on behind a scene, and the strip
+says so.
+
+**The chat and alerts** are off until the streamer turns them on, because they become part of the
+picture: every viewer and every recording has them. The chat shows what the
+[OBS chat source](../overlay.ts) would. The alerts have the channel's words, colours and times, and no
+image, animation or sound.
 
 ## Quality on a slow connection
 
@@ -77,7 +115,9 @@ the lowest step.
 - **A camera that is off** sends black pictures. The page makes them itself (`pictures.ts`), because
   turning the track off does not do it in Safari: the library reads a copy of the track there, and
   a copy stays on.
-- **A camera or microphone that goes** leaves the stream live, with a black picture or silence. The
+- **A shared screen that ends,** with the browser's own button or because the window closed, leaves
+  the camera in its place.
+- **A camera or microphone that goes** leaves the stream live, without its picture or sound. The
   strip says which one went and has a button to open it again. The encoder keeps its source, so the
   recording and LL-HLS go on in one piece.
 - **Another stream on the channel** takes the viewers, because the relay serves the newest. The
@@ -88,6 +128,9 @@ the lowest step.
 ## Tests
 
 `node --test "src/golive/*.test.ts"` covers the quality steps, the renewals and the connection's
-limits. `e2e-light/golive.spec.ts` covers the dialog and its refusals. `e2e/golive.spec.ts` streams
-Chromium's fake camera to the relay, and watches it over MoQ and LL-HLS and as a recording, on a
-good, a slow and a dropped connection, and with the camera off, gone and opened again.
+limits, scenes that are picked and refused, and where the chat's lines break.
+`e2e-light/golive.spec.ts` covers the dialog and its refusals. `e2e/golive.spec.ts` streams
+Chromium's fake camera to the relay, and watches it over MoQ and LL-HLS and as a recording. It does so
+on a good, a slow and a dropped connection, with the camera off, gone and opened again, and with a
+shared screen and its sound, a scene, the chat and an alert. The shared screen is a stand-in, because
+a test cannot answer the browser's own choice.
