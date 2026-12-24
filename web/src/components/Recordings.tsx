@@ -1,9 +1,10 @@
-// The dashboard's list of the streamer's recordings, to rename, hide and delete them. controld
-// checks who asks; see control/README.md (Managing recordings).
+// The dashboard's list of the streamer's recordings, to download, rename, hide and delete them.
+// controld checks who asks; see control/README.md (Managing recordings).
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../account-api.ts";
 import { formatDuration, formatViews, pastBroadcasts, type Recording, vodPage } from "../past.ts";
+import { fileName, filePath, fileSize } from "../recording-file.ts";
 import { type Retention, removalNote, retentionPath } from "../retention.ts";
 import { DeskHighlights } from "./DeskHighlights.tsx";
 import { RecordingRetention } from "./RecordingRetention.tsx";
@@ -69,12 +70,21 @@ export function Recordings({ broadcast }: { broadcast: string }) {
     setBusy(false);
   }
 
+  // The link downloads by itself. This says how much is coming, or why nothing is.
+  async function describeDownload(row: Recording) {
+    setStatus("");
+    await attempt(async () => {
+      const size = await fileSize(filePath(broadcast, row.id));
+      setStatus(`Downloading ${nameOf(row)}, ${size}.`);
+    });
+  }
+
   return (
     <section aria-labelledby="recordings-title" className="recordings">
       <h2 id="recordings-title">Recordings</h2>
       <p className="quiet">
         A hidden recording is off your channel; you and admins can still play it. Clips made from a
-        recording keep working when you hide or delete it.
+        recording keep working when you hide or delete it. Download one to keep it as a video file.
       </p>
       {retention && (
         <RecordingRetention
@@ -113,6 +123,14 @@ export function Recordings({ broadcast }: { broadcast: string }) {
                   />
                 ) : (
                   <div className="clip-actions">
+                    <a
+                      className="btn"
+                      href={filePath(broadcast, row.id)}
+                      download={fileName(row)}
+                      onClick={() => void describeDownload(row)}
+                    >
+                      Download
+                    </a>
                     <button
                       type="button"
                       className="btn"

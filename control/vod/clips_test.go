@@ -35,7 +35,8 @@ func mediaFragment(start uint64, durations []uint32, sync bool) []byte {
 		}
 		run = binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(run, d), flags)
 	}
-	moof := box("moof", box("traf", tfhd, tfdt, box("trun", run)))
+	mfhd := box("mfhd", []byte{0, 0, 0, 0, 0, 0, 0, 1})
+	moof := box("moof", mfhd, box("traf", tfhd, tfdt, box("trun", run)))
 	return append(moof, box("mdat", bytes.Repeat([]byte{7}, 100*len(durations)))...)
 }
 

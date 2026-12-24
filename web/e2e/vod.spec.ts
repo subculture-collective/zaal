@@ -1,7 +1,9 @@
 // A past broadcast end to end: a stream with the wall clock burned in is recorded by
 // services/recorder to a local Garage while a viewer chats, ends, appears on its watch page
 // with its duration, and plays and seeks as HLS VOD in hls.js with its chat replayed in step.
-import type { ChildProcess } from "node:child_process";
+import { type ChildProcess, execFile } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signUp, unique } from "./accounts.ts";
 import { sinceBurned } from "./burned.ts";
@@ -19,9 +21,9 @@ const TOLERANCE_MS = 500;
 
 test.afterEach(() => stopAll(children));
 
-test("a deck play and a marker mark the captured picture on the growing and finished recording", async ({
+test("a deck play and a marker mark the captured picture on the growing and finished recording, which downloads as one file", async ({
   page,
-}) => {
+}, info) => {
   test.setTimeout(150_000);
   const owner = `ch${unique()}`;
   const stream = `${owner}.hang`;
@@ -79,6 +81,26 @@ test("a deck play and a marker mark the captured picture on the growing and fini
   expect(mark).toEqual({ offset_ms: expect.any(Number), title: "The opening" });
   expect(second).toEqual({ offset_ms: expect.any(Number), title: "A good part" });
   expect(Math.abs(Date.parse(recording.started_at) + mark.offset_ms - played)).toBeLessThan(1000);
+
+  // Its streamer saves it as one file, which plays as long as the page says.
+  const download = await page.request.get(
+    `${base}/api/vods/${stream}/${recording.id}/download.mp4`,
+  );
+  expect(download.status()).toBe(200);
+  const file = info.outputPath("download.mp4");
+  await writeFile(file, await download.body());
+  const run = promisify(execFile);
+  const decoded = await run("ffmpeg", ["-v", "error", "-xerror", "-i", file, "-f", "null", "-"]);
+  expect(decoded.stderr).toBe("");
+  const probed = JSON.parse(
+    (await run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", file]))
+      .stdout,
+  );
+  expect(probed.streams.map((s: { codec_tag_string: string }) => s.codec_tag_string)).toEqual([
+    "avc1",
+    "mp4a",
+  ]);
+  expect(Math.abs(probed.format.duration * 1000 - recording.duration_ms)).toBeLessThan(1000);
 
   await page.goto(`${base}/?broadcast=${stream}&recording=${recording.id}`);
   await expect(ticks).toHaveCount(2);

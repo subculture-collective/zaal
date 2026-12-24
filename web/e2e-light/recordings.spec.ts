@@ -1,4 +1,4 @@
-// The dashboard's recordings, as their streamer: rename, hide and delete. Everything else the
+// The dashboard's recordings, as their streamer: download, rename, hide and delete. Everything else the
 // desk asks for is unavailable here, which each part of it shows in its own place.
 import { chatSocket, expect, test } from "./api.ts";
 import { recording } from "./data.ts";
@@ -54,6 +54,47 @@ test("a streamer renames, hides and deletes a recording", async ({ page }) => {
     ["PATCH", { hidden: true }],
     ["DELETE", null],
   ]);
+});
+
+test("a streamer downloads a recording as a file, and is told when they cannot", async ({
+  page,
+}) => {
+  let refuse = false;
+  await chatSocket(page, { "chat:catches": [], "chat:moderators": [] });
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/me") return route.fulfill({ json: { name: "Alice", role: "streamer" } });
+    if (path === "/api/directory") return route.fulfill({ json: { channels: [] } });
+    if (path === "/api/vods")
+      return route.fulfill({ json: { recordings: [{ ...recording, title: "Night one" }] } });
+    if (path === `/api/vods/alice.hang/${recording.id}/download.mp4`) {
+      if (refuse) return route.fulfill({ status: 503, json: { error: "too many downloads now" } });
+      const ranged = request.headers().range !== undefined;
+      return route.fulfill({
+        status: ranged ? 206 : 200,
+        headers: {
+          "Content-Type": "video/mp4",
+          "Content-Disposition": "attachment",
+          ...(ranged && { "Content-Range": "bytes 0-0/1420000000" }),
+        },
+        body: "x",
+      });
+    }
+    if (path.endsWith("/poster.jpg")) return route.fulfill({ status: 404 });
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.goto("/desk#recordings");
+  const panel = page.getByRole("region", { name: "Recordings" });
+  const link = panel.getByRole("link", { name: "Download" });
+  await expect(link).toHaveAttribute("download", /^Night one 20\d\d-\d\d-\d\d\.mp4$/);
+  await link.click();
+  await expect(panel.getByText("Downloading Night one, 1.4 GB.")).toBeVisible();
+  refuse = true;
+  await link.click();
+  await expect(
+    panel.getByRole("alert").filter({ hasText: "too many downloads now" }),
+  ).toBeVisible();
 });
 
 test("a streamer saves a highlight from a recording, and it shows on the videos tab", async ({
